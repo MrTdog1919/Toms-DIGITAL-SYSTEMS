@@ -411,7 +411,7 @@ function bind(v, sub) {
       const file = f.files[0]; if (!file) return;
       const buf = await file.arrayBuffer();
       let text = new TextDecoder('utf-8').decode(buf);
-      if (text.includes('�')) text = new TextDecoder('windows-1252').decode(buf);
+      if (text.includes(String.fromCharCode(0xFFFD))) text = new TextDecoder('windows-1252').decode(buf);
       const p = MP.parseCSV(text); p.name = file.name;
       if (!p.rows.length) { toast('Keine Umsätze in der Datei gefunden.'); return; }
       ui.imp = p; route();
