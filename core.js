@@ -347,6 +347,54 @@ const MP = (() => {
     return out;
   }
 
-  return { sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  // ---------- Spracheingabe: "12 Euro Mittagessen", "Gehalt 2000 Euro", "4,50 bei Rewe" ----------
+  const NUMW = { null: 0, ein: 1, eins: 1, eine: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12, fünfzehn: 15, zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50, hundert: 100, tausend: 1000 };
+  const INCOME_WORDS = /\b(gehalt|lohn|einnahme|bekommen|erhalten|zurück(?:bekommen)?|erstattung|gutschrift|kindergeld)\b/i;
+  function parseSpoken(text) {
+    let t = ' ' + String(text || '').toLowerCase().replace(/€/g, ' euro ').replace(/\s+/g, ' ') + ' ';
+    Object.keys(NUMW).sort((a, b) => b.length - a.length).forEach(w => { t = t.replace(new RegExp(`(^|\\s)${w}(?=\\s)`, 'g'), `$1${NUMW[w]}`); });
+    let amount = null, m;
+    // "12 euro 50" / "12,50" / "12.50" / "12 euro und 50 cent"
+    if ((m = t.match(/(\d+(?:[.,]\d{3})*)\s*euro\s*(?:und\s*)?(\d{1,2})(?:\s*cent)?(?=\s)/))) amount = parseFloat(m[1].replace(/[.,](?=\d{3}\b)/g, '')) + parseInt(m[2], 10) / 100;
+    else if ((m = t.match(/(\d+(?:[.,]\d{3})*(?:[.,]\d{1,2})?)/))) { let n = m[1]; if (/[.,]\d{1,2}$/.test(n)) n = n.replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'); else n = n.replace(/[.,]/g, ''); amount = parseFloat(n); }
+    const income = INCOME_WORDS.test(t);
+    let rest = t.replace(m ? m[0] : '', ' ').replace(/\b(euro|cent|und|für|bei|im|in|beim|vom|von|ausgegeben|bezahlt|gekauft|habe|hab|ich|heute|einnahme|ausgabe)\b/g, ' ').replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+    const payee = rest.split(' ').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+    return { amount: amount && Number.isFinite(amount) ? round2(amount) : null, sign: income ? 1 : -1, payee };
+  }
+
+  // ---------- Serien & Abzeichen ----------
+  function achievements(state, C) {
+    const now = C.now;
+    const tx = (C.tx || []).filter(t => !t.transfer);
+    const moodTx = tx.filter(t => t.mood);
+    const lastImpulse = moodTx.filter(t => t.mood === 'impuls').reduce((m, t) => t.date > m ? t.date : m, '');
+    const firstMood = moodTx.reduce((m, t) => !m || t.date < m ? t.date : m, '');
+    const since = lastImpulse ? addDays(lastImpulse, 1) : (firstMood || state.settings.startDate || now);
+    const noImpulseDays = since > now ? 0 : dayNum(now) - dayNum(since) + 1;
+    // Monate im Plus: abgeschlossene Monate mit Einnahmen ≥ Ausgaben, rückwärts gezählt
+    const done = (C.months || []).filter(m => m.month < C.cur && (m.inc || m.exp));
+    let plusStreak = 0; for (let i = done.length - 1; i >= 0; i--) { if (done[i].inc - done[i].exp >= 0) plusStreak++; else break; }
+    const plusMonths = done.filter(m => m.inc - m.exp >= 0).length;
+    const goalsDone = (state.goals || []).filter(g => g.target > 0 && g.saved >= g.target).length;
+    const wishSaved = (state.stats && state.stats.wishSaved) || 0;
+    const moods = { freude: 0, impuls: 0, reue: 0 };
+    const moodSum = { freude: 0, impuls: 0, reue: 0 };
+    const ms = monthStart(now);
+    moodTx.filter(t => t.date >= ms).forEach(t => { if (moods[t.mood] != null) { moods[t.mood]++; moodSum[t.mood] += -t.amount; } });
+    const B = (id, icon, name, got, hint) => ({ id, icon, name, got: !!got, hint });
+    const badges = [
+      B('mood1', '📝', 'Erste Stimmung notiert', moodTx.length >= 1, 'Nach einer Ausgabe kurz antippen, wie es sich anfühlt.'),
+      B('noimp7', '🌱', '7 Tage ohne Impulskauf', noImpulseDays >= 7, 'Eine Woche keine Ausgabe als „Impuls“ markiert.'),
+      B('noimp30', '🌳', '30 Tage ohne Impulskauf', noImpulseDays >= 30, 'Ein Monat ohne Impulskauf.'),
+      B('wish1', '⏳', 'Merkliste-Held', wishSaved > 0, 'Einen Kauf nach 24 Stunden doch nicht gemacht.'),
+      B('plus1', '✅', 'Monat im Plus', plusMonths >= 1, 'Ein ganzer Monat mit mehr Einnahmen als Ausgaben.'),
+      B('plus3', '🏆', '3 Monate im Plus am Stück', plusStreak >= 3, 'Drei Monate hintereinander im Plus.'),
+      B('goal1', '🎯', 'Sparziel erreicht', goalsDone >= 1, 'Ein Sparziel voll erreicht.'),
+    ];
+    return { noImpulseDays, plusStreak, plusMonths, goalsDone, wishSaved: round2(wishSaved), moods, moodSum, moodCount: moodTx.length, badges };
+  }
+
+  return { parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 if (typeof module !== 'undefined') module.exports = MP;

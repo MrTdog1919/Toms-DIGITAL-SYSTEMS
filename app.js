@@ -62,12 +62,23 @@ function route() {
   $('#view').innerHTML = fn(sub);
   bind(v, sub);
 }
-window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
-function refresh() { save(); route(); }
+window.addEventListener('hashchange', () => { ui.showAll = false; route(); window.scrollTo(0, 0); });
+function refresh() { save(); route(); checkBadges(); }
 function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.now(); } }
 
 // ---------- HEUTE ----------
+const MOODS = [['freude', '😊', 'Freude'], ['impuls', '⚡', 'Impuls'], ['reue', '😕', 'Reue']];
+const moodLabel = m => { const x = MOODS.find(y => y[0] === m); return x ? `${x[1]} ${x[2]}` : ''; };
+function viewCalm() {
+  const ok = C.rest >= 0;
+  return `<section class="calm" aria-live="polite">
+    <p class="calm-big">${ok ? `Du hast noch <b>${fm0(C.rest)}</b> bis Monatsende.` : `Bis Monatsende fehlen <b>${fm0(-C.rest)}</b>.`}</p>
+    <p class="calm-sub">${ok ? `Das sind etwa ${fm0(C.daily)} pro Tag. Alles andere kann warten.` : 'Heute nichts Neues kaufen. Das reicht für heute.'}</p>
+  </section>
+  <div class="acts"><button class="btn sec" data-act="showAll">Alles anzeigen</button><button class="btn sec" data-act="calmOff">Ruhig-Modus aus</button></div>`;
+}
 function viewToday() {
+  if (S.settings.calm && !ui.showAll) return viewCalm();
   const lightTxt = { green: 'Alles<br>gut', yellow: 'Lang&shy;samer', red: 'Stopp' }[C.light];
   const say = {
     green: 'Du liegst im Plan. Mehr musst du heute nicht tun.',
@@ -77,7 +88,8 @@ function viewToday() {
   const share = Math.min(1, Math.max(0, C.spentShare));
   const todos = todoList();
   return `
-  <h1>${C.light === 'red' ? 'Heute nichts Neues kaufen' : 'Heute frei verfügbar'}</h1>
+  <div class="h1row"><h1>${C.light === 'red' ? 'Heute nichts Neues kaufen' : 'Heute frei verfügbar'}</h1><button class="pill" data-act="calmOn" title="Nur das Wichtigste zeigen">🌙 Ruhig</button></div>
+  ${achRow()}
   <section class="hero" aria-label="Tagesbudget">
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
@@ -101,11 +113,40 @@ function viewToday() {
 
   <h2>Budget-Töpfe</h2>
   <div class="list">${C.pots.length ? C.pots.slice().sort((a, b) => b.share - a.share).filter((p, i) => p.spent > 0 || i < 3).map(potHtml).join('') : '<div class="empty">Noch keine Limits. Unter Mehr → Kategorien kannst du Monatslimits setzen.</div>'}</div>
-  ${goalsHtml()}`;
+  ${goalsHtml()}
+  ${S.settings.calm ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
 }
 function potHtml(p) {
   const cls = p.share > 1 ? 'bad' : p.share > C.monthGone + 0.15 ? 'warn' : '';
   return `<div class="pot"><div class="h"><span>${esc(p.name)}</span><span class="amt">${fm0(p.spent)} / ${fm0(p.limit)}</span></div><div class="bar"><i class="${cls}" style="width:${Math.min(100, p.share * 100).toFixed(1)}%"></i></div>${p.share > 1 ? `<div class="small" style="color:var(--red);margin-top:4px">${fm0(p.spent - p.limit)} über Limit</div>` : ''}</div>`;
+}
+function achRow() {
+  const A = MP.achievements(S, C), got = A.badges.filter(b => b.got).length;
+  if (!A.moodCount && !got) return '';
+  return `<a class="achrow" href="#mehr/erfolge">${A.moodCount ? `<span>🔥 <b>${A.noImpulseDays}</b> ${A.noImpulseDays === 1 ? 'Tag' : 'Tage'} ohne Impulskauf</span>` : ''}<span>🏅 ${got} von ${A.badges.length} Abzeichen</span><span aria-hidden="true">›</span></a>`;
+}
+function checkBadges() {
+  const A = MP.achievements(S, C); S.badgesSeen = S.badgesSeen || [];
+  const fresh = A.badges.filter(b => b.got && !S.badgesSeen.includes(b.id));
+  if (!fresh.length) return;
+  S.badgesSeen.push(...fresh.map(b => b.id)); saveLocal();
+  setTimeout(() => toast(`${fresh[0].icon} Neues Abzeichen: ${fresh[0].name}`), 900);
+}
+function viewErfolge() {
+  const A = MP.achievements(S, C);
+  const recent = C.tx.filter(t => t.amount < 0 && !t.transfer && !t.mood && t.date >= MP.addDays(C.now, -7)).slice(-6).reverse();
+  const moodLine = k => { const [, i, l] = MOODS.find(x => x[0] === k); return `<div><span>${i} ${l}</span><b>${A.moods[k]}×</b><span class="small mut">${fm0(A.moodSum[k])}</span></div>`; };
+  const total = A.moods.freude + A.moods.impuls + A.moods.reue;
+  const tip = !total ? 'Noch keine Gefühle notiert. Unten kannst du deine letzten Ausgaben bewerten.' : A.moods.impuls + A.moods.reue >= A.moods.freude ? `Diesen Monat waren ${fm0(A.moodSum.impuls + A.moodSum.reue)} Impuls- oder Reue-Käufe. Die Merkliste (24 Stunden warten) hilft dabei.` : 'Die meisten Käufe fühlen sich gut an. Weiter so.';
+  return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Stimmung & Erfolge</h1>
+  <div class="sumrow"><div><span>Ohne Impulskauf</span><b>${A.noImpulseDays} ${A.noImpulseDays === 1 ? 'Tag' : 'Tage'}</b></div><div><span>Monate im Plus</span><b>${A.plusStreak} am Stück</b></div><div><span>Durch Merkliste gespart</span><b>${fm0(A.wishSaved)}</b></div></div>
+  <h2>Gefühl bei Käufen (dieser Monat)</h2>
+  <div class="sumrow">${['freude', 'impuls', 'reue'].map(moodLine).join('')}</div>
+  <p class="say" style="margin-top:0">${tip}</p>
+  <h2>Letzte Ausgaben bewerten</h2>
+  <div class="list">${recent.length ? recent.map(t => `<div class="li"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${dShort(t.date)} · ${fm(t.amount)}</span></span><span class="moods">${MOODS.map(([k, i, l]) => `<button class="moodbtn" data-act="mood" data-arg="${esc(t.id)}|${k}" aria-label="${l}" title="${l}">${i}</button>`).join('')}</span></div>`).join('') : '<div class="empty">Alles bewertet. 👍</div>'}</div>
+  <h2>Abzeichen</h2>
+  <div class="badges">${A.badges.map(b => `<div class="badge${b.got ? ' got' : ''}"><span class="bi">${b.icon}</span><b>${esc(b.name)}</b><span class="small mut">${b.got ? 'Geschafft' : esc(b.hint)}</span></div>`).join('')}</div>`;
 }
 function goalInfo(g) {
   const left = Math.max(0, (g.target || 0) - (g.saved || 0));
@@ -165,7 +206,7 @@ function txRows(list) {
   list.forEach(t => {
     if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
     const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
-    rows += `<button class="li${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}</span></span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}<span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
+    rows += `<button class="li${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span></span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}<span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
   });
   if (rows) rows += '</div>';
   if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
@@ -284,6 +325,7 @@ function viewMore(sub) {
     <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}"><span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : '<div class="empty">Noch nichts angelegt.</div>'}</div>
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
+  if (sub === 'erfolge') return viewErfolge();
   if (sub === 'einstellungen') {
     const st = S.settings;
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Einstellungen</h1>
@@ -291,6 +333,7 @@ function viewMore(sub) {
       <label class="f"><span>Kontostand am Stichtag (€)</span><input name="startBalance" inputmode="decimal" value="${esc(String(st.startBalance).replace('.', ','))}"><small>Wie viel war am Stichtag auf dem Konto?</small></label>
       <label class="f"><span>Stichtag</span><input type="date" name="startDate" value="${esc(st.startDate)}"><small>Ab diesem Tag zählen Umsätze für den Kontostand.</small></label>
       <label class="f"><span>Sicherheitspuffer (€)</span><input name="buffer" inputmode="decimal" value="${esc(String(st.buffer).replace('.', ','))}"><small>Darunter springt die Ampel auf Gelb.</small></label>
+      <label class="f check"><input type="checkbox" name="calm" ${st.calm ? 'checked' : ''}> <span>Ruhig-Modus: „Heute“ zeigt nur einen Satz</span></label>
       <button class="btn full">Speichern</button>
     </form>
     <h2>Kontostand stimmt nicht?</h2>
@@ -327,14 +370,14 @@ function viewMore(sub) {
     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
   }
-  const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
+  const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
   const last = C.months.slice(-4).reverse();
   return `<h1>Mehr</h1><div class="list">${items.map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.7 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">MoneyPilot v0.8 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -361,10 +404,13 @@ function field([k, label, type, opts], val) {
 function txSheet(t) {
   const isNew = !t;
   t = t || { id: '', date: C.now, payee: '', purpose: '', amount: '', ownCat: '', ownRef: '', note: '' };
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let sign = t.amount === '' ? -1 : (t.amount > 0 ? 1 : -1);
   const cl = t.id ? MP.classify(S, t) : null;
   const html = sg => `<h2>${isNew ? 'Neu eintragen' : 'Umsatz'}</h2>
   <form id="txForm" autocomplete="off">
+    ${isNew ? `<div class="quick"><input id="quick" placeholder="Sag oder tipp: „12 Euro Mittagessen“" value="${esc(t.quick || '')}" autocomplete="off">${SR ? '<button type="button" class="mic" id="micBtn" aria-label="Sprechen">🎤</button>' : ''}</div>
+    <p class="note" style="margin:-4px 0 10px">${SR ? 'Mikrofon antippen und sprechen.' : 'Tipp: Mikrofon auf der Tastatur antippen und sprechen.'} Betrag und Name werden ausgefüllt.</p>` : ''}
     <div class="seg"><button type="button" data-sign="-1" aria-pressed="${sg < 0}">Ausgabe</button><button type="button" data-sign="1" aria-pressed="${sg > 0}">Einnahme</button></div>
     <label class="f"><span>Betrag (€)</span><input name="amount" class="money-in" inputmode="decimal" placeholder="0,00" value="${t.amount === '' ? '' : esc(String(Math.abs(t.amount)).replace('.', ','))}" required></label>
     <label class="f"><span>Wofür / bei wem?</span><input name="payee" value="${esc(t.payee)}" placeholder="z. B. REWE"></label>
@@ -375,6 +421,7 @@ function txSheet(t) {
     </div>
     ${field(['ownRef', 'Bezug (Fixkosten/Rate)', 'select', [['', cl && cl.ref && !t.ownRef ? `Auto: ${cl.ref}` : 'keiner'], ...refs()]], t.ownRef)}
     ${field(['note', 'Notiz', 'text'], t.note)}
+    ${sg < 0 ? `<div class="f"><span>Wie fühlt sich der Kauf an? (optional)</span><div class="moodseg">${MOODS.map(([k, i, l]) => `<button type="button" data-mood="${k}" aria-pressed="${t.mood === k}">${i} ${l}</button>`).join('')}</div></div>` : ''}
     <div class="acts">${isNew ? '' : '<button type="button" class="btn dang" data-del>Löschen</button>'}<button class="btn">${isNew ? 'Eintragen' : 'Speichern'}</button></div>
   </form>`;
   const bindForm = root => {
@@ -383,12 +430,38 @@ function txSheet(t) {
       sign = +b.dataset.sign; Object.assign(t, { payee: snap.payee, date: snap.date, note: snap.note, amount: snap.amount ? num(snap.amount) * sign : '', ownCat: '' });
       root.innerHTML = html(sign); bindForm(root);
     });
+    root.querySelectorAll('[data-mood]').forEach(b => b.onclick = () => {
+      t.mood = t.mood === b.dataset.mood ? '' : b.dataset.mood;
+      root.querySelectorAll('[data-mood]').forEach(x => x.setAttribute('aria-pressed', x.dataset.mood === t.mood));
+    });
+    const quick = root.querySelector('#quick');
+    if (quick) {
+      quick.oninput = () => {
+        const p = MP.parseSpoken(quick.value); const f = root.querySelector('#txForm');
+        t.quick = quick.value;
+        if (p.amount) f.amount.value = String(p.amount).replace('.', ',');
+        if (p.payee) f.payee.value = p.payee;
+        if (p.amount && p.sign !== sign) { const snap = Object.fromEntries(new FormData(f)); sign = p.sign; Object.assign(t, { payee: snap.payee, date: snap.date, note: snap.note, amount: p.amount * sign, ownCat: '' }); root.innerHTML = html(sign); bindForm(root); }
+      };
+      const mic = root.querySelector('#micBtn');
+      if (mic) mic.onclick = () => {
+        try {
+          const rec = new SR(); rec.lang = 'de-DE'; rec.interimResults = false; rec.maxAlternatives = 1;
+          mic.classList.add('on'); mic.textContent = '…';
+          rec.onresult = ev => { quick.value = ev.results[0][0].transcript; quick.oninput(); };
+          rec.onerror = () => toast('Mikrofon nicht verfügbar. Tipp: Diktier-Taste der Tastatur nutzen.');
+          rec.onend = () => { mic.classList.remove('on'); mic.textContent = '🎤'; };
+          rec.start();
+        } catch (err) { toast('Spracheingabe geht hier nicht. Tipp: Diktier-Taste der Tastatur nutzen.'); }
+      };
+    }
     root.querySelector('#txForm').onsubmit = e => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       const a = Math.abs(num(f.amount));
       if (!a) { toast('Bitte einen Betrag eingeben.'); return; }
-      const rec = { ...(isNew ? {} : t), id: t.id || MP.uid(), date: f.date || C.now, payee: f.payee.trim(), purpose: t.purpose || '', amount: MP.round2(a * sign), ownCat: f.ownCat, ownRef: f.ownRef, note: f.note.trim(), mt: Date.now() };
+      const rec = { ...(isNew ? {} : t), id: t.id || MP.uid(), date: f.date || C.now, payee: f.payee.trim(), purpose: t.purpose || '', amount: MP.round2(a * sign), ownCat: f.ownCat, ownRef: f.ownRef, note: f.note.trim(), mood: sign < 0 ? (t.mood || '') : '', mt: Date.now() };
+      delete rec.quick;
       if (isNew) S.tx.push(rec); else S.tx[S.tx.findIndex(x => x.id === t.id)] = rec;
       closeSheet(); refresh(); toast(isNew ? 'Eingetragen ✓' : 'Gespeichert ✓');
     };
@@ -447,7 +520,7 @@ function wishSheet(id) {
   openSheet(`<h2>${esc(w.what || 'Merkliste')}</h2><p>${fm(w.price)} · gemerkt am ${new Date(w.ts).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</p>
     <p class="mut">${ready ? 'Die 24 Stunden sind um.' : 'Noch nicht 24 Stunden vergangen.'} Stand heute: <b>${v ? { ja: 'Ja', knapp: 'Knapp', nein: 'Nein' }[v.verdict] : ''}</b>.</p>
     <div class="acts"><button class="btn sec" data-w="drop">Brauch ich nicht</button><button class="btn" data-w="buy">Gekauft – eintragen</button></div>`, root => {
-    root.querySelector('[data-w=drop]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); closeSheet(); refresh(); toast(`${fm0(w.price)} gespart 💪`); };
+    root.querySelector('[data-w=drop]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); S.stats = { ...(S.stats || {}), wishSaved: MP.round2(((S.stats && S.stats.wishSaved) || 0) + (+w.price || 0)) }; closeSheet(); refresh(); toast(`${fm0(w.price)} gespart 💪`); };
     root.querySelector('[data-w=buy]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); save(); closeSheet(); txSheet({ id: '', date: C.now, payee: w.what || '', purpose: '', amount: -w.price, ownCat: '', ownRef: '', note: '' }); };
   });
 }
@@ -478,6 +551,11 @@ function bind(v, sub) {
       api('disconnect', { bank: arg }).then(() => syncStatus(true)).then(() => { route(); toast('Getrennt'); }).catch(err => toast(err.message));
     }
     if (a === 'syncNow') { el.disabled = true; el.textContent = 'Rufe ab …'; api('run', {}).then(() => pull(true)).then(n => { toast(n ? `${n} neue Umsätze ✓` : 'Nichts Neues'); }).catch(err => toast(err.message)).finally(() => route()); }
+    if (a === 'calmOn') { S.settings.calm = true; ui.showAll = false; refresh(); toast('Ruhig-Modus an. Nur noch das Wichtigste.'); }
+    if (a === 'calmOff') { S.settings.calm = false; ui.showAll = false; refresh(); }
+    if (a === 'showAll') { ui.showAll = true; route(); }
+    if (a === 'calmBack') { ui.showAll = false; route(); window.scrollTo(0, 0); }
+    if (a === 'mood') { const [id, m] = arg.split('|'); const t = S.tx.find(x => x.id === id); if (t) { t.mood = t.mood === m ? '' : m; t.mt = Date.now(); refresh(); } }
     if (a === 'catPick') { ui.cat = ui.cat === arg ? '' : arg; ui.catOpen = true; route(); }
     if (a === 'impCancel') { ui.imp = null; route(); }
     if (a === 'impGo') {
@@ -499,8 +577,8 @@ function bind(v, sub) {
   };
   if (v === 'heute' || !VIEWS[v]) {
     const inp = $('#price');
-    inp.oninput = () => { ui.price = inp.value; $('#verdict').innerHTML = verdictHtml(); };
-    $('#buyForm').onsubmit = e => { e.preventDefault(); inp.blur(); };
+    if (inp) inp.oninput = () => { ui.price = inp.value; $('#verdict').innerHTML = verdictHtml(); };
+    if (inp) $('#buyForm').onsubmit = e => { e.preventDefault(); inp.blur(); };
   }
   if (v === 'umsaetze') {
     const q = $('#txQ');
@@ -523,7 +601,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'einstellungen') {
     $('#setForm').onsubmit = e => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      S.settings = { startBalance: num(f.startBalance), startDate: f.startDate || '', buffer: num(f.buffer), testDate: '' };
+      S.settings = { ...S.settings, startBalance: num(f.startBalance), startDate: f.startDate || '', buffer: num(f.buffer), testDate: '', calm: f.calm === 'on' };
       refresh(); toast('Gespeichert ✓');
     };
     $('#corrForm').onsubmit = e => {

@@ -116,3 +116,29 @@ table.prev td,table.prev th{padding:6px 8px;border-bottom:1px solid var(--line);
 .catrow.on .h{color:var(--accInk);font-weight:650}
 details.card summary{cursor:pointer;list-style-position:inside}
 .linkbtn{background:none;border:0;color:var(--accInk);cursor:pointer;padding:4px;font-size:13px;text-decoration:underline}
+/* v0.8: Ruhig-Modus, Stimmung, Erfolge, Schnell-Eingabe */
+.h1row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.pill{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 12px;font-size:14px;cursor:pointer;margin-top:4px;min-height:36px}
+.calm{background:var(--hero);color:var(--heroInk);border-radius:20px;padding:34px 22px;margin:8px 0 14px}
+.calm-big{font-size:clamp(26px,7.5vw,36px);line-height:1.25;font-weight:650;letter-spacing:-.01em;margin:0 0 12px}
+.calm-big b{white-space:nowrap}
+.calm-sub{font-size:17px;opacity:.85;margin:0}
+.achrow{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 12px;color:inherit;text-decoration:none;font-size:14px}
+.achrow span:last-child{margin-left:auto;color:var(--mut)}
+.moods{display:flex;gap:4px;flex:none}
+.moodbtn{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;cursor:pointer}
+.moodseg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.moodseg button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 4px;min-height:44px;cursor:pointer;font-size:15px}
+.moodseg button[aria-pressed=true]{border-color:var(--acc);background:var(--soft);font-weight:650}
+.badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.badge{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px;opacity:.55}
+.badge.got{opacity:1;border-color:var(--acc)}
+.badge .bi{font-size:26px}
+.badge:not(.got) .bi{filter:grayscale(1)}
+.quick{display:flex;gap:8px;margin-bottom:10px}
+.quick input{flex:1;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:16px;min-height:44px}
+.mic{flex:none;width:48px;min-height:44px;border-radius:12px;border:0;background:var(--acc);font-size:20px;cursor:pointer}
+.mic.on{background:var(--red)}
+.check{display:flex;gap:8px;align-items:center}
+.check input{width:22px;height:22px;min-height:0;padding:0;flex:none}
+.check span{margin:0}
