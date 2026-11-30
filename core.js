@@ -109,7 +109,7 @@ const MP = (() => {
     const open = {};
     tx.forEach(t => {
       if (tCats.has(t.cat)) { t.transfer = true; return; }
-      if (t.ownCat || !t.bankId || !firstT) return;
+      if (t.ownCat || !t.bankId || !firstT || Math.abs(t.amount) < 0.01) return;
       const k = `${t.date}|${Math.abs(t.amount).toFixed(2)}`;
       const list = open[k] || (open[k] = []);
       const i = list.findIndex(o => Math.sign(o.amount) === -Math.sign(t.amount) && (!o.acct || !t.acct || o.acct !== t.acct));
