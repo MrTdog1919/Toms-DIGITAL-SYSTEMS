@@ -2,7 +2,7 @@
 
 Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf dem iPhone wie eine App installieren. **Alle Daten bleiben auf dem Gerät** (kein Server, kein Konto).
 
-## Funktionen (v0.9)
+## Funktionen (v0.9.2)
 - **Heute:** Tagesbudget bis Monatsende, Ampel, Restbudget ohne Doppelzählung (geplant vs. gebucht)
 - **Kaufcheck:** Ja / Knapp / Nein, bei „Knapp“ Merkliste mit 24-Stunden-Regel
 - **Zu erledigen:** fehlende Abbuchungen, unkategorisierte Umsätze, Dubletten, mögliche Abos, überzogene Töpfe
@@ -16,6 +16,7 @@ Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 �
 
 ## Dateien
 - `core.js` – Rechenkern ohne Oberfläche (in Node testbar: `node test.js`)
+- `tests/start-test.js` – Starttest im Browser mit Altdaten + Sync (Playwright, Supabase wird blockiert)
 - `app.js`, `app.css`, `index.html` – Oberfläche
 - `sw.js`, `manifest.webmanifest`, `icons/` – Installation & Offline
 
