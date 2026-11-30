@@ -41,6 +41,23 @@ if (!S.categories.some(c => c.type === 'transfer')) {
   S.rules.unshift(...fresh);
   save();
 }
+// Migration v0.9: Einnahmearten (Prämie, Zuschuss), passende Regeln und Liste „Regelmäßige Einnahmen“ nachrüsten
+function migrateIncome() {
+  if (!Array.isArray(S.incomes)) S.incomes = [];
+  let changed = false;
+  const fresh = MP.emptyState();
+  fresh.categories.filter(c => c.type === 'in' && !S.categories.some(x => x.name === c.name)).forEach(c => {
+    const at = S.categories.map(x => x.type).lastIndexOf('in');
+    S.categories.splice(at + 1, 0, { ...c }); changed = true;
+  });
+  const newRules = fresh.rules.filter(r => ['Prämie', 'Zuschuss'].includes(r.cat) && !S.rules.some(x => x.word === r.word));
+  if (newRules.length) {
+    const at = S.rules.findIndex(r => r.word === 'ERSTATTUNG');
+    S.rules.splice(at >= 0 ? at + 1 : S.rules.length, 0, ...newRules); changed = true;
+  }
+  return changed;
+}
+if (migrateIncome()) save();
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
 
 let ui = { month: null, filter: 'alle', price: '', imp: null };
@@ -97,6 +114,7 @@ function viewToday() {
     <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig</span></div>
   </section>
   <p class="say">${say}</p>
+  ${nextIncomeHtml()}
 
   <h2>Kann ich mir das leisten?</h2>
   <form class="card buy" id="buyForm" autocomplete="off">
@@ -109,12 +127,25 @@ function viewToday() {
   <div class="list">${todos.length ? todos.map(t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
 
   <h2>Nächste 7 Tage</h2>
-  <div class="list">${C.soon.length ? C.soon.map(i => `<div class="li"><span class="dot ${i.overdue ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.overdue ? 'Überfällig? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · ${esc(i.type)}</span></span><span class="amt">${fm(-i.amount)}</span></div>`).join('') : '<div class="empty">Keine Abbuchungen in den nächsten 7 Tagen.</div>'}</div>
+  <div class="list">${soonAll().length ? soonAll().map(i => i.type === 'Einnahme'
+    ? `<div class="li"><span class="dot ${i.late ? 'warn' : 'ok'}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.late ? 'Noch nicht da? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · Einnahme erwartet</span></span><span class="amt pos">${fm(i.amount)}</span></div>`
+    : `<div class="li"><span class="dot ${i.overdue ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.overdue ? 'Überfällig? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · ${esc(i.type)}</span></span><span class="amt">${fm(-i.amount)}</span></div>`).join('') : '<div class="empty">Nichts fällig in den nächsten 7 Tagen.</div>'}</div>
 
   <h2>Budget-Töpfe</h2>
   <div class="list">${C.pots.length ? C.pots.slice().sort((a, b) => b.share - a.share).filter((p, i) => p.spent > 0 || i < 3).map(potHtml).join('') : '<div class="empty">Noch keine Limits. Unter Mehr → Kategorien kannst du Monatslimits setzen.</div>'}</div>
   ${goalsHtml()}
   ${S.settings.calm ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
+}
+function soonAll() {
+  return [...C.soon, ...C.incomingSoon.filter(i => !i.received)].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+function nextIncomeHtml() {
+  const n = C.nextIncome;
+  if (!n) return '';
+  const days = MP.dayNum(n.date) - MP.dayNum(C.now);
+  const when = days === 0 ? 'heute' : days === 1 ? 'morgen' : `in ${days} Tagen (${dShort(n.date)})`;
+  const icon = (MP.INCOME_TYPES.find(x => x[0] === n.cat) || ['', '💶'])[1];
+  return `<a class="incnext" href="#mehr/incomes"><span>${icon} Nächste Einnahme: <b>${esc(n.name)}</b> ${when} · ${fm0(n.amount)}</span><small>Zählt fürs Budget, sobald das Geld da ist.</small></a>`;
 }
 function potHtml(p) {
   const cls = p.share > 1 ? 'bad' : p.share > C.monthGone + 0.15 ? 'warn' : '';
@@ -171,6 +202,7 @@ function verdictHtml() {
 function todoList() {
   const out = [];
   C.overdue.forEach(i => out.push({ lvl: 'bad', t: `${i.name}: Abbuchung fehlt`, s: `Fällig am ${dDE(i.date)} · ${fm(i.amount)}. Kontoauszug importieren oder prüfen.`, href: '#import' }));
+  C.incomeLate.forEach(i => out.push({ lvl: 'warn', t: `${i.name}: noch nicht da?`, s: `Erwartet am ${dDE(i.date)} · ${fm(i.amount)}. Sobald es auf dem Konto ist, eintragen oder Bankabruf abwarten.`, act: 'incBook', arg: i.name }));
   if (C.daysSinceTx >= 7) out.push({ lvl: 'warn', t: 'Kontoauszug importieren', s: C.lastTx ? `Letzter Umsatz vor ${C.daysSinceTx} Tagen` : 'Noch keine Umsätze', href: '#import' });
   if (C.uncategorized) out.push({ lvl: 'warn', t: `${C.uncategorized} Umsätze ohne Kategorie`, s: 'Antippen und einsortieren', href: '#umsaetze/hinweis' });
   if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} mögliche Doppelbuchungen`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
@@ -287,6 +319,13 @@ const ENT = {
     line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt' : ''}`, fm(-r.amount)],
     blank: () => ({ name: '', type: 'Fixkosten', cat: 'Wohnen', amount: 0, interval: 1, first: C.now, cancelled: '' }),
   },
+  incomes: {
+    title: 'Regelmäßige Einnahmen', hint: 'Gehalt, Kindergeld, Rente … MoneyPilot erinnert dich, wann Geld kommt. Fürs Budget zählt es erst, wenn es wirklich da ist.',
+    fields: () => [['name', 'Name', 'text'], ['cat', 'Einnahmeart', 'select', incTypeOpts()], ['amount', 'Betrag ungefähr (€)', 'money'],
+      ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Nächster Eingang (Datum)', 'date'], ['end', 'Endet am (optional)', 'date']],
+    line: r => [r.name, `${incLabel(r.cat)} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.end ? ' · bis ' + dDE(r.end) : ''}`, fm(r.amount)],
+    blank: () => ({ name: '', cat: 'Gehalt', amount: 0, interval: 1, first: C.now, end: '' }),
+  },
   debts: {
     title: 'Schulden', hint: 'Raten laufen über Umsätze mit passendem Bezug. Restschuld rechnet MoneyPilot.',
     fields: () => [['name', 'Name', 'text'], ['creditor', 'Gläubiger', 'text'], ['principal', 'Ursprüngliche Schuld (€)', 'money'], ['firstRate', 'Erste Rate', 'date'], ['rate', 'Monatliche Rate (€)', 'money']],
@@ -316,7 +355,10 @@ const trCats = () => S.categories.filter(c => c.type === 'transfer' && c.active 
 const outCats = () => S.categories.filter(c => c.type === 'out' && c.active !== false).map(c => c.name).concat(trCats());
 const inCats = () => S.categories.filter(c => c.type === 'in' && c.active !== false).map(c => c.name).concat(trCats());
 const allCats = () => S.categories.filter(c => c.active !== false).map(c => c.name);
-const refs = () => [...S.recurring.map(r => r.name), ...S.debts.map(d => d.name)].filter(Boolean).map(n => [n, n]);
+const refs = () => [...S.recurring.map(r => r.name), ...(S.incomes || []).map(r => r.name), ...S.debts.map(d => d.name)].filter(Boolean).map(n => [n, n]);
+const incLabel = cat => (MP.INCOME_TYPES.find(x => x[0] === cat) || [cat, '', cat])[2];
+// Einnahmearten: feste Reihenfolge zuerst, danach eigene Einnahme-Kategorien
+const incTypeOpts = () => { const own = S.categories.filter(c => c.type === 'in' && c.active !== false).map(c => c.name); return [...MP.INCOME_TYPES.filter(x => own.includes(x[0])).map(x => [x[0], `${x[1]} ${x[2]}`]), ...own.filter(n => !MP.INCOME_TYPES.some(x => x[0] === n)).map(n => [n, n])]; };
 
 function viewMore(sub) {
   if (sub && ENT[sub]) {
@@ -370,14 +412,14 @@ function viewMore(sub) {
     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
   }
-  const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
+  const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
   const last = C.months.slice(-4).reverse();
   return `<h1>Mehr</h1><div class="list">${items.map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.8.1 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">MoneyPilot v0.9 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -402,8 +444,10 @@ function field([k, label, type, opts], val) {
 }
 
 function txSheet(t) {
-  const isNew = !t;
+  const isNew = !t || !t.id; // auch vorbefüllte neue Einträge (Kaufcheck, Merkliste, Gehalt buchen) sind neu
   t = t || { id: '', date: C.now, payee: '', purpose: '', amount: '', ownCat: '', ownRef: '', note: '' };
+  let monthly = false;
+  const canRepeat = isNew && !t.ownRef;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let sign = t.amount === '' ? -1 : (t.amount > 0 ? 1 : -1);
   const cl = t.id ? MP.classify(S, t) : null;
@@ -416,14 +460,16 @@ function txSheet(t) {
     <p class="note" style="margin:-4px 0 10px">${SR ? 'Mikrofon antippen und sprechen.' : 'Tipp: Mikrofon auf der Tastatur antippen und sprechen.'} Betrag und Name werden ausgefüllt. „Gehalt 2500“ wird als Einnahme erkannt.</p>` : ''}
     <div class="seg"><button type="button" data-sign="-1" aria-pressed="${sg < 0}">Ausgabe</button><button type="button" data-sign="1" aria-pressed="${sg > 0}">Einnahme</button></div>
     <label class="f"><span>Betrag (€)</span><input name="amount" class="money-in" inputmode="decimal" placeholder="0,00" value="${t.amount === '' ? '' : esc(String(Math.abs(t.amount)).replace('.', ','))}" required></label>
-    <label class="f"><span>Wofür / bei wem?</span><input name="payee" value="${esc(t.payee)}" placeholder="z. B. REWE"></label>
+    <div class="f" id="incBox" ${sg > 0 ? '' : 'hidden'}><span>Was für eine Einnahme?</span><div class="incseg">${MP.INCOME_TYPES.filter(x => inCats().includes(x[0])).map(([c, i, l]) => `<button type="button" data-inc="${esc(c)}" aria-pressed="${t.ownCat === c}">${i} ${l}</button>`).join('')}</div></div>
+    <label class="f"><span id="payeeLbl">${sg > 0 ? 'Von wem?' : 'Wofür / bei wem?'}</span><input name="payee" value="${esc(t.payee)}" placeholder="${sg > 0 ? esc(payeeHint(t.ownCat)) : 'z. B. REWE'}"></label>
     ${t.purpose && !isNew ? `<p class="small mut">${esc(t.purpose)}</p>` : ''}
     <div class="grid2">
       ${field(['ownCat', 'Kategorie', 'select', catOpts(sg)], t.ownCat)}
       ${field(['date', 'Datum', 'date'], t.date)}
     </div>
     <p class="note warn" id="preStart" ${startDay && t.date < startDay ? '' : 'hidden'}>${preStartNote()}</p>
-    ${field(['ownRef', 'Bezug (Fixkosten/Rate)', 'select', [['', cl && cl.ref && !t.ownRef ? `Auto: ${cl.ref}` : 'keiner'], ...refs()]], t.ownRef)}
+    ${canRepeat ? `<div class="f" id="repBox" ${sg > 0 ? '' : 'hidden'}><span>Kommt das regelmäßig?</span><div class="seg" style="margin:0"><button type="button" data-rep="0" aria-pressed="true">Einmalig</button><button type="button" data-rep="1" aria-pressed="false">Jeden Monat</button></div><small class="mut" id="repNote" hidden>Wird unter Mehr → Regelmäßige Einnahmen gespeichert. MoneyPilot zeigt dir dann jeden Monat, wann das Geld kommt.</small></div>` : ''}
+    ${field(['ownRef', 'Bezug (Fixkosten, Rate, Einnahme)', 'select', [['', cl && cl.ref && !t.ownRef ? `Auto: ${cl.ref}` : 'keiner'], ...refs()]], t.ownRef)}
     ${field(['note', 'Notiz', 'text'], t.note)}
     <div class="f" id="moodBox" ${sg < 0 ? '' : 'hidden'}><span>Wie fühlt sich der Kauf an? (optional)</span><div class="moodseg">${MOODS.map(([k, i, l]) => `<button type="button" data-mood="${k}" aria-pressed="${t.mood === k}">${i} ${l}</button>`).join('')}</div></div>
     <div class="acts">${isNew ? '' : '<button type="button" class="btn dang" data-del>Löschen</button>'}<button class="btn">${isNew ? 'Eintragen' : 'Speichern'}</button></div>
@@ -439,8 +485,27 @@ function txSheet(t) {
       sel.innerHTML = opts.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join('');
       sel.value = opts.some(([a]) => a === keep) ? keep : '';
       root.querySelector('#moodBox').hidden = sign > 0;
+      root.querySelector('#incBox').hidden = sign < 0;
+      const rb = root.querySelector('#repBox'); if (rb) rb.hidden = sign < 0;
+      root.querySelector('#payeeLbl').textContent = sign > 0 ? 'Von wem?' : 'Wofür / bei wem?';
+      root.querySelector('input[name=payee]').placeholder = sign > 0 ? payeeHint(sel.value) : 'z. B. REWE';
       if (sign > 0) t.mood = '';
+      syncInc();
     };
+    // Einnahmeart antippen = Kategorie setzen (Auswahlfeld bleibt für eigene Kategorien)
+    const syncInc = () => {
+      const v = root.querySelector('select[name=ownCat]').value;
+      root.querySelectorAll('[data-inc]').forEach(x => x.setAttribute('aria-pressed', String(sign > 0 && x.dataset.inc === v)));
+      if (sign > 0) root.querySelector('input[name=payee]').placeholder = payeeHint(v);
+    };
+    const setInc = c => { const sel = root.querySelector('select[name=ownCat]'); if ([...sel.options].some(o => o.value === c)) { sel.value = c; syncInc(); } };
+    root.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => setInc(b.dataset.inc));
+    root.querySelector('select[name=ownCat]').addEventListener('change', syncInc);
+    root.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => {
+      monthly = b.dataset.rep === '1';
+      root.querySelectorAll('[data-rep]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.rep === b.dataset.rep)));
+      root.querySelector('#repNote').hidden = !monthly;
+    });
     root.querySelectorAll('[data-sign]').forEach(b => b.onclick = () => setSign(+b.dataset.sign));
     const dateIn = root.querySelector('input[name=date]');
     dateIn.oninput = dateIn.onchange = () => { root.querySelector('#preStart').hidden = !(startDay && dateIn.value && dateIn.value < startDay); };
@@ -457,6 +522,8 @@ function txSheet(t) {
         if (p.payee) f.payee.value = p.payee;
         // Nur bei eindeutigem Wort umschalten (z. B. „Gehalt“ → Einnahme, „bezahlt“ → Ausgabe), sonst gilt die gewählte Art
         if (p.explicit) setSign(p.explicit);
+        const ic = MP.incomeCatFor(quick.value);
+        if (sign > 0 && ic) setInc(ic);
       };
     const mic = root.querySelector('#micBtn');
       if (mic) mic.onclick = () => {
@@ -477,8 +544,17 @@ function txSheet(t) {
       if (!a) { toast('Bitte einen Betrag eingeben.'); return; }
       const rec = { ...(isNew ? {} : t), id: t.id || MP.uid(), date: f.date || C.now, payee: f.payee.trim(), purpose: t.purpose || '', amount: MP.round2(a * sign), ownCat: f.ownCat, ownRef: f.ownRef, note: f.note.trim(), mood: sign < 0 ? (t.mood || '') : '', mt: Date.now() };
       delete rec.quick;
+      let planMsg = '';
+      if (canRepeat && monthly && sign > 0) {
+        // Regelmäßige Einnahme anlegen (oder vorhandene gleichen Namens nutzen) und diesen Eingang damit verknüpfen
+        const cat = rec.ownCat || MP.classify(S, rec).cat;
+        const name = rec.payee ? `${incLabel(cat)} · ${rec.payee}` : incLabel(cat);
+        if (!S.incomes.some(x => x.name === name)) S.incomes.push({ id: MP.uid(), name, cat, amount: a, interval: 1, first: rec.date, end: '', mt: Date.now() });
+        rec.ownRef = name;
+        planMsg = ' · kommt jetzt jeden Monat';
+      }
       if (isNew) S.tx.push(rec); else S.tx[S.tx.findIndex(x => x.id === t.id)] = rec;
-      closeSheet(); refresh(); toast(startDay && rec.date < startDay ? 'Gespeichert, zählt aber nicht: liegt vor dem Stichtag' : (isNew ? 'Eingetragen ✓' : 'Gespeichert ✓'));
+      closeSheet(); refresh(); toast(startDay && rec.date < startDay ? 'Gespeichert, zählt aber nicht: liegt vor dem Stichtag' : (isNew ? 'Eingetragen ✓' : 'Gespeichert ✓') + planMsg);
     };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
@@ -488,6 +564,8 @@ function txSheet(t) {
   };
   openSheet(html(sign), bindForm);
 }
+
+function payeeHint(cat) { return (MP.INCOME_TYPES.find(x => x[0] === cat) || MP.INCOME_TYPES[0])[3]; }
 
 function entSheet(kind, idx, preset) {
   const E = ENT[kind]; const isNew = idx < 0;
@@ -509,11 +587,11 @@ function entSheet(kind, idx, preset) {
       const nameKey = kind === 'rules' ? 'word' : 'name';
       if (!out[nameKey]) { toast('Bitte einen Namen eingeben.'); return; }
       if (kind !== 'rules' && kind !== 'categories') { if (!out.id) out.id = MP.uid(); out.mt = Date.now(); }
-      if (!isNew && obj.name && out.name !== obj.name && (kind === 'recurring' || kind === 'debts')) {
+      if (!isNew && obj.name && out.name !== obj.name && (kind === 'recurring' || kind === 'debts' || kind === 'incomes')) {
         S.rules.forEach(r => { if (r.ref === obj.name) r.ref = out.name; }); S.tx.forEach(t => { if (t.ownRef === obj.name) t.ownRef = out.name; });
       }
       if (!isNew && kind === 'categories' && out.name !== obj.name) {
-        S.rules.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); S.tx.forEach(t => { if (t.ownCat === obj.name) t.ownCat = out.name; }); S.recurring.forEach(r => { if (r.cat === obj.name) r.cat = out.name; });
+        S.rules.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); S.tx.forEach(t => { if (t.ownCat === obj.name) t.ownCat = out.name; }); S.recurring.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); (S.incomes || []).forEach(r => { if (r.cat === obj.name) r.cat = out.name; });
       }
       if (isNew) S[kind].push(out); else S[kind][idx] = out;
       closeSheet(); location.hash = '#mehr/' + kind; refresh(); toast('Gespeichert ✓');
@@ -546,12 +624,13 @@ function bind(v, sub) {
   view.onclick = e => {
     const el = e.target.closest('[data-act]'); if (!el) return;
     const a = el.dataset.act, arg = el.dataset.arg;
-    if (el.tagName === 'A' && ['aboNew', 'wishOpen'].includes(a)) e.preventDefault();
+    if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook'].includes(a)) e.preventDefault();
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') location.hash = '#umsaetze'; else route(); }
     if (a === 'entEdit') { const [k, i] = arg.split('|'); entSheet(k, +i); }
     if (a === 'entNew') entSheet(arg, -1);
+    if (a === 'incBook') { const inc = (S.incomes || []).find(x => x.name === arg); if (inc) txSheet({ id: '', date: C.now, payee: inc.name, purpose: '', amount: +inc.amount || '', ownCat: inc.cat, ownRef: inc.name, note: '' }); }
     if (a === 'aboNew') { const [p, amt] = arg.split('|'); location.hash = '#mehr/recurring'; setTimeout(() => entSheet('recurring', -1, { name: p, type: 'Abo', cat: 'Streaming & Abos', amount: +amt }), 50); }
     if (a === 'wishOpen') wishSheet(arg);
     if (a === 'wish') { const what = ''; S.wishlist.push({ id: MP.uid(), what: what || 'Kauf', price: num(ui.price), ts: Date.now() }); ui.price = ''; refresh(); toast('Gemerkt. Morgen entscheidest du.'); }
@@ -695,9 +774,10 @@ function syncInfoText() {
 }
 function setSyncInfo() { const el = $('#syncInfo'); if (el) el.innerHTML = syncInfoText(); }
 function fixShape() {
-  ['tx', 'recurring', 'debts', 'wishlist', 'corrections', 'goals', 'categories', 'rules'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
+  ['tx', 'recurring', 'incomes', 'debts', 'wishlist', 'corrections', 'goals', 'categories', 'rules'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
   if (!S.deleted) S.deleted = {};
   S.settings = { ...MP.emptyState().settings, ...(S.settings || {}), testDate: '' };
+  migrateIncome();
 }
 function applyRemote(data, version, merge) {
   const local = { sync: S.sync, syncStatus: S.syncStatus, cloudDirty: S.cloudDirty, cloudAt: S.cloudAt, welcome: S.welcome };
