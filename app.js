@@ -21,6 +21,8 @@ function load() {
   S = MP.emptyState(); S.welcome = true;
 }
 let applying = false;
+// Sync-Zustand früh anlegen: save() kann schon beim Start (Migration) einen Upload planen
+let pushT = null, pushing = false, pushAgain = false;
 function saveLocal() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern nicht möglich. Bitte Backup exportieren.'); }
 }
@@ -419,7 +421,7 @@ function viewMore(sub) {
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.9.1 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">MoneyPilot v0.9.2 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -763,7 +765,6 @@ async function pull(force) {
   return n;
 }
 // ---------- Gerätesync (PC ↔ iPhone) über die eigene Supabase-Datenbank ----------
-let pushT = null, pushing = false, pushAgain = false;
 function schedulePush() { clearTimeout(pushT); pushT = setTimeout(() => pushNow(false), 1200); }
 function hhmm(ts) { return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }
 function syncInfoText() {
