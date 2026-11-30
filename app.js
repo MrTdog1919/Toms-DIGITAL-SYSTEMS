@@ -1,4 +1,4 @@
-/* MoneyPilot – Oberfläche. Alle Daten bleiben lokal auf dem Gerät (localStorage). */
+/* MoneyPilot – Oberfläche. Daten liegen auf dem Gerät (localStorage) und, mit Sync-Passwort, in deinem eigenen Supabase-Projekt (Gerätesync). */
 {
 const KEY = 'moneypilot.v1';
 const $ = s => document.querySelector(s);
@@ -18,12 +18,22 @@ const num = v => { if (typeof v === 'number') return v; const n = MP.parseAmount
 let S;
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) { S = JSON.parse(raw); return; } } catch (e) { /* privat/gesperrt */ }
-  S = MP.demoState(); S.welcome = true;
+  S = MP.emptyState(); S.welcome = true;
 }
-function save() {
+let applying = false;
+function saveLocal() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern nicht möglich. Bitte Backup exportieren.'); }
 }
+function save() {
+  if (!applying) { S.mt = Date.now(); if (S.sync && S.sync.token && !S.demo) { S.cloudDirty = true; schedulePush(); } }
+  saveLocal();
+}
 load();
+// Keine Beispieldaten mehr: alter Demo-Stand wird durch einen leeren Start ersetzt (Sync-Passwort bleibt)
+if (S.demo) { const tok = S.sync && S.sync.token; S = MP.emptyState(); S.welcome = true; if (tok) S.sync = { token: tok }; saveLocal(); }
+['goals', 'corrections', 'wishlist'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
+if (!S.deleted) S.deleted = {};
+S.settings.testDate = '';
 // Migration: Kategorie "Umbuchung" (zählt nicht als Ein-/Ausgabe) nachrüsten
 if (!S.categories.some(c => c.type === 'transfer')) {
   S.categories.push({ name: 'Umbuchung', type: 'transfer', limit: null, active: true });
@@ -54,6 +64,7 @@ function route() {
 }
 window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
 function refresh() { save(); route(); }
+function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.now(); } }
 
 // ---------- HEUTE ----------
 function viewToday() {
@@ -71,7 +82,7 @@ function viewToday() {
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
     <div class="meter" title="Anteil ausgegeben vs. Monat vergangen"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${(C.monthGone * 100).toFixed(1)}%"></b></div>
-    <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} Tage übrig</span></div>
+    <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig</span></div>
   </section>
   <p class="say">${say}</p>
 
@@ -90,11 +101,22 @@ function viewToday() {
 
   <h2>Budget-Töpfe</h2>
   <div class="list">${C.pots.length ? C.pots.slice().sort((a, b) => b.share - a.share).filter((p, i) => p.spent > 0 || i < 3).map(potHtml).join('') : '<div class="empty">Noch keine Limits. Unter Mehr → Kategorien kannst du Monatslimits setzen.</div>'}</div>
-  ${S.demo ? '<p class="note">Du siehst fiktive Beispieldaten mit Testdatum 15.11.2026. Unter Mehr → Daten kannst du neu starten.</p>' : ''}`;
+  ${goalsHtml()}`;
 }
 function potHtml(p) {
   const cls = p.share > 1 ? 'bad' : p.share > C.monthGone + 0.15 ? 'warn' : '';
   return `<div class="pot"><div class="h"><span>${esc(p.name)}</span><span class="amt">${fm0(p.spent)} / ${fm0(p.limit)}</span></div><div class="bar"><i class="${cls}" style="width:${Math.min(100, p.share * 100).toFixed(1)}%"></i></div>${p.share > 1 ? `<div class="small" style="color:var(--red);margin-top:4px">${fm0(p.spent - p.limit)} über Limit</div>` : ''}</div>`;
+}
+function goalInfo(g) {
+  const left = Math.max(0, (g.target || 0) - (g.saved || 0));
+  let perMonth = null;
+  if (g.due && left > 0) { const months = Math.max(1, (+g.due.slice(0, 4) - +C.now.slice(0, 4)) * 12 + (+g.due.slice(5, 7) - +C.now.slice(5, 7))); perMonth = left / months; }
+  return { left, perMonth, share: g.target ? Math.min(1, (g.saved || 0) / g.target) : 0 };
+}
+function goalsHtml() {
+  const gs = S.goals || [];
+  if (!gs.length) return '';
+  return `<h2>Sparziele</h2><div class="list">${gs.map((g, i) => { const x = goalInfo(g); return `<button class="pot li" style="display:block" data-act="entEdit" data-arg="goals|${i}"><div class="h"><span>${esc(g.name)}</span><span class="amt">${fm0(g.saved)} / ${fm0(g.target)}</span></div><div class="bar"><i class="${x.share >= 1 ? '' : ''}" style="width:${(x.share * 100).toFixed(1)}%;${x.share >= 1 ? 'background:var(--green)' : ''}"></i></div><div class="small mut" style="margin-top:4px">${x.left <= 0 ? 'Geschafft 🎉' : x.perMonth ? `Noch ${fm0(x.left)} · ca. ${fm0(x.perMonth)} pro Monat bis ${dDE(g.due)}` : `Noch ${fm0(x.left)}`}</div></button>`; }).join('')}</div>`;
 }
 function verdictHtml() {
   const v = MP.buyCheck(C, num(ui.price));
@@ -127,17 +149,18 @@ function todoList() {
 }
 
 // ---------- UMSÄTZE ----------
-function viewTx(sub) {
-  if (sub === 'hinweis') ui.filter = 'hinweis';
-  const m = ui.month || C.cur;
-  const e = MP.monthEnd(m);
-  let list = C.tx.filter(t => t.date >= m && t.date <= e);
-  const inc = list.filter(t => t.amount > 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
-  const exp = -list.filter(t => t.amount < 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
+function txList() {
+  const m = ui.month || C.cur, e = MP.monthEnd(m);
+  const q = (ui.q || '').trim().toLowerCase();
+  let list = q ? C.tx.filter(t => [t.payee, t.purpose, t.cat, t.note, String(t.amount).replace('.', ',')].join(' ').toLowerCase().includes(q)) : C.tx.filter(t => t.date >= m && t.date <= e);
   if (ui.filter === 'hinweis') list = C.tx.filter(t => t.hint);
   if (ui.filter === 'aus') list = list.filter(t => t.amount < 0 && !t.transfer);
   if (ui.filter === 'ein') list = list.filter(t => t.amount > 0 && !t.transfer);
   if (ui.filter === 'umb') list = list.filter(t => t.transfer);
+  if (ui.cat) list = list.filter(t => t.cat === ui.cat);
+  return list;
+}
+function txRows(list) {
   let lastDay = '', rows = '';
   list.forEach(t => {
     if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
@@ -145,12 +168,36 @@ function viewTx(sub) {
     rows += `<button class="li${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}</span></span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}<span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
   });
   if (rows) rows += '</div>';
+  if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
+  return rows || `<div class="list"><div class="empty">${ui.q ? 'Nichts gefunden.' : 'Keine Umsätze. Tippe auf + oder importiere einen Kontoauszug.'}</div></div>`;
+}
+function catBreakdown(m) {
+  const e = MP.monthEnd(m), by = new Map();
+  C.tx.filter(t => t.date >= m && t.date <= e && t.amount < 0 && !t.transfer).forEach(t => by.set(t.cat, (by.get(t.cat) || 0) - t.amount));
+  const arr = [...by.entries()].sort((a, b) => b[1] - a[1]);
+  if (!arr.length) return '';
+  const max = arr[0][1], top = arr.slice(0, 6), rest = arr.slice(6).reduce((a, x) => a + x[1], 0);
+  return `<details class="card" ${ui.catOpen ? 'open' : ''} id="catBox"><summary><b>Wohin ging das Geld?</b> <span class="small mut">Top ${top.length}${rest ? ` · Rest ${fm0(rest)}` : ''}</span></summary>
+    <div style="margin-top:10px">${top.map(([c, v]) => `<button class="catrow${ui.cat === c ? ' on' : ''}" data-act="catPick" data-arg="${esc(c)}"><span class="h"><span>${esc(c)}</span><span class="amt">${fm0(v)}</span></span><span class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></button>`).join('')}</div>
+    <p class="note">Antippen zeigt nur diese Kategorie.</p></details>`;
+}
+function viewTx(sub) {
+  if (sub === 'hinweis') ui.filter = 'hinweis';
+  const m = ui.month || C.cur;
+  const e = MP.monthEnd(m);
+  const mlist = C.tx.filter(t => t.date >= m && t.date <= e);
+  const inc = mlist.filter(t => t.amount > 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
+  const exp = -mlist.filter(t => t.amount < 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
+  const rows = txRows(txList());
   return `
   <h1>Umsätze</h1>
+  <input id="txQ" class="search" type="search" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
   ${ui.filter === 'hinweis' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
-  <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div><span>Saldo</span><b>${fm0(inc - exp)}</b></div></div>`}
+  <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div><span>Saldo</span><b>${fm0(inc - exp)}</b></div></div>
+  ${catBreakdown(m)}`}
   <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Mit Hinweis']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
-  ${rows || '<div class="list"><div class="empty">Keine Umsätze. Tippe auf + oder importiere einen Kontoauszug.</div></div>'}`;
+  ${ui.cat ? `<p class="small"><span class="chip">${esc(ui.cat)}</span> <button class="linkbtn" data-act="catPick" data-arg="">Filter aufheben</button></p>` : ''}
+  <div id="txRows">${rows}</div>`;
 }
 
 // ---------- IMPORT ----------
@@ -211,6 +258,12 @@ const ENT = {
     line: r => [r.word, r.cat + (r.ref ? ' · ' + r.ref : ''), ''],
     blank: () => ({ word: '', cat: 'Sonstige Ausgaben', ref: '' }),
   },
+  goals: {
+    title: 'Sparziele', hint: 'Ein Ziel, ein Betrag. Trag ein, was du schon zurückgelegt hast. MoneyPilot rechnet aus, wie viel pro Monat nötig ist.',
+    fields: () => [['name', 'Wofür?', 'text'], ['target', 'Zielbetrag (€)', 'money'], ['saved', 'Schon gespart (€)', 'money'], ['due', 'Bis wann? (optional)', 'date']],
+    line: g => { const x = goalInfo(g); return [g.name, x.left <= 0 ? 'Geschafft' : x.perMonth ? `ca. ${fm0(x.perMonth)} pro Monat` : `noch ${fm0(x.left)}`, `${fm0(g.saved)} / ${fm0(g.target)}`]; },
+    blank: () => ({ name: '', target: 0, saved: 0, due: '' }),
+  },
   categories: {
     title: 'Kategorien', hint: 'Limit = dein Monatsbudget für diese Kategorie. Es erscheint als Topf auf „Heute“.',
     fields: () => [['name', 'Name', 'text'], ['type', 'Art', 'select', [['out', 'Ausgabe'], ['in', 'Einnahme'], ['transfer', 'Umbuchung (zählt nicht)']]], ['limit', 'Monatslimit (€, optional)', 'money'], ['active', 'Aktiv', 'select', [['true', 'Ja'], ['false', 'Nein']]]],
@@ -236,9 +289,8 @@ function viewMore(sub) {
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Einstellungen</h1>
     <form id="setForm" class="card">
       <label class="f"><span>Kontostand am Stichtag (€)</span><input name="startBalance" inputmode="decimal" value="${esc(String(st.startBalance).replace('.', ','))}"><small>Wie viel war am Stichtag auf dem Konto?</small></label>
-      <label class="f"><span>Stichtag</span><input type="date" name="startDate" value="${esc(st.startDate)}"><small>Ab diesem Monat rechnet MoneyPilot. Am besten ein Monatserster.</small></label>
+      <label class="f"><span>Stichtag</span><input type="date" name="startDate" value="${esc(st.startDate)}"><small>Ab diesem Tag zählen Umsätze für den Kontostand.</small></label>
       <label class="f"><span>Sicherheitspuffer (€)</span><input name="buffer" inputmode="decimal" value="${esc(String(st.buffer).replace('.', ','))}"><small>Darunter springt die Ampel auf Gelb.</small></label>
-      <label class="f"><span>Testdatum (leer = heute)</span><input type="date" name="testDate" value="${esc(st.testDate)}"><small>Nur zum Ausprobieren.</small></label>
       <button class="btn full">Speichern</button>
     </form>
     <h2>Kontostand stimmt nicht?</h2>
@@ -250,17 +302,19 @@ function viewMore(sub) {
   if (sub === 'bank') {
     const sy = S.sync || {};
     const st = S.syncStatus || [];
-    return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Bankabruf</h1>
+    return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Sync & Bankabruf</h1>
+    <div class="card"><b>Gerätesync (PC ↔ iPhone)</b><p class="small mut" id="syncInfo" style="margin:4px 0 0">${syncInfoText()}</p></div>
+    <p class="mut small">Mit demselben Sync-Passwort auf allen Geräten siehst du überall dieselben Daten. Änderungen kommen nach wenigen Sekunden auf dem anderen Gerät an.</p>
     <p class="mut small">MoneyPilot holt deine Umsätze zweimal täglich (6 und 18 Uhr) automatisch über die offizielle Bankschnittstelle (Enable Banking). Beim Öffnen der App kommen sie hier an.</p>
     <form id="tokForm" class="card">
-      <label class="f"><span>Sync-Passwort</span><input name="token" type="password" autocomplete="off" value="${esc(sy.token || '')}"><small>Dasselbe Passwort, das du bei Supabase als MP_TOKEN eingetragen hast.</small></label>
+      <label class="f"><span>Sync-Passwort</span><input name="token" type="password" autocomplete="off" value="${esc(sy.token || '')}"><small>Dasselbe Passwort wie bei Supabase (MP_TOKEN). Auf jedem Gerät gleich.</small></label>
       <button class="btn sec full">Speichern</button>
     </form>
     ${sy.token ? `<h2>Verbundene Banken</h2>
     <div class="list">${st.length ? st.map(b => `<div class="li"><span class="dot ${b.last_error ? 'bad' : 'ok'}"></span><span class="main"><span class="t">${esc(b.bank)}</span><span class="s">${b.last_error ? esc(b.last_error) : `Zuletzt: ${b.last_sync ? new Date(b.last_sync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie'} · gültig bis ${b.valid_until ? dDE(b.valid_until.slice(0, 10)) : '?'}`}</span></span><button class="btn sec" data-act="bankOff" data-arg="${esc(b.bank)}">Trennen</button></div>`).join('') : '<div class="empty">Noch keine Bank verbunden.</div>'}</div>
     <div class="acts"><button class="btn sec" data-act="syncNow">Jetzt abrufen</button></div>
     <h2>Bank verbinden</h2>
-    ${S.demo ? '<div class="card small">Du nutzt noch Beispieldaten. Bitte zuerst unter Mehr → Daten „Neu einrichten“.</div>' : `<div class="card" id="bankBox">
+    ${S.welcome ? '<div class="card small">Bitte zuerst einrichten (Willkommen-Fenster) oder Daten vom anderen Gerät holen.</div>' : `<div class="card" id="bankBox">
       <label class="f"><span>Bank suchen</span><input id="bankQ" placeholder="z. B. Sparda, Revolut" autocomplete="off"></label>
       <div id="bankList" class="small mut">Tippe einen Namen ein.</div>
       <p class="note">Du wirst zu deiner Bank weitergeleitet und bestätigst dort den Lesezugriff. MoneyPilot sieht nie dein Bank-Passwort.</p>
@@ -271,16 +325,16 @@ function viewMore(sub) {
     <div class="card"><p><b>Deine Daten liegen nur auf diesem Gerät.</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
       <div class="acts"><button class="btn" data-act="export">Backup speichern</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
-      <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button><button class="btn sec" data-act="demo">Beispieldaten laden</button></div></div>`;
+      <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
   }
-  const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
-    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Bankabruf', S.sync && S.sync.token ? `${(S.syncStatus || []).length} Bank(en) verbunden` : 'Umsätze automatisch holen'], ['daten', 'Daten', 'Backup, neu starten']];
+  const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
+    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
   const last = C.months.slice(-4).reverse();
   return `<h1>Mehr</h1><div class="list">${items.map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.6 · Daten bleiben auf deinem Gerät.</p>`;
+  <p class="note">MoneyPilot v0.7 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -334,13 +388,13 @@ function txSheet(t) {
       const f = Object.fromEntries(new FormData(e.target));
       const a = Math.abs(num(f.amount));
       if (!a) { toast('Bitte einen Betrag eingeben.'); return; }
-      const rec = { id: t.id || MP.uid(), date: f.date || C.now, payee: f.payee.trim(), purpose: t.purpose || '', amount: MP.round2(a * sign), ownCat: f.ownCat, ownRef: f.ownRef, note: f.note.trim() };
+      const rec = { ...(isNew ? {} : t), id: t.id || MP.uid(), date: f.date || C.now, payee: f.payee.trim(), purpose: t.purpose || '', amount: MP.round2(a * sign), ownCat: f.ownCat, ownRef: f.ownRef, note: f.note.trim(), mt: Date.now() };
       if (isNew) S.tx.push(rec); else S.tx[S.tx.findIndex(x => x.id === t.id)] = rec;
       closeSheet(); refresh(); toast(isNew ? 'Eingetragen ✓' : 'Gespeichert ✓');
     };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
-      if (del.dataset.sure) { S.tx = S.tx.filter(x => x.id !== t.id); closeSheet(); refresh(); toast('Gelöscht'); }
+      if (del.dataset.sure) { S.tx = S.tx.filter(x => x.id !== t.id); tomb(t.id); closeSheet(); refresh(); toast('Gelöscht'); }
       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
     };
   };
@@ -366,7 +420,7 @@ function entSheet(kind, idx, preset) {
       });
       const nameKey = kind === 'rules' ? 'word' : 'name';
       if (!out[nameKey]) { toast('Bitte einen Namen eingeben.'); return; }
-      if (kind !== 'rules' && kind !== 'categories' && !out.id) out.id = MP.uid();
+      if (kind !== 'rules' && kind !== 'categories') { if (!out.id) out.id = MP.uid(); out.mt = Date.now(); }
       if (!isNew && obj.name && out.name !== obj.name && (kind === 'recurring' || kind === 'debts')) {
         S.rules.forEach(r => { if (r.ref === obj.name) r.ref = out.name; }); S.tx.forEach(t => { if (t.ownRef === obj.name) t.ownRef = out.name; });
       }
@@ -378,7 +432,7 @@ function entSheet(kind, idx, preset) {
     };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
-      if (del.dataset.sure) { S[kind].splice(idx, 1); closeSheet(); refresh(); toast('Gelöscht'); }
+      if (del.dataset.sure) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); closeSheet(); refresh(); toast('Gelöscht'); }
       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
     };
     const up = root.querySelector('[data-up]');
@@ -393,8 +447,8 @@ function wishSheet(id) {
   openSheet(`<h2>${esc(w.what || 'Merkliste')}</h2><p>${fm(w.price)} · gemerkt am ${new Date(w.ts).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</p>
     <p class="mut">${ready ? 'Die 24 Stunden sind um.' : 'Noch nicht 24 Stunden vergangen.'} Stand heute: <b>${v ? { ja: 'Ja', knapp: 'Knapp', nein: 'Nein' }[v.verdict] : ''}</b>.</p>
     <div class="acts"><button class="btn sec" data-w="drop">Brauch ich nicht</button><button class="btn" data-w="buy">Gekauft – eintragen</button></div>`, root => {
-    root.querySelector('[data-w=drop]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); closeSheet(); refresh(); toast(`${fm0(w.price)} gespart 💪`); };
-    root.querySelector('[data-w=buy]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); save(); closeSheet(); txSheet({ id: '', date: C.now, payee: w.what || '', purpose: '', amount: -w.price, ownCat: '', ownRef: '', note: '' }); };
+    root.querySelector('[data-w=drop]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); closeSheet(); refresh(); toast(`${fm0(w.price)} gespart 💪`); };
+    root.querySelector('[data-w=buy]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); save(); closeSheet(); txSheet({ id: '', date: C.now, payee: w.what || '', purpose: '', amount: -w.price, ownCat: '', ownRef: '', note: '' }); };
   });
 }
 
@@ -424,6 +478,7 @@ function bind(v, sub) {
       api('disconnect', { bank: arg }).then(() => syncStatus(true)).then(() => { route(); toast('Getrennt'); }).catch(err => toast(err.message));
     }
     if (a === 'syncNow') { el.disabled = true; el.textContent = 'Rufe ab …'; api('run', {}).then(() => pull(true)).then(n => { toast(n ? `${n} neue Umsätze ✓` : 'Nichts Neues'); }).catch(err => toast(err.message)).finally(() => route()); }
+    if (a === 'catPick') { ui.cat = ui.cat === arg ? '' : arg; ui.catOpen = true; route(); }
     if (a === 'impCancel') { ui.imp = null; route(); }
     if (a === 'impGo') {
       const n = ui.impFresh.length;
@@ -441,13 +496,16 @@ function bind(v, sub) {
     if (a === 'resetAsk') { $('#resetActs').innerHTML = '<button class="btn dang" data-act="reset">Ja, alles löschen</button><button class="btn sec" data-act="resetNo">Abbrechen</button>'; }
     if (a === 'resetNo') route();
     if (a === 'reset') { setupSheet(); return; }
-    if (a === 'resetOld') { const keep = { categories: S.categories, rules: S.rules, sync: S.sync ? { token: S.sync.token } : undefined, syncStatus: S.syncStatus }; S = { ...MP.emptyState(), ...keep }; S.settings.startDate = C.cur.slice(0, 8) + '01'; S.settings.testDate = ''; ui = { month: null, filter: 'alle', price: '', imp: null }; location.hash = '#mehr/einstellungen'; refresh(); toast('Leer gestartet. Trag deinen Kontostand ein.'); }
-    if (a === 'demo') { S = MP.demoState(); ui.month = null; location.hash = '#heute'; refresh(); }
   };
   if (v === 'heute' || !VIEWS[v]) {
     const inp = $('#price');
     inp.oninput = () => { ui.price = inp.value; $('#verdict').innerHTML = verdictHtml(); };
     $('#buyForm').onsubmit = e => { e.preventDefault(); inp.blur(); };
+  }
+  if (v === 'umsaetze') {
+    const q = $('#txQ');
+    if (q) q.oninput = () => { ui.q = q.value; $('#txRows').innerHTML = txRows(txList()); };
+    const cb = $('#catBox'); if (cb) cb.ontoggle = () => { ui.catOpen = cb.open; };
   }
   if (v === 'import') {
     const f = $('#csvFile');
@@ -465,17 +523,17 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'einstellungen') {
     $('#setForm').onsubmit = e => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      S.settings = { startBalance: num(f.startBalance), startDate: f.startDate ? MP.monthStart(f.startDate) : '', buffer: num(f.buffer), testDate: f.testDate };
+      S.settings = { startBalance: num(f.startBalance), startDate: f.startDate || '', buffer: num(f.buffer), testDate: '' };
       refresh(); toast('Gespeichert ✓');
     };
     $('#corrForm').onsubmit = e => {
       e.preventDefault(); const real = new FormData(e.target).get('real'); if (!real) return;
       const diff = MP.round2(num(real) - C.M.close); if (!diff) { toast('Stimmt schon.'); return; }
-      S.corrections.push({ month: C.now, amount: diff, note: 'Abgleich Kontostand' }); refresh(); toast(`Korrektur ${fm(diff)} gebucht`);
+      S.corrections.push({ id: MP.uid(), month: C.now, amount: diff, note: 'Abgleich Kontostand' }); refresh(); toast(`Korrektur ${fm(diff)} gebucht`);
     };
   }
   if (v === 'mehr' && sub === 'bank') {
-    $('#tokForm').onsubmit = async e => { e.preventDefault(); S.sync = { ...(S.sync || {}), token: new FormData(e.target).get('token').trim() }; save(); await syncStatus(true); route(); };
+    $('#tokForm').onsubmit = async e => { e.preventDefault(); S.sync = { ...(S.sync || {}), token: new FormData(e.target).get('token').trim() }; saveLocal(); await syncStatus(true); await pollCloud(true); route(); toast('Gespeichert ✓'); };
     const q = $('#bankQ');
     if (q) q.oninput = async () => {
       const term = q.value.trim().toLowerCase(); const box = $('#bankList');
@@ -489,7 +547,7 @@ function bind(v, sub) {
   }
   if (v === 'mehr' && sub === 'daten') {
     $('#jsonFile').onchange = async e => {
-      try { const d = JSON.parse(await e.target.files[0].text()); if (!d.tx || !d.settings) throw 0; S = d; refresh(); toast('Backup geladen ✓'); }
+      try { const d = JSON.parse(await e.target.files[0].text()); if (!d.tx || !d.settings) throw 0; const local = { sync: S.sync, syncStatus: S.syncStatus, cloudVer: S.cloudVer }; S = { ...MP.emptyState(), ...MP.sharedPart(d), ...local, resetAt: Date.now() }; S.demo = false; refresh(); pushNow(true); toast('Backup geladen ✓'); }
       catch (err) { toast('Das ist kein MoneyPilot-Backup.'); }
     };
   }
@@ -498,12 +556,13 @@ $('#addBtn').onclick = () => txSheet(null);
 
 // ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
 const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
-async function api(route, body) {
+async function api(route, body, raw) {
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');
   let r;
   try { r = await fetch(`${SYNC_URL}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mp-token': tok }, body: JSON.stringify(body || {}) }); }
   catch (e) { throw new Error('Keine Verbindung zum Server.'); }
   const d = await r.json().catch(() => ({}));
+  if (raw) return { ...d, status: r.status };
   if (!r.ok || d.ok === false) throw new Error(d.error || `Serverfehler ${r.status}`);
   return d;
 }
@@ -512,7 +571,7 @@ async function syncStatus(force) {
   try { S.syncStatus = (await api('status')).banks; save(); } catch (e) { if (force) toast(e.message); }
 }
 async function pull(force) {
-  if (!S.sync || !S.sync.token || S.demo) return 0;
+  if (!S.sync || !S.sync.token || S.demo || S.welcome) return 0;
   if (!force && S.sync.lastPull && Date.now() - S.sync.lastPull < 30 * 60e3) return 0;
   const d = await api('tx', { since: S.sync.since || null });
   const have = new Set(S.tx.map(t => t.bankId).filter(Boolean));
@@ -523,7 +582,7 @@ async function pull(force) {
     const t = { date: b.booking_date, amount: +b.amount, payee: b.payee || '', purpose: b.purpose || '', acct: b.account_uid || '' };
     const twin = keys.get(MP.dupKey(t));
     if (twin) { twin.bankId = b.id; twin.acct = t.acct; keys.delete(MP.dupKey(t)); return; }
-    S.tx.push({ id: MP.uid(), bankId: b.id, ...t, ownCat: '', ownRef: '', note: '' }); n++;
+    S.tx.push({ id: 'b_' + b.id, bankId: b.id, ...t, ownCat: '', ownRef: '', note: '' }); n++;
   });
   if (d.tx && d.tx.length) S.sync.since = d.tx[d.tx.length - 1].created_at;
   S.sync.lastPull = Date.now();
@@ -531,6 +590,72 @@ async function pull(force) {
   save();
   return n;
 }
+// ---------- Gerätesync (PC ↔ iPhone) über die eigene Supabase-Datenbank ----------
+let pushT = null, pushing = false, pushAgain = false;
+function schedulePush() { clearTimeout(pushT); pushT = setTimeout(() => pushNow(false), 1200); }
+function hhmm(ts) { return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }
+function syncInfoText() {
+  if (!S.sync || !S.sync.token) return 'Aus. Trag unten das Sync-Passwort ein.';
+  if (S.cloudErr) return `Problem: ${esc(S.cloudErr)}`;
+  if (S.cloudDirty) return 'Änderungen werden gesendet …';
+  return S.cloudAt ? `An ✓ · zuletzt abgeglichen um ${hhmm(S.cloudAt)} Uhr` : 'An ✓ · gleiche gleich ab …';
+}
+function setSyncInfo() { const el = $('#syncInfo'); if (el) el.innerHTML = syncInfoText(); }
+function fixShape() {
+  ['tx', 'recurring', 'debts', 'wishlist', 'corrections', 'goals', 'categories', 'rules'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
+  if (!S.deleted) S.deleted = {};
+  S.settings = { ...MP.emptyState().settings, ...(S.settings || {}), testDate: '' };
+}
+function applyRemote(data, version, merge) {
+  const local = { sync: S.sync, syncStatus: S.syncStatus, cloudDirty: S.cloudDirty, cloudAt: S.cloudAt, welcome: S.welcome };
+  const shared = data ? (merge ? MP.mergeState(MP.sharedPart(S), data) : data) : MP.sharedPart(S);
+  applying = true;
+  S = { ...shared, ...local, cloudVer: version };
+  fixShape(); S.demo = false;
+  saveLocal(); applying = false;
+}
+async function pushNow(force) {
+  if (!S.sync || !S.sync.token || S.demo || S.welcome) return;
+  if (pushing) { pushAgain = true; return; }
+  pushing = true; clearTimeout(pushT);
+  try {
+    for (let i = 0; i < 3; i++) {
+      const r = await api('state-put', { data: MP.sharedPart(S), base: S.cloudVer || 0, force: !!force }, true);
+      if (r.ok) { S.cloudVer = r.version; S.cloudDirty = false; S.cloudAt = Date.now(); S.cloudErr = ''; saveLocal(); break; }
+      if (r.conflict) { applyRemote(r.data, r.version, true); if (!r.data) S.cloudVer = r.version; continue; }
+      throw new Error(r.error || `Serverfehler ${r.status}`);
+    }
+  } catch (e) { S.cloudErr = e.message; saveLocal(); }
+  finally { pushing = false; setSyncInfo(); if (pushAgain) { pushAgain = false; pushNow(false); } }
+}
+const busy = () => { const a = document.activeElement; return a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
+async function pollCloud(force) {
+  if (!S.sync || !S.sync.token || S.demo || pushing) return;
+  if (!force && (busy() || (!$('#sheet').hidden && !S.welcome))) return; // nicht stören, während du tippst
+  let d;
+  try { d = await api('state-get', { since: S.welcome ? 0 : (S.cloudVer || 0) }); }
+  catch (e) { S.cloudErr = e.message; setSyncInfo(); if (force) toast(e.message); return false; }
+  S.cloudErr = '';
+  if (d.data) {
+    if (S.welcome) { applyRemote(d.data, d.version, false); S.welcome = false; saveLocal(); closeSheet(); toast('Daten vom anderen Gerät übernommen ✓'); }
+    else if (S.cloudDirty || !S.cloudVer) { applyRemote(d.data, d.version, true); S.cloudDirty = true; pushNow(false); }
+    else applyRemote(d.data, d.version, false);
+    S.cloudAt = Date.now(); saveLocal(); route();
+    return true;
+  }
+  if (S.welcome) return false;
+  if (d.version < (S.cloudVer || 0)) { S.cloudVer = d.version; S.cloudDirty = true; }
+  if (!d.version || S.cloudDirty) await pushNow(false);
+  S.cloudAt = Date.now(); saveLocal(); setSyncInfo();
+  return true;
+}
+setInterval(() => { if (document.visibilityState === 'visible') pollCloud(false); }, 15000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { pollCloud(false); pull(false).then(n => { if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } }).catch(() => { }); }
+  else if (S.cloudDirty) pushNow(false);
+});
+window.addEventListener('focus', () => pollCloud(false));
+
 async function boot() {
   const qs = new URLSearchParams(location.search);
   if (qs.get('code') && qs.get('state')) {
@@ -541,6 +666,7 @@ async function boot() {
     return;
   }
   if (qs.get('error')) { history.replaceState(null, '', location.pathname + '#mehr/bank'); route(); toast('Freigabe bei der Bank abgebrochen.'); return; }
+  await pollCloud(false);
   try { await syncStatus(); const n = await pull(false); if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } } catch (e) { /* offline: später */ }
 }
 
@@ -549,10 +675,25 @@ function welcome() {
   openSheet(`<h2>Willkommen bei MoneyPilot 👋</h2>
     <p>Dein Geld auf einen Blick, ohne Tabellen:</p>
     <ul class="small"><li><b>Tagesbudget:</b> so viel kannst du heute ausgeben.</li><li><b>Kaufcheck:</b> Ja, Knapp oder Nein in Sekunden.</li><li><b>Zu erledigen:</b> nur das, was wirklich ansteht.</li></ul>
-    <p class="mut small">Deine Daten bleiben auf diesem Gerät.</p>
-    <div class="acts"><button class="btn sec" data-w="demo">Erst mal ansehen</button><button class="btn" data-w="setup">Jetzt einrichten</button></div>`, root => {
-    root.querySelector('[data-w=demo]').onclick = () => { S.welcome = false; save(); closeSheet(); route(); toast('Du siehst Beispieldaten. Einrichten: Mehr → Daten.'); };
+    <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Neu einrichten</button><button class="btn sec" data-w="link">Schon auf einem anderen Gerät eingerichtet</button></div>`, root => {
     root.querySelector('[data-w=setup]').onclick = () => setupSheet();
+    root.querySelector('[data-w=link]').onclick = () => linkSheet();
+  });
+}
+function linkSheet() {
+  openSheet(`<h2>Mit anderem Gerät verbinden</h2>
+    <form id="linkForm" autocomplete="off">
+      <label class="f"><span>Sync-Passwort</span><input name="token" type="password" required><small>Dasselbe wie auf dem anderen Gerät (Mehr → Sync & Bankabruf).</small></label>
+      <button class="btn full">Daten holen</button>
+    </form>`, root => {
+    root.querySelector('#linkForm').onsubmit = async e => {
+      e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Hole Daten …';
+      S.sync = { token: new FormData(e.target).get('token').trim() }; saveLocal();
+      const ok = await pollCloud(true);
+      if (ok === true) { await syncStatus(); route(); return; }
+      b.disabled = false; b.textContent = 'Daten holen';
+      if (ok === false && !S.cloudErr) toast('Auf dem Server liegen noch keine Daten. Erst am anderen Gerät das Sync-Passwort eintragen.');
+    };
   });
 }
 function setupSheet() {
@@ -564,10 +705,10 @@ function setupSheet() {
     </form>`, root => {
     root.querySelector('#setupForm').onsubmit = e => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      const keep = { categories: S.categories, rules: S.rules, sync: S.sync && S.sync.token ? { token: S.sync.token } : undefined, syncStatus: S.syncStatus };
-      S = { ...MP.emptyState(), ...keep };
+      const keep = { categories: S.categories, rules: S.rules, goals: S.goals || [], sync: S.sync && S.sync.token ? { token: S.sync.token } : undefined, syncStatus: S.syncStatus };
+      S = { ...MP.emptyState(), ...keep, cloudVer: S.cloudVer, resetAt: Date.now() };
       S.settings = { startBalance: num(f.bal), startDate: MP.localToday(), buffer: num(f.buf), testDate: '' };
-      save(); closeSheet(); ui.month = null; location.hash = '#heute'; route();
+      save(); pushNow(true); closeSheet(); ui.month = null; location.hash = '#heute'; route();
       toast('Fertig! Tipp: Fixkosten unter Mehr eintragen.');
     };
   });

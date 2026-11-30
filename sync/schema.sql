@@ -11,3 +11,13 @@ insert into public.mp_config(key, value) values ('cron_key', encode(extensions.g
 -- Zeitplan: 05:00 und 17:00 UTC → Funktion mp-sync/run mit internem cron_key
 -- select cron.schedule('mp-sync-morgens', '0 5 * * *', 'select public.mp_trigger_sync()');
 -- select cron.schedule('mp-sync-abends', '0 17 * * *', 'select public.mp_trigger_sync()');
+
+-- Gerätesync (PC ↔ iPhone): ein Datensatz mit dem kompletten App-Stand
+create table if not exists public.mp_state(
+  id int primary key default 1 check (id = 1),
+  data jsonb,
+  version bigint not null default 0,
+  updated_at timestamptz not null default now()
+);
+alter table public.mp_state enable row level security;
+revoke all on public.mp_state from anon, authenticated;

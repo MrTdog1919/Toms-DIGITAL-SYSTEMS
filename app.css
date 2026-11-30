@@ -109,3 +109,10 @@ table.prev td,table.prev th{padding:6px 8px;border-bottom:1px solid var(--line);
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + var(--safeB));z-index:30;background:#151A22;color:#F1F4F7;padding:10px 16px;border-radius:12px;font-size:15px;max-width:90vw}
 .note{font-size:13px;color:var(--mut);margin-top:8px}
 .li.muted .t,.li.muted .amt{color:var(--mut)}
+.search{width:100%;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:16px;min-height:44px;margin-bottom:12px}
+.catrow{display:block;width:100%;background:none;border:0;padding:6px 0;text-align:left;cursor:pointer}
+.catrow .h{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.catrow .bar{display:block}
+.catrow.on .h{color:var(--accInk);font-weight:650}
+details.card summary{cursor:pointer;list-style-position:inside}
+.linkbtn{background:none;border:0;color:var(--accInk);cursor:pointer;padding:4px;font-size:13px;text-decoration:underline}

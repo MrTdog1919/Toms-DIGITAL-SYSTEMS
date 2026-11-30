@@ -17,6 +17,8 @@
 //   /status  {}                   → verbundene Banken, Gültigkeit, letzter Abruf
 //   /health  {}                   → Prüfung: Secrets gesetzt? Enable Banking erreichbar?
 //   /disconnect {bank}            → Verbindung zu einer Bank trennen
+//   /state-get {since}            → App-Stand für Gerätesync (nur wenn neuer als since)
+//   /state-put {data, base, force} → App-Stand speichern (409, wenn ein anderes Gerät neuer ist)
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const EB = "https://api.enablebanking.com";
@@ -174,6 +176,29 @@ Deno.serve(async req => {
       if (body.since) q = q.gt("created_at", body.since);
       const { data, error } = await q; if (error) throw error;
       return json({ ok: true, tx: data });
+    }
+    if (route === "state-get") {
+      const { data, error } = await db.from("mp_state").select("data,version,updated_at").eq("id", 1).maybeSingle();
+      if (error) throw error;
+      const v = Number(data?.version || 0);
+      if (!data || v <= Number(body.since || 0)) return json({ ok: true, version: v, data: null });
+      return json({ ok: true, version: v, data: data.data, updated_at: data.updated_at });
+    }
+    if (route === "state-put") {
+      if (!body.data || typeof body.data !== "object") return json({ ok: false, error: "Keine Daten" }, 400);
+      if (JSON.stringify(body.data).length > 5_000_000) return json({ ok: false, error: "Daten zu groß" }, 413);
+      const { data: cur, error } = await db.from("mp_state").select("data,version").eq("id", 1).maybeSingle();
+      if (error) throw error;
+      const v = Number(cur?.version || 0);
+      if (!body.force && Number(body.base || 0) !== v) return json({ ok: false, conflict: true, version: v, data: cur?.data || null }, 409);
+      const row = { id: 1, data: body.data, version: v + 1, updated_at: new Date().toISOString() };
+      if (!cur) { const r = await db.from("mp_state").insert(row); if (r.error) return json({ ok: false, conflict: true, version: v, data: null }, 409); }
+      else {
+        const r = await db.from("mp_state").update(row).eq("id", 1).eq("version", v).select("version");
+        if (r.error) throw r.error;
+        if (!r.data?.length) { const { data: n } = await db.from("mp_state").select("data,version").eq("id", 1).maybeSingle(); return json({ ok: false, conflict: true, version: n?.version || 0, data: n?.data || null }, 409); }
+      }
+      return json({ ok: true, version: v + 1 });
     }
     if (route === "status") {
       const { data } = await db.from("mp_session").select("bank,account_names,valid_until,last_sync,last_error").order("bank");

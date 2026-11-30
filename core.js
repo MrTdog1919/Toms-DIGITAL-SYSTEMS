@@ -53,7 +53,7 @@ const MP = (() => {
       settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '' },
       categories: CATS.map(c => ({ ...c })),
       rules: RULES.map(r => ({ ...r })),
-      recurring: [], debts: [], tx: [], corrections: [], wishlist: [],
+      recurring: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], deleted: {},
     };
   }
 
@@ -306,6 +306,47 @@ const MP = (() => {
   }
   const dupKey = t => `${t.date}|${round2(+t.amount)}|${(t.payee || '').trim().toLowerCase()}`;
 
-  return { iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  // ---------- Gerätesync: zwei Stände zusammenführen ----------
+  // Nur diese Felder bleiben auf dem Gerät (nicht hochladen):
+  const LOCAL_ONLY = ['sync', 'syncStatus', 'welcome', 'cloudVer', 'cloudDirty', 'cloudAt', 'cloudErr', 'demo'];
+  function sharedPart(state) {
+    const out = {};
+    Object.keys(state).forEach(k => { if (!LOCAL_ONLY.includes(k)) out[k] = state[k]; });
+    return out;
+  }
+  const LISTS = ['tx', 'recurring', 'debts', 'wishlist', 'corrections', 'goals'];
+  // local/remote = geteilte Teile. Ergebnis = zusammengeführter geteilter Stand.
+  function mergeState(local, remote) {
+    if (!remote) return local;
+    if (!local) return remote;
+    if ((remote.resetAt || 0) > (local.resetAt || 0)) return remote;
+    if ((local.resetAt || 0) > (remote.resetAt || 0)) return local;
+    const newer = (local.mt || 0) > (remote.mt || 0) ? local : remote;
+    const out = { ...newer };
+    const deleted = { ...(remote.deleted || {}), ...(local.deleted || {}) };
+    const cutoff = Date.now() - 120 * 864e5;
+    Object.keys(deleted).forEach(k => { if (deleted[k] < cutoff) delete deleted[k]; });
+    out.deleted = deleted;
+    const key = x => (x && x.id) || JSON.stringify(x);
+    LISTS.forEach(name => {
+      const a = remote[name] || [], b = local[name] || [];
+      if (!a.length && !b.length && !(name in newer)) return;
+      const map = new Map();
+      a.forEach(x => map.set(key(x), x));
+      b.forEach(x => { const k = key(x); const r = map.get(k); if (!r || (x.mt || 0) > (r.mt || 0)) map.set(k, x); });
+      let arr = [...map.values()].filter(x => !(x && x.id && deleted[x.id]));
+      if (name === 'tx') {
+        // Bankumsätze nur einmal (beide Geräte können sie geholt haben)
+        const seen = new Set();
+        arr = arr.filter(t => { if (!t.bankId) return true; if (seen.has(t.bankId)) return false; seen.add(t.bankId); return true; });
+        arr.sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+      }
+      out[name] = arr;
+    });
+    out.mt = Math.max(local.mt || 0, remote.mt || 0);
+    return out;
+  }
+
+  return { sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 if (typeof module !== 'undefined') module.exports = MP;

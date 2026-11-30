@@ -28,3 +28,19 @@ console.log('Alle Tests ok');
   assert.strictEqual(MP.compute(s).transfers, 0);
   console.log('Umbuchung ok');
 }
+
+// Gerätesync: Zusammenführen
+{
+  const assert = require('assert');
+  const MP = require('./core.js');
+  const base = MP.emptyState();
+  const pc = { ...base, mt: 2, tx: [{ id: 'a', date: '2026-11-01', amount: -5, mt: 1 }, { id: 'b_x', bankId: 'x', date: '2026-11-02', amount: -9 }], settings: { ...base.settings, buffer: 200 } };
+  const ip = { ...base, mt: 1, tx: [{ id: 'c', date: '2026-11-03', amount: -7 }, { id: 'zz', bankId: 'x', date: '2026-11-02', amount: -9 }], deleted: { a: Date.now() } };
+  const m = MP.mergeState(ip, pc);
+  assert.deepStrictEqual(m.tx.map(t => t.id).sort(), ['b_x', 'c']);
+  assert.strictEqual(m.settings.buffer, 200);
+  const r = MP.mergeState({ ...ip, resetAt: 5 }, pc);
+  assert.strictEqual(r.tx.length, 2); assert.strictEqual(r.resetAt, 5);
+  assert.ok(!('sync' in MP.sharedPart({ sync: { token: 't' }, tx: [] })));
+  console.log('Gerätesync ok');
+}
