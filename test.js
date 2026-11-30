@@ -49,10 +49,15 @@ console.log('Alle Tests ok');
 {
   const assert = require('assert');
   const MP = require('./core.js');
-  assert.deepStrictEqual(MP.parseSpoken('12 Euro Mittagessen'), { amount: 12, sign: -1, payee: 'Mittagessen' });
+  assert.deepStrictEqual(MP.parseSpoken('12 Euro Mittagessen'), { amount: 12, sign: -1, explicit: 0, payee: 'Mittagessen' });
   assert.strictEqual(MP.parseSpoken('zwölf euro fünfzig bei Rewe').amount, 12.5);
   assert.strictEqual(MP.parseSpoken('Gehalt 2000 Euro').sign, 1);
   assert.strictEqual(MP.parseSpoken('1.250 Euro Miete').amount, 1250);
+  assert.strictEqual(MP.parseSpoken('Gehalt 2.500').explicit, 1);
+  assert.strictEqual(MP.parseSpoken('Gehalt 2.500').payee, 'Gehalt');
+  assert.strictEqual(MP.parseSpoken('50 Euro zurückbekommen').sign, 1);
+  assert.strictEqual(MP.parseSpoken('2500 Arbeit').explicit, 0);
+  assert.strictEqual(MP.parseSpoken('20 Euro bezahlt Kino').explicit, -1);
   const s = MP.emptyState(); s.settings.startDate = '2026-11-01'; s.settings.startBalance = 500; s.settings.testDate = '2026-11-20';
   s.tx = [{ id: 'a', date: '2026-11-05', amount: -20, payee: 'X', mood: 'impuls' }, { id: 'b', date: '2026-11-10', amount: -5, payee: 'Y', mood: 'freude' }];
   const A = MP.achievements(s, MP.compute(s));
