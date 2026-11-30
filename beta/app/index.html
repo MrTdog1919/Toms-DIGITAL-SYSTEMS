@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MoneyPilot Beta</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="MoneyPilot Beta – Geld im Griff, ADHS-freundlich. Daten bleiben auf deinem Gerät.">
+<meta name="theme-color" content="#151A22">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MoneyPilot">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top"><div class="top-in"><span class="logo" aria-hidden="true"></span><b>MoneyPilot</b><span class="tag beta">Beta</span><span id="demoTag" class="tag" hidden>Beispieldaten</span></div></header>
+<main id="view" tabindex="-1"></main>
+<nav class="tabs" aria-label="Hauptmenü">
+  <a href="#heute" data-v="heute"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" /><path d="M12 12l6-6" /><circle cx="12" cy="12" r="1.6" /></svg>Heute</a>
+  <a href="#umsaetze" data-v="umsaetze"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9" /></svg>Umsätze</a>
+  <button id="addBtn" class="add" aria-label="Ausgabe eintragen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></button>
+  <a href="#import" data-v="import"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>Import</a>
+  <a href="#mehr" data-v="mehr"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>Mehr</a>
+</nav>
+<div id="sheet" class="sheet" hidden><div class="sheet-bg" data-close></div><div class="sheet-card" role="dialog" aria-modal="true"><div id="sheetBody"></div></div></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="../config.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
