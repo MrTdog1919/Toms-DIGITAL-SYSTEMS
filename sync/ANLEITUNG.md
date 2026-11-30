@@ -32,7 +32,7 @@ https://supabase.com/dashboard/project/hcmuusxtdonazyrupgui/functions/secrets ö
 
 ## Schritt 4: In der App verbinden
 1. In Safari https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/ öffnen, dann Teilen → **Zum Home-Bildschirm**.
-2. In der App unter **Mehr → Daten** die Option **Leer starten** wählen und den Kontostand eintragen.
+2. In der App unter **Mehr → Daten** **Neu einrichten** wählen und den heutigen Kontostand eintragen.
 3. Unter **Mehr → Bankabruf** das Sync-Passwort eingeben.
 4. Bank suchen (z. B. „Sparda“), antippen und bei der Bank freigeben. Danach dasselbe für Revolut.
 

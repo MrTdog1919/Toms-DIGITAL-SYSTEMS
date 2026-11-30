@@ -127,6 +127,7 @@ const MP = (() => {
     const all = tx;
     const btx = tx.filter(t => !t.transfer); // Umbuchungen zählen weder als Ein- noch als Ausgabe
     const cur = monthStart(now);
+    const startDay = state.settings.startDate || '0000-00-00';
     const first = state.settings.startDate ? monthStart(state.settings.startDate) : cur;
     const inMonth = (t, s, e) => t.date >= s && t.date <= e;
     const refBooked = (name, s, e) => tx.some(t => t.ref === name && inMonth(t, s, e));
@@ -136,7 +137,7 @@ const MP = (() => {
     let prevClose = +state.settings.startBalance || 0;
     for (let m = first; m <= cur; m = addMonths(m, 1)) {
       const s = m, e = monthEnd(m);
-      const mt = btx.filter(t => inMonth(t, s, e));
+      const mt = btx.filter(t => inMonth(t, s, e) && t.date >= startDay); // vor dem Stichtag zählt nichts
       const inc = mt.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
       const exp = -mt.filter(t => t.amount < 0).reduce((a, t) => a + t.amount, 0);
       const refExp = -mt.filter(t => t.amount < 0 && t.ref).reduce((a, t) => a + t.amount, 0);

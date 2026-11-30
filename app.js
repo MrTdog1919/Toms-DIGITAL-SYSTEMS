@@ -18,7 +18,7 @@ const num = v => { if (typeof v === 'number') return v; const n = MP.parseAmount
 let S;
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) { S = JSON.parse(raw); return; } } catch (e) { /* privat/gesperrt */ }
-  S = MP.demoState();
+  S = MP.demoState(); S.welcome = true;
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern nicht möglich. Bitte Backup exportieren.'); }
@@ -260,7 +260,7 @@ function viewMore(sub) {
     <div class="list">${st.length ? st.map(b => `<div class="li"><span class="dot ${b.last_error ? 'bad' : 'ok'}"></span><span class="main"><span class="t">${esc(b.bank)}</span><span class="s">${b.last_error ? esc(b.last_error) : `Zuletzt: ${b.last_sync ? new Date(b.last_sync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie'} · gültig bis ${b.valid_until ? dDE(b.valid_until.slice(0, 10)) : '?'}`}</span></span><button class="btn sec" data-act="bankOff" data-arg="${esc(b.bank)}">Trennen</button></div>`).join('') : '<div class="empty">Noch keine Bank verbunden.</div>'}</div>
     <div class="acts"><button class="btn sec" data-act="syncNow">Jetzt abrufen</button></div>
     <h2>Bank verbinden</h2>
-    ${S.demo ? '<div class="card small">Du nutzt noch Beispieldaten. Bitte zuerst unter Mehr → Daten „Leer starten“.</div>' : `<div class="card" id="bankBox">
+    ${S.demo ? '<div class="card small">Du nutzt noch Beispieldaten. Bitte zuerst unter Mehr → Daten „Neu einrichten“.</div>' : `<div class="card" id="bankBox">
       <label class="f"><span>Bank suchen</span><input id="bankQ" placeholder="z. B. Sparda, Revolut" autocomplete="off"></label>
       <div id="bankList" class="small mut">Tippe einen Namen ein.</div>
       <p class="note">Du wirst zu deiner Bank weitergeleitet und bestätigst dort den Lesezugriff. MoneyPilot sieht nie dein Bank-Passwort.</p>
@@ -271,7 +271,7 @@ function viewMore(sub) {
     <div class="card"><p><b>Deine Daten liegen nur auf diesem Gerät.</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
       <div class="acts"><button class="btn" data-act="export">Backup speichern</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
-      <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Leer starten</button><button class="btn sec" data-act="demo">Beispieldaten laden</button></div></div>`;
+      <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button><button class="btn sec" data-act="demo">Beispieldaten laden</button></div></div>`;
   }
   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Bankabruf', S.sync && S.sync.token ? `${(S.syncStatus || []).length} Bank(en) verbunden` : 'Umsätze automatisch holen'], ['daten', 'Daten', 'Backup, neu starten']];
@@ -280,7 +280,7 @@ function viewMore(sub) {
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.5 · Daten bleiben auf deinem Gerät.</p>`;
+  <p class="note">MoneyPilot v0.6 · Daten bleiben auf deinem Gerät.</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -440,7 +440,8 @@ function bind(v, sub) {
     }
     if (a === 'resetAsk') { $('#resetActs').innerHTML = '<button class="btn dang" data-act="reset">Ja, alles löschen</button><button class="btn sec" data-act="resetNo">Abbrechen</button>'; }
     if (a === 'resetNo') route();
-    if (a === 'reset') { const keep = { categories: S.categories, rules: S.rules, sync: S.sync ? { token: S.sync.token } : undefined, syncStatus: S.syncStatus }; S = { ...MP.emptyState(), ...keep }; S.settings.startDate = C.cur.slice(0, 8) + '01'; S.settings.testDate = ''; ui = { month: null, filter: 'alle', price: '', imp: null }; location.hash = '#mehr/einstellungen'; refresh(); toast('Leer gestartet. Trag deinen Kontostand ein.'); }
+    if (a === 'reset') { setupSheet(); return; }
+    if (a === 'resetOld') { const keep = { categories: S.categories, rules: S.rules, sync: S.sync ? { token: S.sync.token } : undefined, syncStatus: S.syncStatus }; S = { ...MP.emptyState(), ...keep }; S.settings.startDate = C.cur.slice(0, 8) + '01'; S.settings.testDate = ''; ui = { month: null, filter: 'alle', price: '', imp: null }; location.hash = '#mehr/einstellungen'; refresh(); toast('Leer gestartet. Trag deinen Kontostand ein.'); }
     if (a === 'demo') { S = MP.demoState(); ui.month = null; location.hash = '#heute'; refresh(); }
   };
   if (v === 'heute' || !VIEWS[v]) {
@@ -543,7 +544,37 @@ async function boot() {
   try { await syncStatus(); const n = await pull(false); if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } } catch (e) { /* offline: später */ }
 }
 
+// ---------- Ersteinrichtung ----------
+function welcome() {
+  openSheet(`<h2>Willkommen bei MoneyPilot 👋</h2>
+    <p>Dein Geld auf einen Blick, ohne Tabellen:</p>
+    <ul class="small"><li><b>Tagesbudget:</b> so viel kannst du heute ausgeben.</li><li><b>Kaufcheck:</b> Ja, Knapp oder Nein in Sekunden.</li><li><b>Zu erledigen:</b> nur das, was wirklich ansteht.</li></ul>
+    <p class="mut small">Deine Daten bleiben auf diesem Gerät.</p>
+    <div class="acts"><button class="btn sec" data-w="demo">Erst mal ansehen</button><button class="btn" data-w="setup">Jetzt einrichten</button></div>`, root => {
+    root.querySelector('[data-w=demo]').onclick = () => { S.welcome = false; save(); closeSheet(); route(); toast('Du siehst Beispieldaten. Einrichten: Mehr → Daten.'); };
+    root.querySelector('[data-w=setup]').onclick = () => setupSheet();
+  });
+}
+function setupSheet() {
+  openSheet(`<h2>Einrichten (1 Minute)</h2>
+    <form id="setupForm" autocomplete="off">
+      <label class="f"><span>Wie viel ist heute auf deinem Konto? (€)</span><input name="bal" class="money-in" inputmode="decimal" placeholder="0,00" required><small>Schau kurz in deine Banking-App. Ab heute rechnet MoneyPilot.</small></label>
+      <label class="f"><span>Sicherheitspuffer (€)</span><input name="buf" inputmode="decimal" value="150"><small>Darunter wird die Ampel gelb.</small></label>
+      <button class="btn full">Los geht's</button>
+    </form>`, root => {
+    root.querySelector('#setupForm').onsubmit = e => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      const keep = { categories: S.categories, rules: S.rules, sync: S.sync && S.sync.token ? { token: S.sync.token } : undefined, syncStatus: S.syncStatus };
+      S = { ...MP.emptyState(), ...keep };
+      S.settings = { startBalance: num(f.bal), startDate: MP.localToday(), buffer: num(f.buf), testDate: '' };
+      save(); closeSheet(); ui.month = null; location.hash = '#heute'; route();
+      toast('Fertig! Tipp: Fixkosten unter Mehr eintragen.');
+    };
+  });
+}
+
 route();
+if (S.welcome) welcome();
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 }
