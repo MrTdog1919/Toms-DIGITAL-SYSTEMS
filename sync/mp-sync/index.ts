@@ -170,7 +170,7 @@ Deno.serve(async req => {
       return json({ ok: true });
     }
     if (route === "tx") {
-      let q = db.from("mp_bank_tx").select("id,booking_date,amount,payee,purpose,created_at").order("created_at").limit(2000);
+      let q = db.from("mp_bank_tx").select("id,account_uid,booking_date,amount,payee,purpose,created_at").order("created_at").limit(2000);
       if (body.since) q = q.gt("created_at", body.since);
       const { data, error } = await q; if (error) throw error;
       return json({ ok: true, tx: data });

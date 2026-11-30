@@ -24,6 +24,13 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern nicht möglich. Bitte Backup exportieren.'); }
 }
 load();
+// Migration: Kategorie "Umbuchung" (zählt nicht als Ein-/Ausgabe) nachrüsten
+if (!S.categories.some(c => c.type === 'transfer')) {
+  S.categories.push({ name: 'Umbuchung', type: 'transfer', limit: null, active: true });
+  const fresh = MP.emptyState().rules.filter(r => r.cat === 'Umbuchung' && !S.rules.some(x => x.word === r.word));
+  S.rules.unshift(...fresh);
+  save();
+}
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
 
 let ui = { month: null, filter: 'alle', price: '', imp: null };
@@ -125,23 +132,24 @@ function viewTx(sub) {
   const m = ui.month || C.cur;
   const e = MP.monthEnd(m);
   let list = C.tx.filter(t => t.date >= m && t.date <= e);
-  const inc = list.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
-  const exp = -list.filter(t => t.amount < 0).reduce((a, t) => a + t.amount, 0);
+  const inc = list.filter(t => t.amount > 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
+  const exp = -list.filter(t => t.amount < 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
   if (ui.filter === 'hinweis') list = C.tx.filter(t => t.hint);
-  if (ui.filter === 'aus') list = list.filter(t => t.amount < 0);
-  if (ui.filter === 'ein') list = list.filter(t => t.amount > 0);
+  if (ui.filter === 'aus') list = list.filter(t => t.amount < 0 && !t.transfer);
+  if (ui.filter === 'ein') list = list.filter(t => t.amount > 0 && !t.transfer);
+  if (ui.filter === 'umb') list = list.filter(t => t.transfer);
   let lastDay = '', rows = '';
   list.forEach(t => {
     if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
     const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
-    rows += `<button class="li" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}</span></span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}<span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
+    rows += `<button class="li${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}</span></span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}<span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
   });
   if (rows) rows += '</div>';
   return `
   <h1>Umsätze</h1>
   ${ui.filter === 'hinweis' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
   <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div><span>Saldo</span><b>${fm0(inc - exp)}</b></div></div>`}
-  <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['hinweis', 'Mit Hinweis']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
+  <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Mit Hinweis']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
   ${rows || '<div class="list"><div class="empty">Keine Umsätze. Tippe auf + oder importiere einen Kontoauszug.</div></div>'}`;
 }
 
@@ -186,7 +194,7 @@ function viewImport() {
 const ENT = {
   recurring: {
     title: 'Fixkosten & Abos', hint: 'Alles, was regelmäßig abgebucht wird. Wird es gebucht, zählt es nicht doppelt.',
-    fields: () => [['name', 'Name', 'text'], ['type', 'Typ', 'select', ['Fixkosten', 'Abo']], ['cat', 'Kategorie', 'select', outCats()], ['amount', 'Betrag (€)', 'money'],
+    fields: () => [['name', 'Name', 'text'], ['type', 'Typ', 'select', ['Fixkosten', 'Abo']], ['cat', 'Kategorie', 'select', outCats().filter(c => !trCats().includes(c))], ['amount', 'Betrag (€)', 'money'],
       ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Erste Abbuchung', 'date'], ['cancelled', 'Gekündigt zum (optional)', 'date']],
     line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt' : ''}`, fm(-r.amount)],
     blank: () => ({ name: '', type: 'Fixkosten', cat: 'Wohnen', amount: 0, interval: 1, first: C.now, cancelled: '' }),
@@ -205,13 +213,14 @@ const ENT = {
   },
   categories: {
     title: 'Kategorien', hint: 'Limit = dein Monatsbudget für diese Kategorie. Es erscheint als Topf auf „Heute“.',
-    fields: () => [['name', 'Name', 'text'], ['type', 'Art', 'select', [['out', 'Ausgabe'], ['in', 'Einnahme']]], ['limit', 'Monatslimit (€, optional)', 'money'], ['active', 'Aktiv', 'select', [['true', 'Ja'], ['false', 'Nein']]]],
-    line: c => [c.name, (c.type === 'in' ? 'Einnahme' : 'Ausgabe') + (c.active === false ? ' · inaktiv' : ''), c.limit ? 'Limit ' + fm0(c.limit) : ''],
+    fields: () => [['name', 'Name', 'text'], ['type', 'Art', 'select', [['out', 'Ausgabe'], ['in', 'Einnahme'], ['transfer', 'Umbuchung (zählt nicht)']]], ['limit', 'Monatslimit (€, optional)', 'money'], ['active', 'Aktiv', 'select', [['true', 'Ja'], ['false', 'Nein']]]],
+    line: c => [c.name, ({ in: 'Einnahme', out: 'Ausgabe', transfer: 'Umbuchung, zählt nicht' })[c.type] || 'Ausgabe' + (c.active === false ? ' · inaktiv' : ''), c.limit ? 'Limit ' + fm0(c.limit) : ''],
     blank: () => ({ name: '', type: 'out', limit: null, active: true }),
   },
 };
-const outCats = () => S.categories.filter(c => c.type === 'out' && c.active !== false).map(c => c.name);
-const inCats = () => S.categories.filter(c => c.type === 'in' && c.active !== false).map(c => c.name);
+const trCats = () => S.categories.filter(c => c.type === 'transfer' && c.active !== false).map(c => c.name);
+const outCats = () => S.categories.filter(c => c.type === 'out' && c.active !== false).map(c => c.name).concat(trCats());
+const inCats = () => S.categories.filter(c => c.type === 'in' && c.active !== false).map(c => c.name).concat(trCats());
 const allCats = () => S.categories.filter(c => c.active !== false).map(c => c.name);
 const refs = () => [...S.recurring.map(r => r.name), ...S.debts.map(d => d.name)].filter(Boolean).map(n => [n, n]);
 
@@ -271,7 +280,7 @@ function viewMore(sub) {
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.4 · Daten bleiben auf deinem Gerät.</p>`;
+  <p class="note">MoneyPilot v0.5 · Daten bleiben auf deinem Gerät.</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -510,9 +519,9 @@ async function pull(force) {
   let n = 0;
   (d.tx || []).forEach(b => {
     if (have.has(b.id)) return;
-    const t = { date: b.booking_date, amount: +b.amount, payee: b.payee || '', purpose: b.purpose || '' };
+    const t = { date: b.booking_date, amount: +b.amount, payee: b.payee || '', purpose: b.purpose || '', acct: b.account_uid || '' };
     const twin = keys.get(MP.dupKey(t));
-    if (twin) { twin.bankId = b.id; keys.delete(MP.dupKey(t)); return; }
+    if (twin) { twin.bankId = b.id; twin.acct = t.acct; keys.delete(MP.dupKey(t)); return; }
     S.tx.push({ id: MP.uid(), bankId: b.id, ...t, ownCat: '', ownRef: '', note: '' }); n++;
   });
   if (d.tx && d.tx.length) S.sync.since = d.tx[d.tx.length - 1].created_at;

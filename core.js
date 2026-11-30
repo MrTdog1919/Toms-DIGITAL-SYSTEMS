@@ -27,9 +27,11 @@ const MP = (() => {
     ['Versicherung', 'out'], ['Mobilität', 'out', 150], ['Lebensmittel', 'out', 450], ['Drogerie', 'out', 40],
     ['Essen gehen', 'out', 100], ['Freizeit', 'out', 120], ['Shopping', 'out', 100], ['Kleidung', 'out', 80],
     ['Gesundheit', 'out'], ['Kredit & Raten', 'out'], ['Fitness', 'out', null, false], ['Sonstige Ausgaben', 'out'],
+    ['Umbuchung', 'transfer'],
   ].map(([name, type, limit = null, active = true]) => ({ name, type, limit, active }));
 
   const RULES = [
+    ['UMBUCHUNG', 'Umbuchung'], ['SPARTOPF', 'Umbuchung'], ['POCKET', 'Umbuchung'], ['VAULT', 'Umbuchung'],
     ['GEHALT', 'Gehalt'], ['LOHN', 'Gehalt'], ['ERSTATTUNG', 'Erstattung'],
     ['MIETE', 'Wohnen', 'Miete'], ['STROM', 'Energie', 'Strom'], ['MOBILFUNK', 'Kommunikation', 'Handyvertrag'],
     ['KFZ-VERS', 'Versicherung', 'Kfz-Versicherung'], ['DARLEHEN 4711', 'Kredit & Raten', 'Autokredit'],
@@ -98,11 +100,32 @@ const MP = (() => {
 
   const today = state => state.settings.testDate || localToday();
 
+  // ---------- Umbuchungen ----------
+  // Kategorie vom Typ "transfer" (z. B. Umbuchung) oder automatisch erkannt:
+  // gleicher Tag, genau entgegengesetzter Betrag, zwei verschiedene eigene Bankkonten.
+  function markTransfers(state, tx) {
+    const tCats = new Set(state.categories.filter(c => c.type === 'transfer').map(c => c.name));
+    const firstT = state.categories.find(c => c.type === 'transfer');
+    const open = {};
+    tx.forEach(t => {
+      if (tCats.has(t.cat)) { t.transfer = true; return; }
+      if (t.ownCat || !t.bankId || !firstT) return;
+      const k = `${t.date}|${Math.abs(t.amount).toFixed(2)}`;
+      const list = open[k] || (open[k] = []);
+      const i = list.findIndex(o => Math.sign(o.amount) === -Math.sign(t.amount) && (!o.acct || !t.acct || o.acct !== t.acct));
+      if (i >= 0) { const o = list.splice(i, 1)[0]; for (const x of [o, t]) { x.transfer = true; x.cat = firstT.name; x.autoTransfer = true; } }
+      else list.push(t);
+    });
+  }
+
   // ---------- Hauptrechnung ----------
   function compute(state, now = today(state)) {
     const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount))
       .map(t => ({ ...t, amount: +t.amount, ...classify(state, t) }))
       .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+    markTransfers(state, tx);
+    const all = tx;
+    const btx = tx.filter(t => !t.transfer); // Umbuchungen zählen weder als Ein- noch als Ausgabe
     const cur = monthStart(now);
     const first = state.settings.startDate ? monthStart(state.settings.startDate) : cur;
     const inMonth = (t, s, e) => t.date >= s && t.date <= e;
@@ -113,7 +136,7 @@ const MP = (() => {
     let prevClose = +state.settings.startBalance || 0;
     for (let m = first; m <= cur; m = addMonths(m, 1)) {
       const s = m, e = monthEnd(m);
-      const mt = tx.filter(t => inMonth(t, s, e));
+      const mt = btx.filter(t => inMonth(t, s, e));
       const inc = mt.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
       const exp = -mt.filter(t => t.amount < 0).reduce((a, t) => a + t.amount, 0);
       const refExp = -mt.filter(t => t.amount < 0 && t.ref).reduce((a, t) => a + t.amount, 0);
@@ -173,10 +196,10 @@ const MP = (() => {
     const key = t => `${t.date}|${t.amount}|${(t.payee || '').toLowerCase()}`;
     const keyCount = {}; tx.forEach(t => { keyCount[key(t)] = (keyCount[key(t)] || 0) + 1; });
     const aboKey = t => `${(t.payee || '').toLowerCase()}|${t.amount}`;
-    const aboCount = {}; tx.forEach(t => { if (t.amount <= -3 && !t.ref && t.payee) aboCount[aboKey(t)] = (aboCount[aboKey(t)] || 0) + 1; });
+    const aboCount = {}; btx.forEach(t => { if (t.amount <= -3 && !t.ref && t.payee) aboCount[aboKey(t)] = (aboCount[aboKey(t)] || 0) + 1; });
     const aboSeen = new Set();
     const aboCandidates = [];
-    tx.forEach(t => {
+    btx.forEach(t => {
       t.hint = keyCount[key(t)] > 1 ? 'Doppelt?' : t.cat === 'Unkategorisiert' ? 'Kategorie fehlt'
         : (t.amount <= -3 && !t.ref && t.payee && aboCount[aboKey(t)] >= 2) ? 'Mögliches Abo' : '';
       if (t.amount <= -3 && !t.ref && t.payee && aboCount[aboKey(t)] >= 2 && !aboSeen.has(aboKey(t))) {
@@ -185,7 +208,7 @@ const MP = (() => {
     });
 
     // Budget-Töpfe (aktueller Monat)
-    const curTx = tx.filter(t => inMonth(t, cur, monthEnd(cur)));
+    const curTx = btx.filter(t => inMonth(t, cur, monthEnd(cur)));
     const pots = state.categories.filter(c => c.type === 'out' && +c.limit > 0).map(c => {
       const spent = Math.abs(round2(-curTx.filter(t => t.cat === c.name && t.amount < 0).reduce((a, t) => a + t.amount, 0)));
       return { name: c.name, limit: +c.limit, spent, share: spent / +c.limit };
@@ -193,10 +216,11 @@ const MP = (() => {
 
     const lastTx = tx.length ? tx[0].date : '';
     return {
-      now, cur, months, M, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx, items, soon, pots,
+      now, cur, months, M, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
       aboCandidates, lastTx, daysSinceTx: lastTx ? dayNum(now) - dayNum(lastTx) : 999,
-      uncategorized: tx.filter(t => t.cat === 'Unkategorisiert').length,
-      duplicates: tx.filter(t => t.hint === 'Doppelt?').length,
+      uncategorized: btx.filter(t => t.cat === 'Unkategorisiert').length,
+      duplicates: btx.filter(t => t.hint === 'Doppelt?').length,
+      transfers: all.filter(t => t.transfer).length,
       overdue: items.filter(i => i.overdue),
       debts: state.debts.map(d => ({ ...d, rest: Math.max(0, debtRest(d)), months: +d.rate > 0 ? Math.ceil(Math.max(0, debtRest(d)) / +d.rate) : null })),
     };
