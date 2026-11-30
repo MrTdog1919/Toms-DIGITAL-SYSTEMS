@@ -349,7 +349,8 @@ const MP = (() => {
 
   // ---------- Spracheingabe: "12 Euro Mittagessen", "Gehalt 2000 Euro", "4,50 bei Rewe" ----------
   const NUMW = { null: 0, ein: 1, eins: 1, eine: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12, fünfzehn: 15, zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50, hundert: 100, tausend: 1000 };
-  const INCOME_WORDS = /\b(gehalt|lohn|einnahme|bekommen|erhalten|zurück(?:bekommen)?|erstattung|gutschrift|kindergeld)\b/i;
+  const INCOME_WORDS = /(^|\s)(gehalt|lohn|einnahmen?|bekommen|erhalten|zurück(?:bekommen)?|erstattung|gutschrift|kindergeld|bonus|prämie|rente|zinsen|trinkgeld)(?=\s)/i;
+  const EXPENSE_WORDS = /(^|\s)(ausgegeben|bezahlt|gezahlt|gekauft|ausgabe)(?=\s)/i;
   function parseSpoken(text) {
     let t = ' ' + String(text || '').toLowerCase().replace(/€/g, ' euro ').replace(/\s+/g, ' ') + ' ';
     Object.keys(NUMW).sort((a, b) => b.length - a.length).forEach(w => { t = t.replace(new RegExp(`(^|\\s)${w}(?=\\s)`, 'g'), `$1${NUMW[w]}`); });
@@ -358,9 +359,10 @@ const MP = (() => {
     if ((m = t.match(/(\d+(?:[.,]\d{3})*)\s*euro\s*(?:und\s*)?(\d{1,2})(?:\s*cent)?(?=\s)/))) amount = parseFloat(m[1].replace(/[.,](?=\d{3}\b)/g, '')) + parseInt(m[2], 10) / 100;
     else if ((m = t.match(/(\d+(?:[.,]\d{3})*(?:[.,]\d{1,2})?)/))) { let n = m[1]; if (/[.,]\d{1,2}$/.test(n)) n = n.replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'); else n = n.replace(/[.,]/g, ''); amount = parseFloat(n); }
     const income = INCOME_WORDS.test(t);
-    let rest = t.replace(m ? m[0] : '', ' ').replace(/\b(euro|cent|und|für|bei|im|in|beim|vom|von|ausgegeben|bezahlt|gekauft|habe|hab|ich|heute|einnahme|ausgabe)\b/g, ' ').replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+    const explicit = income ? 1 : EXPENSE_WORDS.test(t) ? -1 : 0;
+    let rest = t.replace(m ? m[0] : '', ' ').replace(/\b(euro|cent|und|für|bei|im|in|beim|vom|von|ausgegeben|bezahlt|gezahlt|gekauft|habe|hab|ich|heute|einnahme|einnahmen|ausgabe)\b/g, ' ').replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
     const payee = rest.split(' ').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
-    return { amount: amount && Number.isFinite(amount) ? round2(amount) : null, sign: income ? 1 : -1, payee };
+    return { amount: amount && Number.isFinite(amount) ? round2(amount) : null, sign: income ? 1 : -1, explicit, payee };
   }
 
   // ---------- Serien & Abzeichen ----------

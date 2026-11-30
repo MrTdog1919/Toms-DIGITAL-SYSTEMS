@@ -377,7 +377,7 @@ function viewMore(sub) {
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.8 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">MoneyPilot v0.8.1 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -407,29 +407,43 @@ function txSheet(t) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let sign = t.amount === '' ? -1 : (t.amount > 0 ? 1 : -1);
   const cl = t.id ? MP.classify(S, t) : null;
+  const catOpts = sg => [['', cl ? `Auto: ${cl.cat}` : 'Automatisch'], ...(sg > 0 ? inCats() : outCats()).map(c => [c, c])];
+  const startDay = S.settings.startDate || '';
+  const preStartNote = d => `Liegt vor deinem Stichtag (${dShort(startDay)}) und zählt deshalb nicht für Kontostand und Tagesbudget. Datum ändern oder Stichtag unter Mehr → Einstellungen anpassen.`;
   const html = sg => `<h2>${isNew ? 'Neu eintragen' : 'Umsatz'}</h2>
   <form id="txForm" autocomplete="off">
     ${isNew ? `<div class="quick"><input id="quick" placeholder="Sag oder tipp: „12 Euro Mittagessen“" value="${esc(t.quick || '')}" autocomplete="off">${SR ? '<button type="button" class="mic" id="micBtn" aria-label="Sprechen">🎤</button>' : ''}</div>
-    <p class="note" style="margin:-4px 0 10px">${SR ? 'Mikrofon antippen und sprechen.' : 'Tipp: Mikrofon auf der Tastatur antippen und sprechen.'} Betrag und Name werden ausgefüllt.</p>` : ''}
+    <p class="note" style="margin:-4px 0 10px">${SR ? 'Mikrofon antippen und sprechen.' : 'Tipp: Mikrofon auf der Tastatur antippen und sprechen.'} Betrag und Name werden ausgefüllt. „Gehalt 2500“ wird als Einnahme erkannt.</p>` : ''}
     <div class="seg"><button type="button" data-sign="-1" aria-pressed="${sg < 0}">Ausgabe</button><button type="button" data-sign="1" aria-pressed="${sg > 0}">Einnahme</button></div>
     <label class="f"><span>Betrag (€)</span><input name="amount" class="money-in" inputmode="decimal" placeholder="0,00" value="${t.amount === '' ? '' : esc(String(Math.abs(t.amount)).replace('.', ','))}" required></label>
     <label class="f"><span>Wofür / bei wem?</span><input name="payee" value="${esc(t.payee)}" placeholder="z. B. REWE"></label>
     ${t.purpose && !isNew ? `<p class="small mut">${esc(t.purpose)}</p>` : ''}
     <div class="grid2">
-      ${field(['ownCat', 'Kategorie', 'select', [['', cl ? `Auto: ${cl.cat}` : 'Automatisch'], ...(sg > 0 ? inCats() : outCats()).map(c => [c, c])]], t.ownCat)}
+      ${field(['ownCat', 'Kategorie', 'select', catOpts(sg)], t.ownCat)}
       ${field(['date', 'Datum', 'date'], t.date)}
     </div>
+    <p class="note warn" id="preStart" ${startDay && t.date < startDay ? '' : 'hidden'}>${preStartNote()}</p>
     ${field(['ownRef', 'Bezug (Fixkosten/Rate)', 'select', [['', cl && cl.ref && !t.ownRef ? `Auto: ${cl.ref}` : 'keiner'], ...refs()]], t.ownRef)}
     ${field(['note', 'Notiz', 'text'], t.note)}
-    ${sg < 0 ? `<div class="f"><span>Wie fühlt sich der Kauf an? (optional)</span><div class="moodseg">${MOODS.map(([k, i, l]) => `<button type="button" data-mood="${k}" aria-pressed="${t.mood === k}">${i} ${l}</button>`).join('')}</div></div>` : ''}
+    <div class="f" id="moodBox" ${sg < 0 ? '' : 'hidden'}><span>Wie fühlt sich der Kauf an? (optional)</span><div class="moodseg">${MOODS.map(([k, i, l]) => `<button type="button" data-mood="${k}" aria-pressed="${t.mood === k}">${i} ${l}</button>`).join('')}</div></div>
     <div class="acts">${isNew ? '' : '<button type="button" class="btn dang" data-del>Löschen</button>'}<button class="btn">${isNew ? 'Eintragen' : 'Speichern'}</button></div>
   </form>`;
   const bindForm = root => {
-    root.querySelectorAll('[data-sign]').forEach(b => b.onclick = () => {
-      const f = root.querySelector('#txForm'); const snap = Object.fromEntries(new FormData(f));
-      sign = +b.dataset.sign; Object.assign(t, { payee: snap.payee, date: snap.date, note: snap.note, amount: snap.amount ? num(snap.amount) * sign : '', ownCat: '' });
-      root.innerHTML = html(sign); bindForm(root);
-    });
+    // Ausgabe/Einnahme umschalten, ohne das Formular neu aufzubauen (sonst gehen Fokus und Eingaben verloren)
+    const setSign = s => {
+      if (s === sign) return;
+      sign = s;
+      root.querySelectorAll('[data-sign]').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.sign === sign)));
+      const sel = root.querySelector('select[name=ownCat]'); const keep = sel.value;
+      const opts = catOpts(sign);
+      sel.innerHTML = opts.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join('');
+      sel.value = opts.some(([a]) => a === keep) ? keep : '';
+      root.querySelector('#moodBox').hidden = sign > 0;
+      if (sign > 0) t.mood = '';
+    };
+    root.querySelectorAll('[data-sign]').forEach(b => b.onclick = () => setSign(+b.dataset.sign));
+    const dateIn = root.querySelector('input[name=date]');
+    dateIn.oninput = dateIn.onchange = () => { root.querySelector('#preStart').hidden = !(startDay && dateIn.value && dateIn.value < startDay); };
     root.querySelectorAll('[data-mood]').forEach(b => b.onclick = () => {
       t.mood = t.mood === b.dataset.mood ? '' : b.dataset.mood;
       root.querySelectorAll('[data-mood]').forEach(x => x.setAttribute('aria-pressed', x.dataset.mood === t.mood));
@@ -441,9 +455,10 @@ function txSheet(t) {
         t.quick = quick.value;
         if (p.amount) f.amount.value = String(p.amount).replace('.', ',');
         if (p.payee) f.payee.value = p.payee;
-        if (p.amount && p.sign !== sign) { const snap = Object.fromEntries(new FormData(f)); sign = p.sign; Object.assign(t, { payee: snap.payee, date: snap.date, note: snap.note, amount: p.amount * sign, ownCat: '' }); root.innerHTML = html(sign); bindForm(root); }
+        // Nur bei eindeutigem Wort umschalten (z. B. „Gehalt“ → Einnahme, „bezahlt“ → Ausgabe), sonst gilt die gewählte Art
+        if (p.explicit) setSign(p.explicit);
       };
-      const mic = root.querySelector('#micBtn');
+    const mic = root.querySelector('#micBtn');
       if (mic) mic.onclick = () => {
         try {
           const rec = new SR(); rec.lang = 'de-DE'; rec.interimResults = false; rec.maxAlternatives = 1;
@@ -463,7 +478,7 @@ function txSheet(t) {
       const rec = { ...(isNew ? {} : t), id: t.id || MP.uid(), date: f.date || C.now, payee: f.payee.trim(), purpose: t.purpose || '', amount: MP.round2(a * sign), ownCat: f.ownCat, ownRef: f.ownRef, note: f.note.trim(), mood: sign < 0 ? (t.mood || '') : '', mt: Date.now() };
       delete rec.quick;
       if (isNew) S.tx.push(rec); else S.tx[S.tx.findIndex(x => x.id === t.id)] = rec;
-      closeSheet(); refresh(); toast(isNew ? 'Eingetragen ✓' : 'Gespeichert ✓');
+      closeSheet(); refresh(); toast(startDay && rec.date < startDay ? 'Gespeichert, zählt aber nicht: liegt vor dem Stichtag' : (isNew ? 'Eingetragen ✓' : 'Gespeichert ✓'));
     };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {

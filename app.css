@@ -142,3 +142,5 @@ details.card summary{cursor:pointer;list-style-position:inside}
 .check{display:flex;gap:8px;align-items:center}
 .check input{width:22px;height:22px;min-height:0;padding:0;flex:none}
 .check span{margin:0}
+.note.warn{background:#fdecc8;color:#8a5a00;border-radius:10px;padding:8px 10px;margin:-4px 0 12px}
+[hidden]{display:none!important}
