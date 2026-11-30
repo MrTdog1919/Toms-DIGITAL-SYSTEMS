@@ -106,6 +106,11 @@ function todoList() {
   if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} mögliche Doppelbuchungen`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
   C.aboCandidates.forEach(a => out.push({ lvl: 'warn', t: `Mögliches Abo: ${a.payee}`, s: `${fm(a.amount)} wiederholt. Anlegen oder kündigen?`, href: '#mehr/recurring', act: 'aboNew', arg: a.payee + '|' + a.amount }));
   C.pots.filter(p => p.share > 1).forEach(p => out.push({ lvl: 'bad', t: `Topf ${p.name} überzogen`, s: `${fm0(p.spent - p.limit)} über Limit`, href: '#umsaetze' }));
+  (S.syncStatus || []).forEach(b => {
+    const left = b.valid_until ? Math.floor((Date.parse(b.valid_until) - Date.now()) / 864e5) : 999;
+    if (b.last_error) out.push({ lvl: 'bad', t: `Bankabruf ${b.bank}: Fehler`, s: b.last_error, href: '#mehr/bank' });
+    else if (left < 14) out.push({ lvl: left < 0 ? 'bad' : 'warn', t: `${b.bank} neu bestätigen`, s: left < 0 ? 'Freigabe abgelaufen' : `Freigabe endet in ${left} Tagen`, href: '#mehr/bank' });
+  });
   const now = Date.now();
   (S.wishlist || []).forEach(w => {
     const ready = now - w.ts >= 864e5;
@@ -233,6 +238,25 @@ function viewMore(sub) {
       <button class="btn sec full">Korrigieren</button>
     </form>`;
   }
+  if (sub === 'bank') {
+    const sy = S.sync || {};
+    const st = S.syncStatus || [];
+    return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Bankabruf</h1>
+    <p class="mut small">MoneyPilot holt deine Umsätze zweimal täglich (6 und 18 Uhr) automatisch über die offizielle Bankschnittstelle (Enable Banking). Beim Öffnen der App kommen sie hier an.</p>
+    <form id="tokForm" class="card">
+      <label class="f"><span>Sync-Passwort</span><input name="token" type="password" autocomplete="off" value="${esc(sy.token || '')}"><small>Dasselbe Passwort, das du bei Supabase als MP_TOKEN eingetragen hast.</small></label>
+      <button class="btn sec full">Speichern</button>
+    </form>
+    ${sy.token ? `<h2>Verbundene Banken</h2>
+    <div class="list">${st.length ? st.map(b => `<div class="li"><span class="dot ${b.last_error ? 'bad' : 'ok'}"></span><span class="main"><span class="t">${esc(b.bank)}</span><span class="s">${b.last_error ? esc(b.last_error) : `Zuletzt: ${b.last_sync ? new Date(b.last_sync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie'} · gültig bis ${b.valid_until ? dDE(b.valid_until.slice(0, 10)) : '?'}`}</span></span><button class="btn sec" data-act="bankOff" data-arg="${esc(b.bank)}">Trennen</button></div>`).join('') : '<div class="empty">Noch keine Bank verbunden.</div>'}</div>
+    <div class="acts"><button class="btn sec" data-act="syncNow">Jetzt abrufen</button></div>
+    <h2>Bank verbinden</h2>
+    ${S.demo ? '<div class="card small">Du nutzt noch Beispieldaten. Bitte zuerst unter Mehr → Daten „Leer starten“.</div>' : `<div class="card" id="bankBox">
+      <label class="f"><span>Bank suchen</span><input id="bankQ" placeholder="z. B. Sparda, Revolut" autocomplete="off"></label>
+      <div id="bankList" class="small mut">Tippe einen Namen ein.</div>
+      <p class="note">Du wirst zu deiner Bank weitergeleitet und bestätigst dort den Lesezugriff. MoneyPilot sieht nie dein Bank-Passwort.</p>
+    </div>`}` : ''}`;
+  }
   if (sub === 'daten') {
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Daten</h1>
     <div class="card"><p><b>Deine Daten liegen nur auf diesem Gerät.</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
@@ -241,13 +265,13 @@ function viewMore(sub) {
       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Leer starten</button><button class="btn sec" data-act="demo">Beispieldaten laden</button></div></div>`;
   }
   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
-    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['daten', 'Daten', 'Backup, neu starten']];
+    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Bankabruf', S.sync && S.sync.token ? `${(S.syncStatus || []).length} Bank(en) verbunden` : 'Umsätze automatisch holen'], ['daten', 'Daten', 'Backup, neu starten']];
   const last = C.months.slice(-4).reverse();
   return `<h1>Mehr</h1><div class="list">${items.map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.3 · Daten bleiben auf deinem Gerät.</p>`;
+  <p class="note">MoneyPilot v0.4 · Daten bleiben auf deinem Gerät.</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -381,6 +405,16 @@ function bind(v, sub) {
     if (a === 'wishOpen') wishSheet(arg);
     if (a === 'wish') { const what = ''; S.wishlist.push({ id: MP.uid(), what: what || 'Kauf', price: num(ui.price), ts: Date.now() }); ui.price = ''; refresh(); toast('Gemerkt. Morgen entscheidest du.'); }
     if (a === 'bought') { const p = num(ui.price); ui.price = ''; txSheet({ id: '', date: C.now, payee: '', purpose: '', amount: -p, ownCat: '', ownRef: '', note: '' }); }
+    if (a === 'bankGo') {
+      el.disabled = true;
+      api('start', { bank: arg, country: 'DE', redirect: location.origin + location.pathname })
+        .then(d => { location.href = d.url; }).catch(err => { el.disabled = false; toast(err.message); });
+    }
+    if (a === 'bankOff') {
+      if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Sicher?'; return; }
+      api('disconnect', { bank: arg }).then(() => syncStatus(true)).then(() => { route(); toast('Getrennt'); }).catch(err => toast(err.message));
+    }
+    if (a === 'syncNow') { el.disabled = true; el.textContent = 'Rufe ab …'; api('run', {}).then(() => pull(true)).then(n => { toast(n ? `${n} neue Umsätze ✓` : 'Nichts Neues'); }).catch(err => toast(err.message)).finally(() => route()); }
     if (a === 'impCancel') { ui.imp = null; route(); }
     if (a === 'impGo') {
       const n = ui.impFresh.length;
@@ -397,7 +431,7 @@ function bind(v, sub) {
     }
     if (a === 'resetAsk') { $('#resetActs').innerHTML = '<button class="btn dang" data-act="reset">Ja, alles löschen</button><button class="btn sec" data-act="resetNo">Abbrechen</button>'; }
     if (a === 'resetNo') route();
-    if (a === 'reset') { const keep = { categories: S.categories, rules: S.rules }; S = { ...MP.emptyState(), ...keep }; S.settings.startDate = C.cur.slice(0, 8) + '01'; S.settings.testDate = ''; ui = { month: null, filter: 'alle', price: '', imp: null }; location.hash = '#mehr/einstellungen'; refresh(); toast('Leer gestartet. Trag deinen Kontostand ein.'); }
+    if (a === 'reset') { const keep = { categories: S.categories, rules: S.rules, sync: S.sync ? { token: S.sync.token } : undefined, syncStatus: S.syncStatus }; S = { ...MP.emptyState(), ...keep }; S.settings.startDate = C.cur.slice(0, 8) + '01'; S.settings.testDate = ''; ui = { month: null, filter: 'alle', price: '', imp: null }; location.hash = '#mehr/einstellungen'; refresh(); toast('Leer gestartet. Trag deinen Kontostand ein.'); }
     if (a === 'demo') { S = MP.demoState(); ui.month = null; location.hash = '#heute'; refresh(); }
   };
   if (v === 'heute' || !VIEWS[v]) {
@@ -430,6 +464,19 @@ function bind(v, sub) {
       S.corrections.push({ month: C.now, amount: diff, note: 'Abgleich Kontostand' }); refresh(); toast(`Korrektur ${fm(diff)} gebucht`);
     };
   }
+  if (v === 'mehr' && sub === 'bank') {
+    $('#tokForm').onsubmit = async e => { e.preventDefault(); S.sync = { ...(S.sync || {}), token: new FormData(e.target).get('token').trim() }; save(); await syncStatus(true); route(); };
+    const q = $('#bankQ');
+    if (q) q.oninput = async () => {
+      const term = q.value.trim().toLowerCase(); const box = $('#bankList');
+      if (term.length < 2) { box.textContent = 'Tippe einen Namen ein.'; return; }
+      try {
+        if (!ui.banks) { box.textContent = 'Lade Bankliste …'; ui.banks = (await api('banks', { country: 'DE' })).banks; }
+        const hits = ui.banks.filter(b => b.name.toLowerCase().includes(term)).slice(0, 12);
+        box.innerHTML = hits.length ? `<div class="list" style="margin:0">${hits.map(b => `<button class="li" data-act="bankGo" data-arg="${esc(b.name)}"><span class="main"><span class="t">${esc(b.name)}</span><span class="s">Freigabe bis ${b.maxDays || '?'} Tage</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>` : 'Keine Bank gefunden. Anderen Namen versuchen.';
+      } catch (err) { box.textContent = err.message; }
+    };
+  }
   if (v === 'mehr' && sub === 'daten') {
     $('#jsonFile').onchange = async e => {
       try { const d = JSON.parse(await e.target.files[0].text()); if (!d.tx || !d.settings) throw 0; S = d; refresh(); toast('Backup geladen ✓'); }
@@ -439,6 +486,55 @@ function bind(v, sub) {
 }
 $('#addBtn').onclick = () => txSheet(null);
 
+// ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
+const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
+async function api(route, body) {
+  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');
+  let r;
+  try { r = await fetch(`${SYNC_URL}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mp-token': tok }, body: JSON.stringify(body || {}) }); }
+  catch (e) { throw new Error('Keine Verbindung zum Server.'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) throw new Error(d.error || `Serverfehler ${r.status}`);
+  return d;
+}
+async function syncStatus(force) {
+  if (!S.sync || !S.sync.token) return;
+  try { S.syncStatus = (await api('status')).banks; save(); } catch (e) { if (force) toast(e.message); }
+}
+async function pull(force) {
+  if (!S.sync || !S.sync.token || S.demo) return 0;
+  if (!force && S.sync.lastPull && Date.now() - S.sync.lastPull < 30 * 60e3) return 0;
+  const d = await api('tx', { since: S.sync.since || null });
+  const have = new Set(S.tx.map(t => t.bankId).filter(Boolean));
+  const keys = new Map(S.tx.filter(t => !t.bankId).map(t => [MP.dupKey(t), t]));
+  let n = 0;
+  (d.tx || []).forEach(b => {
+    if (have.has(b.id)) return;
+    const t = { date: b.booking_date, amount: +b.amount, payee: b.payee || '', purpose: b.purpose || '' };
+    const twin = keys.get(MP.dupKey(t));
+    if (twin) { twin.bankId = b.id; keys.delete(MP.dupKey(t)); return; }
+    S.tx.push({ id: MP.uid(), bankId: b.id, ...t, ownCat: '', ownRef: '', note: '' }); n++;
+  });
+  if (d.tx && d.tx.length) S.sync.since = d.tx[d.tx.length - 1].created_at;
+  S.sync.lastPull = Date.now();
+  if (!S.settings.startDate && n) S.settings.startDate = MP.monthStart(S.tx.reduce((m, t) => t.date < m ? t.date : m, C.now));
+  save();
+  return n;
+}
+async function boot() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('code') && qs.get('state')) {
+    history.replaceState(null, '', location.pathname + '#mehr/bank');
+    route(); toast('Verbinde Bank …');
+    try { const d = await api('finish', { code: qs.get('code'), state: qs.get('state') }); await syncStatus(); const n = await pull(true); route(); toast(`${d.bank} verbunden ✓ ${n} Umsätze`); }
+    catch (e) { toast(e.message); }
+    return;
+  }
+  if (qs.get('error')) { history.replaceState(null, '', location.pathname + '#mehr/bank'); route(); toast('Freigabe bei der Bank abgebrochen.'); return; }
+  try { await syncStatus(); const n = await pull(false); if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } } catch (e) { /* offline: später */ }
+}
+
 route();
+boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 }

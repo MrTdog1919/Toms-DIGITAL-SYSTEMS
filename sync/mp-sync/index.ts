@@ -1,0 +1,179 @@
+// MoneyPilot Sync – Supabase Edge Function
+// Holt Umsätze über Enable Banking (PSD2, kostenloser "restricted mode" für eigene Konten)
+// und speichert sie in der Tabelle mp_bank_tx. Die App holt sie dort ab.
+//
+// Secrets (im Supabase-Dashboard eintragen, nie im Code):
+//   EB_APP_ID       – Application ID aus dem Enable-Banking-Control-Panel
+//   EB_PRIVATE_KEY  – Inhalt der .pem-Datei (privater Schlüssel der Enable-Banking-App)
+//   MP_TOKEN        – dein selbst gewähltes Sync-Passwort (auch in der App eintragen)
+// Automatisch vorhanden: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+//
+// Routen (alle POST, JSON):
+//   /banks   {country}            → Liste der Banken
+//   /start   {bank, country, redirect} → Link zur Bank-Freigabe
+//   /finish  {code}               → Freigabe abschließen, Konten speichern
+//   /run     {}                   → Umsätze abrufen (App oder täglicher Zeitplan)
+//   /tx      {since}              → gespeicherte Umsätze für die App
+//   /status  {}                   → verbundene Banken, Gültigkeit, letzter Abruf
+//   /disconnect {bank}            → Verbindung zu einer Bank trennen
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const EB = "https://api.enablebanking.com";
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "content-type, x-mp-token, x-cron-key, authorization, apikey",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+// ---------- JWT (RS256) für Enable Banking ----------
+const b64url = (buf: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const enc = (o: unknown) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+function derLen(n: number) { if (n < 128) return [n]; const b = []; while (n > 0) { b.unshift(n & 255); n >>= 8; } return [0x80 | b.length, ...b]; }
+function pkcs1to8(pkcs1: Uint8Array) {
+  // RSA PKCS#1 → PKCS#8 einpacken (falls der Schlüssel als "BEGIN RSA PRIVATE KEY" vorliegt)
+  const algo = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
+  const oct = [0x04, ...derLen(pkcs1.length)];
+  const inner = [0x02, 0x01, 0x00, ...algo, ...oct];
+  return new Uint8Array([0x30, ...derLen(inner.length + pkcs1.length), ...inner, ...pkcs1]);
+}
+let keyCache: CryptoKey | null = null;
+async function privateKey() {
+  if (keyCache) return keyCache;
+  const pem = (Deno.env.get("EB_PRIVATE_KEY") || "").replace(/\\n/g, "\n");
+  const isPkcs1 = pem.includes("BEGIN RSA PRIVATE KEY");
+  const raw = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), c => c.charCodeAt(0));
+  keyCache = await crypto.subtle.importKey("pkcs8", isPkcs1 ? pkcs1to8(raw) : raw, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  return keyCache;
+}
+async function jwt() {
+  const now = Math.floor(Date.now() / 1000);
+  const head = enc({ typ: "JWT", alg: "RS256", kid: Deno.env.get("EB_APP_ID") });
+  const body = enc({ iss: "enablebanking.com", aud: "api.enablebanking.com", iat: now, exp: now + 3600 });
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", await privateKey(), new TextEncoder().encode(`${head}.${body}`));
+  return `${head}.${body}.${b64url(sig)}`;
+}
+async function eb(path: string, init: RequestInit = {}) {
+  const r = await fetch(EB + path, { ...init, headers: { Authorization: `Bearer ${await jwt()}`, "Content-Type": "application/json", ...(init.headers || {}) } });
+  const t = await r.text();
+  let d: any; try { d = JSON.parse(t); } catch { d = { raw: t }; }
+  if (!r.ok) throw new Error(`Enable Banking ${r.status}: ${d.message || d.error || t.slice(0, 200)}`);
+  return d;
+}
+
+// ---------- Umsätze umwandeln ----------
+async function sha(s: string) { return b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))).slice(0, 32); }
+async function mapTx(acc: string, t: any) {
+  const debit = t.credit_debit_indicator === "DBIT";
+  const amount = Math.round(parseFloat(t.transaction_amount?.amount || "0") * 100) / 100 * (debit ? -1 : 1);
+  const party = debit ? (t.creditor?.name || t.creditor_name) : (t.debtor?.name || t.debtor_name);
+  const purpose = (Array.isArray(t.remittance_information) ? t.remittance_information.join(" ") : (t.remittance_information || "")) || t.bank_transaction_code?.description || "";
+  const date = t.booking_date || t.value_date || t.transaction_date;
+  const ref = t.entry_reference || t.transaction_id;
+  const id = await sha(`${acc}|${ref || `${date}|${amount}|${party}|${purpose}`}`);
+  return { id, account_uid: acc, booking_date: date, amount, payee: party || "", purpose: purpose.slice(0, 500), status: t.status || "BOOK" };
+}
+
+async function syncSession(s: any) {
+  if (s.valid_until && new Date(s.valid_until) < new Date()) throw new Error("Freigabe abgelaufen. Bitte Bank neu verbinden.");
+  const { data: last } = await db.from("mp_bank_tx").select("booking_date").in("account_uid", s.accounts).order("booking_date", { ascending: false }).limit(1);
+  const from = last?.length ? new Date(Date.parse(last[0].booking_date) - 10 * 864e5) : new Date(Date.now() - 90 * 864e5);
+  const dateFrom = from.toISOString().slice(0, 10);
+  let total = 0;
+  for (const acc of s.accounts as string[]) {
+    let ck: string | undefined;
+    let guard = 0;
+    do {
+      const q = new URLSearchParams({ date_from: dateFrom });
+      if (ck) q.set("continuation_key", ck);
+      const d = await eb(`/accounts/${acc}/transactions?${q}`);
+      const rows = [];
+      for (const t of d.transactions || []) { if ((t.status || "BOOK") === "BOOK") rows.push({ ...(await mapTx(acc, t)), bank: s.bank }); }
+      if (rows.length) { const { error } = await db.from("mp_bank_tx").upsert(rows, { onConflict: "id", ignoreDuplicates: true }); if (error) throw error; }
+      total += rows.length;
+      ck = d.continuation_key || undefined;
+    } while (ck && ++guard < 20);
+  }
+  return total;
+}
+
+async function run() {
+  const { data: list } = await db.from("mp_session").select("*");
+  if (!list?.length) return { ok: false, error: "Noch keine Bank verbunden." };
+  const result: Record<string, unknown> = {};
+  for (const s of list) {
+    try {
+      result[s.bank] = await syncSession(s);
+      await db.from("mp_session").update({ last_sync: new Date().toISOString(), last_error: null }).eq("bank", s.bank);
+    } catch (e) {
+      result[s.bank] = String((e as Error).message || e);
+      await db.from("mp_session").update({ last_error: String((e as Error).message || e).slice(0, 300) }).eq("bank", s.bank);
+    }
+  }
+  return { ok: true, result };
+}
+
+Deno.serve(async req => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const route = new URL(req.url).pathname.split("/").pop();
+  const body = await req.json().catch(() => ({}));
+  // Zugang: App mit Sync-Passwort, Zeitplan mit internem Schlüssel aus der Datenbank
+  const token = Deno.env.get("MP_TOKEN");
+  let allowed = !!token && req.headers.get("x-mp-token") === token;
+  if (!allowed && route === "run" && req.headers.get("x-cron-key")) {
+    const { data } = await db.from("mp_config").select("value").eq("key", "cron_key").maybeSingle();
+    allowed = !!data && data.value === req.headers.get("x-cron-key");
+  }
+  if (!allowed) return json({ ok: false, error: "Sync-Passwort falsch oder nicht gesetzt." }, 401);
+  try {
+    if (route === "banks") {
+      const d = await eb(`/aspsps?country=${encodeURIComponent(body.country || "DE")}&psu_type=personal`);
+      return json({ ok: true, banks: (d.aspsps || []).map((a: any) => ({ name: a.name, country: a.country, maxDays: Math.floor((a.maximum_consent_validity || 0) / 86400) || null })) });
+    }
+    if (route === "start") {
+      const d0 = await eb(`/aspsps?country=${encodeURIComponent(body.country || "DE")}&psu_type=personal`);
+      const bank = (d0.aspsps || []).find((a: any) => a.name === body.bank);
+      const maxSec = bank?.maximum_consent_validity || 90 * 86400;
+      const validUntil = new Date(Date.now() + Math.min(maxSec, 180 * 86400) * 1000 - 3600e3).toISOString();
+      const state = crypto.randomUUID();
+      await db.from("mp_config").upsert({ key: "auth_state", value: JSON.stringify({ state, bank: body.bank }) });
+      const d = await eb("/auth", { method: "POST", body: JSON.stringify({ access: { valid_until: validUntil }, aspsp: { name: body.bank, country: body.country || "DE" }, state, redirect_url: body.redirect, psu_type: "personal" }) });
+      return json({ ok: true, url: d.url, validUntil });
+    }
+    if (route === "finish") {
+      const { data: st } = await db.from("mp_config").select("value").eq("key", "auth_state").maybeSingle();
+      const pending = st ? JSON.parse(st.value) : {};
+      if (!body.state || pending.state !== body.state) return json({ ok: false, error: "Freigabe passt nicht zur Anfrage. Bitte neu starten." }, 400);
+      const d = await eb("/sessions", { method: "POST", body: JSON.stringify({ code: body.code }) });
+      const accounts = (d.accounts || []).map((a: any) => a.uid);
+      const names = (d.accounts || []).map((a: any) => a.name || a.account_id?.iban?.replace(/^(.{4}).*(.{4})$/, "$1 … $2") || "Konto");
+      const bank = pending.bank || d.aspsp?.name || "Bank";
+      const sess = { bank, session_id: d.session_id, accounts, account_names: names, valid_until: d.access?.valid_until || null, last_sync: null, last_error: null };
+      await db.from("mp_session").upsert(sess);
+      await db.from("mp_config").delete().eq("key", "auth_state");
+      let fetched: unknown = 0;
+      try { fetched = await syncSession(sess); await db.from("mp_session").update({ last_sync: new Date().toISOString() }).eq("bank", bank); } catch (e) { fetched = String((e as Error).message || e); }
+      return json({ ok: true, bank, accounts: names, fetched });
+    }
+    if (route === "run") return json(await run());
+    if (route === "disconnect") {
+      const { data: s } = await db.from("mp_session").select("*").eq("bank", body.bank).maybeSingle();
+      if (s) { try { await eb(`/sessions/${s.session_id}`, { method: "DELETE" }); } catch { /* schon abgelaufen */ } await db.from("mp_session").delete().eq("bank", body.bank); }
+      return json({ ok: true });
+    }
+    if (route === "tx") {
+      let q = db.from("mp_bank_tx").select("id,booking_date,amount,payee,purpose,created_at").order("created_at").limit(2000);
+      if (body.since) q = q.gt("created_at", body.since);
+      const { data, error } = await q; if (error) throw error;
+      return json({ ok: true, tx: data });
+    }
+    if (route === "status") {
+      const { data } = await db.from("mp_session").select("bank,account_names,valid_until,last_sync,last_error").order("bank");
+      return json({ ok: true, banks: data || [] });
+    }
+    return json({ ok: false, error: "Unbekannte Route" }, 404);
+  } catch (e) {
+    return json({ ok: false, error: String((e as Error).message || e) }, 500);
+  }
+});
