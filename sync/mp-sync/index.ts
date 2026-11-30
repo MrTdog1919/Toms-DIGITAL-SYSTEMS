@@ -15,6 +15,7 @@
 //   /run     {}                   → Umsätze abrufen (App oder täglicher Zeitplan)
 //   /tx      {since}              → gespeicherte Umsätze für die App
 //   /status  {}                   → verbundene Banken, Gültigkeit, letzter Abruf
+//   /health  {}                   → Prüfung: Secrets gesetzt? Enable Banking erreichbar?
 //   /disconnect {bank}            → Verbindung zu einer Bank trennen
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -121,7 +122,7 @@ Deno.serve(async req => {
   // Zugang: App mit Sync-Passwort, Zeitplan mit internem Schlüssel aus der Datenbank
   const token = Deno.env.get("MP_TOKEN");
   let allowed = !!token && req.headers.get("x-mp-token") === token;
-  if (!allowed && route === "run" && req.headers.get("x-cron-key")) {
+  if (!allowed && (route === "run" || route === "health") && req.headers.get("x-cron-key")) {
     const { data } = await db.from("mp_config").select("value").eq("key", "cron_key").maybeSingle();
     allowed = !!data && data.value === req.headers.get("x-cron-key");
   }
@@ -157,6 +158,12 @@ Deno.serve(async req => {
       return json({ ok: true, bank, accounts: names, fetched });
     }
     if (route === "run") return json(await run());
+    if (route === "health") {
+      const has = { EB_APP_ID: !!Deno.env.get("EB_APP_ID"), EB_PRIVATE_KEY: !!Deno.env.get("EB_PRIVATE_KEY"), MP_TOKEN: !!token };
+      let eb_ok: unknown = false;
+      try { const d = await eb(`/aspsps?country=DE&psu_type=personal`); eb_ok = (d.aspsps || []).length; } catch (e) { eb_ok = String((e as Error).message || e); }
+      return json({ ok: true, secrets: has, enable_banking: eb_ok });
+    }
     if (route === "disconnect") {
       const { data: s } = await db.from("mp_session").select("*").eq("bank", body.bank).maybeSingle();
       if (s) { try { await eb(`/sessions/${s.session_id}`, { method: "DELETE" }); } catch { /* schon abgelaufen */ } await db.from("mp_session").delete().eq("bank", body.bank); }
