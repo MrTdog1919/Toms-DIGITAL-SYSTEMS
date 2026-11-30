@@ -22,7 +22,7 @@ const MP = (() => {
 
   // ---------- Standarddaten ----------
   const CATS = [
-    ['Gehalt', 'in'], ['Erstattung', 'in'], ['Nebeneinkunft', 'in'], ['Sonstige Einnahmen', 'in'],
+    ['Gehalt', 'in'], ['Prämie', 'in'], ['Erstattung', 'in'], ['Zuschuss', 'in'], ['Nebeneinkunft', 'in'], ['Sonstige Einnahmen', 'in'],
     ['Wohnen', 'out'], ['Energie', 'out'], ['Kommunikation', 'out'], ['Streaming & Abos', 'out', 40],
     ['Versicherung', 'out'], ['Mobilität', 'out', 150], ['Lebensmittel', 'out', 450], ['Drogerie', 'out', 40],
     ['Essen gehen', 'out', 100], ['Freizeit', 'out', 120], ['Shopping', 'out', 100], ['Kleidung', 'out', 80],
@@ -33,6 +33,7 @@ const MP = (() => {
   const RULES = [
     ['UMBUCHUNG', 'Umbuchung'], ['SPARTOPF', 'Umbuchung'], ['POCKET', 'Umbuchung'], ['VAULT', 'Umbuchung'],
     ['GEHALT', 'Gehalt'], ['LOHN', 'Gehalt'], ['ERSTATTUNG', 'Erstattung'],
+    ['PRAEMIE', 'Prämie'], ['PRÄMIE', 'Prämie'], ['BONUS', 'Prämie'], ['ZUSCHUSS', 'Zuschuss'], ['KINDERGELD', 'Zuschuss'], ['WOHNGELD', 'Zuschuss'],
     ['MIETE', 'Wohnen', 'Miete'], ['STROM', 'Energie', 'Strom'], ['MOBILFUNK', 'Kommunikation', 'Handyvertrag'],
     ['KFZ-VERS', 'Versicherung', 'Kfz-Versicherung'], ['DARLEHEN 4711', 'Kredit & Raten', 'Autokredit'],
     ['NETFLIX', 'Streaming & Abos', 'Netflix'], ['AMAZON PRIME', 'Streaming & Abos', 'Amazon Prime'],
@@ -44,6 +45,22 @@ const MP = (() => {
     ['LIEFERANDO', 'Essen gehen'], ['APOTHEKE', 'Gesundheit'], ['AMAZON', 'Shopping'], ['ZALANDO', 'Kleidung'],
   ].map(([word, cat, ref = '']) => ({ word, cat, ref }));
 
+  // Einnahmearten für die Auswahl im Eintragen-Fenster (Kategorie, Symbol, Beschriftung, Beispiel „Von wem?“)
+  const INCOME_TYPES = [
+    ['Gehalt', '💼', 'Gehalt', 'z. B. Arbeitgeber'], ['Prämie', '🎁', 'Prämie', 'z. B. Weihnachtsgeld, Bonus'],
+    ['Erstattung', '↩️', 'Erstattung', 'z. B. Krankenkasse, Rücksendung'], ['Zuschuss', '🤝', 'Zuschuss', 'z. B. Kindergeld, Wohngeld'],
+    ['Sonstige Einnahmen', '➕', 'Sonstiges', 'z. B. Verkauf, Geschenk'],
+  ];
+  // Welche Einnahmeart passt zum gesprochenen/getippten Text? ('' = keine eindeutige)
+  function incomeCatFor(text) {
+    const t = ' ' + String(text || '').toLowerCase() + ' ';
+    if (/(^|\s)(gehalt|lohn|monatsgehalt)(?=\s)/.test(t)) return 'Gehalt';
+    if (/(^|\s)(prämie|praemie|bonus|weihnachtsgeld|urlaubsgeld|provision)(?=\s)/.test(t)) return 'Prämie';
+    if (/(^|\s)(erstattung|zurück|zurückbekommen|rückzahlung|gutschrift)(?=\s)/.test(t)) return 'Erstattung';
+    if (/(^|\s)(zuschuss|kindergeld|wohngeld|bafög|elterngeld)(?=\s)/.test(t)) return 'Zuschuss';
+    return '';
+  }
+
   let idc = 0;
   const uid = () => Date.now().toString(36) + (idc++).toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -53,7 +70,7 @@ const MP = (() => {
       settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '' },
       categories: CATS.map(c => ({ ...c })),
       rules: RULES.map(r => ({ ...r })),
-      recurring: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], deleted: {},
+      recurring: [], incomes: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], deleted: {},
     };
   }
 
@@ -92,7 +109,9 @@ const MP = (() => {
   // ---------- Einsortieren ----------
   function classify(state, t) {
     const hay = ((t.payee || '') + ' ' + (t.purpose || '')).toLowerCase();
-    const rule = state.rules.find(r => r.word && hay.includes(r.word.toLowerCase()));
+    // Einnahme-Regeln (z. B. „BONUS“ → Prämie) gelten nur für Geldeingänge, nie für Ausgaben
+    const inSet = new Set((state.categories || []).filter(c => c.type === 'in').map(c => c.name));
+    const rule = state.rules.find(r => r.word && hay.includes(r.word.toLowerCase()) && !(t.amount < 0 && inSet.has(r.cat)));
     const cat = t.ownCat || (rule ? rule.cat : (t.amount > 0 ? 'Sonstige Einnahmen' : 'Unkategorisiert'));
     const ref = t.ownRef || (rule && rule.ref) || '';
     return { cat, ref };
@@ -191,6 +210,30 @@ const MP = (() => {
     state.recurring.forEach(r => consider(r.name, r.type, r.amount, r.first, +r.interval || 1, r.cancelled, true));
     state.debts.forEach(d => consider(d.name, 'Rate', Math.min(+d.rate || 0, Math.max(0, debtRest(d))), d.firstRate, 1, '', debtRest(d) > 0));
     items.sort((a, b) => a.date < b.date ? -1 : 1);
+
+    // Regelmäßige Einnahmen (z. B. Gehalt): zählen erst fürs Budget, wenn sie gebucht sind.
+    // Als eingegangen gilt: Umsatz mit diesem Bezug im Monat oder Geldeingang derselben Kategorie ohne anderen Bezug.
+    const incomeNames = new Set((state.incomes || []).map(i => i.name));
+    const incomeIn = (inc, s, e) => tx.some(t => inMonth(t, s, e) && t.amount > 0 && !t.transfer &&
+      (t.ref === inc.name || (!(t.ref && incomeNames.has(t.ref)) && inc.cat && t.cat === inc.cat)));
+    const incoming = [];
+    (state.incomes || []).forEach(inc => {
+      if (!inc.name || !inc.first) return;
+      const iv = +inc.interval || 1, end = inc.end || '';
+      const mthis = monthDiff(cur, inc.first);
+      const dueThis = mthis >= 0 && mthis % iv === 0 && (!end || end >= cur);
+      const [, , sd] = parts(inc.first); const [cy, cm] = parts(cur);
+      const dateThis = iso(cy, cm, Math.min(sd, daysInMonth(cy, cm)));
+      const received = dueThis && incomeIn(inc, cur, monthEnd(cur));
+      const mnext = mthis + 1;
+      const dn = addMonths(inc.first, mnext <= 0 ? 0 : Math.ceil(mnext / iv) * iv);
+      const next = !end || dn <= end ? dn : '';
+      const open = dueThis && !received;
+      const date = open ? dateThis : next;
+      if (!date) return;
+      incoming.push({ name: inc.name, cat: inc.cat, type: 'Einnahme', amount: +inc.amount || 0, date, received, late: open && dateThis < now, openThisMonth: open });
+    });
+    incoming.sort((a, b) => a.date < b.date ? -1 : 1);
     const soon = items.filter(i => i.amount > 0 && i.date <= addDays(now, 7));
 
     // Hinweise je Umsatz
@@ -218,6 +261,9 @@ const MP = (() => {
     const lastTx = tx.length ? tx[0].date : '';
     return {
       now, cur, months, M, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
+      incoming, incomingSoon: incoming.filter(i => i.date <= addDays(now, 7)), incomeLate: incoming.filter(i => i.late),
+      nextIncome: incoming.find(i => i.date >= now) || null,
+      expectedOpen: round2(incoming.filter(i => i.openThisMonth).reduce((a, i) => a + i.amount, 0)),
       aboCandidates, lastTx, daysSinceTx: lastTx ? dayNum(now) - dayNum(lastTx) : 999,
       uncategorized: btx.filter(t => t.cat === 'Unkategorisiert').length,
       duplicates: btx.filter(t => t.hint === 'Doppelt?').length,
@@ -314,7 +360,7 @@ const MP = (() => {
     Object.keys(state).forEach(k => { if (!LOCAL_ONLY.includes(k)) out[k] = state[k]; });
     return out;
   }
-  const LISTS = ['tx', 'recurring', 'debts', 'wishlist', 'corrections', 'goals'];
+  const LISTS = ['tx', 'recurring', 'incomes', 'debts', 'wishlist', 'corrections', 'goals'];
   // local/remote = geteilte Teile. Ergebnis = zusammengeführter geteilter Stand.
   function mergeState(local, remote) {
     if (!remote) return local;
@@ -397,6 +443,6 @@ const MP = (() => {
     return { noImpulseDays, plusStreak, plusMonths, goalsDone, wishSaved: round2(wishSaved), moods, moodSum, moodCount: moodTx.length, badges };
   }
 
-  return { parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 if (typeof module !== 'undefined') module.exports = MP;

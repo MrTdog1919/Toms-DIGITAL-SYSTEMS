@@ -66,3 +66,25 @@ console.log('Alle Tests ok');
   assert.ok(A.badges.find(b => b.id === 'noimp7').got && !A.badges.find(b => b.id === 'noimp30').got);
   console.log('Sprache + Erfolge ok');
 }
+
+// Einnahmen: Einnahmearten, Regeln nur für Geldeingänge, regelmäßige Einnahmen
+{
+  const assert = require('assert');
+  const MP = require('./core.js');
+  const s = MP.emptyState(); s.settings.startDate = '2026-11-01'; s.settings.startBalance = 100; s.settings.testDate = '2026-11-20';
+  ['Gehalt', 'Prämie', 'Erstattung', 'Zuschuss', 'Sonstige Einnahmen'].forEach(c => assert.ok(s.categories.some(x => x.name === c && x.type === 'in'), c));
+  assert.strictEqual(MP.classify(s, { payee: 'Firma', purpose: 'BONUS Q4', amount: 300 }).cat, 'Prämie');
+  assert.strictEqual(MP.classify(s, { payee: 'Shop', purpose: 'BONUS-Karte', amount: -20 }).cat, 'Unkategorisiert');
+  assert.strictEqual(MP.incomeCatFor('Weihnachtsgeld 500'), 'Prämie');
+  assert.strictEqual(MP.incomeCatFor('Gehalt 2500'), 'Gehalt');
+  s.incomes = [{ id: 'g', name: 'Gehalt Firma', cat: 'Gehalt', amount: 2400, interval: 1, first: '2026-11-15', end: '' }];
+  let c = MP.compute(s);
+  assert.strictEqual(c.incomeLate.length, 1); assert.strictEqual(c.expectedOpen, 2400);
+  assert.strictEqual(c.rest, 100); // erwartetes Gehalt zählt nicht fürs Budget
+  s.tx.push({ id: 't', date: '2026-11-16', payee: 'Firma', purpose: 'LOHN 11', amount: 2400 }); // Bankumsatz ohne Bezug, Kategorie Gehalt
+  c = MP.compute(s);
+  assert.strictEqual(c.incomeLate.length, 0); assert.strictEqual(c.expectedOpen, 0);
+  assert.strictEqual(c.rest, 2500);
+  assert.strictEqual(c.nextIncome.date, '2026-12-15');
+  console.log('Einnahmen ok');
+}
