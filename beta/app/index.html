@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=0.9.1">
 </head>
 <body>
 <header class="top"><div class="top-in"><span class="logo" aria-hidden="true"></span><b>MoneyPilot</b><span class="tag beta">Beta</span><span id="demoTag" class="tag" hidden>Beispieldaten</span></div></header>
@@ -28,8 +28,15 @@
 </nav>
 <div id="sheet" class="sheet" hidden><div class="sheet-bg" data-close></div><div class="sheet-card" role="dialog" aria-modal="true"><div id="sheetBody"></div></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="../config.js"></script>
-<script src="core.js"></script>
-<script src="app.js"></script>
+<script>
+// Sicherheitsnetz: Wenn die App beim Start hängt, Hinweis statt grauer Fläche zeigen
+window.addEventListener('error', function (e) {
+  var v = document.getElementById('view'); if (!v || v.dataset.err) return; v.dataset.err = '1';
+  v.innerHTML = '<div class="card" style="margin:16px"><b>MoneyPilot konnte nicht starten.</b><p>Deine Daten sind sicher. Meist hilft einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">' + String(e.message || '').replace(/[<>&]/g, '') + '</small></div>';
+});
+</script>
+<script src="../config.js?v=0.9.1"></script>
+<script src="core.js?v=0.9.1"></script>
+<script src="app.js?v=0.9.1"></script>
 </body>
 </html>

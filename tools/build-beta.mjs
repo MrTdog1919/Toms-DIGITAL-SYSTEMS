@@ -23,7 +23,7 @@ function cut(src, from, to, b, label) {
 let js = read('app.js');
 const ver = (js.match(/MoneyPilot v(\d+\.\d+(?:\.\d+)?)/) || [])[1] || '?';
 js = rep(js, js.split('\n')[0], '/* MoneyPilot BETA – Daten bleiben im Browser des Nutzers. Kein Server, kein Bankabruf, kein Gerätesync. Erzeugt von tools/build-beta.mjs, nicht von Hand ändern. */', 'Kopf');
-js = rep(js, "const KEY = 'moneypilot.v1';", "const KEY = 'moneypilot.beta.v1';\nconst CFG = window.MP_BETA || {};", 'Speicher');
+js = rep(js, "const KEY = 'moneypilot.v1';", `const KEY = 'moneypilot.beta.v1';\nconst CFG = Object.assign({}, window.MP_BETA, { version: '${ver}' });`, 'Speicher');
 js = rep(js, "if (S.demo) { const tok = S.sync && S.sync.token; S = MP.emptyState(); S.welcome = true; if (tok) S.sync = { token: tok }; saveLocal(); }",
   "delete S.sync; delete S.syncStatus;", 'Demo-Reset');
 // Beispieldaten auf den aktuellen Monat schieben
@@ -40,7 +40,7 @@ function demoData() {
   s.demo = true; s.welcome = false; s.betaOk = true; return s;
 }`, 'Demo-Daten');
 // Banner auf "Heute": Beispieldaten-Hinweis bzw. Feedback-Erinnerung
-js = rep(js, "  $('#view').innerHTML = fn(sub);", "  $('#view').innerHTML = ((VIEWS[v] ? v : 'heute') === 'heute' ? betaBanner() : '') + fn(sub);", 'Banner');
+js = rep(js, "$('#view').innerHTML = fn(sub);", "$('#view').innerHTML = ((VIEWS[v] ? v : 'heute') === 'heute' ? betaBanner() : '') + fn(sub);", 'Banner');
 js = rep(js, "function refresh() {", `function betaBanner() {
   if (S.demo) return '<div class="card beta-note"><b>Du siehst Beispieldaten.</b> <span class="small">Alles erfunden. Probier ruhig alles aus.</span><div class="acts"><button class="btn" data-act="betaOwn">Mit eigenen Daten starten</button></div></div>';
   const days = S.betaSince ? (Date.now() - S.betaSince) / 864e5 : 0;
@@ -144,7 +144,7 @@ let html = read('index.html');
 html = rep(html, '<title>MoneyPilot</title>', '<title>MoneyPilot Beta</title>\n<meta name="robots" content="noindex">', 'Titel');
 html = rep(html, /<meta name="description" content="[^"]*">/.exec(html)[0], '<meta name="description" content="MoneyPilot Beta – Geld im Griff, ADHS-freundlich. Daten bleiben auf deinem Gerät.">', 'Beschreibung');
 html = rep(html, '<span id="demoTag" class="tag" hidden>Beispieldaten</span>', '<span class="tag beta">Beta</span><span id="demoTag" class="tag" hidden>Beispieldaten</span>', 'Beta-Tag');
-html = rep(html, '<script src="core.js"></script>', '<script src="../config.js"></script>\n<script src="core.js"></script>', 'Config');
+html = rep(html, '<script src="core.js', `<script src="../config.js?v=${ver}"></script>\n<script src="core.js`, 'Config');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
 // ---------- Rest ----------

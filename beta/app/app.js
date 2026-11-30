@@ -1,7 +1,7 @@
 /* MoneyPilot BETA – Daten bleiben im Browser des Nutzers. Kein Server, kein Bankabruf, kein Gerätesync. Erzeugt von tools/build-beta.mjs, nicht von Hand ändern. */
 {
 const KEY = 'moneypilot.beta.v1';
-const CFG = window.MP_BETA || {};
+const CFG = Object.assign({}, window.MP_BETA, { version: '0.9.1' });
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -88,8 +88,8 @@ function route() {
   C = MP.compute(S);
   $('#demoTag').hidden = !S.demo;
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === (VIEWS[v] ? v : 'heute')));
-  $('#view').innerHTML = ((VIEWS[v] ? v : 'heute') === 'heute' ? betaBanner() : '') + fn(sub);
-  bind(v, sub);
+  try { $('#view').innerHTML = ((VIEWS[v] ? v : 'heute') === 'heute' ? betaBanner() : '') + fn(sub); bind(v, sub); }
+  catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
 }
 window.addEventListener('hashchange', () => { ui.showAll = false; route(); window.scrollTo(0, 0); });
 function betaBanner() {
