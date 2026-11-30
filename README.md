@@ -1,0 +1,28 @@
+# MoneyPilot (Web-App / PWA)
+
+Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf dem iPhone wie eine App installieren. **Alle Daten bleiben auf dem Gerät** (kein Server, kein Konto).
+
+## Funktionen (v0.3)
+- **Heute:** Tagesbudget bis Monatsende, Ampel, Restbudget ohne Doppelzählung (geplant vs. gebucht)
+- **Kaufcheck:** Ja / Knapp / Nein, bei „Knapp“ Merkliste mit 24-Stunden-Regel
+- **Zu erledigen:** fehlende Abbuchungen, unkategorisierte Umsätze, Dubletten, mögliche Abos, überzogene Töpfe
+- **Umsätze:** schnell eintragen (+), Monatsansicht, Filter „Mit Hinweis“
+- **CSV-Import:** Spaltenerkennung (Sparkasse, ING u. a.), Auto-Kategorien per Regeln, Dublettenprüfung
+- **Fixkosten & Abos, Schulden, Kategorien/Limits, Regeln, Einstellungen, Backup (JSON)**
+
+Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 €, Tagesbudget 123,69 € am 15.11.2026).
+
+## Dateien
+- `core.js` – Rechenkern ohne Oberfläche (in Node testbar: `node test.js`)
+- `app.js`, `app.css`, `index.html` – Oberfläche
+- `sw.js`, `manifest.webmanifest`, `icons/` – Installation & Offline
+
+## Auf dem iPhone installieren
+1. Die veröffentlichte Adresse in **Safari** öffnen.
+2. Teilen-Symbol → **„Zum Home-Bildschirm“**.
+3. MoneyPilot startet danach als eigene App, auch offline.
+
+## Lokal starten
+`python3 -m http.server 8000` im Ordner, dann http://localhost:8000 öffnen.
+
+Nur fiktive Beispieldaten.
