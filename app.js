@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const eur0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
-const fm = x => eur.format(x || 0);
+const fm = x => (typeof S !== 'undefined' && S && S.settings && S.settings.round ? eur0 : eur).format(x || 0); // Einstellung „Beträge runden“
 const fm0 = x => eur0.format(Math.round(x || 0));
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -173,17 +173,17 @@ function viewCalm() {
 }
 function viewToday() {
   if (S.settings.calm && !ui.showAll) return viewCalm();
-  const lightTxt = { green: 'Alles<br>gut', yellow: 'Lang&shy;samer', red: 'Stopp' }[C.light];
+  const lightTxt = { green: 'Alles<br>gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
   const say = {
     green: 'Du liegst im Plan. Mehr musst du heute nicht tun.',
     yellow: C.rest < C.buffer ? `Es wird eng: weniger als ${fm0(C.buffer)} Puffer bis Monatsende.` : 'Du gibst gerade schneller aus, als der Monat vergeht.',
-    red: `Dein Budget ist überzogen: ${fm(-C.rest)} fehlen bis Monatsende.`,
+    red: 'Der Monat ist gerade im Minus. Das lässt sich aufholen, ein Tag nach dem anderen.',
   }[C.light];
   const share = Math.min(1, Math.max(0, C.spentShare));
   const todos = todoList();
   return `
-  <div class="h1row"><h1>${C.light === 'red' ? 'Heute nichts Neues kaufen' : 'Heute frei verfügbar'}</h1><button class="pill" data-act="calmOn" title="Nur das Wichtigste zeigen">🌙 Ruhig</button></div>
-  ${achRow()}
+  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : 'Heute frei verfügbar'}</h1>${S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig-Modus: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig-Modus: aus</button>'}</div>
+  ${viewChoice()}
   <section class="hero" aria-label="Tagesbudget">
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
@@ -199,6 +199,7 @@ function viewToday() {
     <div class="row"><input id="price" class="money-in" inputmode="decimal" placeholder="0,00 €" value="${esc(ui.price)}"></div>
     <div id="verdict">${verdictHtml()}</div>
   </form>
+  ${achRow()}
 
   <h2>Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
   <div class="list">${todos.length ? todos.map(t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
@@ -213,6 +214,12 @@ function viewToday() {
   ${goalsHtml()}
   ${S.settings.calm ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
 }
+function viewChoice() {
+  if (S.settings.viewChosen || S.welcome) return '';
+  return `<div class="card choice"><b>Wie möchtest du MoneyPilot sehen?</b>
+    <div class="acts"><button class="btn sec" data-act="viewPick" data-arg="calm">🌙 Ruhig<small>nur ein Satz</small></button><button class="btn sec" data-act="viewPick" data-arg="all">📊 Alles<small>Zahlen und Listen</small></button></div>
+    <p class="note" style="margin:6px 0 0">Jederzeit änderbar: Mehr → Einstellungen.</p></div>`;
+}
 function soonAll() {
   return [...C.soon, ...C.incomingSoon.filter(i => !i.received)].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
@@ -226,7 +233,7 @@ function nextIncomeHtml() {
 }
 function potHtml(p) {
   const cls = p.share > 1 ? 'bad' : p.share > C.monthGone + 0.15 ? 'warn' : '';
-  return `<div class="pot"><div class="h"><span>${esc(p.name)}</span><span class="amt">${fm0(p.spent)} / ${fm0(p.limit)}</span></div><div class="bar"><i class="${cls}" style="width:${Math.min(100, p.share * 100).toFixed(1)}%"></i></div>${p.share > 1 ? `<div class="small" style="color:var(--red);margin-top:4px">${fm0(p.spent - p.limit)} über Limit</div>` : ''}</div>`;
+  return `<div class="pot"><div class="h"><span>${esc(p.name)}</span><span class="amt">${p.share > 1 ? `${fm0(p.spent)} von ${fm0(p.limit)}` : `noch ${fm0(p.limit - p.spent)} von ${fm0(p.limit)}`}</span></div><div class="bar"><i class="${cls}" style="width:${Math.min(100, p.share * 100).toFixed(1)}%"></i></div>${p.share > 1 ? `<div class="small" style="color:var(--red);margin-top:4px">${fm0(p.spent - p.limit)} über Limit</div>` : ''}</div>`;
 }
 function achRow() {
   const A = MP.achievements(S, C), got = A.badges.filter(b => b.got).length;
@@ -281,8 +288,8 @@ function todoList() {
   C.overdue.forEach(i => out.push({ lvl: 'bad', t: `${i.name}: Abbuchung fehlt`, s: `Fällig am ${dDE(i.date)} · ${fm(i.amount)}. Kontoauszug importieren oder prüfen.`, href: '#import' }));
   C.incomeLate.forEach(i => out.push({ lvl: 'warn', t: `${i.name}: noch nicht da?`, s: `Erwartet am ${dDE(i.date)} · ${fm(i.amount)}. Sobald es auf dem Konto ist, eintragen oder Bankabruf abwarten.`, act: 'incBook', arg: i.name }));
   if (C.daysSinceTx >= 7) out.push({ lvl: 'warn', t: 'Kontoauszug importieren', s: C.lastTx ? `Letzter Umsatz vor ${C.daysSinceTx} Tagen` : 'Noch keine Umsätze', href: '#import' });
-  if (C.uncategorized) out.push({ lvl: 'warn', t: `${C.uncategorized} Umsätze ohne Kategorie`, s: 'Antippen und einsortieren', href: '#umsaetze/hinweis' });
-  if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} mögliche Doppelbuchungen`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
+  if (C.uncategorized) out.push({ lvl: 'warn', t: `${C.uncategorized} ${C.uncategorized === 1 ? 'Umsatz' : 'Umsätze'} ohne Kategorie`, s: 'Antippen und einsortieren', href: '#umsaetze/hinweis' });
+  if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} ${C.duplicates === 1 ? 'mögliche Doppelbuchung' : 'mögliche Doppelbuchungen'}`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
   C.aboCandidates.forEach(a => out.push({ lvl: 'warn', t: `Mögliches Abo: ${a.payee}`, s: `${fm(a.amount)} wiederholt. Anlegen oder kündigen?`, href: '#mehr/recurring', act: 'aboNew', arg: a.payee + '|' + a.amount }));
   C.pots.filter(p => p.share > 1).forEach(p => out.push({ lvl: 'bad', t: `Topf ${p.name} überzogen`, s: `${fm0(p.spent - p.limit)} über Limit`, href: '#umsaetze' }));
   (S.syncStatus || []).forEach(b => {
@@ -299,10 +306,26 @@ function todoList() {
 }
 
 // ---------- UMSÄTZE ----------
+// Suche verzeiht einen Tippfehler pro Wort (ab 4 Buchstaben): „Reve“ findet „REWE“
+function near1(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+function fuzzyHit(hay, q) {
+  if (hay.includes(q)) return true;
+  const words = hay.split(/[^a-z0-9äöüß,]+/).filter(Boolean);
+  return q.split(/\s+/).filter(Boolean).every(term => hay.includes(term) || (term.length >= 4 && words.some(w => near1(w.slice(0, term.length + 1), term) || near1(w, term))));
+}
 function txList() {
   const m = ui.month || C.cur, e = MP.monthEnd(m);
   const q = (ui.q || '').trim().toLowerCase();
-  let list = q ? C.tx.filter(t => [t.payee, t.purpose, t.cat, t.note, String(t.amount).replace('.', ',')].join(' ').toLowerCase().includes(q)) : C.tx.filter(t => t.date >= m && t.date <= e);
+  let list = q ? C.tx.filter(t => fuzzyHit([t.payee, t.purpose, t.cat, t.note, String(t.amount).replace('.', ',')].join(' ').toLowerCase(), q)) : C.tx.filter(t => t.date >= m && t.date <= e);
   if (ui.filter === 'hinweis') list = C.tx.filter(t => t.hint);
   if (ui.filter === 'aus') list = list.filter(t => t.amount < 0 && !t.transfer);
   if (ui.filter === 'ein') list = list.filter(t => t.amount > 0 && !t.transfer);
@@ -315,7 +338,7 @@ function txRows(list) {
   list.forEach(t => {
     if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
     const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
-    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
+    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
   });
   if (rows) rows += '</div>';
   if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
@@ -343,9 +366,10 @@ function viewTx(sub) {
   <h1>Umsätze</h1>
   <input id="txQ" class="search" type="search" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
   ${ui.filter === 'hinweis' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
-  <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div><span>Saldo</span><b>${fm0(inc - exp)}</b></div></div>
+  <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
   ${catBreakdown(m)}`}
   <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
+  ${ui.filter === 'hinweis' ? '<p class="small mut">Alle Monate · nur Umsätze mit Hinweis (Kategorie fehlt, doppelt?). Zurück zur Monatsansicht: „Alle“.</p>' : ''}
   ${ui.cat ? `<p class="small"><span class="chip">${esc(ui.cat)}</span> <button class="linkbtn" data-act="catPick" data-arg="">Filter aufheben</button></p>` : ''}
   <div id="txRows">${rows}</div>`;
 }
@@ -379,11 +403,12 @@ function viewImport() {
   <h1>Kontoauszug importieren</h1>
   <p class="mut">CSV aus dem Online-Banking laden. MoneyPilot erkennt Spalten, sortiert ein und überspringt Doppelte. Die Datei verlässt dein Gerät nicht.</p>
   ${body || `<label class="drop">CSV-Datei auswählen<input type="file" id="csvFile" accept=".csv,text/csv,text/plain"></label>`}
-  <h2>So kommst du an die CSV</h2>
-  <div class="card small">
-    <p><b>Sparkasse:</b> Umsätze → Export → „CSV-CAMT V2“.</p>
-    <p><b>ING:</b> Umsätze → Zeitraum wählen → „Exportieren“ → CSV.</p>
-    <p style="margin:0"><b>Andere Banken:</b> In den Umsätzen nach „Export“ oder „CSV“ suchen. Auf dem iPhone landet die Datei in „Dateien“.</p>
+  <h2>So kommst du an die Datei</h2>
+  <p class="small mut">CSV ist eine einfache Tabellen-Datei. Jede Bank kann sie erstellen. Tippe auf deine Bank:</p>
+  <div class="list steps">
+    <details><summary>Sparkasse</summary><ol><li>Im Online-Banking „Umsätze“ öffnen.</li><li>„Export“ antippen.</li><li>Format „CSV-CAMT V2“ wählen und speichern.</li><li>Hier oben „CSV-Datei auswählen“.</li></ol></details>
+    <details><summary>ING</summary><ol><li>„Umsätze“ öffnen und Zeitraum wählen.</li><li>„Exportieren“ antippen, dann „CSV“.</li><li>Hier oben „CSV-Datei auswählen“.</li></ol></details>
+    <details><summary>Andere Bank</summary><ol><li>In den Umsätzen nach „Export“ oder „CSV“ suchen.</li><li>Datei speichern. Auf dem iPhone liegt sie dann in „Dateien“.</li><li>Hier oben „CSV-Datei auswählen“.</li></ol></details>
   </div>`;
 }
 
@@ -453,6 +478,7 @@ function viewMore(sub) {
       <label class="f"><span>Stichtag</span><input type="date" name="startDate" value="${esc(st.startDate)}"><small>Ab diesem Tag zählen Umsätze für den Kontostand.</small></label>
       <label class="f"><span>Sicherheitspuffer (€)</span><input name="buffer" inputmode="decimal" value="${esc(String(st.buffer).replace('.', ','))}"><small>Darunter springt die Ampel auf Gelb.</small></label>
       <label class="f check"><input type="checkbox" name="calm" ${st.calm ? 'checked' : ''}> <span>Ruhig-Modus: „Heute“ zeigt nur einen Satz</span></label>
+      <label class="f check"><input type="checkbox" name="round" ${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>
       <button class="btn full">Speichern</button>
     </form>
     <h2>Kontostand stimmt nicht?</h2>
@@ -496,7 +522,7 @@ function viewMore(sub) {
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.9.3 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">MoneyPilot v0.9.4 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -534,21 +560,23 @@ function txSheet(t) {
   const html = sg => `<h2>${isNew ? 'Neu eintragen' : 'Umsatz'}</h2>
   <form id="txForm" autocomplete="off">
     ${isNew ? `<div class="quick"><input id="quick" placeholder="Sag oder tipp: „12 Euro Mittagessen“" value="${esc(t.quick || '')}" autocomplete="off">${SR ? '<button type="button" class="mic" id="micBtn" aria-label="Sprechen">🎤</button>' : ''}</div>
-    <p class="note" style="margin:-4px 0 10px">${SR ? 'Mikrofon antippen und sprechen.' : 'Tipp: Mikrofon auf der Tastatur antippen und sprechen.'} Betrag und Name werden ausgefüllt. „Gehalt 2500“ wird als Einnahme erkannt.</p>` : ''}
+    <p class="note" style="margin:-4px 0 10px">Z. B. „12 Döner“ oder „Gehalt 2500“. ${SR ? '🎤 antippen und sprechen.' : 'Sprechen: 🎤 auf der Tastatur.'}</p>` : ''}
     <div class="seg"><button type="button" data-sign="-1" aria-pressed="${sg < 0}">Ausgabe</button><button type="button" data-sign="1" aria-pressed="${sg > 0}">Einnahme</button></div>
     <label class="f"><span>Betrag (€)</span><input name="amount" class="money-in" inputmode="decimal" placeholder="0,00" value="${t.amount === '' ? '' : esc(String(Math.abs(t.amount)).replace('.', ','))}" required></label>
     <div class="f" id="incBox" ${sg > 0 ? '' : 'hidden'}><span>Was für eine Einnahme?</span><div class="incseg">${MP.INCOME_TYPES.filter(x => inCats().includes(x[0])).map(([c, i, l]) => `<button type="button" data-inc="${esc(c)}" aria-pressed="${t.ownCat === c}">${i} ${l}</button>`).join('')}</div></div>
     <label class="f"><span id="payeeLbl">${sg > 0 ? 'Von wem?' : 'Wofür / bei wem?'}</span><input name="payee" value="${esc(t.payee)}" placeholder="${sg > 0 ? esc(payeeHint(t.ownCat)) : 'z. B. REWE'}"></label>
     ${t.purpose && !isNew ? `<p class="small mut">${esc(t.purpose)}</p>` : ''}
+    ${canRepeat ? `<div class="f" id="repBox" ${sg > 0 ? '' : 'hidden'}><span>Kommt das regelmäßig?</span><div class="seg" style="margin:0"><button type="button" data-rep="0" aria-pressed="true">Einmalig</button><button type="button" data-rep="1" aria-pressed="false">Jeden Monat</button></div><small class="mut" id="repNote" hidden>Wird unter Mehr → Regelmäßige Einnahmen gespeichert. MoneyPilot zeigt dir dann jeden Monat, wann das Geld kommt.</small></div>` : ''}
+    <details class="more" ${isNew && !(startDay && t.date < startDay) ? '' : 'open'}><summary>Mehr Angaben <small>Kategorie, Datum, Notiz, Gefühl</small></summary>
     <div class="grid2">
       ${field(['ownCat', 'Kategorie', 'select', catOpts(sg)], t.ownCat)}
       ${field(['date', 'Datum', 'date'], t.date)}
     </div>
     <p class="note warn" id="preStart" ${startDay && t.date < startDay ? '' : 'hidden'}>${preStartNote()}</p>
-    ${canRepeat ? `<div class="f" id="repBox" ${sg > 0 ? '' : 'hidden'}><span>Kommt das regelmäßig?</span><div class="seg" style="margin:0"><button type="button" data-rep="0" aria-pressed="true">Einmalig</button><button type="button" data-rep="1" aria-pressed="false">Jeden Monat</button></div><small class="mut" id="repNote" hidden>Wird unter Mehr → Regelmäßige Einnahmen gespeichert. MoneyPilot zeigt dir dann jeden Monat, wann das Geld kommt.</small></div>` : ''}
     ${field(['ownRef', 'Bezug (Fixkosten, Rate, Einnahme)', 'select', [['', cl && cl.ref && !t.ownRef ? `Auto: ${cl.ref}` : 'keiner'], ...refs()]], t.ownRef)}
     ${field(['note', 'Notiz', 'text'], t.note)}
     <div class="f" id="moodBox" ${sg < 0 ? '' : 'hidden'}><span>Wie fühlt sich der Kauf an? (optional)</span><div class="moodseg">${MOODS.map(([k, i, l]) => `<button type="button" data-mood="${k}" aria-pressed="${t.mood === k}">${i} ${l}</button>`).join('')}</div></div>
+    </details>
     <div class="acts">${isNew ? '' : '<button type="button" class="btn dang" data-del>Löschen</button>'}<button class="btn">${isNew ? 'Eintragen' : 'Speichern'}</button></div>
   </form>`;
   const bindForm = root => {
@@ -722,7 +750,8 @@ function bind(v, sub) {
       api('disconnect', { bank: arg }).then(() => syncStatus(true)).then(() => { route(); toast('Getrennt'); }).catch(err => toast(err.message));
     }
     if (a === 'syncNow') { el.disabled = true; el.textContent = 'Rufe ab …'; api('run', {}).then(() => pull(true)).then(n => { toast(n ? `${n} neue Umsätze ✓` : 'Nichts Neues'); }).catch(err => toast(err.message)).finally(() => route()); }
-    if (a === 'calmOn') { S.settings.calm = true; ui.showAll = false; refresh(); toast('Ruhig-Modus an. Nur noch das Wichtigste.'); }
+    if (a === 'viewPick') { S.settings.viewChosen = true; S.settings.calm = arg === 'calm'; ui.showAll = false; refresh(); toast(arg === 'calm' ? 'Ruhig-Modus an ✓' : 'Alles wird angezeigt ✓'); return; }
+    if (a === 'calmOn') { S.settings.calm = true; S.settings.viewChosen = true; ui.showAll = false; refresh(); toast('Ruhig-Modus an. Nur noch das Wichtigste.'); }
     if (a === 'calmOff') { S.settings.calm = false; ui.showAll = false; refresh(); }
     if (a === 'showAll') { ui.showAll = true; route(); }
     if (a === 'calmBack') { ui.showAll = false; route(); window.scrollTo(0, 0); }
@@ -772,7 +801,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'einstellungen') {
     $('#setForm').onsubmit = e => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      S.settings = { ...S.settings, startBalance: num(f.startBalance), startDate: f.startDate || '', buffer: num(f.buffer), testDate: '', calm: f.calm === 'on' };
+      S.settings = { ...S.settings, startBalance: num(f.startBalance), startDate: f.startDate || '', buffer: num(f.buffer), testDate: '', calm: f.calm === 'on', round: f.round === 'on', viewChosen: true };
       refresh(); toast('Gespeichert ✓');
     };
     $('#corrForm').onsubmit = e => {
