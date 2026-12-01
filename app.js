@@ -78,10 +78,85 @@ function route() {
   C = MP.compute(S);
   $('#demoTag').hidden = !S.demo;
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === (VIEWS[v] ? v : 'heute')));
+  updateBack();
   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
   catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
 }
-window.addEventListener('hashchange', () => { ui.showAll = false; route(); window.scrollTo(0, 0); });
+
+// ---------- Navigation: Zurück-Taste, Zurückwischen (iPhone), Zurück-Geste (Android) ----------
+// Verlauf bleibt flach: Heute → Tab → Unterseite. Zurück führt aus jedem Tab wieder zur Startseite.
+const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
+const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
+const BACK_LABEL = { '#heute': 'Heute', '#umsaetze': 'Umsätze', '#import': 'Import', '#mehr': 'Mehr' };
+let navIdx = (history.state && history.state.mp) || 0; // Position im eigenen Verlauf (0 = Einstieg)
+let navPending = null;
+const scrollMem = {};
+function afterNav(keepScroll) {
+  ui.showAll = false; route();
+  window.scrollTo(0, keepScroll && scrollMem[navIdx + location.hash] || 0);
+}
+function nav(h, replace) {
+  h = hashOf(h);
+  if (!$('#sheet').hidden && !S.welcome) closeSheet();
+  if (h === hashOf(location.hash)) { afterNav(false); return; }
+  if (h === parentOf(location.hash)) { goBack(); return; } // ‹ Mehr usw. = echtes Zurück
+  scrollMem[navIdx + location.hash] = window.scrollY;
+  const isTab = !h.includes('/');
+  if (isTab && h === '#heute' && navIdx > 0) { history.go(-navIdx); return; } // zurück an den Anfang
+  if (isTab && navIdx > 1) { navPending = h; history.go(-(navIdx - 1)); return; } // Unterseiten aufräumen, dann Tab setzen
+  const fromTop = !location.hash.includes('/'), fromHome = hashOf(location.hash) === '#heute';
+  if (replace || (isTab && fromTop && !fromHome) || (isTab && navIdx === 1)) history.replaceState({ mp: navIdx }, '', h);
+  else history.pushState({ mp: ++navIdx }, '', h);
+  afterNav(false);
+}
+function goBack() {
+  if (!$('#sheet').hidden) { if (S.welcome) return false; closeSheet(); return true; }
+  const p = parentOf(location.hash);
+  if (!p) return false;
+  if (navIdx > 0) history.back(); else { history.replaceState({ mp: 0 }, '', p); afterNav(false); }
+  return true;
+}
+window.addEventListener('popstate', () => {
+  navIdx = (history.state && history.state.mp) || 0;
+  if (!$('#sheet').hidden && !S.welcome) closeSheet(); // Android-Zurück schließt zuerst das Fenster
+  if (navPending) { const h = navPending; navPending = null; history.replaceState({ mp: navIdx }, '', h); afterNav(false); return; }
+  afterNav(true);
+});
+// Alle internen Links (#…) über nav(), damit der Verlauf sauber bleibt
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+  e.preventDefault(); nav(a.getAttribute('href'));
+});
+$('#backBtn').addEventListener('click', () => goBack());
+function updateBack() {
+  const p = parentOf(location.hash), b = $('#backBtn');
+  b.hidden = !p; $('.logo').hidden = !!p;
+  if (p) { b.querySelector('span').textContent = BACK_LABEL[p] || 'Zurück'; b.setAttribute('aria-label', 'Zurück zu ' + (BACK_LABEL[p] || 'vorher')); }
+}
+// Zurückwischen vom linken Rand: nur als installierte App (iPhone-Homescreen). Safari/Chrome im Browser haben eigene Geste.
+const standalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+let sw = null;
+const edge = document.createElement('div'); edge.className = 'edge'; edge.setAttribute('aria-hidden', 'true'); edge.textContent = '‹'; document.body.appendChild(edge);
+window.addEventListener('touchstart', e => {
+  sw = null;
+  if (!standalone() || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  if (t.clientX > 30) return;
+  if (!parentOf(location.hash) && ($('#sheet').hidden || S.welcome)) return;
+  sw = { x: t.clientX, y: t.clientY, h: location.hash, dx: 0, on: false };
+}, { passive: true });
+window.addEventListener('touchmove', e => {
+  if (!sw) return;
+  const t = e.touches[0]; sw.dx = t.clientX - sw.x; const dy = Math.abs(t.clientY - sw.y);
+  if (!sw.on && dy > 24 && dy > sw.dx) { sw = null; edge.style.opacity = 0; return; } // senkrechtes Scrollen
+  if (sw.dx > 10) { sw.on = true; edge.style.opacity = Math.min(1, sw.dx / 80); edge.style.transform = `translate(${Math.min(sw.dx, 90) - 40}px,-50%)`; }
+}, { passive: true });
+function swEnd() {
+  if (sw && sw.on && sw.dx > 80 && location.hash === sw.h) goBack();
+  sw = null; edge.style.opacity = 0; edge.style.transform = '';
+}
+window.addEventListener('touchend', swEnd); window.addEventListener('touchcancel', () => { sw = null; edge.style.opacity = 0; });
 function refresh() { save(); route(); checkBadges(); }
 function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.now(); } }
 
@@ -240,7 +315,7 @@ function txRows(list) {
   list.forEach(t => {
     if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
     const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
-    rows += `<button class="li${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span></span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}<span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
+    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
   });
   if (rows) rows += '</div>';
   if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
@@ -270,7 +345,7 @@ function viewTx(sub) {
   ${ui.filter === 'hinweis' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
   <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div><span>Saldo</span><b>${fm0(inc - exp)}</b></div></div>
   ${catBreakdown(m)}`}
-  <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Mit Hinweis']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
+  <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
   ${ui.cat ? `<p class="small"><span class="chip">${esc(ui.cat)}</span> <button class="linkbtn" data-act="catPick" data-arg="">Filter aufheben</button></p>` : ''}
   <div id="txRows">${rows}</div>`;
 }
@@ -421,7 +496,7 @@ function viewMore(sub) {
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.9.2 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">MoneyPilot v0.9.3 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -596,7 +671,7 @@ function entSheet(kind, idx, preset) {
         S.rules.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); S.tx.forEach(t => { if (t.ownCat === obj.name) t.ownCat = out.name; }); S.recurring.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); (S.incomes || []).forEach(r => { if (r.cat === obj.name) r.cat = out.name; });
       }
       if (isNew) S[kind].push(out); else S[kind][idx] = out;
-      closeSheet(); location.hash = '#mehr/' + kind; refresh(); toast('Gespeichert ✓');
+      closeSheet(); nav('#mehr/' + kind); refresh(); toast('Gespeichert ✓');
     };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
@@ -629,11 +704,11 @@ function bind(v, sub) {
     if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook'].includes(a)) e.preventDefault();
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
-    if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') location.hash = '#umsaetze'; else route(); }
+    if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
     if (a === 'entEdit') { const [k, i] = arg.split('|'); entSheet(k, +i); }
     if (a === 'entNew') entSheet(arg, -1);
     if (a === 'incBook') { const inc = (S.incomes || []).find(x => x.name === arg); if (inc) txSheet({ id: '', date: C.now, payee: inc.name, purpose: '', amount: +inc.amount || '', ownCat: inc.cat, ownRef: inc.name, note: '' }); }
-    if (a === 'aboNew') { const [p, amt] = arg.split('|'); location.hash = '#mehr/recurring'; setTimeout(() => entSheet('recurring', -1, { name: p, type: 'Abo', cat: 'Streaming & Abos', amount: +amt }), 50); }
+    if (a === 'aboNew') { const [p, amt] = arg.split('|'); nav('#mehr/recurring'); setTimeout(() => entSheet('recurring', -1, { name: p, type: 'Abo', cat: 'Streaming & Abos', amount: +amt }), 50); }
     if (a === 'wishOpen') wishSheet(arg);
     if (a === 'wish') { const what = ''; S.wishlist.push({ id: MP.uid(), what: what || 'Kauf', price: num(ui.price), ts: Date.now() }); ui.price = ''; refresh(); toast('Gemerkt. Morgen entscheidest du.'); }
     if (a === 'bought') { const p = num(ui.price); ui.price = ''; txSheet({ id: '', date: C.now, payee: '', purpose: '', amount: -p, ownCat: '', ownRef: '', note: '' }); }
@@ -659,7 +734,7 @@ function bind(v, sub) {
       ui.impFresh.forEach(t => S.tx.push({ id: MP.uid(), ...t, ownCat: '', ownRef: '', note: '' }));
       if (S.demo) S.demo = false;
       if (!S.settings.startDate) { const minD = ui.impFresh.reduce((m, t) => t.date < m ? t.date : m, C.now); S.settings.startDate = MP.monthStart(minD); }
-      ui.imp = null; location.hash = '#heute'; refresh(); toast(`${n} Umsätze übernommen ✓`);
+      ui.imp = null; nav('#heute'); refresh(); toast(`${n} Umsätze übernommen ✓`);
     }
     if (a === 'export') {
       const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
@@ -882,7 +957,7 @@ function setupSheet() {
       const keep = { categories: S.categories, rules: S.rules, goals: S.goals || [], sync: S.sync && S.sync.token ? { token: S.sync.token } : undefined, syncStatus: S.syncStatus };
       S = { ...MP.emptyState(), ...keep, cloudVer: S.cloudVer, resetAt: Date.now() };
       S.settings = { startBalance: num(f.bal), startDate: MP.localToday(), buffer: num(f.buf), testDate: '' };
-      save(); pushNow(true); closeSheet(); ui.month = null; location.hash = '#heute'; route();
+      save(); pushNow(true); closeSheet(); ui.month = null; nav('#heute');
       toast('Fertig! Tipp: Fixkosten unter Mehr eintragen.');
     };
   });
