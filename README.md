@@ -1,8 +1,8 @@
-# MoneyPilot (Web-App / PWA)
+# CentPilot (Web-App / PWA)
 
 Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf dem iPhone wie eine App installieren. **Alle Daten bleiben auf dem Gerät** (kein Server, kein Konto).
 
-## Funktionen (v0.9.4)
+## Funktionen (v0.10.0)
 - **Heute:** Tagesbudget bis Monatsende, Ampel, Restbudget ohne Doppelzählung (geplant vs. gebucht)
 - **Kaufcheck:** Ja / Knapp / Nein, bei „Knapp“ Merkliste mit 24-Stunden-Regel
 - **Zu erledigen:** fehlende Abbuchungen, unkategorisierte Umsätze, Dubletten, mögliche Abos, überzogene Töpfe
@@ -12,6 +12,9 @@ Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf 
 - **Einnahmen:** Einnahmeart wählen (Gehalt, Prämie, Erstattung, Zuschuss, Sonstiges), einmalig oder jeden Monat; „Nächste Einnahme“ auf Heute (zählt erst, wenn das Geld da ist)
 - **Zurück:** Zurück-Taste oben links auf jeder Unterseite; als iPhone-App vom linken Rand nach rechts wischen; Android-Zurück-Geste und Safari/Chrome-Wischen führen über den Verlauf zur Startseite
 - **Ruhiger Einstieg (Nutzertest 01.12.2026):** einmalige Wahl Ruhig/Alles, „Pause“ statt „Stopp“, Warnung nur einmal, kurzes Eintrage-Fenster (Rest unter „Mehr Angaben“), Suche verzeiht Tippfehler, ↓/↑ bei Beträgen, Einstellung „Beträge runden“, Import-Anleitung in Schritten
+- **Ausblick (Tab):** Abbuchungen und Einnahmen der nächsten 30 Tage, geschätzter Kontostand-Verlauf, tiefster Stand, Warnung unter Puffer
+- **Kündigen:** bei jedem Abo „Kündigen …“: Text wird erstellt, Versand über das eigene Mail-Programm (mailto, kein Server), Hinweise für Netflix/Amazon/Disney+/Spotify, Nachfrage nach 7 Tagen
+- **Mehr als Kacheln** + **Hilfe** (offline, durchsuchbar)
 - **Fixkosten & Abos, Regelmäßige Einnahmen, Schulden, Kategorien/Limits, Regeln, Einstellungen, Backup (JSON)**
 
 Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 €, Tagesbudget 123,69 € am 15.11.2026).
@@ -25,7 +28,7 @@ Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 �
 ## Auf dem iPhone installieren
 1. Die veröffentlichte Adresse in **Safari** öffnen.
 2. Teilen-Symbol → **„Zum Home-Bildschirm“**.
-3. MoneyPilot startet danach als eigene App, auch offline.
+3. CentPilot startet danach als eigene App, auch offline.
 
 ## Lokal starten
 `python3 -m http.server 8000` im Ordner, dann http://localhost:8000 öffnen.

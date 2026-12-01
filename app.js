@@ -1,4 +1,4 @@
-/* MoneyPilot – Oberfläche. Daten liegen auf dem Gerät (localStorage) und, mit Sync-Passwort, in deinem eigenen Supabase-Projekt (Gerätesync). */
+/* CentPilot – Oberfläche. Daten liegen auf dem Gerät (localStorage) und, mit Sync-Passwort, in deinem eigenen Supabase-Projekt (Gerätesync). */
 {
 const KEY = 'moneypilot.v1';
 const $ = s => document.querySelector(s);
@@ -71,13 +71,14 @@ function toast(msg) {
 }
 
 // ---------- Router ----------
-const VIEWS = { heute: viewToday, umsaetze: viewTx, import: viewImport, mehr: viewMore };
+const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore };
 function route() {
   const [v, sub] = (location.hash.slice(1) || 'heute').split('/');
   const fn = VIEWS[v] || viewToday;
   C = MP.compute(S);
   $('#demoTag').hidden = !S.demo;
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === (VIEWS[v] ? v : 'heute')));
+  const tabOf = { import: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
   updateBack();
   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
   catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
@@ -86,8 +87,8 @@ function route() {
 // ---------- Navigation: Zurück-Taste, Zurückwischen (iPhone), Zurück-Geste (Android) ----------
 // Verlauf bleibt flach: Heute → Tab → Unterseite. Zurück führt aus jedem Tab wieder zur Startseite.
 const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
-const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
-const BACK_LABEL = { '#heute': 'Heute', '#umsaetze': 'Umsätze', '#import': 'Import', '#mehr': 'Mehr' };
+const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
+const BACK_LABEL = { '#heute': 'Heute', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr' };
 let navIdx = (history.state && history.state.mp) || 0; // Position im eigenen Verlauf (0 = Einstieg)
 let navPending = null;
 const scrollMem = {};
@@ -207,7 +208,8 @@ function viewToday() {
   <h2>Nächste 7 Tage</h2>
   <div class="list">${soonAll().length ? soonAll().map(i => i.type === 'Einnahme'
     ? `<div class="li"><span class="dot ${i.late ? 'warn' : 'ok'}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.late ? 'Noch nicht da? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · Einnahme erwartet</span></span><span class="amt pos">${fm(i.amount)}</span></div>`
-    : `<div class="li"><span class="dot ${i.overdue ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.overdue ? 'Überfällig? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · ${esc(i.type)}</span></span><span class="amt">${fm(-i.amount)}</span></div>`).join('') : '<div class="empty">Nichts fällig in den nächsten 7 Tagen.</div>'}</div>
+    : `<div class="li"><span class="dot ${i.overdue ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.overdue ? 'Überfällig? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · ${esc(i.type)}</span></span><span class="amt">${fm(-i.amount)}</span></div>`).join('') : '<div class="empty">Nichts fällig in den nächsten 7 Tagen.</div>'}
+    <a class="li more-link" href="#ausblick"><span class="main"><span class="t">Ausblick: die nächsten 30 Tage</span><span class="s">Was abgebucht wird, was reinkommt, tiefster Kontostand</span></span><span aria-hidden="true">›</span></a></div>
 
   <h2>Budget-Töpfe</h2>
   <div class="list">${C.pots.length ? C.pots.slice().sort((a, b) => b.share - a.share).filter((p, i) => p.spent > 0 || i < 3).map(potHtml).join('') : '<div class="empty">Noch keine Limits. Unter Mehr → Kategorien kannst du Monatslimits setzen.</div>'}</div>
@@ -216,7 +218,7 @@ function viewToday() {
 }
 function viewChoice() {
   if (S.settings.viewChosen || S.welcome) return '';
-  return `<div class="card choice"><b>Wie möchtest du MoneyPilot sehen?</b>
+  return `<div class="card choice"><b>Wie möchtest du CentPilot sehen?</b>
     <div class="acts"><button class="btn sec" data-act="viewPick" data-arg="calm">🌙 Ruhig<small>nur ein Satz</small></button><button class="btn sec" data-act="viewPick" data-arg="all">📊 Alles<small>Zahlen und Listen</small></button></div>
     <p class="note" style="margin:6px 0 0">Jederzeit änderbar: Mehr → Einstellungen.</p></div>`;
 }
@@ -290,6 +292,7 @@ function todoList() {
   if (C.daysSinceTx >= 7) out.push({ lvl: 'warn', t: 'Kontoauszug importieren', s: C.lastTx ? `Letzter Umsatz vor ${C.daysSinceTx} Tagen` : 'Noch keine Umsätze', href: '#import' });
   if (C.uncategorized) out.push({ lvl: 'warn', t: `${C.uncategorized} ${C.uncategorized === 1 ? 'Umsatz' : 'Umsätze'} ohne Kategorie`, s: 'Antippen und einsortieren', href: '#umsaetze/hinweis' });
   if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} ${C.duplicates === 1 ? 'mögliche Doppelbuchung' : 'mögliche Doppelbuchungen'}`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
+  S.recurring.forEach((r, i) => { if (r.cancelAsked && !r.cancelled && MP.dayNum(C.now) - MP.dayNum(r.cancelAsked) >= 7) out.push({ lvl: 'warn', t: `${r.name}: Kündigung bestätigt?`, s: 'Bestätigung da? Dann Enddatum eintragen. Sonst nachhaken.', act: 'entEdit', arg: 'recurring|' + i }); });
   C.aboCandidates.forEach(a => out.push({ lvl: 'warn', t: `Mögliches Abo: ${a.payee}`, s: `${fm(a.amount)} wiederholt. Anlegen oder kündigen?`, href: '#mehr/recurring', act: 'aboNew', arg: a.payee + '|' + a.amount }));
   C.pots.filter(p => p.share > 1).forEach(p => out.push({ lvl: 'bad', t: `Topf ${p.name} überzogen`, s: `${fm0(p.spent - p.limit)} über Limit`, href: '#umsaetze' }));
   (S.syncStatus || []).forEach(b => {
@@ -365,6 +368,7 @@ function viewTx(sub) {
   return `
   <h1>Umsätze</h1>
   <input id="txQ" class="search" type="search" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
+  <p class="small" style="margin:-4px 0 12px"><a href="#import" class="linkplain">⬇︎ Kontoauszug (CSV) importieren ›</a></p>
   ${ui.filter === 'hinweis' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
   <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
   ${catBreakdown(m)}`}
@@ -401,7 +405,7 @@ function viewImport() {
   }
   return `
   <h1>Kontoauszug importieren</h1>
-  <p class="mut">CSV aus dem Online-Banking laden. MoneyPilot erkennt Spalten, sortiert ein und überspringt Doppelte. Die Datei verlässt dein Gerät nicht.</p>
+  <p class="mut">CSV aus dem Online-Banking laden. CentPilot erkennt Spalten, sortiert ein und überspringt Doppelte. Die Datei verlässt dein Gerät nicht.</p>
   ${body || `<label class="drop">CSV-Datei auswählen<input type="file" id="csvFile" accept=".csv,text/csv,text/plain"></label>`}
   <h2>So kommst du an die Datei</h2>
   <p class="small mut">CSV ist eine einfache Tabellen-Datei. Jede Bank kann sie erstellen. Tippe auf deine Bank:</p>
@@ -412,24 +416,149 @@ function viewImport() {
   </div>`;
 }
 
+// ---------- AUSBLICK ----------
+function outlookChart(F) {
+  const W = 320, Hh = 120, P = 6, pts = F.curve;
+  const vals = pts.map(p => p.bal).concat([C.buffer, 0]);
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = i => P + i * (W - 2 * P) / (pts.length - 1), y = v => P + (hi - v) * (Hh - 2 * P) / span;
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.bal).toFixed(1)}`).join('');
+  const li = pts.findIndex(p => p.date === F.low.date && p.bal === F.low.bal);
+  return `<svg class="ochart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Kontostand in den nächsten ${F.days} Tagen, tiefster Stand ${fm0(F.low.bal)} am ${dDE(F.low.date)}">
+    ${lo < 0 ? `<line x1="${P}" x2="${W - P}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" class="zero"/>` : ''}
+    <line x1="${P}" x2="${W - P}" y1="${y(C.buffer).toFixed(1)}" y2="${y(C.buffer).toFixed(1)}" class="buf"/>
+    <path d="${line}" class="ln"/>
+    <circle cx="${x(li).toFixed(1)}" cy="${y(F.low.bal).toFixed(1)}" r="4" class="low"/>
+  </svg>
+  <div class="olegend"><span><i class="k-ln"></i>Kontostand (geschätzt)</span><span><i class="k-buf"></i>Puffer ${fm0(C.buffer)}</span><span><i class="k-low"></i>tiefster Stand</span></div>`;
+}
+function viewOutlook() {
+  const F = C.forecast;
+  const week = d => { const n = MP.dayNum(d) - MP.dayNum(C.now); return n < 7 ? 'Diese Woche' : n < 14 ? 'Nächste Woche' : 'Später'; };
+  let lastW = '', rows = '';
+  F.list.forEach(f => {
+    const w = week(f.date);
+    if (w !== lastW) { if (rows) rows += '</div>'; rows += `<div class="day">${w}</div><div class="list">`; lastW = w; }
+    rows += `<div class="li"><span class="dot ${f.amount > 0 ? 'ok' : f.late ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(f.name)}</span><span class="s">${f.late ? 'Überfällig? Prüfen' : f.date === C.now ? 'Heute' : dShort(f.date)} · ${esc(f.type)}</span></span><span class="amt ${f.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${f.amount > 0 ? '↑' : '↓'}</span>${fm(f.amount)}</span></div>`;
+  });
+  if (rows) rows += '</div>';
+  const noInc = !(S.incomes || []).length;
+  const verdict = F.low.bal < 0 ? `<b>Achtung:</b> Um den ${dDE(F.low.date)} könnte das Konto ins Minus rutschen (ca. ${fm0(F.low.bal)}).`
+    : F.belowBuffer ? `Um den ${dDE(F.low.date)} wird es knapp: ca. ${fm0(F.low.bal)}, unter deinem Puffer.`
+    : `Sieht gut aus: Der Kontostand bleibt voraussichtlich über ${fm0(Math.max(C.buffer, F.low.bal))}.`;
+  return `<h1>Ausblick</h1>
+  <p class="say" style="margin-top:0">${verdict}</p>
+  <div class="sumrow"><div><span>Heute</span><b>${fm0(F.start)}</b></div><div><span>Tiefster Stand</span><b>${fm0(F.low.bal)}</b></div><div><span>In ${F.days} Tagen</span><b>${fm0(F.end)}</b></div></div>
+  <div class="card">${outlookChart(F)}
+    <p class="note">Geschätzt aus deinen Fixkosten, Abos, Raten und erwarteten Einnahmen. Dazu ca. ${fm0(F.perDay)} pro Tag für Alltagsausgaben (Schnitt Vormonat).</p></div>
+  ${noInc ? '<p class="note warn">Tipp: Trag dein Gehalt unter <a href="#mehr/incomes">Regelmäßige Einnahmen</a> ein. Dann wird der Ausblick genauer.</p>' : ''}
+  <div class="sumrow two"><div><span>Wird abgebucht (${F.days} Tage)</span><b>${fm0(F.sumOut)}</b></div><div><span>Kommt rein (${F.days} Tage)</span><b>${fm0(F.sumIn)}</b></div></div>
+  ${rows || '<div class="list"><div class="empty">In den nächsten 30 Tagen ist nichts geplant. Lege Fixkosten & Abos unter Mehr an.</div></div>'}
+  <h2>Abos & Fixkosten</h2>
+  <a class="tile wide" href="#mehr/recurring"><span class="ti">📋</span><span class="main"><b>Fixkosten & Abos verwalten</b><small>${fm0(F.monthlyFixed)} pro Monat · Abos ${fm0(F.yearlyAbos)} pro Jahr · Kündigen mit einem Tipp</small></span><span aria-hidden="true">›</span></a>`;
+}
+
+// ---------- KÜNDIGEN ----------
+// Kein Server: CentPilot schreibt den Text, dein Mail-Programm verschickt ihn von deiner Adresse.
+const KUEND_HINTS = [
+  [/netflix/i, 'Netflix nimmt Kündigungen laut eigener Hilfe nur im Konto an („Mitgliedschaft verwalten“). Am sichersten dort kündigen.', 'https://help.netflix.com/de/node/407'],
+  [/amazon|prime/i, 'Amazon: auf amazon.de ganz unten „Verträge kündigen“ wählen.', 'https://www.amazon.de'],
+  [/disney/i, 'Disney+: auf der Startseite ganz unten „Abo hier kündigen“.', 'https://www.disneyplus.com'],
+  [/spotify/i, 'Spotify: im Konto unter „Abo verwalten“ kündigen.', 'https://www.spotify.com'],
+];
+function kuendText(r, me, acc) {
+  return `Sehr geehrte Damen und Herren,
+
+hiermit kündige ich meinen Vertrag „${r.name}“ fristgerecht zum nächstmöglichen Zeitpunkt.
+${acc ? `\nKundennummer / Login: ${acc}\n` : ''}
+Bitte bestätigen Sie mir den Eingang der Kündigung und das genaue Vertragsende per E-Mail.
+Einer weiteren Nutzung meiner Daten für Werbezwecke widerspreche ich.
+
+Mit freundlichen Grüßen
+${me || '[Dein Name]'}`;
+}
+function kuendSheet(idx) {
+  const r = S.recurring[idx]; if (!r) return;
+  const hint = KUEND_HINTS.find(h => h[0].test(r.name));
+  const me = S.settings.myName || '';
+  openSheet(`<h2>✉️ ${esc(r.name)} kündigen</h2>
+    ${hint ? `<p class="note warn">${esc(hint[1])}${hint[2] ? ` <a href="${hint[2]}" target="_blank" rel="noopener noreferrer">Seite öffnen ›</a>` : ''}</p>` : '<p class="note">Seit Juli 2022 muss jeder Anbieter mit Online-Vertrag einen Knopf „Verträge hier kündigen“ haben (§ 312k BGB). Eine Kündigung per E-Mail ist meist auch gültig.</p>'}
+    <form id="kForm" autocomplete="off">
+      <label class="f"><span>Dein Name</span><input name="me" value="${esc(me)}" autocomplete="name"><small>Wird gemerkt, nur auf deinem Gerät.</small></label>
+      <label class="f"><span>Kundennummer oder Login-E-Mail</span><input name="acc" value="${esc(r.account || '')}"></label>
+      <label class="f"><span>E-Mail-Adresse des Anbieters</span><input name="to" type="email" value="${esc(r.contact || '')}" placeholder="z. B. kuendigung@anbieter.de"><small>Steht meist im Impressum oder in der Vertrags-E-Mail.</small></label>
+      <label class="f"><span>Text (kannst du ändern)</span><textarea name="txt" rows="11">${esc(kuendText(r, me, r.account || ''))}</textarea></label>
+      <div class="acts" style="flex-direction:column">
+        <button type="button" class="btn" data-k="mail">E-Mail-Programm öffnen</button>
+        <button type="button" class="btn sec" data-k="copy">Text kopieren</button>
+      </div>
+      <p class="note">CentPilot verschickt nichts selbst. Du schickst die E-Mail aus deinem Postfach und behältst sie als Nachweis. Kein Rechtsrat.</p>
+      <div class="acts"><button type="button" class="btn sec" data-k="sent">Habe ich verschickt ✓</button></div>
+    </form>`, root => {
+    const f = root.querySelector('#kForm');
+    const keep = () => { const d = Object.fromEntries(new FormData(f)); S.settings.myName = d.me.trim(); r.account = d.acc.trim(); r.contact = d.to.trim(); r.mt = Date.now(); return d; };
+    let edited = false; f.txt.oninput = () => { edited = true; };
+    const regen = () => { if (!edited) f.txt.value = kuendText(r, f.me.value.trim(), f.acc.value.trim()); };
+    f.me.oninput = regen; f.acc.oninput = regen;
+    root.querySelector('[data-k=mail]').onclick = () => {
+      const d = keep(); save();
+      if (!d.to) { toast('Bitte die E-Mail-Adresse des Anbieters eintragen.'); f.to.focus(); return; }
+      location.href = `mailto:${encodeURIComponent(d.to)}?subject=${encodeURIComponent(`Kündigung ${r.name}${d.acc ? ' – ' + d.acc : ''}`)}&body=${encodeURIComponent(d.txt)}`;
+    };
+    root.querySelector('[data-k=copy]').onclick = async () => {
+      const d = keep(); save();
+      try { await navigator.clipboard.writeText(d.txt); toast('Text kopiert ✓'); } catch (e) { f.txt.select(); toast('Text markiert: jetzt kopieren'); }
+    };
+    root.querySelector('[data-k=sent]').onclick = () => { keep(); r.cancelAsked = C.now; closeSheet(); refresh(); toast('Gemerkt. In 7 Tagen frage ich nach der Bestätigung.'); };
+  });
+}
+
+// ---------- HILFE (Pilot-Hilfe, offline) ----------
+const HELP = [
+  ['Was bedeutet die Zahl auf Heute?', 'So viel kannst du pro Tag bis Monatsende ausgeben. Fixkosten, Abos und Raten sind schon abgezogen.', '#heute'],
+  ['Was bedeutet die Ampel?', 'Grün: im Plan. Gelb: wird eng oder du gibst schneller aus, als der Monat vergeht. Rot (Pause): der Monat ist gerade im Minus.', '#heute'],
+  ['Wie trage ich eine Ausgabe ein?', 'Große +-Taste unten. Betrag und Name reichen. Oder ins Schnellfeld tippen/sprechen: „12 Döner“.', ''],
+  ['Wie kündige ich ein Abo?', 'Mehr → Fixkosten & Abos → Abo antippen → „Kündigen …“. CentPilot schreibt den Text, dein Mail-Programm verschickt ihn.', '#mehr/recurring'],
+  ['Was wird demnächst abgebucht?', 'Tab „Ausblick“: alle Abbuchungen und Einnahmen der nächsten 30 Tage und der tiefste Kontostand.', '#ausblick'],
+  ['Wie importiere ich Umsätze?', 'Mehr → Kontoauszug importieren. CSV aus dem Online-Banking wählen. Doppelte werden übersprungen.', '#import'],
+  ['Warum zählt eine Buchung nicht?', 'Buchungen vor deinem Stichtag zählen nicht. Umbuchungen zwischen eigenen Konten zählen auch nicht.', '#mehr/einstellungen'],
+  ['Was ist der Ruhig-Modus?', 'Heute zeigt dann nur einen Satz statt Zahlen und Listen. An/aus oben rechts auf Heute oder unter Einstellungen.', '#mehr/einstellungen'],
+  ['Wie lege ich mein Gehalt an?', 'Mehr → Regelmäßige Einnahmen → + Neu. Es zählt fürs Budget erst, wenn das Geld da ist.', '#mehr/incomes'],
+  ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen.', '#heute'],
+  ['Mein Kontostand stimmt nicht', 'Mehr → Einstellungen → „Kontostand stimmt nicht?“. Echten Kontostand eintragen, CentPilot bucht die Differenz.', '#mehr/einstellungen'],
+  ['Sind meine Daten sicher?', 'Deine Daten liegen auf deinem Gerät. Nur wenn du Gerätesync einrichtest, zusätzlich in deinem eigenen, geschützten Speicher. Nichts wird verkauft.', ''],
+  ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat.', '#mehr/daten'],
+  ['Wie komme ich zurück?', 'Zurück-Taste oben links. Als App: vom linken Rand nach rechts wischen.', ''],
+  ['Was bedeuten die Abzeichen?', 'Kleine Erfolge, z. B. Tage ohne Impulskauf. Gefühl bei Käufen kannst du unter „Mehr Angaben“ eintragen.', '#mehr/erfolge'],
+];
+function viewHelp() {
+  const q = (ui.hq || '').trim().toLowerCase();
+  const hits = q ? HELP.filter(h => fuzzyHit((h[0] + ' ' + h[1]).toLowerCase(), q)) : HELP;
+  return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Hilfe</h1>
+  <input id="helpQ" class="search" type="search" placeholder="Was möchtest du wissen? z. B. „kündigen“" value="${esc(ui.hq || '')}" autocomplete="off">
+  <div class="list" id="helpList">${hits.length ? hits.map(h => `<details class="faq"><summary>${esc(h[0])}</summary><p>${esc(h[1])}${h[2] ? ` <a href="${h[2]}">Hinführen ›</a>` : ''}</p></details>`).join('') : '<div class="empty">Dazu gibt es noch keine Antwort. Schreib deine Frage gern ins Feedback.</div>'}</div>
+  <p class="note">Die Hilfe funktioniert offline und schickt nichts weg.</p>`;
+}
+
 // ---------- MEHR ----------
 const ENT = {
   recurring: {
     title: 'Fixkosten & Abos', hint: 'Alles, was regelmäßig abgebucht wird. Wird es gebucht, zählt es nicht doppelt.',
     fields: () => [['name', 'Name', 'text'], ['type', 'Typ', 'select', ['Fixkosten', 'Abo']], ['cat', 'Kategorie', 'select', outCats().filter(c => !trCats().includes(c))], ['amount', 'Betrag (€)', 'money'],
-      ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Erste Abbuchung', 'date'], ['cancelled', 'Gekündigt zum (optional)', 'date']],
-    line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt' : ''}`, fm(-r.amount)],
+      ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Erste Abbuchung', 'date'], ['cancelled', 'Gekündigt zum (optional)', 'date'],
+      ['account', 'Kundennummer oder Login-E-Mail (für Kündigung, optional)', 'text'], ['contact', 'E-Mail-Adresse des Anbieters (für Kündigung, optional)', 'email']],
+    line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt zum ' + dDE(r.cancelled) : r.cancelAsked ? ' · Kündigung verschickt ' + dDE(r.cancelAsked) : ''}`, fm(-r.amount)],
     blank: () => ({ name: '', type: 'Fixkosten', cat: 'Wohnen', amount: 0, interval: 1, first: C.now, cancelled: '' }),
   },
   incomes: {
-    title: 'Regelmäßige Einnahmen', hint: 'Gehalt, Kindergeld, Rente … MoneyPilot erinnert dich, wann Geld kommt. Fürs Budget zählt es erst, wenn es wirklich da ist.',
+    title: 'Regelmäßige Einnahmen', hint: 'Gehalt, Kindergeld, Rente … CentPilot erinnert dich, wann Geld kommt. Fürs Budget zählt es erst, wenn es wirklich da ist.',
     fields: () => [['name', 'Name', 'text'], ['cat', 'Einnahmeart', 'select', incTypeOpts()], ['amount', 'Betrag ungefähr (€)', 'money'],
       ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Nächster Eingang (Datum)', 'date'], ['end', 'Endet am (optional)', 'date']],
     line: r => [r.name, `${incLabel(r.cat)} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.end ? ' · bis ' + dDE(r.end) : ''}`, fm(r.amount)],
     blank: () => ({ name: '', cat: 'Gehalt', amount: 0, interval: 1, first: C.now, end: '' }),
   },
   debts: {
-    title: 'Schulden', hint: 'Raten laufen über Umsätze mit passendem Bezug. Restschuld rechnet MoneyPilot.',
+    title: 'Schulden', hint: 'Raten laufen über Umsätze mit passendem Bezug. Restschuld rechnet CentPilot.',
     fields: () => [['name', 'Name', 'text'], ['creditor', 'Gläubiger', 'text'], ['principal', 'Ursprüngliche Schuld (€)', 'money'], ['firstRate', 'Erste Rate', 'date'], ['rate', 'Monatliche Rate (€)', 'money']],
     line: d => { const x = C.debts.find(y => y.id === d.id) || d; return [d.name, `Rest ${fm(x.rest)}${x.months ? ` · noch ca. ${x.months} Monate` : ''}`, fm(-d.rate)]; },
     blank: () => ({ name: '', creditor: '', principal: 0, firstRate: C.now, rate: 0 }),
@@ -441,7 +570,7 @@ const ENT = {
     blank: () => ({ word: '', cat: 'Sonstige Ausgaben', ref: '' }),
   },
   goals: {
-    title: 'Sparziele', hint: 'Ein Ziel, ein Betrag. Trag ein, was du schon zurückgelegt hast. MoneyPilot rechnet aus, wie viel pro Monat nötig ist.',
+    title: 'Sparziele', hint: 'Ein Ziel, ein Betrag. Trag ein, was du schon zurückgelegt hast. CentPilot rechnet aus, wie viel pro Monat nötig ist.',
     fields: () => [['name', 'Wofür?', 'text'], ['target', 'Zielbetrag (€)', 'money'], ['saved', 'Schon gespart (€)', 'money'], ['due', 'Bis wann? (optional)', 'date']],
     line: g => { const x = goalInfo(g); return [g.name, x.left <= 0 ? 'Geschafft' : x.perMonth ? `ca. ${fm0(x.perMonth)} pro Monat` : `noch ${fm0(x.left)}`, `${fm0(g.saved)} / ${fm0(g.target)}`]; },
     blank: () => ({ name: '', target: 0, saved: 0, due: '' }),
@@ -462,14 +591,21 @@ const incLabel = cat => (MP.INCOME_TYPES.find(x => x[0] === cat) || [cat, '', ca
 // Einnahmearten: feste Reihenfolge zuerst, danach eigene Einnahme-Kategorien
 const incTypeOpts = () => { const own = S.categories.filter(c => c.type === 'in' && c.active !== false).map(c => c.name); return [...MP.INCOME_TYPES.filter(x => own.includes(x[0])).map(x => [x[0], `${x[1]} ${x[2]}`]), ...own.filter(n => !MP.INCOME_TYPES.some(x => x[0] === n)).map(n => [n, n])]; };
 
+function aboSummary() {
+  const F = C.forecast, abos = S.recurring.filter(r => r.type === 'Abo' && !(r.cancelled && r.cancelled < C.now));
+  return `<div class="sumrow two"><div><span>Fixkosten + Abos pro Monat</span><b>${fm0(F.monthlyFixed)}</b></div><div><span>Abos pro Jahr</span><b>${fm0(F.yearlyAbos)}</b></div></div>
+  <p class="note" style="margin:-4px 0 12px">${abos.length} laufende ${abos.length === 1 ? 'Abo' : 'Abos'}. Tippe auf einen Eintrag → <b>Kündigen</b>, dann schreibt CentPilot die Kündigung für dich.</p>`;
+}
 function viewMore(sub) {
   if (sub && ENT[sub]) {
     const E = ENT[sub], arr = S[sub];
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>${E.title}</h1><p class="mut small">${E.hint}</p>
+    ${sub === 'recurring' ? aboSummary() : ''}
     <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}"><span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : '<div class="empty">Noch nichts angelegt.</div>'}</div>
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
   if (sub === 'erfolge') return viewErfolge();
+  if (sub === 'hilfe') return viewHelp();
   if (sub === 'einstellungen') {
     const st = S.settings;
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Einstellungen</h1>
@@ -483,7 +619,7 @@ function viewMore(sub) {
     </form>
     <h2>Kontostand stimmt nicht?</h2>
     <form id="corrForm" class="card">
-      <label class="f"><span>Echter Kontostand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>MoneyPilot bucht die Differenz als Korrektur in diesen Monat.</small></label>
+      <label class="f"><span>Echter Kontostand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>CentPilot bucht die Differenz als Korrektur in diesen Monat.</small></label>
       <button class="btn sec full">Korrigieren</button>
     </form>`;
   }
@@ -493,7 +629,7 @@ function viewMore(sub) {
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Sync & Bankabruf</h1>
     <div class="card"><b>Gerätesync (PC ↔ iPhone)</b><p class="small mut" id="syncInfo" style="margin:4px 0 0">${syncInfoText()}</p></div>
     <p class="mut small">Mit demselben Sync-Passwort auf allen Geräten siehst du überall dieselben Daten. Änderungen kommen nach wenigen Sekunden auf dem anderen Gerät an.</p>
-    <p class="mut small">MoneyPilot holt deine Umsätze zweimal täglich (6 und 18 Uhr) automatisch über die offizielle Bankschnittstelle (Enable Banking). Beim Öffnen der App kommen sie hier an.</p>
+    <p class="mut small">CentPilot holt deine Umsätze zweimal täglich (6 und 18 Uhr) automatisch über die offizielle Bankschnittstelle (Enable Banking). Beim Öffnen der App kommen sie hier an.</p>
     <form id="tokForm" class="card">
       <label class="f"><span>Sync-Passwort</span><input name="token" type="password" autocomplete="off" value="${esc(sy.token || '')}"><small>Dasselbe Passwort wie bei Supabase (MP_TOKEN). Auf jedem Gerät gleich.</small></label>
       <button class="btn sec full">Speichern</button>
@@ -505,7 +641,7 @@ function viewMore(sub) {
     ${S.welcome ? '<div class="card small">Bitte zuerst einrichten (Willkommen-Fenster) oder Daten vom anderen Gerät holen.</div>' : `<div class="card" id="bankBox">
       <label class="f"><span>Bank suchen</span><input id="bankQ" placeholder="z. B. Sparda, Revolut" autocomplete="off"></label>
       <div id="bankList" class="small mut">Tippe einen Namen ein.</div>
-      <p class="note">Du wirst zu deiner Bank weitergeleitet und bestätigst dort den Lesezugriff. MoneyPilot sieht nie dein Bank-Passwort.</p>
+      <p class="note">Du wirst zu deiner Bank weitergeleitet und bestätigst dort den Lesezugriff. CentPilot sieht nie dein Bank-Passwort.</p>
     </div>`}` : ''}`;
   }
   if (sub === 'daten') {
@@ -518,11 +654,26 @@ function viewMore(sub) {
   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
   const last = C.months.slice(-4).reverse();
-  return `<h1>Mehr</h1><div class="list">${items.map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
+  const F = C.forecast, nextOut = F.list.find(f => f.amount < 0);
+  const tiles = [
+    ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
+    ['#ausblick', '🔭', 'Ausblick 30 Tage', nextOut ? `Nächste: ${nextOut.name} ${dShort(nextOut.date)}` : 'Nichts geplant'],
+    ['#mehr/incomes', '💶', 'Einnahmen', (S.incomes || []).length ? `${S.incomes.length} geplant` : 'Gehalt planen'],
+    ['#mehr/goals', '🎯', 'Sparziele', `${(S.goals || []).length} ${(S.goals || []).length === 1 ? 'Ziel' : 'Ziele'}`],
+    ['#mehr/debts', '🏦', 'Schulden', `${S.debts.length} · Rest ${fm0(C.debts.reduce((a, d) => a + d.rest, 0))}`],
+    ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
+    ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
+    ['#mehr/hilfe', '💬', 'Hilfe', 'Fragen & Antworten'],
+  ];
+  const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
+  return `<h1>Mehr</h1><p class="mut small" style="margin-top:-6px">Alles, was CentPilot für dich erledigen kann.</p>
+  <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
+  <h2>Einstellungen & Daten</h2>
+  <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.9.4 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.10.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -566,7 +717,7 @@ function txSheet(t) {
     <div class="f" id="incBox" ${sg > 0 ? '' : 'hidden'}><span>Was für eine Einnahme?</span><div class="incseg">${MP.INCOME_TYPES.filter(x => inCats().includes(x[0])).map(([c, i, l]) => `<button type="button" data-inc="${esc(c)}" aria-pressed="${t.ownCat === c}">${i} ${l}</button>`).join('')}</div></div>
     <label class="f"><span id="payeeLbl">${sg > 0 ? 'Von wem?' : 'Wofür / bei wem?'}</span><input name="payee" value="${esc(t.payee)}" placeholder="${sg > 0 ? esc(payeeHint(t.ownCat)) : 'z. B. REWE'}"></label>
     ${t.purpose && !isNew ? `<p class="small mut">${esc(t.purpose)}</p>` : ''}
-    ${canRepeat ? `<div class="f" id="repBox" ${sg > 0 ? '' : 'hidden'}><span>Kommt das regelmäßig?</span><div class="seg" style="margin:0"><button type="button" data-rep="0" aria-pressed="true">Einmalig</button><button type="button" data-rep="1" aria-pressed="false">Jeden Monat</button></div><small class="mut" id="repNote" hidden>Wird unter Mehr → Regelmäßige Einnahmen gespeichert. MoneyPilot zeigt dir dann jeden Monat, wann das Geld kommt.</small></div>` : ''}
+    ${canRepeat ? `<div class="f" id="repBox" ${sg > 0 ? '' : 'hidden'}><span>Kommt das regelmäßig?</span><div class="seg" style="margin:0"><button type="button" data-rep="0" aria-pressed="true">Einmalig</button><button type="button" data-rep="1" aria-pressed="false">Jeden Monat</button></div><small class="mut" id="repNote" hidden>Wird unter Mehr → Regelmäßige Einnahmen gespeichert. CentPilot zeigt dir dann jeden Monat, wann das Geld kommt.</small></div>` : ''}
     <details class="more" ${isNew && !(startDay && t.date < startDay) ? '' : 'open'}><summary>Mehr Angaben <small>Kategorie, Datum, Notiz, Gefühl</small></summary>
     <div class="grid2">
       ${field(['ownCat', 'Kategorie', 'select', catOpts(sg)], t.ownCat)}
@@ -676,7 +827,8 @@ function entSheet(kind, idx, preset) {
   const E = ENT[kind]; const isNew = idx < 0;
   const obj = isNew ? { ...E.blank(), ...(preset || {}) } : S[kind][idx];
   const html = `<h2>${E.title}: ${isNew ? 'neu' : 'bearbeiten'}</h2><form id="entForm">${E.fields().map(fd => field(fd, fd[0] === 'active' ? String(obj.active !== false) : obj[fd[0]])).join('')}
-    <div class="acts">${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div></form>`;
+    <div class="acts">${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div>
+    ${kind === 'recurring' && !isNew && !obj.cancelled ? '<button type="button" class="btn sec full" data-kuend style="margin-top:8px">✉️ Kündigen …</button>' : ''}</form>`;
   openSheet(html, root => {
     root.querySelector('#entForm').onsubmit = e => {
       e.preventDefault();
@@ -701,6 +853,8 @@ function entSheet(kind, idx, preset) {
       if (isNew) S[kind].push(out); else S[kind][idx] = out;
       closeSheet(); nav('#mehr/' + kind); refresh(); toast('Gespeichert ✓');
     };
+    const kb = root.querySelector('[data-kuend]');
+    if (kb) kb.onclick = () => { closeSheet(); kuendSheet(idx); };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
       if (del.dataset.sure) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); closeSheet(); refresh(); toast('Gelöscht'); }
@@ -729,7 +883,7 @@ function bind(v, sub) {
   view.onclick = e => {
     const el = e.target.closest('[data-act]'); if (!el) return;
     const a = el.dataset.act, arg = el.dataset.arg;
-    if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook'].includes(a)) e.preventDefault();
+    if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit'].includes(a)) e.preventDefault();
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
@@ -768,7 +922,7 @@ function bind(v, sub) {
     if (a === 'export') {
       const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = `MoneyPilot-Backup-${MP.localToday()}.json`; document.body.appendChild(link); link.click(); link.remove();
+      link.href = url; link.download = `CentPilot-Backup-${MP.localToday()}.json`; document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Backup erstellt');
     }
     if (a === 'resetAsk') { $('#resetActs').innerHTML = '<button class="btn dang" data-act="reset">Ja, alles löschen</button><button class="btn sec" data-act="resetNo">Abbrechen</button>'; }
@@ -798,6 +952,9 @@ function bind(v, sub) {
     };
     $('#view').querySelectorAll('[data-map]').forEach(s => s.onchange = () => { ui.imp.map[s.dataset.map] = +s.value; route(); });
   }
+  if (v === 'mehr' && sub === 'hilfe') {
+    const hq = $('#helpQ'); hq.oninput = () => { ui.hq = hq.value; const pos = hq.selectionStart; route(); const n = $('#helpQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } };
+  }
   if (v === 'mehr' && sub === 'einstellungen') {
     $('#setForm').onsubmit = e => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
@@ -826,7 +983,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'daten') {
     $('#jsonFile').onchange = async e => {
       try { const d = JSON.parse(await e.target.files[0].text()); if (!d.tx || !d.settings) throw 0; const local = { sync: S.sync, syncStatus: S.syncStatus, cloudVer: S.cloudVer }; S = { ...MP.emptyState(), ...MP.sharedPart(d), ...local, resetAt: Date.now() }; S.demo = false; refresh(); pushNow(true); toast('Backup geladen ✓'); }
-      catch (err) { toast('Das ist kein MoneyPilot-Backup.'); }
+      catch (err) { toast('Das ist kein CentPilot-Backup.'); }
     };
   }
 }
@@ -950,7 +1107,7 @@ async function boot() {
 
 // ---------- Ersteinrichtung ----------
 function welcome() {
-  openSheet(`<h2>Willkommen bei MoneyPilot 👋</h2>
+  openSheet(`<h2>Willkommen bei CentPilot 👋</h2>
     <p>Dein Geld auf einen Blick, ohne Tabellen:</p>
     <ul class="small"><li><b>Tagesbudget:</b> so viel kannst du heute ausgeben.</li><li><b>Kaufcheck:</b> Ja, Knapp oder Nein in Sekunden.</li><li><b>Zu erledigen:</b> nur das, was wirklich ansteht.</li></ul>
     <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Neu einrichten</button><button class="btn sec" data-w="link">Schon auf einem anderen Gerät eingerichtet</button></div>`, root => {
@@ -977,7 +1134,7 @@ function linkSheet() {
 function setupSheet() {
   openSheet(`<h2>Einrichten (1 Minute)</h2>
     <form id="setupForm" autocomplete="off">
-      <label class="f"><span>Wie viel ist heute auf deinem Konto? (€)</span><input name="bal" class="money-in" inputmode="decimal" placeholder="0,00" required><small>Schau kurz in deine Banking-App. Ab heute rechnet MoneyPilot.</small></label>
+      <label class="f"><span>Wie viel ist heute auf deinem Konto? (€)</span><input name="bal" class="money-in" inputmode="decimal" placeholder="0,00" required><small>Schau kurz in deine Banking-App. Ab heute rechnet CentPilot.</small></label>
       <label class="f"><span>Sicherheitspuffer (€)</span><input name="buf" inputmode="decimal" value="150"><small>Darunter wird die Ampel gelb.</small></label>
       <button class="btn full">Los geht's</button>
     </form>`, root => {
