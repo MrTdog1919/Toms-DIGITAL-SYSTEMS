@@ -29,7 +29,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.click('#addBtn'); await p.waitForTimeout(300);
   ok(await p.isVisible('input[name=amount]') && await p.isVisible('input[name=payee]'), '+: Betrag und Name sichtbar');
   ok(!(await p.isVisible('select[name=ownCat]')), '+: Kategorie & Co. unter „Mehr Angaben“');
-  await p.click('details.more > summary'); ok(await p.isVisible('select[name=ownCat]'), '„Mehr Angaben“ klappt auf');
+  await p.click('#sheet details.more > summary'); ok(await p.isVisible('select[name=ownCat]'), '„Mehr Angaben“ klappt auf');
   await p.fill('input[name=amount]', '12'); await p.fill('input[name=payee]', 'Testdöner');
   await p.click('#txForm .acts button.btn:not(.dang)'); await p.waitForTimeout(400);
   ok(await p.isHidden('#sheet'), 'Eintragen mit nur Betrag + Name klappt');

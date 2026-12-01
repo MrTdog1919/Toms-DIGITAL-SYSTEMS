@@ -130,6 +130,8 @@ document.addEventListener('click', e => {
   e.preventDefault(); nav(a.getAttribute('href'));
 });
 $('#backBtn').addEventListener('click', () => goBack());
+// „Mehr anzeigen“ auf Heute bleibt offen, solange die App läuft
+document.addEventListener('toggle', e => { if (e.target.id === 'todayMore') ui.todayMore = e.target.open; }, true);
 function updateBack() {
   const p = parentOf(location.hash), b = $('#backBtn');
   b.hidden = !p; $('.logo').hidden = !!p;
@@ -200,21 +202,33 @@ function viewToday() {
     <div class="row"><input id="price" class="money-in" inputmode="decimal" placeholder="0,00 €" value="${esc(ui.price)}"></div>
     <div id="verdict">${verdictHtml()}</div>
   </form>
-  ${achRow()}
 
-  <h2>Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
-  <div class="list">${todos.length ? todos.map(t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
-
+  ${todayTiles(todos)}
+  <h2 id="todoH">Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
+  <div class="list">${todos.length ? todos.slice(0, 3).map(t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
+  ${todos.length > 3 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(3).map(t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div></details>` : ''}
+  <details class="more today-more" id="todayMore" ${ui.todayMore ? 'open' : ''}><summary>Mehr anzeigen <small>Nächste 7 Tage, Töpfe, Ziele, Erfolge</small></summary>
   <h2>Nächste 7 Tage</h2>
   <div class="list">${soonAll().length ? soonAll().map(i => i.type === 'Einnahme'
     ? `<div class="li"><span class="dot ${i.late ? 'warn' : 'ok'}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.late ? 'Noch nicht da? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · Einnahme erwartet</span></span><span class="amt pos">${fm(i.amount)}</span></div>`
     : `<div class="li"><span class="dot ${i.overdue ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.overdue ? 'Überfällig? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · ${esc(i.type)}</span></span><span class="amt">${fm(-i.amount)}</span></div>`).join('') : '<div class="empty">Nichts fällig in den nächsten 7 Tagen.</div>'}
-    <a class="li more-link" href="#ausblick"><span class="main"><span class="t">Ausblick: die nächsten 30 Tage</span><span class="s">Was abgebucht wird, was reinkommt, tiefster Kontostand</span></span><span aria-hidden="true">›</span></a></div>
+    </div>
 
   <h2>Budget-Töpfe</h2>
   <div class="list">${C.pots.length ? C.pots.slice().sort((a, b) => b.share - a.share).filter((p, i) => p.spent > 0 || i < 3).map(potHtml).join('') : '<div class="empty">Noch keine Limits. Unter Mehr → Kategorien kannst du Monatslimits setzen.</div>'}</div>
   ${goalsHtml()}
+  ${achRow()}
+  </details>
   ${S.settings.calm ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
+}
+function todayTiles(todos) {
+  const F = C.forecast;
+  const t = [
+    ['#heute', 'todoJump', todos.length ? '📌' : '✅', 'Zu erledigen', todos.length ? `${todos.length} offen` : 'Alles ok'],
+    ['#ausblick', '', '🔭', 'Tiefster Stand', fm0(F.low.bal)],
+    ['#mehr/recurring', '', '📋', 'Fixkosten', fm0(F.monthlyFixed)],
+  ];
+  return `<div class="tiles three">${t.map(([h, a, i, b, sm]) => `<a class="tile" href="${h}" ${a ? `data-act="${a}"` : ''}><span class="ti" aria-hidden="true">${i}</span><small>${b}</small><b>${esc(sm)}</b></a>`).join('')}</div>`;
 }
 function viewChoice() {
   if (S.settings.viewChosen || S.welcome) return '';
@@ -429,6 +443,7 @@ function outlookChart(F) {
     <line x1="${P}" x2="${W - P}" y1="${y(C.buffer).toFixed(1)}" y2="${y(C.buffer).toFixed(1)}" class="buf"/>
     <path d="${line}" class="ln"/>
     <circle cx="${x(li).toFixed(1)}" cy="${y(F.low.bal).toFixed(1)}" r="4" class="low"/>
+    <text x="${Math.min(W - 40, Math.max(P + 30, x(li))).toFixed(1)}" y="${(y(F.low.bal) > Hh - 22 ? y(F.low.bal) - 9 : y(F.low.bal) + 17).toFixed(1)}" class="lowt" text-anchor="middle">${dShort(F.low.date)} · ${fm0(F.low.bal)}</text>
   </svg>
   <div class="olegend"><span><i class="k-ln"></i>Kontostand (geschätzt)</span><span><i class="k-buf"></i>Puffer ${fm0(C.buffer)}</span><span><i class="k-low"></i>tiefster Stand</span></div>`;
 }
@@ -450,7 +465,7 @@ function viewOutlook() {
   <p class="say" style="margin-top:0">${verdict}</p>
   <div class="sumrow"><div><span>Heute</span><b>${fm0(F.start)}</b></div><div><span>Tiefster Stand</span><b>${fm0(F.low.bal)}</b></div><div><span>In ${F.days} Tagen</span><b>${fm0(F.end)}</b></div></div>
   <div class="card">${outlookChart(F)}
-    <p class="note">Geschätzt aus deinen Fixkosten, Abos, Raten und erwarteten Einnahmen. Dazu ca. ${fm0(F.perDay)} pro Tag für Alltagsausgaben (Schnitt Vormonat).</p></div>
+    <details class="how"><summary>Wie rechnet das?</summary><p class="note">Geschätzt aus deinen Fixkosten, Abos, Raten und erwarteten Einnahmen. Dazu ca. ${fm0(F.perDay)} pro Tag für Alltagsausgaben (Schnitt Vormonat).</p></details></div>
   ${noInc ? '<p class="note warn">Tipp: Trag dein Gehalt unter <a href="#mehr/incomes">Regelmäßige Einnahmen</a> ein. Dann wird der Ausblick genauer.</p>' : ''}
   <div class="sumrow two"><div><span>Wird abgebucht (${F.days} Tage)</span><b>${fm0(F.sumOut)}</b></div><div><span>Kommt rein (${F.days} Tage)</span><b>${fm0(F.sumIn)}</b></div></div>
   ${rows || '<div class="list"><div class="empty">In den nächsten 30 Tagen ist nichts geplant. Lege Fixkosten & Abos unter Mehr an.</div></div>'}
@@ -673,7 +688,7 @@ function viewMore(sub) {
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">CentPilot v0.10.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.11.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -883,7 +898,8 @@ function bind(v, sub) {
   view.onclick = e => {
     const el = e.target.closest('[data-act]'); if (!el) return;
     const a = el.dataset.act, arg = el.dataset.arg;
-    if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit'].includes(a)) e.preventDefault();
+    if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit', 'todoJump'].includes(a)) e.preventDefault();
+    if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
