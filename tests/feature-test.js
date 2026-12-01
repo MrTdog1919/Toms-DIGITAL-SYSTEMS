@@ -18,7 +18,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Ausblick
   ok(await p.isVisible('.tabs a[data-v=ausblick]'), 'Tab „Ausblick“ in der Leiste');
-  ok(await p.isVisible('a.more-link[href="#ausblick"]'), 'Heute verlinkt den Ausblick');
+  ok(await p.isVisible('#view .tile[href="#ausblick"]'), 'Heute verlinkt den Ausblick');
   await p.click('.tabs a[data-v=ausblick]'); await p.waitForTimeout(350);
   ok(await p.isVisible('svg.ochart path.ln'), 'Ausblick: Kontostand-Kurve');
   const v = await view();
@@ -26,6 +26,18 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(/Diese Woche|Nächste Woche|Später/.test(v), 'Ausblick nach Wochen gegliedert');
   await p.click('#backBtn'); await p.waitForTimeout(300);
   ok(await p.evaluate(() => (location.hash || '#heute') === '#heute'), 'Zurück aus Ausblick = Heute');
+
+  // Design v0.11: Heute mit 3 Kacheln, Rest eingeklappt, Ausblick mit Datum am Tiefpunkt
+  await go('#heute');
+  ok((await p.$$('#view .tiles.three .tile')).length === 3, 'Heute: 3 Kacheln');
+  ok(!(await p.isVisible('#todayMore h2')), 'Heute: Töpfe & Co. eingeklappt');
+  await p.click('#todayMore > summary'); await p.waitForTimeout(200);
+  ok(await p.isVisible('#todayMore h2'), '„Mehr anzeigen“ klappt auf');
+  await go('#ausblick');
+  ok(await p.isVisible('svg.ochart text.lowt'), 'Ausblick: Datum am tiefsten Punkt');
+  ok(!(await p.isVisible('details.how p')), 'Ausblick: Erklärung eingeklappt');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.pill')].every(b => !b.offsetParent || b.getBoundingClientRect().height >= 43.5)), 'Tippflächen ≥ 44 px');
+  await go('#heute');
 
   // Mehr als Kacheln
   await p.click('.tabs a[data-v=mehr]'); await p.waitForTimeout(300);
