@@ -83,6 +83,7 @@ const MP = (() => {
       ['Netflix', 'Abo', 'Streaming & Abos', 13.99, 1, '2026-02-05'], ['Amazon Prime', 'Abo', 'Streaming & Abos', 89.9, 12, '2026-07-10'],
       ['Fitnessstudio', 'Abo', 'Fitness', 29.9, 1, '2026-03-01', '2026-09-30'],
     ].map(([name, type, cat, amount, interval, first, cancelled = '']) => ({ id: uid(), name, type, cat, amount, interval, first, cancelled }));
+    s.incomes = [{ id: uid(), name: 'Gehalt', cat: 'Gehalt', amount: 2400, interval: 1, first: '2026-10-01', end: '' }];
     s.debts = [
       { id: uid(), name: 'Autokredit', creditor: 'Musterbank (fiktiv)', principal: 3000, firstRate: '2026-10-01', rate: 150 },
       { id: uid(), name: 'Ratenkauf Laptop', creditor: 'Elektro-Shop (fiktiv)', principal: 600, firstRate: '2026-12-15', rate: 50 },
@@ -258,13 +259,54 @@ const MP = (() => {
       return { name: c.name, limit: +c.limit, spent, share: spent / +c.limit };
     });
 
+    // ---------- Ausblick: was kommt in den nächsten 30 Tagen? ----------
+    // Alle geplanten Abbuchungen (Fixkosten, Abos, Raten) und erwarteten Einnahmen bis now+H.
+    // Diesen Monat schon gebuchte Posten zählen nicht noch einmal. Überfälliges steht auf "heute".
+    const H = 30, until = addDays(now, H), fc = [];
+    const occ = (name, type, amount, start, iv, end, sign, isBooked) => {
+      if (!name || !start || !(+amount)) return;
+      for (let k = 0; k < 600; k += iv) {
+        const d = addMonths(start, k);
+        if (d > until) break;
+        if (end && d > end) break;
+        const ms = monthStart(d);
+        if (ms < cur) continue;
+        if (ms === cur && isBooked(cur)) continue;
+        const late = d < now;
+        fc.push({ name, type, amount: round2(sign * Math.abs(+amount)), date: late ? now : d, late });
+      }
+    };
+    state.recurring.forEach(r => occ(r.name, r.type || 'Fixkosten', r.amount, r.first, +r.interval || 1, r.cancelled, -1, m => refBooked(r.name, m, monthEnd(m))));
+    state.debts.forEach(d => { const rest = debtRest(d); if (rest > 0) occ(d.name, 'Rate', Math.min(+d.rate || 0, rest), d.firstRate, 1, '', -1, m => refBooked(d.name, m, monthEnd(m))); });
+    (state.incomes || []).forEach(i => occ(i.name, 'Einnahme', i.amount, i.first, +i.interval || 1, i.end, 1, m => incomeIn(i, m, monthEnd(m))));
+    fc.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount);
+    // Alltagsausgaben pro Tag: Schnitt des Vormonats (sonst bisheriger Monat)
+    const prevM = months.length > 1 ? months[months.length - 2] : null;
+    const [py, pm] = prevM ? parts(prevM.month) : [0, 0];
+    const perDay = round2(prevM && prevM.variable > 0 ? prevM.variable / daysInMonth(py, pm) : (M.variable || 0) / Math.max(1, nd));
+    let bal = round2(M.close), low = { bal, date: now };
+    const curve = [{ date: now, bal, start: true }]; // Startpunkt: Kontostand jetzt, vor den heutigen Posten
+    for (let i = 0; i <= H; i++) {
+      const d = addDays(now, i);
+      if (i > 0) bal -= perDay;
+      fc.filter(f => f.date === d).forEach(f => { bal += f.amount; });
+      bal = round2(bal);
+      curve.push({ date: d, bal });
+      if (bal < low.bal) low = { bal, date: d };
+    }
+    const sumOut = round2(-fc.filter(f => f.amount < 0).reduce((a, f) => a + f.amount, 0));
+    const sumIn = round2(fc.filter(f => f.amount > 0).reduce((a, f) => a + f.amount, 0));
+    const monthlyFixed = round2(state.recurring.filter(r => r.name && (!r.cancelled || r.cancelled >= now)).reduce((a, r) => a + Math.abs(+r.amount || 0) / (+r.interval || 1), 0));
+    const yearlyAbos = round2(state.recurring.filter(r => r.name && r.type === 'Abo' && (!r.cancelled || r.cancelled >= now)).reduce((a, r) => a + Math.abs(+r.amount || 0) * 12 / (+r.interval || 1), 0));
+    const forecast = { days: H, until, list: fc, perDay, sumOut, sumIn, start: round2(M.close), end: curve[curve.length - 1].bal, low, curve, monthlyFixed, yearlyAbos, belowBuffer: low.bal < buffer };
+
     const lastTx = tx.length ? tx[0].date : '';
     return {
       now, cur, months, M, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
       incoming, incomingSoon: incoming.filter(i => i.date <= addDays(now, 7)), incomeLate: incoming.filter(i => i.late),
       nextIncome: incoming.find(i => i.date >= now) || null,
       expectedOpen: round2(incoming.filter(i => i.openThisMonth).reduce((a, i) => a + i.amount, 0)),
-      aboCandidates, lastTx, daysSinceTx: lastTx ? dayNum(now) - dayNum(lastTx) : 999,
+      forecast, aboCandidates, lastTx, daysSinceTx: lastTx ? dayNum(now) - dayNum(lastTx) : 999,
       uncategorized: btx.filter(t => t.cat === 'Unkategorisiert').length,
       duplicates: btx.filter(t => t.hint === 'Doppelt?').length,
       transfers: all.filter(t => t.transfer).length,

@@ -1,0 +1,68 @@
+// v0.10-Funktionen (Playwright): node tests/feature-test.js http://localhost:8000/ [localStorage-Key]
+// Ausblick, Mehr-Kacheln, Kündigen-Assistent, Hilfe. Supabase wird blockiert, mailto wird nicht ausgelöst.
+const { chromium, devices } = require('playwright');
+const url = process.argv[2] || 'http://localhost:8000/';
+const KEY = process.argv[3] || 'moneypilot.v1';
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+  await ctx.route('**/*supabase.co/**', r => r.abort());
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(url); await p.waitForTimeout(300);
+  await p.evaluate(k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+  await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
+  const view = () => p.innerText('#view');
+  const go = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(350); };
+
+  // Ausblick
+  ok(await p.isVisible('.tabs a[data-v=ausblick]'), 'Tab „Ausblick“ in der Leiste');
+  ok(await p.isVisible('a.more-link[href="#ausblick"]'), 'Heute verlinkt den Ausblick');
+  await p.click('.tabs a[data-v=ausblick]'); await p.waitForTimeout(350);
+  ok(await p.isVisible('svg.ochart path.ln'), 'Ausblick: Kontostand-Kurve');
+  const v = await view();
+  ok(v.includes('Tiefster Stand') && v.includes('Miete') && v.includes('Gehalt'), 'Ausblick: Abbuchungen und Einnahmen der nächsten 30 Tage');
+  ok(/Diese Woche|Nächste Woche|Später/.test(v), 'Ausblick nach Wochen gegliedert');
+  await p.click('#backBtn'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => (location.hash || '#heute') === '#heute'), 'Zurück aus Ausblick = Heute');
+
+  // Mehr als Kacheln
+  await p.click('.tabs a[data-v=mehr]'); await p.waitForTimeout(300);
+  ok((await p.$$('.tiles .tile')).length === 8, 'Mehr: 8 Kacheln');
+  ok(await p.isVisible('.tile[href="#import"]'), 'Import über Mehr erreichbar');
+  await p.click('.tile[href="#import"]'); await p.waitForTimeout(300);
+  ok((await p.innerText('#backBtn')).includes('Mehr'), 'Import: Zurück führt zu Mehr');
+  ok(await p.evaluate(() => document.querySelector('.tabs a.on')?.dataset.v === 'mehr'), 'Import markiert Tab „Mehr“');
+
+  // Kündigen
+  await go('#mehr/recurring');
+  ok((await view()).includes('Abos pro Jahr'), 'Fixkosten & Abos: Summen sichtbar');
+  const idx = await p.evaluate(() => [...document.querySelectorAll('[data-act=entEdit]')].findIndex(b => b.textContent.includes('Netflix')));
+  await p.click(`[data-act=entEdit] >> nth=${idx}`); await p.waitForTimeout(300);
+  await p.click('[data-kuend]'); await p.waitForTimeout(300);
+  ok((await p.innerText('#sheetBody')).includes('Netflix nimmt Kündigungen'), 'Kündigen: Netflix-Hinweis mit Link');
+  await p.fill('#kForm input[name=me]', 'Max Muster'); await p.fill('#kForm input[name=acc]', 'max@example.org');
+  const txt = await p.inputValue('#kForm textarea');
+  ok(txt.includes('„Netflix“') && txt.includes('max@example.org') && txt.includes('Max Muster') && txt.includes('nächstmöglichen'), 'Kündigungstext wird erzeugt');
+  await p.click('[data-k=mail]'); await p.waitForTimeout(200);
+  ok((await p.innerText('#toast')).includes('E-Mail-Adresse'), 'Ohne Anbieter-Adresse kein mailto, sondern Hinweis');
+  await p.click('[data-k=sent]'); await p.waitForTimeout(300);
+  ok((await view()).includes('Kündigung verschickt'), 'Status „Kündigung verschickt“ in der Liste');
+  await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); const r = s.recurring.find(x => x.name === 'Netflix'); r.cancelAsked = '2026-01-01'; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+  await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(500);
+  ok((await view()).includes('Netflix: Kündigung bestätigt?'), 'Nach 7 Tagen: Nachfrage unter „Zu erledigen“');
+  ok(await p.evaluate(k => JSON.parse(localStorage.getItem(k)).settings.myName === 'Max Muster', KEY), 'Name wird für nächstes Mal gemerkt');
+
+  // Hilfe
+  await go('#mehr/hilfe');
+  ok((await p.$$('details.faq')).length >= 10, 'Hilfe: Fragen & Antworten');
+  await p.fill('#helpQ', 'kündigen'); await p.waitForTimeout(300);
+  const n = (await p.$$('details.faq')).length;
+  ok(n >= 1 && n < 5, 'Hilfe-Suche filtert');
+  ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'keine waagerechte Verschiebung');
+  ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
+  await b.close();
+  console.log(fails ? `${fails} FEHLER` : 'Funktionen v0.10 ok');
+  process.exit(fails ? 1 : 0);
+})();
