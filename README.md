@@ -2,7 +2,7 @@
 
 Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf dem iPhone wie eine App installieren. **Alle Daten bleiben auf dem Gerät** (kein Server, kein Konto).
 
-## Funktionen (v0.9.3)
+## Funktionen (v0.9.4)
 - **Heute:** Tagesbudget bis Monatsende, Ampel, Restbudget ohne Doppelzählung (geplant vs. gebucht)
 - **Kaufcheck:** Ja / Knapp / Nein, bei „Knapp“ Merkliste mit 24-Stunden-Regel
 - **Zu erledigen:** fehlende Abbuchungen, unkategorisierte Umsätze, Dubletten, mögliche Abos, überzogene Töpfe
@@ -11,6 +11,7 @@ Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf 
 - **Bankabruf:** zweimal täglich automatisch über Enable Banking + Supabase (siehe `sync/ANLEITUNG.md`)
 - **Einnahmen:** Einnahmeart wählen (Gehalt, Prämie, Erstattung, Zuschuss, Sonstiges), einmalig oder jeden Monat; „Nächste Einnahme“ auf Heute (zählt erst, wenn das Geld da ist)
 - **Zurück:** Zurück-Taste oben links auf jeder Unterseite; als iPhone-App vom linken Rand nach rechts wischen; Android-Zurück-Geste und Safari/Chrome-Wischen führen über den Verlauf zur Startseite
+- **Ruhiger Einstieg (Nutzertest 01.12.2026):** einmalige Wahl Ruhig/Alles, „Pause“ statt „Stopp“, Warnung nur einmal, kurzes Eintrage-Fenster (Rest unter „Mehr Angaben“), Suche verzeiht Tippfehler, ↓/↑ bei Beträgen, Einstellung „Beträge runden“, Import-Anleitung in Schritten
 - **Fixkosten & Abos, Regelmäßige Einnahmen, Schulden, Kategorien/Limits, Regeln, Einstellungen, Backup (JSON)**
 
 Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 €, Tagesbudget 123,69 € am 15.11.2026).

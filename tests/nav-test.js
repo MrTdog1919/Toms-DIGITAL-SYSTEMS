@@ -15,7 +15,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     await ctx.addInitScript(() => { if (sessionStorage.getItem('sa')) Object.defineProperty(navigator, 'standalone', { get: () => true }); });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.goto(url); await p.waitForTimeout(300);
-    await p.evaluate(k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.settings.calm = false; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+    await p.evaluate(k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.settings.calm = false; s.betaOk = true; s.betaSince = Date.now(); localStorage.setItem(k, JSON.stringify(s)); }, KEY);
     const hash = () => p.evaluate(() => location.hash || '#heute');
     const back = async () => { await p.goBack(); await p.waitForTimeout(250); };
     const tab = async v => { await p.click(`.tabs a[data-v=${v}]`); await p.waitForTimeout(250); };
