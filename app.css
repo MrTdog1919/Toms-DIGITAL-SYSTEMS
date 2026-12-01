@@ -8,7 +8,7 @@ body{color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Te
 button,input,select,textarea{font:inherit;color:inherit}
 .top{position:sticky;top:0;z-index:5;background:#151A22;color:#F1F4F7;padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
 .top-in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:10px;font-size:17px}
-.logo{width:22px;height:22px;border-radius:6px;background:conic-gradient(from 200deg,#00A6E8 0 70%,#263445 0)}
+.logo{width:24px;height:24px;border-radius:6px;background:url(icons/logo.svg) center/cover no-repeat;flex:none}
 .tag{margin-left:auto;font-size:12px;background:#263445;color:#bfe9fa;padding:3px 8px;border-radius:99px}
 main{max-width:640px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left,0px)) calc(96px + var(--safeB)) max(16px,env(safe-area-inset-right,0px));outline:none}
 h1{font-size:28px;line-height:1.1;letter-spacing:-.02em;margin:4px 0 14px}
