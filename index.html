@@ -13,10 +13,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="app.css?v=0.9.2">
+<link rel="stylesheet" href="app.css?v=0.9.3">
 </head>
 <body>
-<header class="top"><div class="top-in"><span class="logo" aria-hidden="true"></span><b>MoneyPilot</b><span id="demoTag" class="tag" hidden>Beispieldaten</span></div></header>
+<header class="top"><div class="top-in"><button id="backBtn" class="back" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span>Zurück</span></button><span class="logo" aria-hidden="true"></span><b>MoneyPilot</b><span id="demoTag" class="tag" hidden>Beispieldaten</span></div></header>
 <main id="view" tabindex="-1"></main>
 <nav class="tabs" aria-label="Hauptmenü">
   <a href="#heute" data-v="heute"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" /><path d="M12 12l6-6" /><circle cx="12" cy="12" r="1.6" /></svg>Heute</a>
@@ -34,7 +34,7 @@ window.addEventListener('error', function (e) {
   v.innerHTML = '<div class="card" style="margin:16px"><b>MoneyPilot konnte nicht starten.</b><p>Deine Daten sind sicher. Meist hilft einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">' + String(e.message || '').replace(/[<>&]/g, '') + '</small></div>';
 });
 </script>
-<script src="core.js?v=0.9.2"></script>
-<script src="app.js?v=0.9.2"></script>
+<script src="core.js?v=0.9.3"></script>
+<script src="app.js?v=0.9.3"></script>
 </body>
 </html>

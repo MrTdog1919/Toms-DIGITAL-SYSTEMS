@@ -77,8 +77,9 @@ p{margin:0 0 10px}
 .monthbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .monthbar b{font-size:18px}
 .iconbtn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:20px}
-.filters{display:flex;gap:8px;margin-bottom:10px;overflow-x:auto}
-.filters button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 12px;font-size:14px;cursor:pointer;white-space:nowrap}
+.filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.filters button{grid-column:span 2;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 4px;min-height:38px;font-size:13px;font-weight:550;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.filters button:nth-child(n+4){grid-column:span 3}
 .filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .sumrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .sumrow div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
@@ -150,3 +151,15 @@ details.card summary{cursor:pointer;list-style-position:inside}
 .incseg button[aria-pressed=true]{border-color:var(--green);background:#1FA8551f;font-weight:650}
 .incnext{display:block;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:15px}
 .incnext small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+/* v0.9.3 Zurück-Navigation + Umsätze-Liste */
+.back{display:flex;align-items:center;gap:2px;margin:-6px 0 -6px -8px;padding:6px 10px 6px 4px;min-height:40px;border:0;border-radius:10px;background:none;color:#4cc6f5;font-size:16px;font-weight:600;cursor:pointer}
+.back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.back:active{background:#ffffff14}
+.top-in b{flex:none}
+.edge{position:fixed;left:0;top:50%;z-index:40;width:40px;height:40px;border-radius:50%;background:var(--acc);color:#04202d;display:grid;place-items:center;font-size:24px;font-weight:700;opacity:0;transform:translate(-40px,-50%);pointer-events:none;transition:opacity .15s}
+.li.tx{padding:10px 12px;gap:10px;align-items:flex-start}
+.li.tx .t{font-size:15px}
+.li.tx .s{font-size:12px}
+.li.tx .chip{display:inline-block;margin-top:4px;font-size:11px;padding:1px 7px}
+.li.tx .amt{font-size:15px;padding-top:1px}
+.sumrow b{font-size:14px}
