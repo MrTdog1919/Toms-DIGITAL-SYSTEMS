@@ -1,4 +1,4 @@
-/* MoneyPilot – Markenfarben #151A22 · #00A6E8 · #263445 · #F1F4F7 */
+/* CentPilot – Markenfarben #151A22 · #00A6E8 · #263445 · #F1F4F7 */
 :root{color-scheme:light;--bg:#F1F4F7;--card:#fff;--ink:#151A22;--mut:#5d6b7c;--line:#dde3ea;--acc:#00A6E8;--accInk:#0079ab;--steel:#263445;--hero:#151A22;--heroInk:#F1F4F7;--green:#1FA855;--yellow:#E0A400;--red:#D93025;--soft:#e6f5fc;--safeB:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#151A22;--card:#1d2530;--ink:#F1F4F7;--mut:#9aa8b8;--line:#2c3a4c;--accInk:#4cc6f5;--hero:#263445;--soft:#16303f}}
 :root[data-theme=dark]{color-scheme:dark;--bg:#151A22;--card:#1d2530;--ink:#F1F4F7;--mut:#9aa8b8;--line:#2c3a4c;--accInk:#4cc6f5;--hero:#263445;--soft:#16303f}

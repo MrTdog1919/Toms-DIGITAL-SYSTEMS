@@ -1,4 +1,4 @@
-/* MoneyPilot – Rechenkern (ohne Oberfläche, auch in Node testbar).
+/* CentPilot – Rechenkern (ohne Oberfläche, auch in Node testbar).
    Logik übernommen aus der Excel-Version v0.2:
    - Alle Umsätze mit Vorzeichen (Minus = Ausgabe).
    - Kategorie/Bezug per Regel (erste passende gewinnt), eigene Angabe hat Vorrang.

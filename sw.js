@@ -1,4 +1,4 @@
-// MoneyPilot Service Worker: App läuft offline. Version erhöhen, wenn sich Dateien ändern.
+// CentPilot Service Worker: App läuft offline. Version erhöhen, wenn sich Dateien ändern.
 const V = 'mp-v0.10.0';
 const FILES = ['./', 'index.html', 'app.css', 'core.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

@@ -1,4 +1,4 @@
-/* MoneyPilot – Oberfläche. Daten liegen auf dem Gerät (localStorage) und, mit Sync-Passwort, in deinem eigenen Supabase-Projekt (Gerätesync). */
+/* CentPilot – Oberfläche. Daten liegen auf dem Gerät (localStorage) und, mit Sync-Passwort, in deinem eigenen Supabase-Projekt (Gerätesync). */
 {
 const KEY = 'moneypilot.v1';
 const $ = s => document.querySelector(s);
@@ -218,7 +218,7 @@ function viewToday() {
 }
 function viewChoice() {
   if (S.settings.viewChosen || S.welcome) return '';
-  return `<div class="card choice"><b>Wie möchtest du MoneyPilot sehen?</b>
+  return `<div class="card choice"><b>Wie möchtest du CentPilot sehen?</b>
     <div class="acts"><button class="btn sec" data-act="viewPick" data-arg="calm">🌙 Ruhig<small>nur ein Satz</small></button><button class="btn sec" data-act="viewPick" data-arg="all">📊 Alles<small>Zahlen und Listen</small></button></div>
     <p class="note" style="margin:6px 0 0">Jederzeit änderbar: Mehr → Einstellungen.</p></div>`;
 }
@@ -405,7 +405,7 @@ function viewImport() {
   }
   return `
   <h1>Kontoauszug importieren</h1>
-  <p class="mut">CSV aus dem Online-Banking laden. MoneyPilot erkennt Spalten, sortiert ein und überspringt Doppelte. Die Datei verlässt dein Gerät nicht.</p>
+  <p class="mut">CSV aus dem Online-Banking laden. CentPilot erkennt Spalten, sortiert ein und überspringt Doppelte. Die Datei verlässt dein Gerät nicht.</p>
   ${body || `<label class="drop">CSV-Datei auswählen<input type="file" id="csvFile" accept=".csv,text/csv,text/plain"></label>`}
   <h2>So kommst du an die Datei</h2>
   <p class="small mut">CSV ist eine einfache Tabellen-Datei. Jede Bank kann sie erstellen. Tippe auf deine Bank:</p>
@@ -459,7 +459,7 @@ function viewOutlook() {
 }
 
 // ---------- KÜNDIGEN ----------
-// Kein Server: MoneyPilot schreibt den Text, dein Mail-Programm verschickt ihn von deiner Adresse.
+// Kein Server: CentPilot schreibt den Text, dein Mail-Programm verschickt ihn von deiner Adresse.
 const KUEND_HINTS = [
   [/netflix/i, 'Netflix nimmt Kündigungen laut eigener Hilfe nur im Konto an („Mitgliedschaft verwalten“). Am sichersten dort kündigen.', 'https://help.netflix.com/de/node/407'],
   [/amazon|prime/i, 'Amazon: auf amazon.de ganz unten „Verträge kündigen“ wählen.', 'https://www.amazon.de'],
@@ -492,7 +492,7 @@ function kuendSheet(idx) {
         <button type="button" class="btn" data-k="mail">E-Mail-Programm öffnen</button>
         <button type="button" class="btn sec" data-k="copy">Text kopieren</button>
       </div>
-      <p class="note">MoneyPilot verschickt nichts selbst. Du schickst die E-Mail aus deinem Postfach und behältst sie als Nachweis. Kein Rechtsrat.</p>
+      <p class="note">CentPilot verschickt nichts selbst. Du schickst die E-Mail aus deinem Postfach und behältst sie als Nachweis. Kein Rechtsrat.</p>
       <div class="acts"><button type="button" class="btn sec" data-k="sent">Habe ich verschickt ✓</button></div>
     </form>`, root => {
     const f = root.querySelector('#kForm');
@@ -518,14 +518,14 @@ const HELP = [
   ['Was bedeutet die Zahl auf Heute?', 'So viel kannst du pro Tag bis Monatsende ausgeben. Fixkosten, Abos und Raten sind schon abgezogen.', '#heute'],
   ['Was bedeutet die Ampel?', 'Grün: im Plan. Gelb: wird eng oder du gibst schneller aus, als der Monat vergeht. Rot (Pause): der Monat ist gerade im Minus.', '#heute'],
   ['Wie trage ich eine Ausgabe ein?', 'Große +-Taste unten. Betrag und Name reichen. Oder ins Schnellfeld tippen/sprechen: „12 Döner“.', ''],
-  ['Wie kündige ich ein Abo?', 'Mehr → Fixkosten & Abos → Abo antippen → „Kündigen …“. MoneyPilot schreibt den Text, dein Mail-Programm verschickt ihn.', '#mehr/recurring'],
+  ['Wie kündige ich ein Abo?', 'Mehr → Fixkosten & Abos → Abo antippen → „Kündigen …“. CentPilot schreibt den Text, dein Mail-Programm verschickt ihn.', '#mehr/recurring'],
   ['Was wird demnächst abgebucht?', 'Tab „Ausblick“: alle Abbuchungen und Einnahmen der nächsten 30 Tage und der tiefste Kontostand.', '#ausblick'],
   ['Wie importiere ich Umsätze?', 'Mehr → Kontoauszug importieren. CSV aus dem Online-Banking wählen. Doppelte werden übersprungen.', '#import'],
   ['Warum zählt eine Buchung nicht?', 'Buchungen vor deinem Stichtag zählen nicht. Umbuchungen zwischen eigenen Konten zählen auch nicht.', '#mehr/einstellungen'],
   ['Was ist der Ruhig-Modus?', 'Heute zeigt dann nur einen Satz statt Zahlen und Listen. An/aus oben rechts auf Heute oder unter Einstellungen.', '#mehr/einstellungen'],
   ['Wie lege ich mein Gehalt an?', 'Mehr → Regelmäßige Einnahmen → + Neu. Es zählt fürs Budget erst, wenn das Geld da ist.', '#mehr/incomes'],
   ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen.', '#heute'],
-  ['Mein Kontostand stimmt nicht', 'Mehr → Einstellungen → „Kontostand stimmt nicht?“. Echten Kontostand eintragen, MoneyPilot bucht die Differenz.', '#mehr/einstellungen'],
+  ['Mein Kontostand stimmt nicht', 'Mehr → Einstellungen → „Kontostand stimmt nicht?“. Echten Kontostand eintragen, CentPilot bucht die Differenz.', '#mehr/einstellungen'],
   ['Sind meine Daten sicher?', 'Deine Daten liegen auf deinem Gerät. Nur wenn du Gerätesync einrichtest, zusätzlich in deinem eigenen, geschützten Speicher. Nichts wird verkauft.', ''],
   ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat.', '#mehr/daten'],
   ['Wie komme ich zurück?', 'Zurück-Taste oben links. Als App: vom linken Rand nach rechts wischen.', ''],
@@ -551,14 +551,14 @@ const ENT = {
     blank: () => ({ name: '', type: 'Fixkosten', cat: 'Wohnen', amount: 0, interval: 1, first: C.now, cancelled: '' }),
   },
   incomes: {
-    title: 'Regelmäßige Einnahmen', hint: 'Gehalt, Kindergeld, Rente … MoneyPilot erinnert dich, wann Geld kommt. Fürs Budget zählt es erst, wenn es wirklich da ist.',
+    title: 'Regelmäßige Einnahmen', hint: 'Gehalt, Kindergeld, Rente … CentPilot erinnert dich, wann Geld kommt. Fürs Budget zählt es erst, wenn es wirklich da ist.',
     fields: () => [['name', 'Name', 'text'], ['cat', 'Einnahmeart', 'select', incTypeOpts()], ['amount', 'Betrag ungefähr (€)', 'money'],
       ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Nächster Eingang (Datum)', 'date'], ['end', 'Endet am (optional)', 'date']],
     line: r => [r.name, `${incLabel(r.cat)} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.end ? ' · bis ' + dDE(r.end) : ''}`, fm(r.amount)],
     blank: () => ({ name: '', cat: 'Gehalt', amount: 0, interval: 1, first: C.now, end: '' }),
   },
   debts: {
-    title: 'Schulden', hint: 'Raten laufen über Umsätze mit passendem Bezug. Restschuld rechnet MoneyPilot.',
+    title: 'Schulden', hint: 'Raten laufen über Umsätze mit passendem Bezug. Restschuld rechnet CentPilot.',
     fields: () => [['name', 'Name', 'text'], ['creditor', 'Gläubiger', 'text'], ['principal', 'Ursprüngliche Schuld (€)', 'money'], ['firstRate', 'Erste Rate', 'date'], ['rate', 'Monatliche Rate (€)', 'money']],
     line: d => { const x = C.debts.find(y => y.id === d.id) || d; return [d.name, `Rest ${fm(x.rest)}${x.months ? ` · noch ca. ${x.months} Monate` : ''}`, fm(-d.rate)]; },
     blank: () => ({ name: '', creditor: '', principal: 0, firstRate: C.now, rate: 0 }),
@@ -570,7 +570,7 @@ const ENT = {
     blank: () => ({ word: '', cat: 'Sonstige Ausgaben', ref: '' }),
   },
   goals: {
-    title: 'Sparziele', hint: 'Ein Ziel, ein Betrag. Trag ein, was du schon zurückgelegt hast. MoneyPilot rechnet aus, wie viel pro Monat nötig ist.',
+    title: 'Sparziele', hint: 'Ein Ziel, ein Betrag. Trag ein, was du schon zurückgelegt hast. CentPilot rechnet aus, wie viel pro Monat nötig ist.',
     fields: () => [['name', 'Wofür?', 'text'], ['target', 'Zielbetrag (€)', 'money'], ['saved', 'Schon gespart (€)', 'money'], ['due', 'Bis wann? (optional)', 'date']],
     line: g => { const x = goalInfo(g); return [g.name, x.left <= 0 ? 'Geschafft' : x.perMonth ? `ca. ${fm0(x.perMonth)} pro Monat` : `noch ${fm0(x.left)}`, `${fm0(g.saved)} / ${fm0(g.target)}`]; },
     blank: () => ({ name: '', target: 0, saved: 0, due: '' }),
@@ -594,7 +594,7 @@ const incTypeOpts = () => { const own = S.categories.filter(c => c.type === 'in'
 function aboSummary() {
   const F = C.forecast, abos = S.recurring.filter(r => r.type === 'Abo' && !(r.cancelled && r.cancelled < C.now));
   return `<div class="sumrow two"><div><span>Fixkosten + Abos pro Monat</span><b>${fm0(F.monthlyFixed)}</b></div><div><span>Abos pro Jahr</span><b>${fm0(F.yearlyAbos)}</b></div></div>
-  <p class="note" style="margin:-4px 0 12px">${abos.length} laufende ${abos.length === 1 ? 'Abo' : 'Abos'}. Tippe auf einen Eintrag → <b>Kündigen</b>, dann schreibt MoneyPilot die Kündigung für dich.</p>`;
+  <p class="note" style="margin:-4px 0 12px">${abos.length} laufende ${abos.length === 1 ? 'Abo' : 'Abos'}. Tippe auf einen Eintrag → <b>Kündigen</b>, dann schreibt CentPilot die Kündigung für dich.</p>`;
 }
 function viewMore(sub) {
   if (sub && ENT[sub]) {
@@ -619,7 +619,7 @@ function viewMore(sub) {
     </form>
     <h2>Kontostand stimmt nicht?</h2>
     <form id="corrForm" class="card">
-      <label class="f"><span>Echter Kontostand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>MoneyPilot bucht die Differenz als Korrektur in diesen Monat.</small></label>
+      <label class="f"><span>Echter Kontostand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>CentPilot bucht die Differenz als Korrektur in diesen Monat.</small></label>
       <button class="btn sec full">Korrigieren</button>
     </form>`;
   }
@@ -629,7 +629,7 @@ function viewMore(sub) {
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Sync & Bankabruf</h1>
     <div class="card"><b>Gerätesync (PC ↔ iPhone)</b><p class="small mut" id="syncInfo" style="margin:4px 0 0">${syncInfoText()}</p></div>
     <p class="mut small">Mit demselben Sync-Passwort auf allen Geräten siehst du überall dieselben Daten. Änderungen kommen nach wenigen Sekunden auf dem anderen Gerät an.</p>
-    <p class="mut small">MoneyPilot holt deine Umsätze zweimal täglich (6 und 18 Uhr) automatisch über die offizielle Bankschnittstelle (Enable Banking). Beim Öffnen der App kommen sie hier an.</p>
+    <p class="mut small">CentPilot holt deine Umsätze zweimal täglich (6 und 18 Uhr) automatisch über die offizielle Bankschnittstelle (Enable Banking). Beim Öffnen der App kommen sie hier an.</p>
     <form id="tokForm" class="card">
       <label class="f"><span>Sync-Passwort</span><input name="token" type="password" autocomplete="off" value="${esc(sy.token || '')}"><small>Dasselbe Passwort wie bei Supabase (MP_TOKEN). Auf jedem Gerät gleich.</small></label>
       <button class="btn sec full">Speichern</button>
@@ -641,7 +641,7 @@ function viewMore(sub) {
     ${S.welcome ? '<div class="card small">Bitte zuerst einrichten (Willkommen-Fenster) oder Daten vom anderen Gerät holen.</div>' : `<div class="card" id="bankBox">
       <label class="f"><span>Bank suchen</span><input id="bankQ" placeholder="z. B. Sparda, Revolut" autocomplete="off"></label>
       <div id="bankList" class="small mut">Tippe einen Namen ein.</div>
-      <p class="note">Du wirst zu deiner Bank weitergeleitet und bestätigst dort den Lesezugriff. MoneyPilot sieht nie dein Bank-Passwort.</p>
+      <p class="note">Du wirst zu deiner Bank weitergeleitet und bestätigst dort den Lesezugriff. CentPilot sieht nie dein Bank-Passwort.</p>
     </div>`}` : ''}`;
   }
   if (sub === 'daten') {
@@ -666,14 +666,14 @@ function viewMore(sub) {
     ['#mehr/hilfe', '💬', 'Hilfe', 'Fragen & Antworten'],
   ];
   const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
-  return `<h1>Mehr</h1><p class="mut small" style="margin-top:-6px">Alles, was MoneyPilot für dich erledigen kann.</p>
+  return `<h1>Mehr</h1><p class="mut small" style="margin-top:-6px">Alles, was CentPilot für dich erledigen kann.</p>
   <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">MoneyPilot v0.10.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.10.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -717,7 +717,7 @@ function txSheet(t) {
     <div class="f" id="incBox" ${sg > 0 ? '' : 'hidden'}><span>Was für eine Einnahme?</span><div class="incseg">${MP.INCOME_TYPES.filter(x => inCats().includes(x[0])).map(([c, i, l]) => `<button type="button" data-inc="${esc(c)}" aria-pressed="${t.ownCat === c}">${i} ${l}</button>`).join('')}</div></div>
     <label class="f"><span id="payeeLbl">${sg > 0 ? 'Von wem?' : 'Wofür / bei wem?'}</span><input name="payee" value="${esc(t.payee)}" placeholder="${sg > 0 ? esc(payeeHint(t.ownCat)) : 'z. B. REWE'}"></label>
     ${t.purpose && !isNew ? `<p class="small mut">${esc(t.purpose)}</p>` : ''}
-    ${canRepeat ? `<div class="f" id="repBox" ${sg > 0 ? '' : 'hidden'}><span>Kommt das regelmäßig?</span><div class="seg" style="margin:0"><button type="button" data-rep="0" aria-pressed="true">Einmalig</button><button type="button" data-rep="1" aria-pressed="false">Jeden Monat</button></div><small class="mut" id="repNote" hidden>Wird unter Mehr → Regelmäßige Einnahmen gespeichert. MoneyPilot zeigt dir dann jeden Monat, wann das Geld kommt.</small></div>` : ''}
+    ${canRepeat ? `<div class="f" id="repBox" ${sg > 0 ? '' : 'hidden'}><span>Kommt das regelmäßig?</span><div class="seg" style="margin:0"><button type="button" data-rep="0" aria-pressed="true">Einmalig</button><button type="button" data-rep="1" aria-pressed="false">Jeden Monat</button></div><small class="mut" id="repNote" hidden>Wird unter Mehr → Regelmäßige Einnahmen gespeichert. CentPilot zeigt dir dann jeden Monat, wann das Geld kommt.</small></div>` : ''}
     <details class="more" ${isNew && !(startDay && t.date < startDay) ? '' : 'open'}><summary>Mehr Angaben <small>Kategorie, Datum, Notiz, Gefühl</small></summary>
     <div class="grid2">
       ${field(['ownCat', 'Kategorie', 'select', catOpts(sg)], t.ownCat)}
@@ -922,7 +922,7 @@ function bind(v, sub) {
     if (a === 'export') {
       const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = `MoneyPilot-Backup-${MP.localToday()}.json`; document.body.appendChild(link); link.click(); link.remove();
+      link.href = url; link.download = `CentPilot-Backup-${MP.localToday()}.json`; document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Backup erstellt');
     }
     if (a === 'resetAsk') { $('#resetActs').innerHTML = '<button class="btn dang" data-act="reset">Ja, alles löschen</button><button class="btn sec" data-act="resetNo">Abbrechen</button>'; }
@@ -983,7 +983,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'daten') {
     $('#jsonFile').onchange = async e => {
       try { const d = JSON.parse(await e.target.files[0].text()); if (!d.tx || !d.settings) throw 0; const local = { sync: S.sync, syncStatus: S.syncStatus, cloudVer: S.cloudVer }; S = { ...MP.emptyState(), ...MP.sharedPart(d), ...local, resetAt: Date.now() }; S.demo = false; refresh(); pushNow(true); toast('Backup geladen ✓'); }
-      catch (err) { toast('Das ist kein MoneyPilot-Backup.'); }
+      catch (err) { toast('Das ist kein CentPilot-Backup.'); }
     };
   }
 }
@@ -1107,7 +1107,7 @@ async function boot() {
 
 // ---------- Ersteinrichtung ----------
 function welcome() {
-  openSheet(`<h2>Willkommen bei MoneyPilot 👋</h2>
+  openSheet(`<h2>Willkommen bei CentPilot 👋</h2>
     <p>Dein Geld auf einen Blick, ohne Tabellen:</p>
     <ul class="small"><li><b>Tagesbudget:</b> so viel kannst du heute ausgeben.</li><li><b>Kaufcheck:</b> Ja, Knapp oder Nein in Sekunden.</li><li><b>Zu erledigen:</b> nur das, was wirklich ansteht.</li></ul>
     <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Neu einrichten</button><button class="btn sec" data-w="link">Schon auf einem anderen Gerät eingerichtet</button></div>`, root => {
@@ -1134,7 +1134,7 @@ function linkSheet() {
 function setupSheet() {
   openSheet(`<h2>Einrichten (1 Minute)</h2>
     <form id="setupForm" autocomplete="off">
-      <label class="f"><span>Wie viel ist heute auf deinem Konto? (€)</span><input name="bal" class="money-in" inputmode="decimal" placeholder="0,00" required><small>Schau kurz in deine Banking-App. Ab heute rechnet MoneyPilot.</small></label>
+      <label class="f"><span>Wie viel ist heute auf deinem Konto? (€)</span><input name="bal" class="money-in" inputmode="decimal" placeholder="0,00" required><small>Schau kurz in deine Banking-App. Ab heute rechnet CentPilot.</small></label>
       <label class="f"><span>Sicherheitspuffer (€)</span><input name="buf" inputmode="decimal" value="150"><small>Darunter wird die Ampel gelb.</small></label>
       <button class="btn full">Los geht's</button>
     </form>`, root => {

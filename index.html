@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>MoneyPilot</title>
-<meta name="description" content="MoneyPilot – Geld im Griff, ADHS-freundlich. Daten auf deinem Gerät, optional synchron mit deinem iPhone.">
+<title>CentPilot</title>
+<meta name="description" content="CentPilot – Geld im Griff, ADHS-freundlich. Daten auf deinem Gerät, optional synchron mit deinem iPhone.">
 <meta name="theme-color" content="#151A22">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="MoneyPilot">
+<meta name="apple-mobile-web-app-title" content="CentPilot">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="app.css?v=0.10.0">
 </head>
 <body>
-<header class="top"><div class="top-in"><button id="backBtn" class="back" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span>Zurück</span></button><span class="logo" aria-hidden="true"></span><b>MoneyPilot</b><span id="demoTag" class="tag" hidden>Beispieldaten</span></div></header>
+<header class="top"><div class="top-in"><button id="backBtn" class="back" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span>Zurück</span></button><span class="logo" aria-hidden="true"></span><b>CentPilot</b><span id="demoTag" class="tag" hidden>Beispieldaten</span></div></header>
 <main id="view" tabindex="-1"></main>
 <nav class="tabs" aria-label="Hauptmenü">
   <a href="#heute" data-v="heute"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" /><path d="M12 12l6-6" /><circle cx="12" cy="12" r="1.6" /></svg>Heute</a>
@@ -32,7 +32,7 @@
 // Sicherheitsnetz: Wenn die App beim Start hängt, Hinweis statt grauer Fläche zeigen
 window.addEventListener('error', function (e) {
   var v = document.getElementById('view'); if (!v || v.dataset.err) return; v.dataset.err = '1';
-  v.innerHTML = '<div class="card" style="margin:16px"><b>MoneyPilot konnte nicht starten.</b><p>Deine Daten sind sicher. Meist hilft einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">' + String(e.message || '').replace(/[<>&]/g, '') + '</small></div>';
+  v.innerHTML = '<div class="card" style="margin:16px"><b>CentPilot konnte nicht starten.</b><p>Deine Daten sind sicher. Meist hilft einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">' + String(e.message || '').replace(/[<>&]/g, '') + '</small></div>';
 });
 </script>
 <script src="core.js?v=0.10.0"></script>

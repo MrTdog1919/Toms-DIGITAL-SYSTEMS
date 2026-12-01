@@ -1,4 +1,4 @@
-# MoneyPilot (Web-App / PWA)
+# CentPilot (Web-App / PWA)
 
 Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf dem iPhone wie eine App installieren. **Alle Daten bleiben auf dem Gerät** (kein Server, kein Konto).
 
@@ -28,7 +28,7 @@ Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 �
 ## Auf dem iPhone installieren
 1. Die veröffentlichte Adresse in **Safari** öffnen.
 2. Teilen-Symbol → **„Zum Home-Bildschirm“**.
-3. MoneyPilot startet danach als eigene App, auch offline.
+3. CentPilot startet danach als eigene App, auch offline.
 
 ## Lokal starten
 `python3 -m http.server 8000` im Ordner, dann http://localhost:8000 öffnen.
