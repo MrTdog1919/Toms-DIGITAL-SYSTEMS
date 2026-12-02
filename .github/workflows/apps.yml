@@ -65,7 +65,10 @@ jobs:
         working-directory: native
         run: |
           npm install --no-audit --no-fund
-          npx cap add ios --packagemanager SPM
+          # Capacitor 7 meldet bei --packagemanager SPM fälschlich einen pod-install-Fehler,
+          # das Projekt ist danach aber angelegt. Darum prüfen wir den SPM-Ordner selbst.
+          npx cap add ios --packagemanager SPM || true
+          test -d ios/App/CapApp-SPM
           npx cap sync ios
       - name: App-Symbol (DEV)
         run: |
