@@ -9,6 +9,7 @@ assert.strictEqual(MP.buyCheck(c, 3000).verdict, 'nein');
 assert.strictEqual(MP.buyCheck(c, 400).verdict, 'knapp');
 assert.strictEqual(MP.buyCheck(c, 50).verdict, 'ja');
 assert.strictEqual(MP.parseAmount('-1.234,56'), -1234.56);
+assert.strictEqual(MP.parseAmount('1.200'), 1200);
 assert.strictEqual(MP.parseDate('20.11.26'), '2026-11-20');
 const p = MP.parseCSV('Info;x\n;\nBuchung;Valuta;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Saldo;Währung;Betrag;Währung\n21.11.2026;21.11.2026;BVG;Lastschrift;Ticket;1,00;EUR;-58,00;EUR');
 assert.deepStrictEqual(MP.toTx(p, p.map).ok[0], { date: '2026-11-21', amount: -58, payee: 'BVG', purpose: 'Ticket' });
@@ -88,3 +89,5 @@ console.log('Alle Tests ok');
   assert.strictEqual(c.nextIncome.date, '2026-12-15');
   console.log('Einnahmen ok');
 }
+// Ende-zu-Ende-Verschlüsselung (v0.12)
+(async () => { const x = await MP.seal({ tx: [{ payee: 'Geheim' }] }, 'pw'); assert.ok(x.enc === 'cp1' && !JSON.stringify(x).includes('Geheim')); assert.deepStrictEqual(await MP.unseal(x, 'pw'), { tx: [{ payee: 'Geheim' }] }); await assert.rejects(MP.unseal(x, 'falsch')); assert.deepStrictEqual(await MP.unseal({ a: 1 }, 'pw'), { a: 1 }); console.log('Verschlüsselung ok'); })();
