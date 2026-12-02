@@ -2,7 +2,7 @@
 
 Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf dem iPhone wie eine App installieren. **Alle Daten bleiben auf dem Gerät** (kein Server, kein Konto).
 
-## Funktionen (v0.11.0)
+## Funktionen (v0.11.1)
 - **Heute:** Tagesbudget bis Monatsende, Ampel, Restbudget ohne Doppelzählung (geplant vs. gebucht)
 - **Kaufcheck:** Ja / Knapp / Nein, bei „Knapp“ Merkliste mit 24-Stunden-Regel
 - **Zu erledigen:** fehlende Abbuchungen, unkategorisierte Umsätze, Dubletten, mögliche Abos, überzogene Töpfe
@@ -34,3 +34,11 @@ Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 �
 `python3 -m http.server 8000` im Ordner, dann http://localhost:8000 öffnen.
 
 Nur fiktive Beispieldaten.
+
+## Entwickler-Version (`/dev/`)
+Zum Testen neuer Funktionen mit deinen echten Daten, bevor sie in die Haupt-App kommen.
+- Adresse: https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/dev/ (eigenes Symbol mit „DEV“)
+- Eigener Speicher (`centpilot.dev.v1`), die Haupt-App (`moneypilot.v1`) bleibt unberührt
+- Liest deine Daten und Bankumsätze per Sync-Passwort, **schreibt nie zurück** (kein `state-put`, Bank verbinden/trennen gesperrt)
+- Bauen: `node tools/build-dev.mjs` (aus dem Hauptordner), prüfen: `node tests/dev-test.js http://localhost:8000/dev/`
+- Ablauf: neue Funktion → zuerst nur `dev/` aktualisieren → Tom testet → bei Okay in den Hauptordner (Live) und die Beta

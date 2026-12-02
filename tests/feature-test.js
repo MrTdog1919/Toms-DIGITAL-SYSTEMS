@@ -63,6 +63,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok((await view()).includes('Kündigung verschickt'), 'Status „Kündigung verschickt“ in der Liste');
   await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); const r = s.recurring.find(x => x.name === 'Netflix'); r.cancelAsked = '2026-01-01'; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(500);
+  if (await p.$('details.todo-more')) await p.click('details.todo-more > summary');
   ok((await view()).includes('Netflix: Kündigung bestätigt?'), 'Nach 7 Tagen: Nachfrage unter „Zu erledigen“');
   ok(await p.evaluate(k => JSON.parse(localStorage.getItem(k)).settings.myName === 'Max Muster', KEY), 'Name wird für nächstes Mal gemerkt');
 
