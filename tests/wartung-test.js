@@ -23,9 +23,9 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.goto(url); await p.evaluate(() => navigator.serviceWorker.register('sw.js')); await p.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 8000 }).catch(() => { });
   await p.reload(); await p.waitForTimeout(500);
   ok(await p.evaluate(() => caches.keys().then(ks => Promise.all(ks.map(k => caches.open(k).then(c => c.match('wartung.html'))))).then(a => a.some(Boolean))), 'Wartungsseite liegt im Offline-Speicher');
-  await ctx.route('**/*', r => r.request().url().includes('wartung') && !r.request().url().endsWith('.json') ? r.continue() : r.fulfill({ status: 503, body: 'down' }));
   await p.evaluate(() => caches.keys().then(ks => Promise.all(ks.map(k => caches.open(k).then(c => c.keys().then(rs => Promise.all(rs.filter(x => !x.url.includes('wartung')).map(x => c.delete(x)))))))));
-  await p.goto(url + '?neu=1'); await p.waitForTimeout(800);
+  await ctx.setOffline(true); // Seite nicht erreichbar (wirkt auch auf den Service Worker)
+  await p.goto(url + '?neu=1').catch(() => { }); await p.waitForTimeout(800);
   t = await p.innerText('body').catch(() => '');
   ok(t.includes('Wir haben derzeit Wartungsarbeiten') && t.includes('bald wieder online'), 'Seite down: Wartungsseite statt Fehlerseite');
   await ctx.close();
