@@ -1,0 +1,15 @@
+{
+  "appId": "de.centpilot.dev",
+  "appName": "CP Dev",
+  "webDir": "www",
+  "backgroundColor": "#151A22",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#151A22"
+  }
+}
