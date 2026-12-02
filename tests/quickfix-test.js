@@ -1,0 +1,48 @@
+// Schnell-Fixes aus dem Prüfbericht (Playwright): node tests/quickfix-test.js http://localhost:8000/dev/ [localStorage-Key]
+// Hinweis ohne Fixkosten, Entwurf bleibt erhalten, Rückgängig nach dem Löschen, Betrag „1.200“.
+const { chromium, devices } = require('playwright');
+const url = process.argv[2] || 'http://localhost:8000/dev/';
+const KEY = process.argv[3] || 'centpilot.dev.v1';
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' });
+  await ctx.route('**/*supabase.co/**', r => r.abort());
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(url); await p.waitForTimeout(300);
+  // Neu eingerichtet: nur Kontostand, keine Fixkosten
+  await p.evaluate(k => { const s = MP.emptyState(); s.welcome = false; s.betaOk = true; s.settings.viewChosen = true; s.settings.startBalance = 900; s.settings.startDate = MP.localToday(); localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+  await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
+  const v = await p.innerText('#view');
+  ok(v.includes('Noch ohne Fixkosten') && !v.includes('Alles\ngut') && await p.isVisible('.say a[href="#mehr/recurring"]'), 'Ohne Fixkosten: Hinweis statt „Alles gut“');
+
+  // Kaufcheck 1.200
+  ok(await p.evaluate(() => MP.parseAmount('1.200') === 1200), 'Betrag „1.200“ = 1.200 €');
+
+  // Entwurf behalten
+  await p.click('#addBtn'); await p.waitForTimeout(300);
+  await p.fill('input[name=amount]', '23,50'); await p.fill('input[name=payee]', 'Drogerie');
+  await p.click('#sheet .sheet-bg', { position: { x: 10, y: 10 } }); await p.waitForTimeout(300);
+  await p.click('#addBtn'); await p.waitForTimeout(300);
+  ok(await p.inputValue('input[name=amount]') === '23,50' && await p.inputValue('input[name=payee]') === 'Drogerie', 'Entwurf ist nach versehentlichem Schließen wieder da');
+  await p.click('#txForm .acts button.btn:not(.dang)'); await p.waitForTimeout(400);
+  await p.click('#addBtn'); await p.waitForTimeout(300);
+  ok(await p.inputValue('input[name=amount]') === '', 'Nach dem Speichern startet ein leeres Formular');
+  await p.click('#sheet .sheet-bg', { position: { x: 10, y: 10 } }); await p.waitForTimeout(300);
+
+  // Löschen mit Rückgängig
+  const n0 = await p.evaluate(k => JSON.parse(localStorage.getItem(k)).tx.length, KEY);
+  await p.evaluate(() => { location.hash = '#umsaetze'; }); await p.waitForTimeout(400);
+  await p.click('#view [data-act=tx] >> nth=0').catch(() => p.click('#view .li >> nth=0')); await p.waitForTimeout(300);
+  await p.click('#sheet [data-del]'); await p.click('#sheet [data-del]'); await p.waitForTimeout(400);
+  ok(await p.evaluate(k => JSON.parse(localStorage.getItem(k)).tx.length, KEY) === n0 - 1, 'Löschen entfernt den Eintrag');
+  ok(await p.isVisible('#toast .undo'), 'Toast bietet „Rückgängig“');
+  await p.click('#toast .undo'); await p.waitForTimeout(400);
+  const st = await p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
+  ok(st.tx.length === n0 && !Object.keys(st.deleted || {}).length, 'Rückgängig stellt den Eintrag wieder her (auch für den Sync)');
+  ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
+  await b.close();
+  console.log(fails ? `${fails} FEHLER` : 'Schnell-Fixes ok');
+  process.exit(fails ? 1 : 0);
+})();
