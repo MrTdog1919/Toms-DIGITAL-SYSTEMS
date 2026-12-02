@@ -369,6 +369,7 @@ const MP = (() => {
     s = (s || '').replace(/[€\s]|EUR/g, '');
     if (!s) return NaN;
     if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^[-+]?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // 1.200 = tausendzweihundert
     else s = s.replace(/,/g, '');
     return +s;
   }
@@ -485,6 +486,41 @@ const MP = (() => {
     return { noImpulseDays, plusStreak, plusMonths, goalsDone, wishSaved: round2(wishSaved), moods, moodSum, moodCount: moodTx.length, badges };
   }
 
-  return { INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  // ---------- Ende-zu-Ende-Verschlüsselung für den Gerätesync ----------
+  // AES-256-GCM, Schlüssel per PBKDF2-SHA-256 (600.000 Runden) aus dem Sync-Passwort und einem zufälligen Salz.
+  // Der Server speichert nur {enc:'cp1', s, iv, ct} und kann den Inhalt ohne Passwort nicht lesen.
+  const CRYPTO_V = 'cp1', KDF_ROUNDS = 600000;
+  const keyCache = new Map();
+  const b64 = u8 => { let s = ''; u8.forEach(b => { s += String.fromCharCode(b); }); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function deriveKey(pass, salt) {
+    const id = pass.length + ':' + b64(salt);
+    if (keyCache.has(id) && keyCache.get(id).pass === pass) return keyCache.get(id).key;
+    const c = globalThis.crypto.subtle;
+    const base = await c.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    const key = await c.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: KDF_ROUNDS }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    keyCache.set(id, { pass, key });
+    return key;
+  }
+  let sealSalt = null;
+  const isSealed = d => !!(d && d.enc === CRYPTO_V && d.ct);
+  async function seal(obj, pass) {
+    if (!pass) throw new Error('Kein Sync-Passwort');
+    sealSalt = sealSalt || globalThis.crypto.getRandomValues(new Uint8Array(16)); // pro Gerät und Sitzung, Schlüssel wird so nur einmal berechnet
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(pass, sealSalt);
+    const ct = await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+    return { enc: CRYPTO_V, s: b64(sealSalt), iv: b64(iv), ct: b64(new Uint8Array(ct)) };
+  }
+  async function unseal(data, pass) {
+    if (!isSealed(data)) return data; // ältere, unverschlüsselte Stände weiter lesen
+    const key = await deriveKey(pass, unb64(data.s));
+    try {
+      const pt = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(data.iv) }, key, unb64(data.ct));
+      return JSON.parse(new TextDecoder().decode(pt));
+    } catch (e) { throw new Error('Daten lassen sich nicht entschlüsseln. Stimmt das Sync-Passwort?'); }
+  }
+
+  return { seal, unseal, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 if (typeof module !== 'undefined') module.exports = MP;

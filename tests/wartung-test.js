@@ -1,8 +1,9 @@
-// Wartungsseite (Playwright): node tests/wartung-test.js http://localhost:8000/dev/
+// Wartungsseite (Playwright): node tests/wartung-test.js http://localhost:8000/dev/ [localStorage-Key]
 // 1) Schalter wartung.json {"aktiv":true} zeigt die Wartungs-Meldung. 2) Seite nicht erreichbar → Service Worker zeigt wartung.html.
 // 3) Bank-/Sync-Server down → verständlicher Hinweis statt „Serverfehler“.
 const { chromium, devices } = require('playwright');
 const url = process.argv[2] || 'http://localhost:8000/dev/';
+const KEY = process.argv[3] || 'centpilot.dev.v1';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 (async () => {
@@ -34,7 +35,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await ctx.route('**/*supabase.co/**', r => r.fulfill({ status: 503, body: 'Service Unavailable', headers: { 'access-control-allow-origin': '*' } }));
   p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
   await p.goto(url); await p.waitForTimeout(300);
-  await p.evaluate(() => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.settings.viewChosen = true; s.sync = { token: 'x' }; localStorage.setItem('centpilot.dev.v1', JSON.stringify(s)); });
+  await p.evaluate(k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.settings.viewChosen = true; s.sync = { token: 'x' }; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
   await p.goto(url + '#mehr/bank'); await p.reload(); await p.waitForTimeout(1500);
   const btn = await p.$('[data-act=syncNow]');
   if (btn) { await btn.click(); await p.waitForTimeout(800); }
