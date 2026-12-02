@@ -667,8 +667,15 @@ function viewMore(sub) {
   }
   if (sub === 'daten') {
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Daten</h1>
-    <div class="card"><p><b>Deine Daten liegen nur auf diesem Gerät.</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
+    <div class="card"><p><b>${S.sync && S.sync.token ? 'Deine Daten liegen auf diesem Gerät und auf deinem Sync-Server in Frankfurt.' : 'Deine Daten liegen nur auf diesem Gerät.'}</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
       <div class="acts"><button class="btn" data-act="export">Backup speichern</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
+    <details class="card how"><summary><b>🔒 Datenschutz auf einen Blick</b></summary><ul class="small">
+      <li><b>Auf dem Gerät:</b> alle Einträge, Einstellungen und dein Sync-Passwort (im Browser-Speicher).</li>
+      <li><b>Gerätesync:</b> Supabase-Server in Frankfurt (EU). Verschlüsselung mit deinem Sync-Passwort (AES-256) wird gerade eingeführt.</li>
+      <li><b>Bankabruf:</b> Enable Banking (lizenzierter Kontoinformationsdienst, EU). Nur Lesezugriff, nie dein Bank-Passwort. Freigabe max. 180 Tage, jederzeit trennbar.</li>
+      <li><b>Keine Werbung, kein Tracking,</b> keine Cookies, keine fremden Schriften oder Analyse-Dienste.</li>
+      <li><b>Deine Rechte:</b> Backup = Export deiner Daten. „Neu einrichten“ löscht auf dem Gerät, „Bank trennen“ beendet den Abruf.</li>
+    </ul></details>
     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
   }
@@ -1025,15 +1032,18 @@ function bind(v, sub) {
 $('#addBtn').onclick = () => txSheet(null);
 
 // ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
+// Verschlüsselung: Lesen kann jede Version ab v0.12. Schreiben verschlüsselt erst, wenn alle Geräte v0.12+ haben (Stufe 2).
+const SEAL_WRITE = false;
 const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
 async function api(route, body, raw) {
   if (DEV && ['state-put', 'start', 'finish', 'disconnect'].includes(route)) throw new Error('In der Entwickler-Version gesperrt: Bank verbinden/trennen und Zurückschreiben gehen nur in deiner Haupt-App.');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');
   let r;
   try { r = await fetch(`${SYNC_URL}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mp-token': tok }, body: JSON.stringify(body || {}) }); }
-  catch (e) { throw new Error('Keine Verbindung zum Server.'); }
+  catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline. Deine Daten bleiben auf dem Gerät.' : 'Wir haben derzeit Wartungsarbeiten am Server. Der Abgleich klappt bald wieder, deine Daten bleiben auf dem Gerät.'); }
   const d = await r.json().catch(() => ({}));
   if (raw) return { ...d, status: r.status };
+  if (r.status >= 500 && !d.error) throw new Error('Wir haben derzeit Wartungsarbeiten am Server. Der Abgleich klappt bald wieder, deine Daten bleiben auf dem Gerät.');
   if (!r.ok || d.ok === false) throw new Error(d.error || `Serverfehler ${r.status}`);
   return d;
 }
@@ -1092,7 +1102,9 @@ async function pushNow(force) {
   pushing = true; clearTimeout(pushT);
   try {
     for (let i = 0; i < 3; i++) {
-      const r = await api('state-put', { data: MP.sharedPart(S), base: S.cloudVer || 0, force: !!force }, true);
+      const out = SEAL_WRITE ? await MP.seal(MP.sharedPart(S), S.sync.token) : MP.sharedPart(S);
+      const r = await api('state-put', { data: out, base: S.cloudVer || 0, force: !!force }, true);
+      if (r.data) r.data = await MP.unseal(r.data, S.sync.token);
       if (r.ok) { S.cloudVer = r.version; S.cloudDirty = false; S.cloudAt = Date.now(); S.cloudErr = ''; saveLocal(); break; }
       if (r.conflict) { applyRemote(r.data, r.version, true); if (!r.data) S.cloudVer = r.version; continue; }
       throw new Error(r.error || `Serverfehler ${r.status}`);
@@ -1109,6 +1121,7 @@ async function pollCloud(force) {
   catch (e) { S.cloudErr = e.message; setSyncInfo(); if (force) toast(e.message); return false; }
   S.cloudErr = '';
   if (d.data) {
+    try { d.data = await MP.unseal(d.data, S.sync.token); } catch (e) { S.cloudErr = e.message; setSyncInfo(); if (force) toast(e.message); return false; }
     if (S.welcome) { applyRemote(d.data, d.version, false); S.welcome = false; saveLocal(); closeSheet(); toast('Daten vom anderen Gerät übernommen ✓'); }
     else if (S.cloudDirty || !S.cloudVer) { applyRemote(d.data, d.version, true); S.cloudDirty = true; pushNow(false); }
     else applyRemote(d.data, d.version, false);
@@ -1128,7 +1141,20 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('focus', () => pollCloud(false));
 
+// Wartungs-Schalter: wartung.json {"aktiv": true} zeigt allen eine Wartungs-Seite (Daten bleiben auf dem Gerät).
+async function maintenanceCheck() {
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 4000);
+    const w = await (await fetch('wartung.json', { cache: 'no-store', signal: ctl.signal })).json();
+    if (w && w.aktiv === true) {
+      document.body.innerHTML = `<div class="maint"><span class="logo" aria-hidden="true"></span><h1>Wir haben derzeit Wartungsarbeiten</h1><p>${esc(w.text || 'CentPilot ist bald wieder online.')}</p><p class="note">🔒 Deine Daten bleiben sicher auf deinem Gerät.</p><button class="btn" onclick="location.reload()">Nochmal versuchen</button></div>`;
+      return true;
+    }
+  } catch (e) { /* offline oder Datei fehlt: App läuft normal weiter */ }
+  return false;
+}
 async function boot() {
+  if (await maintenanceCheck()) return;
   const qs = new URLSearchParams(location.search);
   if (qs.get('code') && qs.get('state')) {
     history.replaceState(null, '', location.pathname + '#mehr/bank');
