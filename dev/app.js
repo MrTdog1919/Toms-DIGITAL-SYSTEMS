@@ -65,10 +65,15 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 let ui = { month: null, filter: 'alle', price: '', imp: null };
 let C;
 
-function toast(msg) {
+function toast(msg, undo) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 2600);
+  if (undo) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Rückgängig';
+    b.onclick = () => { t.hidden = true; undo(); }; t.append(' ', b);
+  }
+  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, undo ? 6000 : 2600);
 }
+function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
 
 // ---------- Router ----------
 const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore };
@@ -176,8 +181,9 @@ function viewCalm() {
 }
 function viewToday() {
   if (S.settings.calm && !ui.showAll) return viewCalm();
-  const lightTxt = { green: 'Alles<br>gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
-  const say = {
+  const noFix = !(S.recurring || []).some(r => r.active !== false && !r.cancelled);
+  const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles<br>gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
+  const say = noFix ? 'Noch ohne Fixkosten gerechnet. Trag Miete, Handy und Abos ein, sonst ist der Betrag pro Tag zu hoch. <a href="#mehr/recurring">Fixkosten eintragen</a>' : {
     green: 'Du liegst im Plan. Mehr musst du heute nicht tun.',
     yellow: C.rest < C.buffer ? `Es wird eng: weniger als ${fm0(C.buffer)} Puffer bis Monatsende.` : 'Du gibst gerade schneller aus, als der Monat vergeht.',
     red: 'Der Monat ist gerade im Minus. Das lässt sich aufholen, ein Tag nach dem anderen.',
@@ -829,11 +835,24 @@ function txSheet(t) {
     };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
-      if (del.dataset.sure) { S.tx = S.tx.filter(x => x.id !== t.id); tomb(t.id); closeSheet(); refresh(); toast('Gelöscht'); }
+      if (del.dataset.sure) { const gone = S.tx.find(x => x.id === t.id); S.tx = S.tx.filter(x => x.id !== t.id); tomb(t.id); closeSheet(); refresh(); toast('Gelöscht', () => { untomb(gone.id); S.tx.push({ ...gone, mt: Date.now() }); refresh(); toast('Wiederhergestellt ✓'); }); }
       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
     };
   };
-  openSheet(html(sign), bindForm);
+  openSheet(html(sign), root => {
+    bindForm(root);
+    if (!isNew) return;
+    const f = root.querySelector('#txForm'), names = ['amount', 'payee', 'note', 'date'];
+    const d = ui.txDraft;
+    if (d && !t.amount && !t.payee && Date.now() - d.ts < 30 * 60e3 && (d.amount || d.payee)) {
+      if (d.sign !== sign) root.querySelector(`[data-sign="${d.sign}"]`).click();
+      names.forEach(k => { if (d[k] && f[k]) f[k].value = d[k]; });
+      toast('Dein Entwurf ist wieder da');
+    }
+    const keep = () => { ui.txDraft = { ts: Date.now(), sign: root.querySelector('[data-sign][aria-pressed=true]') ? +root.querySelector('[data-sign][aria-pressed=true]').dataset.sign : sign }; names.forEach(k => { if (f[k]) ui.txDraft[k] = f[k].value; }); };
+    f.addEventListener('input', keep); f.addEventListener('change', keep);
+    f.addEventListener('submit', () => { if (f.amount.value) ui.txDraft = null; });
+  });
 }
 
 function payeeHint(cat) { return (MP.INCOME_TYPES.find(x => x[0] === cat) || MP.INCOME_TYPES[0])[3]; }
@@ -872,7 +891,7 @@ function entSheet(kind, idx, preset) {
     if (kb) kb.onclick = () => { closeSheet(); kuendSheet(idx); };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
-      if (del.dataset.sure) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); closeSheet(); refresh(); toast('Gelöscht'); }
+      if (del.dataset.sure) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); closeSheet(); refresh(); toast('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
     };
     const up = root.querySelector('[data-up]');
