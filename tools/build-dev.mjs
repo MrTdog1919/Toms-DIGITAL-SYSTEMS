@@ -40,6 +40,8 @@ fs.writeFileSync(path.join(dev, 'core.js'), read('core.js'));
 fs.writeFileSync(path.join(dev, 'app.css'), read('app.css') + '\n/* Entwickler-Version */\n.tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}\n.tag.dev+.tag{margin-left:8px}\n#bankBox,[data-act=bankOff]{display:none!important}\n');
 fs.writeFileSync(path.join(dev, 'index.html'), html);
 fs.writeFileSync(path.join(dev, 'sw.js'), sw);
+fs.writeFileSync(path.join(dev, 'wartung.html'), read('wartung.html').replace('<title>CentPilot – Wartungsarbeiten</title>', '<title>CentPilot Dev – Wartungsarbeiten</title>'));
+if (!fs.existsSync(path.join(dev, 'wartung.json'))) fs.writeFileSync(path.join(dev, 'wartung.json'), read('wartung.json')); // Schalter in dev/ nicht überschreiben
 fs.writeFileSync(path.join(dev, 'manifest.webmanifest'), JSON.stringify(man, null, 2) + '\n');
 // Symbole: dev-Varianten aus tools/dev-icons/, sonst die normalen
 for (const f of fs.readdirSync(path.join(root, 'icons'))) {

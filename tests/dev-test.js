@@ -8,10 +8,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
   const calls = [];
-  let remote = null;
+  let remote = null, rver = 7;
   await ctx.route('**/*supabase.co/**', async r => {
     const route = r.request().url().split('/').pop(); calls.push(route);
-    const body = route === 'state-get' ? { version: 7, data: remote }
+    const body = route === 'state-get' ? { version: rver, data: remote }
       : route === 'tx' ? { tx: [], since: null }
       : route === 'status' ? { banks: [{ bank: 'Revolut', last_sync: new Date().toISOString() }] }
       : route === 'banks' ? { banks: [{ name: 'Testbank', maxDays: 180 }] }
@@ -49,6 +49,11 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.evaluate(() => { location.hash = '#mehr'; }); await p.waitForTimeout(400);
   ok((await p.innerText('#view')).includes('Entwickler-Version'), 'Versionszeile zeigt Entwickler-Version');
   ok(await p.evaluate(() => MP.parseAmount('1.200') === 1200 && MP.parseAmount('1.200,50') === 1200.5 && MP.parseAmount('12.50') === 12.5), 'Betrag „1.200“ = 1.200 € (nicht 1,20 €)');
+  // Verschlüsselter Stand (cp1) wird mit dem Sync-Passwort gelesen
+  remote = await p.evaluate(() => { const s = MP.sharedPart(MP.demoState()); s.tx = s.tx.slice(0, 7); s.tx[0].payee = 'Verschluesselt-OK'; return MP.seal(s, 'test-token'); }); rver = 20;
+  await p.evaluate(() => { location.hash = '#heute'; window.dispatchEvent(new Event('focus')); }); await p.waitForTimeout(2500);
+  ok(remote.enc === 'cp1' && !JSON.stringify(remote).includes('Verschluesselt-OK'), 'Server sieht nur verschlüsselte Daten');
+  ok(await p.evaluate(() => JSON.parse(localStorage.getItem('centpilot.dev.v1')).tx.some(t => t.payee === 'Verschluesselt-OK')), 'Verschlüsselter Stand wird gelesen und entschlüsselt');
   ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
   await b.close();
   console.log(fails ? `${fails} FEHLER` : 'Entwickler-Version ok');

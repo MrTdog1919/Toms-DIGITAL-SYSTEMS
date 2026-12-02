@@ -230,6 +230,9 @@ details.how>summary{cursor:pointer;font-size:14px;min-height:44px;display:flex;a
 .legal a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:var(--accInk)}
 .toast .undo{background:none;border:0;color:#00A6E8;font:inherit;font-weight:700;padding:10px 4px;min-height:44px;margin:-10px 0 -10px 6px;cursor:pointer}
 .say a{color:var(--accent,#00A6E8);font-weight:600;white-space:nowrap}
+.maint{max-width:420px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;gap:6px}
+.maint .logo{width:72px;height:72px;margin-bottom:8px}
+.maint .btn{margin-top:14px}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
