@@ -48,6 +48,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(await p.evaluate(() => localStorage.getItem('moneypilot.v1') === '{"marker":"haupt-app"}'), 'Haupt-App-Speicher unberührt');
   await p.evaluate(() => { location.hash = '#mehr'; }); await p.waitForTimeout(400);
   ok((await p.innerText('#view')).includes('Entwickler-Version'), 'Versionszeile zeigt Entwickler-Version');
+  ok(await p.evaluate(() => MP.parseAmount('1.200') === 1200 && MP.parseAmount('1.200,50') === 1200.5 && MP.parseAmount('12.50') === 12.5), 'Betrag „1.200“ = 1.200 € (nicht 1,20 €)');
   ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
   await b.close();
   console.log(fails ? `${fails} FEHLER` : 'Entwickler-Version ok');
