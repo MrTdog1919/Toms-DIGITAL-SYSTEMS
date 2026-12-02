@@ -18,14 +18,19 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await ctx.close();
 
   // 2) Service Worker: Seite fällt aus, Startseite nie gespeichert → wartung.html
+  // Eigener kleiner Server (Port 8010) mit den Dateien aus diesem Repo, der dann wirklich abgeschaltet wird.
+  const { spawn } = require('child_process'); const path = require('path');
+  const srv = spawn('python3', ['-m', 'http.server', '8010', '--directory', path.join(__dirname, '..')], { stdio: 'ignore' });
+  await new Promise(r => setTimeout(r, 800));
+  const local = 'http://localhost:8010' + (new URL(url).pathname.endsWith('/dev/') ? '/dev/' : '/');
   ctx = await b.newContext({ ...devices['iPhone 13'] });
   p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
-  await p.goto(url); await p.evaluate(() => navigator.serviceWorker.register('sw.js')); await p.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 8000 }).catch(() => { });
+  await p.goto(local); await p.evaluate(() => navigator.serviceWorker.register('sw.js')); await p.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 8000 }).catch(() => { });
   await p.reload(); await p.waitForTimeout(500);
   ok(await p.evaluate(() => caches.keys().then(ks => Promise.all(ks.map(k => caches.open(k).then(c => c.match('wartung.html'))))).then(a => a.some(Boolean))), 'Wartungsseite liegt im Offline-Speicher');
   await p.evaluate(() => caches.keys().then(ks => Promise.all(ks.map(k => caches.open(k).then(c => c.keys().then(rs => Promise.all(rs.filter(x => !x.url.includes('wartung')).map(x => c.delete(x)))))))));
-  await ctx.setOffline(true); // Seite nicht erreichbar (wirkt auch auf den Service Worker)
-  await p.goto(url + '?neu=1').catch(() => { }); await p.waitForTimeout(800);
+  srv.kill(); await new Promise(r => setTimeout(r, 500)); // Seite ist jetzt wirklich nicht erreichbar
+  await p.goto(local + '?neu=1').catch(() => { }); await p.waitForTimeout(800);
   t = await p.innerText('body').catch(() => '');
   ok(t.includes('Wir haben derzeit Wartungsarbeiten') && t.includes('bald wieder online'), 'Seite down: Wartungsseite statt Fehlerseite');
   await ctx.close();
