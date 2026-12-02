@@ -1,0 +1,49 @@
+// Baut die Entwickler-Version nach dev/ aus den Dateien im Hauptordner.
+// Aufruf: node tools/build-dev.mjs
+// Dev = alle Funktionen inkl. Bankabruf, eigene Daten (Speicher-Schlüssel centpilot.dev.v1),
+// liest deine echten Daten per Sync-Passwort, schreibt aber NIE zurück (kein state-put, kein Bank verbinden/trennen).
+import fs from 'node:fs';
+import path from 'node:path';
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const dev = path.join(root, 'dev');
+const read = f => fs.readFileSync(path.join(root, f), 'utf8');
+const rep = (s, a, b, name) => { if (!s.includes(a)) throw new Error('Patch passt nicht mehr: ' + name); return s.split(a).join(b); };
+const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
+if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
+const stamp = ver + '-dev.' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+
+let js = read('app.js');
+js = rep(js, "const KEY = 'moneypilot.v1';", "const KEY = 'centpilot.dev.v1'; const DEV = true; // Entwickler-Version: eigener Speicher", 'Speicher-Schlüssel');
+js = rep(js, "async function api(route, body, raw) {\n",
+  "async function api(route, body, raw) {\n  if (DEV && ['state-put', 'start', 'finish', 'disconnect'].includes(route)) throw new Error('In der Entwickler-Version gesperrt: Bank verbinden/trennen und Zurückschreiben gehen nur in deiner Haupt-App.');\n", 'API-Sperre');
+js = rep(js, "async function pushNow(force) {\n", "async function pushNow(force) {\n  if (DEV) { S.cloudDirty = false; return; } // schreibt nie in deine echten Daten zurück\n", 'Kein Zurückschreiben');
+js = rep(js, '<h2>Bank verbinden</h2>', '<h2>Bank verbinden</h2><p class="note dev-note">In der Entwickler-Version gesperrt. Banken verbindest oder trennst du in deiner Haupt-App. Die Umsätze liest diese Version trotzdem mit.</p>', 'Bank-Hinweis');
+js = rep(js, "CentPilot v" + ver + " · ", "CentPilot Entwickler-Version (Stand v" + ver + ") · liest deine echten Daten, schreibt nichts zurück · ", 'Versionszeile');
+
+let html = read('index.html');
+html = rep(html, '<title>CentPilot</title>', '<title>CentPilot Dev</title>', 'Titel');
+html = rep(html, '<meta name="apple-mobile-web-app-title" content="CentPilot">', '<meta name="apple-mobile-web-app-title" content="CP Dev">', 'Homescreen-Name');
+html = rep(html, '<meta name="theme-color" content="#151A22">', '<meta name="theme-color" content="#151A22">\n<meta name="robots" content="noindex">', 'noindex');
+html = html.replace(/\?v=[\d.]+/g, '?v=' + stamp);
+html = rep(html, '<b>CentPilot</b>', '<b>CentPilot</b><span class="tag dev">DEV</span>', 'DEV-Zeichen');
+
+let sw = read('sw.js');
+sw = sw.replace(/const V = '[^']+';/, `const V = 'cp-dev-${stamp}';`);
+
+const man = JSON.parse(read('manifest.webmanifest'));
+man.name = 'CentPilot Dev'; man.short_name = 'CP Dev';
+man.description = 'Entwickler-Version zum Testen. Liest deine echten Daten, schreibt nichts zurück.';
+
+fs.mkdirSync(path.join(dev, 'icons'), { recursive: true });
+fs.writeFileSync(path.join(dev, 'app.js'), js);
+fs.writeFileSync(path.join(dev, 'core.js'), read('core.js'));
+fs.writeFileSync(path.join(dev, 'app.css'), read('app.css') + '\n/* Entwickler-Version */\n.tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}\n.tag.dev+.tag{margin-left:8px}\n#bankBox,[data-act=bankOff]{display:none!important}\n');
+fs.writeFileSync(path.join(dev, 'index.html'), html);
+fs.writeFileSync(path.join(dev, 'sw.js'), sw);
+fs.writeFileSync(path.join(dev, 'manifest.webmanifest'), JSON.stringify(man, null, 2) + '\n');
+// Symbole: dev-Varianten aus tools/dev-icons/, sonst die normalen
+for (const f of fs.readdirSync(path.join(root, 'icons'))) {
+  const alt = path.join(root, 'tools/dev-icons', f);
+  fs.copyFileSync(fs.existsSync(alt) ? alt : path.join(root, 'icons', f), path.join(dev, 'icons', f));
+}
+console.log('Entwickler-Version gebaut: dev/ (Stand v' + ver + ', ' + stamp + ')');

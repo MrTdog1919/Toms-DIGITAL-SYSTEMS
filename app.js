@@ -183,7 +183,7 @@ function viewToday() {
     red: 'Der Monat ist gerade im Minus. Das lässt sich aufholen, ein Tag nach dem anderen.',
   }[C.light];
   const share = Math.min(1, Math.max(0, C.spentShare));
-  const todos = todoList();
+  const rank = { bad: 0, warn: 1 }, todos = todoList().map((t, i) => [t, i]).sort((a, b) => ((rank[a[0].lvl] ?? 2) - (rank[b[0].lvl] ?? 2)) || a[1] - b[1]).map(x => x[0]);
   return `
   <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : 'Heute frei verfügbar'}</h1>${S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig-Modus: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig-Modus: aus</button>'}</div>
   ${viewChoice()}
@@ -688,7 +688,7 @@ function viewMore(sub) {
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">CentPilot v0.11.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.11.1 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
