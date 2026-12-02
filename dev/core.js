@@ -369,6 +369,7 @@ const MP = (() => {
     s = (s || '').replace(/[€\s]|EUR/g, '');
     if (!s) return NaN;
     if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^[-+]?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // 1.200 = tausendzweihundert
     else s = s.replace(/,/g, '');
     return +s;
   }
