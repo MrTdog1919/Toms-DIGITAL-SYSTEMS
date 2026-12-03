@@ -5,7 +5,7 @@ name: Apps bauen
 # Keine Schlüssel nötig: Android wird mit dem Debug-Schlüssel signiert, iOS bleibt unsigniert.
 on:
   pull_request:
-    paths: ['native/**', 'dev/**', 'tools/build-native.mjs', '.github/workflows/apps.yml']
+    paths: ['native/**', 'dev/**', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', '.github/workflows/apps.yml']
   workflow_dispatch:
 
 permissions:
@@ -40,6 +40,8 @@ jobs:
             cp ../../../../../www/icons/icon-192.png "$d/ic_launcher.png"
             cp ../../../../../www/icons/icon-192.png "$d/ic_launcher_round.png"
           done
+      - name: Startbildschirm-Widget einbauen
+        run: node tools/add-android-widget.mjs
       - name: APK bauen
         working-directory: native/android
         run: ./gradlew --no-daemon assembleDebug

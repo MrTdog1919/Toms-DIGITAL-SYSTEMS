@@ -30,4 +30,33 @@ fs.rmSync(path.join(out, 'wartung.json'), { force: true });
 js = fs.readFileSync(path.join(out, 'app.js'), 'utf8');
 js = rep(js, "fetch('wartung.json',", "fetch('https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/dev/wartung.json',", 'Wartung online');
 fs.writeFileSync(path.join(out, 'app.js'), js);
+// Startbildschirm-Widget (nur in der App): kurze Zusammenfassung an das native Widget geben.
+// Nur Anzeige-Texte (Tagesbudget, Ampel, Rest), keine Umsätze, kein Sync-Passwort. Abschaltbar: Einstellungen → „Widget: Beträge verbergen“.
+js = fs.readFileSync(path.join(out, 'app.js'), 'utf8');
+js = rep(js, "// ---------- Router ----------\n", `// ---------- App-Widget ----------
+let widgetLast = '', widgetPlugin = null;
+function widgetPush() {
+  try {
+    const cap = window.Capacitor;
+    if (!cap || !cap.isPluginAvailable || !cap.isPluginAvailable('CentPilotWidget') || !C || S.welcome) return;
+    widgetPlugin = widgetPlugin || cap.registerPlugin('CentPilotWidget');
+    const hide = !!S.settings.widgetHide;
+    const d = {
+      title: C.light === 'red' ? 'Heute lieber nichts kaufen' : 'Pro Tag bis Monatsende',
+      value: hide ? '•••' : fm0(C.daily), light: C.light,
+      status: { green: 'Alles gut', yellow: 'Langsamer', red: 'Pause' }[C.light] || '',
+      sub: hide ? 'Beträge verborgen' : 'Rest ' + fm0(C.rest) + ' · ' + C.daysLeft + (C.daysLeft === 1 ? ' Tag' : ' Tage'),
+    };
+    const k = JSON.stringify(d); if (k === widgetLast) return; widgetLast = k;
+    widgetPlugin.update({ data: JSON.stringify({ ...d, at: Date.now() }) }).catch(() => { widgetLast = ''; });
+  } catch (e) { }
+}
+// ---------- Router ----------
+`, 'Widget-Funktion');
+js = rep(js, "try { $('#view').innerHTML = fn(sub); bind(v, sub); }", "try { $('#view').innerHTML = fn(sub); bind(v, sub); widgetPush(); }", 'Widget nach jedem Anzeigen');
+js = rep(js, `<label class="f check"><input type="checkbox" name="round" \${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>`,
+  `<label class="f check"><input type="checkbox" name="round" \${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>
+      <label class="f check"><input type="checkbox" name="widgetHide" \${st.widgetHide ? 'checked' : ''}> <span>Widget: Beträge auf dem Startbildschirm verbergen</span></label>`, 'Widget-Einstellung');
+js = rep(js, "round: f.round === 'on', viewChosen: true };", "round: f.round === 'on', widgetHide: f.widgetHide === 'on', viewChosen: true };", 'Widget-Einstellung speichern');
+fs.writeFileSync(path.join(out, 'app.js'), js);
 console.log('App-Inhalt gebaut: native/www (aus dev/)');
