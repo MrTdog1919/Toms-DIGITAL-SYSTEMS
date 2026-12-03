@@ -2,7 +2,10 @@
 
 Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf dem iPhone wie eine App installieren. **Alle Daten bleiben auf dem Gerät** (kein Server, kein Konto).
 
-## Funktionen (v0.11.1)
+## Funktionen (v0.13.0)
+
+- Neu in v0.13.0: Startseite anpassen (Kacheln verschieben, größer/kleiner, ausblenden; lange drücken oder „Startseite anpassen“)
+
 - **Heute:** Tagesbudget bis Monatsende, Ampel, Restbudget ohne Doppelzählung (geplant vs. gebucht)
 - **Kaufcheck:** Ja / Knapp / Nein, bei „Knapp“ Merkliste mit 24-Stunden-Regel
 - **Zu erledigen:** fehlende Abbuchungen, unkategorisierte Umsätze, Dubletten, mögliche Abos, überzogene Töpfe
