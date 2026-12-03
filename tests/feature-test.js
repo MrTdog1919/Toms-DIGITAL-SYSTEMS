@@ -29,7 +29,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Design v0.11: Heute mit 3 Kacheln, Rest eingeklappt, Ausblick mit Datum am Tiefpunkt
   await go('#heute');
-  ok((await p.$$('#view .tiles.three .tile')).length === 3, 'Heute: 3 Kacheln');
+  ok((await p.$$('#view .tiles.three .tile, #view .hb.s .tile')).length === 3, 'Heute: 3 Kacheln');
   ok(!(await p.isVisible('#todayMore h2')), 'Heute: Töpfe & Co. eingeklappt');
   await p.click('#todayMore > summary'); await p.waitForTimeout(200);
   ok(await p.isVisible('#todayMore h2'), '„Mehr anzeigen“ klappt auf');

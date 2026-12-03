@@ -4,9 +4,25 @@
 // liest deine echten Daten per Sync-Passwort, schreibt aber NIE zurück (kein state-put, kein Bank verbinden/trennen).
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const dev = path.join(root, 'dev');
-const read = f => fs.readFileSync(path.join(root, f), 'utf8');
+// Dev-Funktionen, die noch nicht live sind, liegen als Patch in tools/dev-patches/*.patch.
+// Sie werden hier auf eine Kopie der Hauptordner-Dateien angewendet; der Hauptordner (Live) bleibt unverändert.
+// Wenn Tom eine Funktion für Live freigibt: Patch im Hauptordner anwenden (git apply …) und die Patch-Datei löschen.
+const patchDir = path.join(root, 'tools/dev-patches');
+const patches = fs.existsSync(patchDir) ? fs.readdirSync(patchDir).filter(f => f.endsWith('.patch')).sort() : [];
+let src = root;
+if (patches.length) {
+  src = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-dev-'));
+  for (const f of ['app.js', 'app.css', 'core.js', 'index.html', 'sw.js', 'manifest.webmanifest', 'wartung.html', 'wartung.json']) fs.copyFileSync(path.join(root, f), path.join(src, f));
+  for (const p of patches) {
+    try { execFileSync('git', ['apply', '--whitespace=nowarn', path.join(patchDir, p)], { cwd: src, stdio: 'pipe' }); }
+    catch (e) { throw new Error('Dev-Patch passt nicht mehr: ' + p + '\n' + String(e.stderr || e.message)); }
+  }
+}
+const read = f => fs.readFileSync(path.join(src, f), 'utf8');
 const rep = (s, a, b, name) => { if (!s.includes(a)) throw new Error('Patch passt nicht mehr: ' + name); return s.split(a).join(b); };
 const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
 if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
@@ -48,4 +64,5 @@ for (const f of fs.readdirSync(path.join(root, 'icons'))) {
   const alt = path.join(root, 'tools/dev-icons', f);
   fs.copyFileSync(fs.existsSync(alt) ? alt : path.join(root, 'icons', f), path.join(dev, 'icons', f));
 }
-console.log('Entwickler-Version gebaut: dev/ (Stand v' + ver + ', ' + stamp + ')');
+if (src !== root) fs.rmSync(src, { recursive: true, force: true });
+console.log('Entwickler-Version gebaut: dev/ (Stand v' + ver + ', ' + stamp + ')' + (patches.length ? ' + Dev-Patches: ' + patches.join(', ') : ''));
