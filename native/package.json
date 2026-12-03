@@ -1,0 +1,16 @@
+{
+  "name": "centpilot-native",
+  "private": true,
+  "version": "0.1.0",
+  "description": "CentPilot als App für Android und iOS (Capacitor-Hülle um die Entwickler-Version dev/).",
+  "license": "UNLICENSED",
+  "scripts": {
+    "www": "node ../tools/build-native.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/cli": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/ios": "7.6.11"
+  }
+}

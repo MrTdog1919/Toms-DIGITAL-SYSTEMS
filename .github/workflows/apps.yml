@@ -1,0 +1,91 @@
+name: Apps bauen
+
+# Baut CentPilot (Entwickler-Version) als Android-App (APK) und als unsignierte iOS-App (IPA).
+# Läuft bei Pull Requests, die App-Dateien ändern, und per Hand (Actions → Apps bauen → Run workflow).
+# Keine Schlüssel nötig: Android wird mit dem Debug-Schlüssel signiert, iOS bleibt unsigniert.
+on:
+  pull_request:
+    paths: ['native/**', 'dev/**', 'tools/build-native.mjs', '.github/workflows/apps.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Web-Inhalt bauen
+        run: node tools/build-native.mjs
+      - name: Android-Projekt anlegen
+        working-directory: native
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add android
+          npx cap sync android
+      - name: App-Symbol (DEV)
+        working-directory: native/android/app/src/main/res
+        run: |
+          rm -rf mipmap-anydpi-v26
+          for d in mipmap-*; do
+            cp ../../../../../www/icons/icon-192.png "$d/ic_launcher.png"
+            cp ../../../../../www/icons/icon-192.png "$d/ic_launcher_round.png"
+          done
+      - name: APK bauen
+        working-directory: native/android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: APK umbenennen
+        run: cp native/android/app/build/outputs/apk/debug/app-debug.apk CentPilot-Dev.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CentPilot-Dev-Android
+          path: CentPilot-Dev.apk
+          retention-days: 30
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Web-Inhalt bauen
+        run: node tools/build-native.mjs
+      - name: iOS-Projekt anlegen
+        working-directory: native
+        run: |
+          npm install --no-audit --no-fund
+          # Capacitor 7 meldet bei --packagemanager SPM fälschlich einen pod-install-Fehler,
+          # das Projekt ist danach aber angelegt. Darum prüfen wir den SPM-Ordner selbst.
+          npx cap add ios --packagemanager SPM || true
+          test -d ios/App/CapApp-SPM
+          npx cap sync ios
+      - name: App-Symbol (DEV)
+        run: |
+          set -e
+          SET=native/ios/App/App/Assets.xcassets/AppIcon.appiconset
+          sips -s format png -z 1024 1024 native/www/icons/icon-512.png --out "$SET/AppIcon-512@2x.png"
+      - name: IPA bauen (unsigniert)
+        working-directory: native/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr ../../../CentPilot-Dev-unsigniert.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CentPilot-Dev-iOS-unsigniert
+          path: CentPilot-Dev-unsigniert.ipa
+          retention-days: 30
