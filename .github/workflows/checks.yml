@@ -48,3 +48,9 @@ jobs:
           node tests/wartung-test.js $U
           node tests/feature-test.js $U centpilot.dev.v1
           node tests/home-test.js $U centpilot.dev.v1
+      - name: App-Widget-Brücke
+        run: |
+          node tools/build-native.mjs
+          python3 -m http.server 8000 >/dev/null 2>&1 &
+          sleep 1
+          node tests/widget-test.js http://localhost:8000/native/www/

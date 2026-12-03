@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cp_widget_name">CentPilot Tagesbudget</string>
+    <string name="cp_widget_desc">Tagesbudget und Ampel vom letzten Öffnen der App</string>
+</resources>
