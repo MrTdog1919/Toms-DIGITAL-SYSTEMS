@@ -20,9 +20,13 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok((await view()).includes('Ruhig-Modus: aus'), 'Ruhig-Taste zeigt Zustand');
   await p.click('[data-act=viewPick][data-arg=calm]'); await p.waitForTimeout(300);
   ok(await p.isVisible('.calm'), 'Wahl „Ruhig“ zeigt einen Satz');
-  await p.click('[data-act=showAll]'); await p.waitForTimeout(300);
+  ok((await p.$$('.calm ~ .acts button')).length === 1, 'Ruhig-Modus: nur eine Taste „Alles anzeigen“ (nicht zwei gleiche)');
+  await p.click('.calm ~ .acts [data-act=calmOff]'); await p.waitForTimeout(300);
   ok(!(await p.isVisible('.choice')), 'Frage kommt nicht wieder');
-  ok((await view()).includes('Ruhig-Modus: an'), 'Ruhig-Taste zeigt „an“');
+  ok((await view()).includes('Ruhig-Modus: aus') && !(await p.isVisible('.calm')), '„Alles anzeigen“ schaltet den Ruhig-Modus aus');
+  await p.click('[data-act=calmOn]'); await p.waitForTimeout(300);
+  ok(await p.isVisible('.calm'), 'Ruhig-Taste schaltet wieder ein');
+  await p.click('.calm ~ .acts [data-act=calmOff]'); await p.waitForTimeout(300);
   const order = await p.evaluate(() => { const a = document.querySelector('.achrow'), f = document.querySelector('#buyForm'); return !a || !!(f.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); });
   ok(order, 'Abzeichen stehen unter dem Kaufcheck');
   // + Fenster
