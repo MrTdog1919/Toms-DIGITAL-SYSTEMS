@@ -47,3 +47,4 @@ jobs:
           node tests/quickfix-test.js $U
           node tests/wartung-test.js $U
           node tests/feature-test.js $U centpilot.dev.v1
+          node tests/home-test.js $U centpilot.dev.v1

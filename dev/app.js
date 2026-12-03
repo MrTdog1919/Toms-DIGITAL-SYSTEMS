@@ -80,6 +80,7 @@ const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, impor
 function route() {
   const [v, sub] = (location.hash.slice(1) || 'heute').split('/');
   const fn = VIEWS[v] || viewToday;
+  if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
   C = MP.compute(S);
   $('#demoTag').hidden = !S.demo;
   const tabOf = { import: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
@@ -180,7 +181,7 @@ function viewCalm() {
   <div class="acts"><button class="btn sec" data-act="showAll">Alles anzeigen</button><button class="btn sec" data-act="calmOff">Ruhig-Modus aus</button></div>`;
 }
 function viewToday() {
-  if (S.settings.calm && !ui.showAll) return viewCalm();
+  if (S.settings.calm && !ui.showAll && !ui.homeEdit) return viewCalm();
   const noFix = !(S.recurring || []).some(r => r.active !== false && !r.cancelled);
   const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles<br>gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
   const say = noFix ? 'Noch ohne Fixkosten gerechnet. Trag Miete, Handy und Abos ein, sonst ist der Betrag pro Tag zu hoch. <a href="#mehr/recurring">Fixkosten eintragen</a>' : {
@@ -190,51 +191,218 @@ function viewToday() {
   }[C.light];
   const share = Math.min(1, Math.max(0, C.spentShare));
   const rank = { bad: 0, warn: 1 }, todos = todoList().map((t, i) => [t, i]).sort((a, b) => ((rank[a[0].lvl] ?? 2) - (rank[b[0].lvl] ?? 2)) || a[1] - b[1]).map(x => x[0]);
-  return `
-  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : 'Heute frei verfügbar'}</h1>${S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig-Modus: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig-Modus: aus</button>'}</div>
-  ${viewChoice()}
-  <section class="hero" aria-label="Tagesbudget">
+  const hero = `<section class="hero" aria-label="Tagesbudget">
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
     <div class="meter" title="Anteil ausgegeben vs. Monat vergangen"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${(C.monthGone * 100).toFixed(1)}%"></b></div>
     <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig</span></div>
   </section>
-  <p class="say">${say}</p>
-  ${nextIncomeHtml()}
+  <p class="say">${say}</p>`;
+  return `
+  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : 'Heute frei verfügbar'}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig-Modus: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig-Modus: aus</button>'}</div>
+  ${ui.homeEdit ? '' : viewChoice()}
+  ${homeGrid({ hero, todos, lightTxt })}
+  ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
+}
 
-  <h2>Kann ich mir das leisten?</h2>
-  <form class="card buy" id="buyForm" autocomplete="off">
-    <label for="price">Preis eintippen</label>
+// ---------- Startseite anpassen (Kacheln verschieben, größer/kleiner, ausblenden – wie am iPhone) ----------
+// Die Anordnung gilt je Gerät (Handy und PC dürfen verschieden aussehen) und liegt in einem eigenen Speicher-Eintrag.
+// Bestehende Speicher-Schlüssel bleiben unverändert. Keine Beträge im Layout, nur Namen und Größen.
+const HOME_KEY = KEY + '.home';
+const HSIZE = { s: 'Klein', m: 'Mittel', l: 'Groß' };
+const HB = { // id: [Name, Symbol, erlaubte Größen]
+  budget: ['Tagesbudget', '💶', ['s', 'm', 'l']],
+  income: ['Nächste Einnahme', '💰', ['m', 'l']],
+  buy: ['Kann ich mir das leisten?', '🛒', ['m', 'l']],
+  soon: ['Nächste 7 Tage', '📅', ['s', 'm', 'l']],
+  low: ['Tiefster Stand', '🔭', ['s', 'm']],
+  fixed: ['Fixkosten', '📋', ['s', 'm']],
+  todo: ['Zu erledigen', '📌', ['s', 'm', 'l']],
+  pots: ['Budget-Töpfe', '🍯', ['s', 'm', 'l']],
+  goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
+  ach: ['Erfolge', '🏅', ['s', 'm', 'l']],
+};
+const HOME_DEFAULT = { items: [['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: [] };
+function homeNorm(L) {
+  const out = { items: [], hidden: [] }, seen = new Set();
+  const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
+  const hidden = L && Array.isArray(L.hidden) ? L.hidden : [];
+  for (const it of items) {
+    const [id, size] = Array.isArray(it) ? it : [];
+    if (seen.has(id) || (id !== 'fold' && !HB[id])) continue;
+    seen.add(id);
+    if (id === 'fold') { out.items.push(['fold']); continue; }
+    if (hidden.includes(id)) continue;
+    const ok = HB[id][2]; out.items.push([id, ok.includes(size) ? size : ok[ok.length - 1]]);
+  }
+  const defIdx = id => HOME_DEFAULT.items.findIndex(x => x[0] === id), defFold = defIdx('fold');
+  if (!seen.has('fold')) { const at = out.items.findIndex(([id]) => defIdx(id) > defFold); out.items.splice(at < 0 ? out.items.length : at, 0, ['fold']); }
+  for (const id of Object.keys(HB)) {
+    if (hidden.includes(id)) { if (!out.hidden.includes(id)) out.hidden.push(id); continue; }
+    if (seen.has(id)) continue;
+    // fehlende/neue Kacheln: an ihren Standard-Bereich (vor oder nach „Mehr anzeigen“) anfügen
+    const d = HOME_DEFAULT.items[defIdx(id)], fi = out.items.findIndex(x => x[0] === 'fold');
+    out.items.splice(defIdx(id) < defFold ? fi : out.items.length, 0, [id, d ? d[1] : 'l']);
+  }
+  return out;
+}
+function homeLoad() {
+  if (ui.home) return ui.home;
+  let L = null; try { L = JSON.parse(localStorage.getItem(HOME_KEY) || 'null'); } catch (e) { }
+  return (ui.home = homeNorm(L));
+}
+function homeSave(L) {
+  ui.home = homeNorm(L);
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ v: 1, ...ui.home })); } catch (e) { toast('Anordnung konnte nicht gespeichert werden.'); }
+}
+const tileHtml = (href, act, icon, label, value, extra = '') => `<a class="tile" href="${href}" ${act ? `data-act="${act}"` : ''} ${extra}><span class="ti" aria-hidden="true">${icon}</span><small>${label}</small><b>${esc(value)}</b></a>`;
+function homeBlock(id, size, x) {
+  const F = C.forecast, todos = x.todos, big = size === 'l';
+  const todoRow = t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`;
+  switch (id) {
+    case 'budget':
+      if (big) return x.hero;
+      return `<a class="tile hb-budget ${C.light}" href="#ausblick"><span class="ti" aria-hidden="true">${{ green: '🟢', yellow: '🟡', red: '🔴' }[C.light]}</span><small>Pro Tag bis Monatsende</small><b>${fm0(C.daily)}</b>${size === 'm' ? `<small>Rest: ${fm0(C.rest)} · ${C.daysLeft} ${C.daysLeft === 1 ? 'Tag' : 'Tage'}</small>` : ''}</a>`;
+    case 'income': {
+      if (big) return nextIncomeHtml();
+      const n = C.nextIncome; if (!n) return tileHtml('#mehr/incomes', '', '💰', 'Nächste Einnahme', 'Keine geplant');
+      const days = MP.dayNum(n.date) - MP.dayNum(C.now);
+      return tileHtml('#mehr/incomes', '', '💰', esc(n.name), `${fm0(n.amount)} · ${days === 0 ? 'heute' : days === 1 ? 'morgen' : 'in ' + days + ' Tagen'}`);
+    }
+    case 'buy':
+      return `${big ? '<h2>Kann ich mir das leisten?</h2>' : ''}<form class="card buy${big ? '' : ' compact'}" id="buyForm" autocomplete="off">
+    <label for="price">${big ? 'Preis eintippen' : '🛒 Kann ich mir das leisten?'}</label>
     <div class="row"><input id="price" class="money-in" inputmode="decimal" placeholder="0,00 €" value="${esc(ui.price)}"></div>
     <div id="verdict">${verdictHtml()}</div>
-  </form>
-
-  ${todayTiles(todos)}
-  <h2 id="todoH">Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
-  <div class="list">${todos.length ? todos.slice(0, 3).map(t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
-  ${todos.length > 3 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(3).map(t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div></details>` : ''}
-  <details class="more today-more" id="todayMore" ${ui.todayMore ? 'open' : ''}><summary>Mehr anzeigen <small>Nächste 7 Tage, Töpfe, Ziele, Erfolge</small></summary>
-  <h2>Nächste 7 Tage</h2>
-  <div class="list">${soonAll().length ? soonAll().map(i => i.type === 'Einnahme'
+  </form>`;
+    case 'soon': {
+      const list = soonAll();
+      if (!big) { const out = list.filter(i => i.type !== 'Einnahme').reduce((a, i) => a + i.amount, 0); return tileHtml('#heute', 'hbOpen', '📅', 'Nächste 7 Tage', list.length ? `${list.length} fällig${out && size === 'm' ? ' · ' + fm0(out) : ''}` : 'Nichts fällig', 'data-arg="soon"'); }
+      return `<h2>Nächste 7 Tage</h2>
+  <div class="list">${list.length ? list.map(i => i.type === 'Einnahme'
     ? `<div class="li"><span class="dot ${i.late ? 'warn' : 'ok'}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.late ? 'Noch nicht da? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · Einnahme erwartet</span></span><span class="amt pos">${fm(i.amount)}</span></div>`
-    : `<div class="li"><span class="dot ${i.overdue ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.overdue ? 'Überfällig? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · ${esc(i.type)}</span></span><span class="amt">${fm(-i.amount)}</span></div>`).join('') : '<div class="empty">Nichts fällig in den nächsten 7 Tagen.</div>'}
-    </div>
-
-  <h2>Budget-Töpfe</h2>
-  <div class="list">${C.pots.length ? C.pots.slice().sort((a, b) => b.share - a.share).filter((p, i) => p.spent > 0 || i < 3).map(potHtml).join('') : '<div class="empty">Noch keine Limits. Unter Mehr → Kategorien kannst du Monatslimits setzen.</div>'}</div>
-  ${goalsHtml()}
-  ${achRow()}
-  </details>
-  ${S.settings.calm ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
+    : `<div class="li"><span class="dot ${i.overdue ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.overdue ? 'Überfällig? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · ${esc(i.type)}</span></span><span class="amt">${fm(-i.amount)}</span></div>`).join('') : '<div class="empty">Nichts fällig in den nächsten 7 Tagen.</div>'}</div>`;
+    }
+    case 'low': return tileHtml('#ausblick', '', '🔭', 'Tiefster Stand', fm0(F.low.bal));
+    case 'fixed': return tileHtml('#mehr/recurring', '', '📋', 'Fixkosten', fm0(F.monthlyFixed));
+    case 'todo':
+      if (!big) return tileHtml('#heute', 'hbOpen', todos.length ? '📌' : '✅', 'Zu erledigen', todos.length ? `${todos.length} offen` : 'Alles ok', 'data-arg="todo"');
+      return `<h2 id="todoH">Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
+  <div class="list">${todos.length ? todos.slice(0, 3).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
+  ${todos.length > 3 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(3).map(todoRow).join('')}</div></details>` : ''}`;
+    case 'pots':
+      if (!big) { const top = C.pots.slice().sort((a, b) => b.share - a.share)[0]; return tileHtml('#heute', 'hbOpen', '🍯', top ? esc(top.name) : 'Budget-Töpfe', top ? (top.share > 1 ? `${fm0(top.spent - top.limit)} drüber` : `noch ${fm0(top.limit - top.spent)}`) : 'Keine Limits', 'data-arg="pots"'); }
+      return `<h2>Budget-Töpfe</h2>
+  <div class="list">${C.pots.length ? C.pots.slice().sort((a, b) => b.share - a.share).filter((p, i) => p.spent > 0 || i < 3).map(potHtml).join('') : '<div class="empty">Noch keine Limits. Unter Mehr → Kategorien kannst du Monatslimits setzen.</div>'}</div>`;
+    case 'goals': {
+      if (big) return goalsHtml();
+      const g = (S.goals || [])[0];
+      return g ? tileHtml('#heute', 'hbOpen', '🎯', esc(g.name), `${Math.round(goalInfo(g).share * 100)} % geschafft`, 'data-arg="goals"') : tileHtml('#mehr/goals', '', '🎯', 'Sparziele', 'Noch keins');
+    }
+    case 'ach': {
+      if (big) return achRow();
+      const A = MP.achievements(S, C);
+      return tileHtml('#mehr/erfolge', '', '🏅', 'Erfolge', A.moodCount ? `🔥 ${A.noImpulseDays} ${A.noImpulseDays === 1 ? 'Tag' : 'Tage'}` : `${A.badges.filter(b => b.got).length} Abzeichen`);
+    }
+  }
+  return '';
 }
-function todayTiles(todos) {
-  const F = C.forecast;
-  const t = [
-    ['#heute', 'todoJump', todos.length ? '📌' : '✅', 'Zu erledigen', todos.length ? `${todos.length} offen` : 'Alles ok'],
-    ['#ausblick', '', '🔭', 'Tiefster Stand', fm0(F.low.bal)],
-    ['#mehr/recurring', '', '📋', 'Fixkosten', fm0(F.monthlyFixed)],
-  ];
-  return `<div class="tiles three">${t.map(([h, a, i, b, sm]) => `<a class="tile" href="${h}" ${a ? `data-act="${a}"` : ''}><span class="ti" aria-hidden="true">${i}</span><small>${b}</small><b>${esc(sm)}</b></a>`).join('')}</div>`;
+function homeGrid(x) {
+  const L = homeLoad(), ed = ui.homeEdit, open = ui.homeOpen || {};
+  const cell = ([id, size]) => {
+    if (id === 'fold') return ed ? `<div class="hb l hb-fold${ui.homeSel === 'fold' ? ' sel' : ''}" data-hb="fold"><button type="button" class="hb-drag" aria-label="Trennlinie verschieben">⠿</button><span>Ab hier eingeklappt („Mehr anzeigen“)</span></div>` : '';
+    const sz = !ed && open[id] ? 'l' : size;
+    const inner = homeBlock(id, sz, x);
+    if (!inner && !ed) return '';
+    if (!ed) return `<div class="hb ${sz}" data-hb="${id}">${inner}</div>`;
+    const [name, icon, sizes] = HB[id];
+    return `<div class="hb ${size} edit${ui.homeSel === id ? ' sel' : ''}" data-hb="${id}" data-act="hbSel" data-arg="${id}" role="button" tabindex="0" aria-label="${esc(name)}, ${HSIZE[size]}. Antippen zum Bearbeiten">
+      <div class="hb-bar"><button type="button" class="hb-drag" aria-label="${esc(name)} verschieben">⠿</button><span class="hb-name">${icon} ${esc(name)}</span><span class="hb-size">${HSIZE[size]}${sizes.length > 1 ? '' : ' (fest)'}</span></div>
+      <div class="hb-in" inert>${inner || `<div class="empty">${esc(name)}: gerade nichts anzuzeigen</div>`}</div></div>`;
+  };
+  const fi = L.items.findIndex(i => i[0] === 'fold');
+  const top = ed ? L.items : L.items.slice(0, fi), rest = ed ? [] : L.items.slice(fi + 1);
+  const restHtml = rest.map(cell).join('');
+  const restNames = rest.filter(([id]) => homeBlock(id, open[id] ? 'l' : rest.find(r => r[0] === id)[1], x)).map(([id]) => HB[id][0]);
+  let html = `<div class="hgrid${ed ? ' editing' : ''}" id="homeGrid">${top.map(cell).join('')}</div>`;
+  if (!ed && restNames.length) html += `<details class="more today-more" id="todayMore" ${ui.todayMore ? 'open' : ''}><summary>Mehr anzeigen <small>${esc(restNames.join(', '))}</small></summary><div class="hgrid">${restHtml}</div></details>`;
+  if (!ed) return html + `<div class="hb-entry"><button type="button" class="linkbtn" data-act="hbEdit">✏️ Startseite anpassen</button></div>`;
+  const sel = ui.homeSel && ui.homeSel !== 'fold' && HB[ui.homeSel] ? ui.homeSel : null, cur = sel ? L.items.find(i => i[0] === sel) : null;
+  const sizes = sel ? HB[sel][2] : [], si = cur ? sizes.indexOf(cur[1]) : -1;
+  html = `<div class="hb-help card"><b>Startseite anpassen</b><p>Kachel antippen, dann unten Größe oder Platz ändern. Oder am Griff ⠿ ziehen.</p></div>` + html;
+  html += L.hidden.length ? `<h2>Ausgeblendet</h2><div class="hb-hidden">${L.hidden.map(id => `<button type="button" class="pill" data-act="hbShow" data-arg="${id}">+ ${HB[id][1]} ${esc(HB[id][0])}</button>`).join('')}</div>` : '';
+  html += `<div class="hb-tools" role="toolbar" aria-label="Kachel bearbeiten">
+    ${ui.homeSel ? `<div class="hb-tools-row"><span class="hb-tools-t">${ui.homeSel === 'fold' ? 'Trennlinie' : esc(HB[ui.homeSel][0])}</span></div>
+    <div class="hb-tools-row">
+      <button type="button" class="btn sec" data-act="hbMove" data-arg="-1" aria-label="Weiter nach vorne">◀ Vor</button>
+      <button type="button" class="btn sec" data-act="hbMove" data-arg="1" aria-label="Weiter nach hinten">Zurück ▶</button>
+      ${sel ? `<button type="button" class="btn sec" data-act="hbSize" data-arg="-1" ${si <= 0 ? 'disabled' : ''} aria-label="Kleiner">− Kleiner</button><button type="button" class="btn sec" data-act="hbSize" data-arg="1" ${si >= sizes.length - 1 ? 'disabled' : ''} aria-label="Größer">+ Größer</button><button type="button" class="btn sec" data-act="hbHide" aria-label="Ausblenden">Ausblenden</button>` : ''}
+    </div>` : '<div class="hb-tools-row"><span class="hb-tools-t">Tippe eine Kachel an.</span></div>'}
+    <div class="hb-tools-row"><button type="button" class="btn sec" data-act="hbReset">Zurücksetzen</button><button type="button" class="btn" data-act="hbDone">Fertig</button></div>
+  </div>`;
+  return html;
+}
+function homeAct(a, arg) {
+  const L = homeLoad(), items = L.items.map(i => i.slice()), hidden = L.hidden.slice();
+  const sel = ui.homeSel, at = items.findIndex(i => i[0] === sel);
+  if (a === 'hbEdit') { ui.homeEdit = true; ui.homeSel = null; ui.homeOpen = {}; route(); window.scrollTo(0, 0); return; }
+  if (a === 'hbDone') { ui.homeEdit = false; ui.homeSel = null; route(); toast('Startseite gespeichert ✓'); return; }
+  if (a === 'hbSel') { ui.homeSel = ui.homeSel === arg ? null : arg; route(); return; }
+  if (a === 'hbOpen') { ui.homeOpen = { ...(ui.homeOpen || {}), [arg]: true }; if (items.findIndex(i => i[0] === arg) > items.findIndex(i => i[0] === 'fold')) ui.todayMore = true; route(); const el = document.querySelector(`[data-hb="${arg}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (a === 'hbReset') { const old = { items, hidden }; homeSave(HOME_DEFAULT); ui.homeSel = null; route(); toast('Standard-Anordnung', () => { homeSave(old); route(); }); return; }
+  if (a === 'hbShow') { homeSave({ items: [...items, [arg, (HOME_DEFAULT.items.find(x => x[0] === arg) || [])[1] || 'l']], hidden: hidden.filter(h => h !== arg) }); ui.homeSel = arg; route(); return; }
+  if (at < 0) return;
+  if (a === 'hbMove') { const to = at + (+arg); if (to < 0 || to >= items.length) return; const [it] = items.splice(at, 1); items.splice(to, 0, it); }
+  if (a === 'hbSize') { const ok = HB[sel][2], i = ok.indexOf(items[at][1]) + (+arg); if (i < 0 || i >= ok.length) return; items[at][1] = ok[i]; }
+  if (a === 'hbHide') { items.splice(at, 1); hidden.push(sel); ui.homeSel = null; homeSave({ items, hidden }); route(); toast(`${HB[sel][0]} ausgeblendet`, () => { homeSave({ items: [...items.slice(0, at), [sel, L.items[at][1]], ...items.slice(at)], hidden: hidden.filter(h => h !== sel) }); route(); }); return; }
+  homeSave({ items, hidden }); route();
+}
+// Ziehen am Griff ⠿ (Maus, Finger, Stift). Reihenfolge wird beim Loslassen gespeichert.
+function bindHomeDrag() {
+  const grid = $('#homeGrid'); if (!grid || !ui.homeEdit) return;
+  let drag = null;
+  grid.querySelectorAll('.hb-drag').forEach(h => {
+    h.onpointerdown = e => {
+      const el = h.closest('[data-hb]'); if (!el) return;
+      e.preventDefault(); e.stopPropagation();
+      try { h.setPointerCapture(e.pointerId); } catch (err) { }
+      drag = { el, id: el.dataset.hb, moved: false, vy: 0 }; el.classList.add('dragging');
+      const tick = () => { if (!drag) return; if (drag.vy) window.scrollBy(0, drag.vy); requestAnimationFrame(tick); }; requestAnimationFrame(tick); // am Rand automatisch scrollen
+    };
+    h.onclick = e => { e.stopPropagation(); };
+    h.onpointermove = e => {
+      if (!drag) return;
+      drag.vy = e.clientY < 90 ? -10 : e.clientY > innerHeight - 190 ? 10 : 0;
+      const over = document.elementFromPoint(e.clientX, e.clientY), t = over && over.closest('#homeGrid [data-hb]');
+      if (!t || t === drag.el) return;
+      const r = t.getBoundingClientRect(), sameRow = e.clientY > r.top && e.clientY < r.bottom && r.width < grid.clientWidth * 0.9;
+      const after = sameRow ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+      grid.insertBefore(drag.el, after ? t.nextSibling : t); drag.moved = true;
+    };
+    const end = () => {
+      if (!drag) return;
+      const d = drag; drag = null; d.el.classList.remove('dragging');
+      if (!d.moved) return;
+      const L = homeLoad(), order = [...grid.querySelectorAll('[data-hb]')].map(n => n.dataset.hb);
+      homeSave({ items: order.map(id => L.items.find(i => i[0] === id)).filter(Boolean), hidden: L.hidden });
+      ui.homeSel = d.id; route();
+    };
+    h.onpointerup = end; h.onpointercancel = end;
+  });
+}
+// Lange drücken auf eine Kachel öffnet das Anpassen (wie am iPhone)
+function bindHomeLongPress() {
+  const grid = $('#homeGrid'); if (!grid || ui.homeEdit) return;
+  let t = null, sx = 0, sy = 0;
+  const stop = () => { clearTimeout(t); t = null; };
+  grid.onpointerdown = e => {
+    const el = e.target.closest('[data-hb]'); if (!el || e.target.closest('input,textarea,select')) return;
+    sx = e.clientX; sy = e.clientY; stop();
+    t = setTimeout(() => { t = null; ui.homeEdit = true; ui.homeSel = el.dataset.hb; ui.homeOpen = {}; ui.homeLong = Date.now(); document.addEventListener('pointerup', () => { ui.homeLong = Date.now(); }, { once: true, capture: true }); route(); if (navigator.vibrate) try { navigator.vibrate(15); } catch (err) { } }, 650);
+  };
+  grid.onpointermove = e => { if (t && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) stop(); };
+  grid.onpointerup = stop; grid.onpointercancel = stop; grid.onpointerleave = stop;
+  grid.oncontextmenu = e => { if (e.target.closest('[data-hb]') && !e.target.closest('input')) e.preventDefault(); };
 }
 function viewChoice() {
   if (S.settings.viewChosen || S.welcome) return '';
@@ -925,7 +1093,9 @@ function bind(v, sub) {
     const el = e.target.closest('[data-act]'); if (!el) return;
     const a = el.dataset.act, arg = el.dataset.arg;
     if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit', 'todoJump'].includes(a)) e.preventDefault();
-    if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
+    if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
+    if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
@@ -972,6 +1142,8 @@ function bind(v, sub) {
     if (a === 'reset') { setupSheet(); return; }
   };
   if (v === 'heute' || !VIEWS[v]) {
+    bindHomeDrag(); bindHomeLongPress();
+    view.onkeydown = e => { const el = e.target.closest('.hb.edit[data-act]'); if (el && (e.key === 'Enter' || e.key === ' ') && e.target === el) { e.preventDefault(); homeAct('hbSel', el.dataset.arg); } };
     const inp = $('#price');
     if (inp) inp.oninput = () => { ui.price = inp.value; $('#verdict').innerHTML = verdictHtml(); };
     if (inp) $('#buyForm').onsubmit = e => { e.preventDefault(); inp.blur(); };
