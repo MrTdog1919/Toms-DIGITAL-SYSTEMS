@@ -5,7 +5,7 @@ name: Apps bauen
 # Keine Schlüssel nötig: Android wird mit dem Debug-Schlüssel signiert, iOS bleibt unsigniert.
 on:
   pull_request:
-    paths: ['native/**', 'dev/**', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', '.github/workflows/apps.yml']
+    paths: ['native/**', 'dev/**', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
   workflow_dispatch:
 
 permissions:
@@ -77,6 +77,10 @@ jobs:
           set -e
           SET=native/ios/App/App/Assets.xcassets/AppIcon.appiconset
           sips -s format png -z 1024 1024 native/www/icons/icon-512.png --out "$SET/AppIcon-512@2x.png"
+      - name: Startbildschirm-Widget einbauen (WidgetKit)
+        run: |
+          gem install xcodeproj --no-document --user-install
+          ruby tools/add-ios-widget.rb
       - name: IPA bauen (unsigniert)
         working-directory: native/ios/App
         run: |
@@ -85,6 +89,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          test -d Payload/App.app/PlugIns/CentPilotWidget.appex
+          # Ad-hoc-Signatur nur, damit die Rechte (App Group) in der Datei stehen. Sideloadly signiert danach mit deiner Apple-ID.
+          for f in Payload/App.app/Frameworks/*; do [ -e "$f" ] && codesign -f -s - "$f"; done
+          codesign -f -s - --entitlements CentPilotWidget/CentPilotWidget.entitlements Payload/App.app/PlugIns/CentPilotWidget.appex
+          codesign -f -s - --entitlements App/App.entitlements Payload/App.app
+          codesign -d --entitlements - Payload/App.app/PlugIns/CentPilotWidget.appex
           zip -qr ../../../CentPilot-Dev-unsigniert.ipa Payload
       - uses: actions/upload-artifact@v4
         with:

@@ -28,7 +28,12 @@ Quelle: `native/android-widget/` (Java + Ressourcen), eingebaut per `node tools/
 - Daten: die App gibt bei jedem Anzeigen nur diese Anzeige-Texte an das Widget (`CentPilotWidget.update`). Keine Umsätze, kein Sync-Passwort, kein eigener Netzabruf. Darum zeigt das Widget den Stand vom letzten Öffnen der App.
 - Einstellungen → „Widget: Beträge verbergen“ zeigt nur die Ampel.
 - Hinzufügen: lange auf den Startbildschirm drücken → Widgets → „CP Dev“ → „CentPilot Tagesbudget“.
-- iPhone-Widget (WidgetKit) kommt später (Tom-Entscheidung 3.12.2026).
+
+## Startbildschirm-Widget (iPhone)
+Quelle: `native/ios-widget/` (SwiftUI/WidgetKit, Plugin, eigener Start-Controller), eingebaut per `ruby tools/add-ios-widget.rb` nach `npx cap add ios` (Mac, Gem `xcodeproj`).
+- Gleiche Anzeige wie Android, Größen klein und mittel. Mittel hat die Tasten „Heute“ und „+ Ausgabe“ (Link `centpilot-dev://…`).
+- Daten über den gemeinsamen Speicher (App Group `group.de.centpilot.dev`). Sideloadly benennt die Gruppe mit kostenloser Apple-ID oft um oder lässt sie weg: das Widget sucht die erteilte Gruppe im eingebetteten Profil. Ohne Gruppe zeigt es Schnellstart-Tasten statt Beträgen.
+- Kostenlose Apple-ID: Widget braucht eine zweite App-ID (de.centpilot.dev.widget), Limit 10 App-IDs pro 7 Tage.
 
 ## Bekannte Grenzen (Stand 0.1)
 - Backup-Download (JSON) speichert in der App evtl. keine Datei. Backup weiter über die Web-Version.
