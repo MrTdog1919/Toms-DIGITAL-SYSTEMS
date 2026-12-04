@@ -1,10 +1,16 @@
 # CentPilot (Web-App / PWA)
 
-Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf dem iPhone wie eine App installieren. **Alle Daten bleiben auf dem Gerät** (kein Server, kein Konto).
+Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf dem iPhone wie eine App installieren. **Daten liegen auf dem Gerät.** Optional: Gerätesync per Sync-Passwort und Bankabruf über einen eigenen Supabase-Server (siehe `sync/ANLEITUNG.md`).
 
-## Funktionen (v0.13.0)
+**Für Entwickler:** Aufbau, Versionen, Builds, Tests und Freigabe-Ablauf stehen in [`docs/ENTWICKLUNG.md`](docs/ENTWICKLUNG.md).
 
-- Neu in v0.13.0: Startseite anpassen (Kacheln verschieben, größer/kleiner, ausblenden; lange drücken oder „Startseite anpassen“)
+## Funktionen (v0.16.0)
+
+- **Suche für alles:** Suchfeld oben auf Heute und 🔍 auf jeder Seite (Buchungen, Abos, Notizen, Hilfe, Seiten), offline
+- **Erkennung Abos & Fixkosten:** regelbasiert auf dem Gerät, Vorschläge übernehmen/anpassen/ablehnen; KI-Hilfe optional (nur mit eigenem Schlüssel)
+- **Wissen:** eigene Notizen + Offline-Suche, nur im Gerät
+- **Startseite anpassen** (Kacheln verschieben, größer/kleiner, ausblenden), **Ruhig-Modus** mit einer Taste
+- **Symbole je Kategorie, Firmenlogos** (abschaltbar unter Mehr → Einstellungen)
 
 - **Heute:** Tagesbudget bis Monatsende, Ampel, Restbudget ohne Doppelzählung (geplant vs. gebucht)
 - **Kaufcheck:** Ja / Knapp / Nein, bei „Knapp“ Merkliste mit 24-Stunden-Regel
@@ -24,9 +30,13 @@ Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 �
 
 ## Dateien
 - `core.js` – Rechenkern ohne Oberfläche (in Node testbar: `node test.js`)
-- `tests/start-test.js` – Starttest im Browser mit Altdaten + Sync (Playwright, Supabase wird blockiert)
 - `app.js`, `app.css`, `index.html` – Oberfläche
 - `sw.js`, `manifest.webmanifest`, `icons/` – Installation & Offline
+- `dev/` – Entwickler-Version (gebaut, nicht von Hand ändern)
+- `native/` – Android-/iOS-Hülle um `dev/`
+- `sync/` – Server-Funktionen (Supabase) für Gerätesync, Bankabruf und optionale KI
+- `tests/` – Browser-Tests (Playwright), `tools/` – Build- und Prüfskripte
+- `wartung.html`, `wartung.json` – Wartungsseite mit Schalter
 
 ## Auf dem iPhone installieren
 1. Die veröffentlichte Adresse in **Safari** öffnen.
@@ -46,11 +56,10 @@ Zum Testen neuer Funktionen mit deinen echten Daten, bevor sie in die Haupt-App 
 - Bauen: `node tools/build-dev.mjs` (aus dem Hauptordner), prüfen: `node tests/dev-test.js http://localhost:8000/dev/`
 - Ablauf: neue Funktion → zuerst nur `dev/` aktualisieren → Tom testet → bei Okay in den Hauptordner (Live) und die Beta
 
-### Nur in der Entwickler-Version: Erkennung Abos & Fixkosten (Dev v0.14.0)
-- Liegt als `tools/dev-patches/erkennung-abos.patch` (Live bleibt unverändert, bis Tom freigibt)
+### Erkennung Abos & Fixkosten (seit v0.16.0 auch live)
 - Erkennt wiederkehrende Abbuchungen auf dem Gerät, ohne KI-Dienst und ohne Kosten: gleicher Empfänger (bereinigt, auch PayPal), ähnlicher Betrag (±15 %), regelmäßiger Abstand (monatlich, vierteljährlich, halbjährlich, jährlich)
 - Vorschläge unter Mehr → Fixkosten & Abos: Übernehmen / Anpassen / Nein, „Alle sicheren übernehmen“, Rückgängig
 - Übernommene Merkmale ordnen neue Bankbuchungen automatisch zu (Speicher `centpilot.dev.v1.erkennung`, je Gerät)
 - Optional KI-Hilfe für unklare Fälle: `sync/ki-erkennung/index.ts` (Supabase-Funktion, Claude Haiku 5.5), Einrichtung in `sync/KI-ANLEITUNG.md`
 - Test: `node tests/erkennung-test.js` (Rechenkern) bzw. mit Adresse für den Browser-Test
-- Dev-Funktion **Wissen** (`tools/dev-patches/wissen.patch`): Mehr → Wissen. Eigene Notizen + Offline-Suche über Fixkosten, Einnahmen, Schulden, Ziele, Limits, Regeln und Hilfe. Ohne KI, ohne Server. Notizen liegen nur im Gerät (`<Speicher>.wissen`), nicht im Sync, nicht im Backup (eigener Export). Bankumsätze werden nicht durchsucht. Test: `node tests/wissen-test.js http://localhost:8000/dev/`
+- **Wissen** (seit v0.16.0 auch live): Mehr → Wissen. Eigene Notizen + Offline-Suche über Fixkosten, Einnahmen, Schulden, Ziele, Limits, Regeln und Hilfe. Ohne KI, ohne Server. Notizen liegen nur im Gerät (`<Speicher>.wissen`), nicht im Sync, nicht im Backup (eigener Export). Bankumsätze werden nicht durchsucht. Test: `node tests/wissen-test.js http://localhost:8000/dev/`
