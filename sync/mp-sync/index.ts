@@ -244,6 +244,9 @@ Deno.serve(async req => {
     if (route === "state-put") {
       if (!body.data || typeof body.data !== "object") return json({ ok: false, error: "Keine Daten" }, 400);
       if (JSON.stringify(body.data).length > 5_000_000) return json({ ok: false, error: "Daten zu groß" }, 413);
+      // Verschlüsselung Stufe 2: mit MP_REQUIRE_SEALED=1 nimmt der Server nur noch verschlüsselte Stände an (App ab v0.17.2).
+      const sealed = body.data.enc === "cp1" && typeof body.data.ct === "string" && typeof body.data.iv === "string" && typeof body.data.s === "string";
+      if (Deno.env.get("MP_REQUIRE_SEALED") === "1" && !sealed) return json({ ok: false, error: "Bitte CentPilot aktualisieren: Der Server nimmt nur noch verschlüsselte Daten an." }, 426);
       const { data: cur, error } = await db.from("mp_state").select("data,version").eq("id", 1).maybeSingle();
       if (error) throw error;
       const v = Number(cur?.version || 0);

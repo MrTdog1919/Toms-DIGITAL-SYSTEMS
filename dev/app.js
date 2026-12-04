@@ -1337,7 +1337,7 @@ function viewMore(sub) {
       <div class="acts"><button class="btn" data-act="export">Backup speichern</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
     <details class="card how"><summary><b>🔒 Datenschutz auf einen Blick</b></summary><ul class="small">
       <li><b>Auf dem Gerät:</b> alle Einträge, Einstellungen und dein Sync-Passwort (im Browser-Speicher).</li>
-      <li><b>Gerätesync:</b> Supabase-Server in Frankfurt (EU). Verschlüsselung mit deinem Sync-Passwort (AES-256) wird gerade eingeführt.</li>
+      <li><b>Gerätesync:</b> Supabase-Server in Frankfurt (EU). Deine Einträge werden auf dem Gerät mit deinem Sync-Passwort verschlüsselt (AES-256), der Server sieht nur unlesbare Daten. Bankumsätze holt der Server selbst und kann sie deshalb lesen.</li>
       <li><b>Bankabruf:</b> Enable Banking (lizenzierter Kontoinformationsdienst, EU). Nur Lesezugriff, nie dein Bank-Passwort. Freigabe max. 180 Tage, jederzeit trennbar.</li>
       <li><b>Keine Werbung, kein Tracking,</b> keine Cookies, keine fremden Schriften oder Analyse-Dienste.</li>
       <li><b>Firmenlogos:</b> für bekannte Firmen lädt die App das Logo von DuckDuckGo (nur die Webadresse, z. B. netflix.com). Abschaltbar unter Einstellungen.</li>
@@ -1363,7 +1363,7 @@ function viewMore(sub) {
   <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
-  <p class="note">CentPilot Entwickler-Version (Stand v0.17.1) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.17.2) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -1699,8 +1699,9 @@ function bind(v, sub) {
 $('#addBtn').onclick = () => txSheet(null);
 
 // ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
-// Verschlüsselung: Lesen kann jede Version ab v0.12. Schreiben verschlüsselt erst, wenn alle Geräte v0.12+ haben (Stufe 2).
-const SEAL_WRITE = false;
+// Verschlüsselung Stufe 2 (v0.17.2): Lesen kann jede Version ab v0.12, deshalb schreibt die App jetzt nur noch verschlüsselt.
+// Der Server bekommt nur {enc:'cp1', s, iv, ct}. Optional lehnt er Klartext ab (MP_REQUIRE_SEALED=1, siehe docs/VERSCHLUESSELUNG.md).
+const SEAL_WRITE = true;
 const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
 const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Erkennung (eigene Supabase-Funktion)
 async function api(route, body, raw) {
@@ -1763,16 +1764,18 @@ function applyRemote(data, version, merge) {
   fixShape(); S.demo = false;
   saveLocal(); applying = false;
 }
+let sealBad = ''; // Sync-Passwort, mit dem der Server-Stand NICHT zu entschlüsseln war: damit nie überschreiben
 async function pushNow(force) {
   if (DEV) { S.cloudDirty = false; return; } // schreibt nie in deine echten Daten zurück
   if (!S.sync || !S.sync.token || S.demo || S.welcome) return;
+  if (sealBad && sealBad === S.sync.token) return; // falsches Passwort: nichts zum Server schicken, sonst wären die echten Daten weg
   if (pushing) { pushAgain = true; return; }
   pushing = true; clearTimeout(pushT);
   try {
     for (let i = 0; i < 3; i++) {
       const out = SEAL_WRITE ? await MP.seal(MP.sharedPart(S), S.sync.token) : MP.sharedPart(S);
       const r = await api('state-put', { data: out, base: S.cloudVer || 0, force: !!force }, true);
-      if (r.data) r.data = await MP.unseal(r.data, S.sync.token);
+      if (r.data) { try { r.data = await MP.unseal(r.data, S.sync.token); } catch (e) { sealBad = S.sync.token; throw e; } }
       if (r.ok) { S.cloudVer = r.version; S.cloudDirty = false; S.cloudAt = Date.now(); S.cloudErr = ''; saveLocal(); break; }
       if (r.conflict) { applyRemote(r.data, r.version, true); if (!r.data) S.cloudVer = r.version; continue; }
       throw new Error(r.error || `Serverfehler ${r.status}`);
@@ -1789,7 +1792,7 @@ async function pollCloud(force) {
   catch (e) { S.cloudErr = e.message; setSyncInfo(); if (force) toast(e.message); return false; }
   S.cloudErr = '';
   if (d.data) {
-    try { d.data = await MP.unseal(d.data, S.sync.token); } catch (e) { S.cloudErr = e.message; setSyncInfo(); if (force) toast(e.message); return false; }
+    try { d.data = await MP.unseal(d.data, S.sync.token); sealBad = ''; } catch (e) { sealBad = S.sync.token; S.cloudErr = e.message; setSyncInfo(); if (force) toast(e.message); return false; }
     if (S.welcome) { applyRemote(d.data, d.version, false); S.welcome = false; saveLocal(); closeSheet(); toast('Daten vom anderen Gerät übernommen ✓'); }
     else if (S.cloudDirty || !S.cloudVer) { applyRemote(d.data, d.version, true); S.cloudDirty = true; pushNow(false); }
     else applyRemote(d.data, d.version, false);
