@@ -64,6 +64,14 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 
 let ui = { month: null, filter: 'alle', price: '', imp: null };
 let C;
+// ---------- Erkennung Abos & Fixkosten: deine Entscheidungen (je Gerät) ----------
+// no = abgelehnte Vorschläge, yes = bestätigte Merkmale (künftige Buchungen werden automatisch zugeordnet).
+// Hinweis für Live: diese Liste in S verschieben, damit sie zwischen Geräten mitsynchronisiert wird.
+const ERK_KEY = KEY + '.erkennung';
+function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) || '{}') || {}; return { no: x.no || {}, yes: Array.isArray(x.yes) ? x.yes : [], ki: x.ki || {} }; } catch (e) { return { no: {}, yes: [], ki: {} }; } }
+const ERK = erkLoad();
+function erkSave() { try { localStorage.setItem(ERK_KEY, JSON.stringify(ERK)); } catch (e) { } }
+let SUG = [];
 
 function toast(msg, undo) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
@@ -81,7 +89,14 @@ function route() {
   const [v, sub] = (location.hash.slice(1) || 'heute').split('/');
   const fn = VIEWS[v] || viewToday;
   if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
+  if (ERK.yes.length && MP.applyDetections(S, ERK.yes)) save();
   C = MP.compute(S);
+  try {
+    SUG = MP.detectRecurring(S, C.now, ERK.no);
+    // KI-Vorschläge (falls schon einmal abgefragt): nur solange die Buchungen noch nicht zugeordnet sind
+    const open = id => { const t = S.tx.find(y => y.id === id); return t && !t.ownRef; };
+    SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
+  } catch (e) { console.error(e); SUG = []; }
   $('#demoTag').hidden = !S.demo;
   const tabOf = { import: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
@@ -482,7 +497,7 @@ function todoList() {
   if (C.uncategorized) out.push({ lvl: 'warn', t: `${C.uncategorized} ${C.uncategorized === 1 ? 'Umsatz' : 'Umsätze'} ohne Kategorie`, s: 'Antippen und einsortieren', href: '#umsaetze/hinweis' });
   if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} ${C.duplicates === 1 ? 'mögliche Doppelbuchung' : 'mögliche Doppelbuchungen'}`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
   S.recurring.forEach((r, i) => { if (r.cancelAsked && !r.cancelled && MP.dayNum(C.now) - MP.dayNum(r.cancelAsked) >= 7) out.push({ lvl: 'warn', t: `${r.name}: Kündigung bestätigt?`, s: 'Bestätigung da? Dann Enddatum eintragen. Sonst nachhaken.', act: 'entEdit', arg: 'recurring|' + i }); });
-  C.aboCandidates.forEach(a => out.push({ lvl: 'warn', t: `Mögliches Abo: ${a.payee}`, s: `${fm(a.amount)} wiederholt. Anlegen oder kündigen?`, href: '#mehr/recurring', act: 'aboNew', arg: a.payee + '|' + a.amount }));
+  if (SUG.length) out.push({ lvl: 'warn', t: `🤖 ${SUG.length} ${SUG.length === 1 ? 'Vorschlag' : 'Vorschläge'}: Abos & Fixkosten erkannt`, s: 'Prüfen und mit einem Tipp übernehmen', href: '#mehr/recurring' });
   C.pots.filter(p => p.share > 1).forEach(p => out.push({ lvl: 'bad', t: `Topf ${p.name} überzogen`, s: `${fm0(p.spent - p.limit)} über Limit`, href: '#umsaetze' }));
   (S.syncStatus || []).forEach(b => {
     const left = b.valid_until ? Math.floor((Date.parse(b.valid_until) - Date.now()) / 864e5) : 999;
@@ -786,11 +801,92 @@ function aboSummary() {
   return `<div class="sumrow two"><div><span>Fixkosten + Abos pro Monat</span><b>${fm0(F.monthlyFixed)}</b></div><div><span>Abos pro Jahr</span><b>${fm0(F.yearlyAbos)}</b></div></div>
   <p class="note" style="margin:-4px 0 12px">${abos.length} laufende ${abos.length === 1 ? 'Abo' : 'Abos'}. Tippe auf einen Eintrag → <b>Kündigen</b>, dann schreibt CentPilot die Kündigung für dich.</p>`;
 }
+function erkBox() {
+  if (!SUG.length) return S.tx.length ? '<p class="note erk-none">🤖 Erkennung: gerade keine neuen Abos oder Fixkosten in deinen Umsätzen gefunden.</p>' + kiBox() : '';
+  const sure = SUG.filter(x => x.kind === 'zuordnen' || x.level === 'sicher');
+  const row = x => {
+    const z = x.kind === 'zuordnen';
+    return `<div class="li erk" data-sig="${esc(x.sig)}"><span class="main"><span class="t">${esc(z ? 'Zuordnen: ' + x.name : x.name)}</span>
+      <span class="s">${esc(z ? x.reason : `${x.type} · ${MP.IV_TXT[x.interval]} · ${x.cat}`)}</span>${z ? '' : `<span class="s">${esc(x.reason)}</span>`}
+      <span class="chip ${z || x.level === 'sicher' ? '' : 'warn'}">${z ? 'passt' : x.level === 'sicher' ? 'ziemlich sicher' : 'wahrscheinlich'}</span>${x.source === 'ki' ? ' <span class="chip">🤖 KI</span>' : ''}
+      <span class="erk-acts"><button type="button" class="btn" data-act="erkYes" data-arg="${esc(x.sig)}">Übernehmen</button>${z ? '' : `<button type="button" class="btn sec" data-act="erkEdit" data-arg="${esc(x.sig)}">Anpassen</button>`}<button type="button" class="btn sec" data-act="erkNo" data-arg="${esc(x.sig)}">Nein</button></span></span>
+      <span class="amt">${fm(-x.amount)}</span></div>`;
+  };
+  return `<h2 class="erk-h">🤖 Automatisch erkannt</h2><p class="note" style="margin-top:0">Aus deinen Umsätzen berechnet, nur auf diesem Gerät. Nichts wird übernommen, bevor du es bestätigst.</p>
+  <div class="list">${SUG.map(row).join('')}</div>
+  ${sure.length > 1 ? `<button type="button" class="btn sec full" data-act="erkAll" style="margin-bottom:16px">Alle sicheren übernehmen (${sure.length})</button>` : ''}
+  ${kiBox()}
+  <h2>Deine Fixkosten & Abos</h2>`;
+}
+// Optional: unklare Buchungen von der KI einordnen lassen (nur auf Knopfdruck, nur mit Sync-Passwort)
+function kiBox() {
+  if (!S.sync || !S.sync.token) return '';
+  if (ui.kiBusy) return '<p class="note ki-box">🤖 KI prüft …</p>';
+  if (ui.kiAsk) return `<div class="card ki-box"><b>Unklare Buchungen von der KI prüfen lassen?</b>
+    <p class="note">Gesendet werden nur Empfänger, ein gekürzter Verwendungszweck (lange Nummern unkenntlich), Beträge und Daten von bis zu 60 Gruppen. Kein Kontostand, keine IBAN. Die KI (Claude von Anthropic) läuft über deine eigene Supabase-Funktion und speichert nichts. Kosten: ca. 0,1 Cent pro Prüfung, nur wenn du einen API-Schlüssel hinterlegt hast.</p>
+    <div class="erk-acts"><button type="button" class="btn" data-act="erkKiGo">Ja, prüfen</button><button type="button" class="btn sec" data-act="erkKiNo">Abbrechen</button></div></div>`;
+  return '<button type="button" class="btn sec full ki-box" data-act="erkKiAsk" style="margin-bottom:16px">🤖 Unklare Buchungen von der KI prüfen lassen</button>';
+}
+async function kiCheck() {
+  const kiNo = Object.fromEntries(Object.keys(ERK.ki).filter(k => k.startsWith('ki|')).map(k => [k, 1]));
+  const groups = MP.kiCandidates(S, C.now, SUG, { ...ERK.no, ...kiNo });
+  if (!groups.length) { toast('Keine unklaren Buchungen gefunden ✓'); return; }
+  ui.kiBusy = true; route();
+  try {
+    let r;
+    try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mp-token': S.sync.token }, body: JSON.stringify({ groups: groups.map(({ txIds, ...g }) => g), categories: outCats().filter(c => !trCats().includes(c)) }) }); }
+    catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'KI-Funktion nicht erreichbar.'); }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
+    let n = 0;
+    (d.results || []).forEach(res => {
+      const g = groups.find(x => x.id === res.id); if (!g) return;
+      const sug = MP.kiToSuggestion(S, g, res);
+      if (sug) { ERK.ki[sug.sig] = sug; n++; } else ERK.ki['ki|' + g.id] = { ts: Date.now() }; // „kein Abo“ merken, nicht erneut senden
+    });
+    erkSave();
+    toast(n ? `🤖 KI: ${n} ${n === 1 ? 'neuer Vorschlag' : 'neue Vorschläge'}` : '🤖 KI: nichts Wiederkehrendes gefunden');
+  } catch (e) { toast(e.message); }
+  finally { ui.kiBusy = false; route(); }
+}
+// Vorschlag übernehmen: Posten anlegen (falls neu), Buchungen zuordnen, Merkmal für künftige Buchungen merken
+function erkTake(x, edit) {
+  const m = MP.acceptDetection(S, x, edit);
+  const rec = x.kind === 'neu' ? S.recurring.find(r => r.name === m.name) : null;
+  if (rec) m.rec = { ...rec };
+  ERK.yes.push(m); erkSave();
+  return m;
+}
+function erkUndo(marks) {
+  marks.forEach(m => {
+    ERK.yes = ERK.yes.filter(y => y !== m);
+    if (m.rec) S.recurring = S.recurring.filter(r => r.id !== m.rec.id);
+    S.tx.forEach(t => { if (t.ownRef === m.name && t.mt >= m.ts - 1000 && MP.payeeKey(t) === m.key) { t.ownRef = ''; t.mt = Date.now(); } });
+  });
+  erkSave(); refresh(); toast('Rückgängig gemacht');
+}
+function erkForget(rec) { if (!rec) return; ERK.yes = ERK.yes.filter(m => !(m.rec && m.rec.id === rec.id) && m.name !== rec.name); erkSave(); }
+function erkAct(a, arg) {
+  const x = SUG.find(y => y.sig === arg);
+  if (a === 'erkAll') {
+    const list = SUG.filter(y => y.kind === 'zuordnen' || y.level === 'sicher');
+    const marks = list.map(y => { if (y.source === 'ki') delete ERK.ki[y.sig]; return erkTake(y); });
+    refresh(); toast(`${marks.length} übernommen ✓`, () => erkUndo(marks)); return;
+  }
+  if (a === 'erkKiAsk') { ui.kiAsk = true; route(); return; }
+  if (a === 'erkKiNo') { ui.kiAsk = false; route(); return; }
+  if (a === 'erkKiGo') { ui.kiAsk = false; kiCheck(); return; }
+  if (!x) return;
+  if (x.source === 'ki' && (a === 'erkYes' || a === 'erkNo')) { delete ERK.ki[x.sig]; erkSave(); }
+  if (a === 'erkYes') { const m = erkTake(x); refresh(); toast(x.kind === 'neu' ? `„${m.name}“ angelegt und ${x.txIds.length} ${x.txIds.length === 1 ? 'Buchung' : 'Buchungen'} zugeordnet ✓` : `${x.txIds.length} zugeordnet zu „${m.name}“ ✓`, () => erkUndo([m])); }
+  if (a === 'erkNo') { ERK.no[x.sig] = Date.now(); erkSave(); route(); toast('Ausgeblendet', () => { delete ERK.no[x.sig]; erkSave(); route(); }); }
+  if (a === 'erkEdit') entSheet('recurring', -1, { name: x.name, type: x.type, cat: x.cat, amount: x.amount, interval: x.interval, first: x.first, _erk: x });
+}
 function viewMore(sub) {
   if (sub && ENT[sub]) {
     const E = ENT[sub], arr = S[sub];
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>${E.title}</h1><p class="mut small">${E.hint}</p>
-    ${sub === 'recurring' ? aboSummary() : ''}
+    ${sub === 'recurring' ? aboSummary() + erkBox() : ''}
     <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}"><span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : '<div class="empty">Noch nichts angelegt.</div>'}</div>
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
@@ -870,7 +966,7 @@ function viewMore(sub) {
   <h2>Monate im Überblick</h2>
   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
-  <p class="note">CentPilot Entwickler-Version (Stand v0.13.1) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.14.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -1035,7 +1131,8 @@ function payeeHint(cat) { return (MP.INCOME_TYPES.find(x => x[0] === cat) || MP.
 
 function entSheet(kind, idx, preset) {
   const E = ENT[kind]; const isNew = idx < 0;
-  const obj = isNew ? { ...E.blank(), ...(preset || {}) } : S[kind][idx];
+  const { _erk, ...pre } = preset || {};
+  const obj = isNew ? { ...E.blank(), ...pre } : S[kind][idx];
   const html = `<h2>${E.title}: ${isNew ? 'neu' : 'bearbeiten'}</h2><form id="entForm">${E.fields().map(fd => field(fd, fd[0] === 'active' ? String(obj.active !== false) : obj[fd[0]])).join('')}
     <div class="acts">${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div>
     ${kind === 'recurring' && !isNew && !obj.cancelled ? '<button type="button" class="btn sec full" data-kuend style="margin-top:8px">✉️ Kündigen …</button>' : ''}</form>`;
@@ -1060,6 +1157,8 @@ function entSheet(kind, idx, preset) {
       if (!isNew && kind === 'categories' && out.name !== obj.name) {
         S.rules.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); S.tx.forEach(t => { if (t.ownCat === obj.name) t.ownCat = out.name; }); S.recurring.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); (S.incomes || []).forEach(r => { if (r.cat === obj.name) r.cat = out.name; });
       }
+      if (isNew && _erk) { erkTake(_erk, out); closeSheet(); nav('#mehr/' + kind); refresh(); toast(`„${out.name}“ angelegt, Buchungen zugeordnet ✓`); return; }
+      if (!isNew && kind === 'recurring' && obj.name && out.name !== obj.name) { ERK.yes.forEach(m => { if (m.name === obj.name) { m.name = out.name; if (m.rec) m.rec.name = out.name; } }); erkSave(); }
       if (isNew) S[kind].push(out); else S[kind][idx] = out;
       closeSheet(); nav('#mehr/' + kind); refresh(); toast('Gespeichert ✓');
     };
@@ -1067,7 +1166,7 @@ function entSheet(kind, idx, preset) {
     if (kb) kb.onclick = () => { closeSheet(); kuendSheet(idx); };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
-      if (del.dataset.sure) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); closeSheet(); refresh(); toast('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
+      if (del.dataset.sure) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); if (kind === 'recurring') erkForget(gone); closeSheet(); refresh(); toast('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
     };
     const up = root.querySelector('[data-up]');
@@ -1097,6 +1196,7 @@ function bind(v, sub) {
     if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
     if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
+    if (a.startsWith('erk')) { erkAct(a, arg); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
@@ -1208,6 +1308,7 @@ $('#addBtn').onclick = () => txSheet(null);
 // Verschlüsselung: Lesen kann jede Version ab v0.12. Schreiben verschlüsselt erst, wenn alle Geräte v0.12+ haben (Stufe 2).
 const SEAL_WRITE = false;
 const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
+const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Erkennung (eigene Supabase-Funktion)
 async function api(route, body, raw) {
   if (DEV && ['state-put', 'start', 'finish', 'disconnect'].includes(route)) throw new Error('In der Entwickler-Version gesperrt: Bank verbinden/trennen und Zurückschreiben gehen nur in deiner Haupt-App.');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');
