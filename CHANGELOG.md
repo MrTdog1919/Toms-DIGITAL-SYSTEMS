@@ -1,5 +1,10 @@
 # Änderungen
 
+## v0.17.1 (4.12.2026) – Haupt-App
+- Bankabruf: Bank mit Fehler hat jetzt „Neu verbinden“ direkt in Mehr → Bank (ohne vorher zu trennen)
+- Nach dem Verbinden zeigt die Meldung die Zahl der freigegebenen Konten oder den Fehler der Bank
+- Server (mp-sync v7): Konten nachladen, erster Abruf je Konto bis 2 Jahre, alle Umsätze an die App
+
 ## v0.17.0 (4.12.2026) – Haupt-App
 - Übernimmt alles aus Dev v0.17: Einstellungen in Gruppen (Schrift, Farbschema, Kontrast, Bewegung, Rot vermeiden je Gerät), Pilot (Hilfe + Wissen, Fragen in normaler Sprache, offline) und Wissensdatenbank mit 90 Artikeln
 - Bankabruf, Gerätesync und Bank verbinden/trennen wie bisher nur in der Haupt-App
