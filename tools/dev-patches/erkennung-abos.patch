@@ -1,0 +1,416 @@
+diff --git a/app.css b/app.css
+index bc27ab3..c49a170 100644
+--- a/app.css
++++ b/app.css
+@@ -280,3 +280,11 @@ details.how>summary{cursor:pointer;font-size:14px;min-height:44px;display:flex;a
+ @media (prefers-reduced-motion:reduce){.hb.dragging{transform:none}}
+ .hb.s .hb-name{display:none}
+ .hb-in>h2:first-child{display:none}
++
++/* Erkennung Abos & Fixkosten */
++.li.erk{align-items:flex-start;cursor:default}
++.li.erk .s{white-space:normal}
++.li.erk .chip{display:inline-block;margin-top:6px}
++.erk-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
++.erk-acts .btn{min-height:40px;padding:8px 14px;font-size:14px}
++.ki-box{margin-top:4px}
+diff --git a/app.js b/app.js
+index ff3dbc5..6e2e6d8 100644
+--- a/app.js
++++ b/app.js
+@@ -64,6 +64,14 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
+ 
+ let ui = { month: null, filter: 'alle', price: '', imp: null };
+ let C;
++// ---------- Erkennung Abos & Fixkosten: deine Entscheidungen (je Gerät) ----------
++// no = abgelehnte Vorschläge, yes = bestätigte Merkmale (künftige Buchungen werden automatisch zugeordnet).
++// Hinweis für Live: diese Liste in S verschieben, damit sie zwischen Geräten mitsynchronisiert wird.
++const ERK_KEY = KEY + '.erkennung';
++function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) || '{}') || {}; return { no: x.no || {}, yes: Array.isArray(x.yes) ? x.yes : [], ki: x.ki || {} }; } catch (e) { return { no: {}, yes: [], ki: {} }; } }
++const ERK = erkLoad();
++function erkSave() { try { localStorage.setItem(ERK_KEY, JSON.stringify(ERK)); } catch (e) { } }
++let SUG = [];
+ 
+ function toast(msg, undo) {
+   const t = $('#toast'); t.textContent = msg; t.hidden = false;
+@@ -81,7 +89,14 @@ function route() {
+   const [v, sub] = (location.hash.slice(1) || 'heute').split('/');
+   const fn = VIEWS[v] || viewToday;
+   if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
++  if (ERK.yes.length && MP.applyDetections(S, ERK.yes)) save();
+   C = MP.compute(S);
++  try {
++    SUG = MP.detectRecurring(S, C.now, ERK.no);
++    // KI-Vorschläge (falls schon einmal abgefragt): nur solange die Buchungen noch nicht zugeordnet sind
++    const open = id => { const t = S.tx.find(y => y.id === id); return t && !t.ownRef; };
++    SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
++  } catch (e) { console.error(e); SUG = []; }
+   $('#demoTag').hidden = !S.demo;
+   const tabOf = { import: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
+@@ -482,7 +497,7 @@ function todoList() {
+   if (C.uncategorized) out.push({ lvl: 'warn', t: `${C.uncategorized} ${C.uncategorized === 1 ? 'Umsatz' : 'Umsätze'} ohne Kategorie`, s: 'Antippen und einsortieren', href: '#umsaetze/hinweis' });
+   if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} ${C.duplicates === 1 ? 'mögliche Doppelbuchung' : 'mögliche Doppelbuchungen'}`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
+   S.recurring.forEach((r, i) => { if (r.cancelAsked && !r.cancelled && MP.dayNum(C.now) - MP.dayNum(r.cancelAsked) >= 7) out.push({ lvl: 'warn', t: `${r.name}: Kündigung bestätigt?`, s: 'Bestätigung da? Dann Enddatum eintragen. Sonst nachhaken.', act: 'entEdit', arg: 'recurring|' + i }); });
+-  C.aboCandidates.forEach(a => out.push({ lvl: 'warn', t: `Mögliches Abo: ${a.payee}`, s: `${fm(a.amount)} wiederholt. Anlegen oder kündigen?`, href: '#mehr/recurring', act: 'aboNew', arg: a.payee + '|' + a.amount }));
++  if (SUG.length) out.push({ lvl: 'warn', t: `🤖 ${SUG.length} ${SUG.length === 1 ? 'Vorschlag' : 'Vorschläge'}: Abos & Fixkosten erkannt`, s: 'Prüfen und mit einem Tipp übernehmen', href: '#mehr/recurring' });
+   C.pots.filter(p => p.share > 1).forEach(p => out.push({ lvl: 'bad', t: `Topf ${p.name} überzogen`, s: `${fm0(p.spent - p.limit)} über Limit`, href: '#umsaetze' }));
+   (S.syncStatus || []).forEach(b => {
+     const left = b.valid_until ? Math.floor((Date.parse(b.valid_until) - Date.now()) / 864e5) : 999;
+@@ -786,11 +801,92 @@ function aboSummary() {
+   return `<div class="sumrow two"><div><span>Fixkosten + Abos pro Monat</span><b>${fm0(F.monthlyFixed)}</b></div><div><span>Abos pro Jahr</span><b>${fm0(F.yearlyAbos)}</b></div></div>
+   <p class="note" style="margin:-4px 0 12px">${abos.length} laufende ${abos.length === 1 ? 'Abo' : 'Abos'}. Tippe auf einen Eintrag → <b>Kündigen</b>, dann schreibt CentPilot die Kündigung für dich.</p>`;
+ }
++function erkBox() {
++  if (!SUG.length) return S.tx.length ? '<p class="note erk-none">🤖 Erkennung: gerade keine neuen Abos oder Fixkosten in deinen Umsätzen gefunden.</p>' + kiBox() : '';
++  const sure = SUG.filter(x => x.kind === 'zuordnen' || x.level === 'sicher');
++  const row = x => {
++    const z = x.kind === 'zuordnen';
++    return `<div class="li erk" data-sig="${esc(x.sig)}"><span class="main"><span class="t">${esc(z ? 'Zuordnen: ' + x.name : x.name)}</span>
++      <span class="s">${esc(z ? x.reason : `${x.type} · ${MP.IV_TXT[x.interval]} · ${x.cat}`)}</span>${z ? '' : `<span class="s">${esc(x.reason)}</span>`}
++      <span class="chip ${z || x.level === 'sicher' ? '' : 'warn'}">${z ? 'passt' : x.level === 'sicher' ? 'ziemlich sicher' : 'wahrscheinlich'}</span>${x.source === 'ki' ? ' <span class="chip">🤖 KI</span>' : ''}
++      <span class="erk-acts"><button type="button" class="btn" data-act="erkYes" data-arg="${esc(x.sig)}">Übernehmen</button>${z ? '' : `<button type="button" class="btn sec" data-act="erkEdit" data-arg="${esc(x.sig)}">Anpassen</button>`}<button type="button" class="btn sec" data-act="erkNo" data-arg="${esc(x.sig)}">Nein</button></span></span>
++      <span class="amt">${fm(-x.amount)}</span></div>`;
++  };
++  return `<h2 class="erk-h">🤖 Automatisch erkannt</h2><p class="note" style="margin-top:0">Aus deinen Umsätzen berechnet, nur auf diesem Gerät. Nichts wird übernommen, bevor du es bestätigst.</p>
++  <div class="list">${SUG.map(row).join('')}</div>
++  ${sure.length > 1 ? `<button type="button" class="btn sec full" data-act="erkAll" style="margin-bottom:16px">Alle sicheren übernehmen (${sure.length})</button>` : ''}
++  ${kiBox()}
++  <h2>Deine Fixkosten & Abos</h2>`;
++}
++// Optional: unklare Buchungen von der KI einordnen lassen (nur auf Knopfdruck, nur mit Sync-Passwort)
++function kiBox() {
++  if (!S.sync || !S.sync.token) return '';
++  if (ui.kiBusy) return '<p class="note ki-box">🤖 KI prüft …</p>';
++  if (ui.kiAsk) return `<div class="card ki-box"><b>Unklare Buchungen von der KI prüfen lassen?</b>
++    <p class="note">Gesendet werden nur Empfänger, ein gekürzter Verwendungszweck (lange Nummern unkenntlich), Beträge und Daten von bis zu 60 Gruppen. Kein Kontostand, keine IBAN. Die KI (Claude von Anthropic) läuft über deine eigene Supabase-Funktion und speichert nichts. Kosten: ca. 0,1 Cent pro Prüfung, nur wenn du einen API-Schlüssel hinterlegt hast.</p>
++    <div class="erk-acts"><button type="button" class="btn" data-act="erkKiGo">Ja, prüfen</button><button type="button" class="btn sec" data-act="erkKiNo">Abbrechen</button></div></div>`;
++  return '<button type="button" class="btn sec full ki-box" data-act="erkKiAsk" style="margin-bottom:16px">🤖 Unklare Buchungen von der KI prüfen lassen</button>';
++}
++async function kiCheck() {
++  const kiNo = Object.fromEntries(Object.keys(ERK.ki).filter(k => k.startsWith('ki|')).map(k => [k, 1]));
++  const groups = MP.kiCandidates(S, C.now, SUG, { ...ERK.no, ...kiNo });
++  if (!groups.length) { toast('Keine unklaren Buchungen gefunden ✓'); return; }
++  ui.kiBusy = true; route();
++  try {
++    let r;
++    try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mp-token': S.sync.token }, body: JSON.stringify({ groups: groups.map(({ txIds, ...g }) => g), categories: outCats().filter(c => !trCats().includes(c)) }) }); }
++    catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'KI-Funktion nicht erreichbar.'); }
++    const d = await r.json().catch(() => ({}));
++    if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
++    let n = 0;
++    (d.results || []).forEach(res => {
++      const g = groups.find(x => x.id === res.id); if (!g) return;
++      const sug = MP.kiToSuggestion(S, g, res);
++      if (sug) { ERK.ki[sug.sig] = sug; n++; } else ERK.ki['ki|' + g.id] = { ts: Date.now() }; // „kein Abo“ merken, nicht erneut senden
++    });
++    erkSave();
++    toast(n ? `🤖 KI: ${n} ${n === 1 ? 'neuer Vorschlag' : 'neue Vorschläge'}` : '🤖 KI: nichts Wiederkehrendes gefunden');
++  } catch (e) { toast(e.message); }
++  finally { ui.kiBusy = false; route(); }
++}
++// Vorschlag übernehmen: Posten anlegen (falls neu), Buchungen zuordnen, Merkmal für künftige Buchungen merken
++function erkTake(x, edit) {
++  const m = MP.acceptDetection(S, x, edit);
++  const rec = x.kind === 'neu' ? S.recurring.find(r => r.name === m.name) : null;
++  if (rec) m.rec = { ...rec };
++  ERK.yes.push(m); erkSave();
++  return m;
++}
++function erkUndo(marks) {
++  marks.forEach(m => {
++    ERK.yes = ERK.yes.filter(y => y !== m);
++    if (m.rec) S.recurring = S.recurring.filter(r => r.id !== m.rec.id);
++    S.tx.forEach(t => { if (t.ownRef === m.name && t.mt >= m.ts - 1000 && MP.payeeKey(t) === m.key) { t.ownRef = ''; t.mt = Date.now(); } });
++  });
++  erkSave(); refresh(); toast('Rückgängig gemacht');
++}
++function erkForget(rec) { if (!rec) return; ERK.yes = ERK.yes.filter(m => !(m.rec && m.rec.id === rec.id) && m.name !== rec.name); erkSave(); }
++function erkAct(a, arg) {
++  const x = SUG.find(y => y.sig === arg);
++  if (a === 'erkAll') {
++    const list = SUG.filter(y => y.kind === 'zuordnen' || y.level === 'sicher');
++    const marks = list.map(y => { if (y.source === 'ki') delete ERK.ki[y.sig]; return erkTake(y); });
++    refresh(); toast(`${marks.length} übernommen ✓`, () => erkUndo(marks)); return;
++  }
++  if (a === 'erkKiAsk') { ui.kiAsk = true; route(); return; }
++  if (a === 'erkKiNo') { ui.kiAsk = false; route(); return; }
++  if (a === 'erkKiGo') { ui.kiAsk = false; kiCheck(); return; }
++  if (!x) return;
++  if (x.source === 'ki' && (a === 'erkYes' || a === 'erkNo')) { delete ERK.ki[x.sig]; erkSave(); }
++  if (a === 'erkYes') { const m = erkTake(x); refresh(); toast(x.kind === 'neu' ? `„${m.name}“ angelegt und ${x.txIds.length} ${x.txIds.length === 1 ? 'Buchung' : 'Buchungen'} zugeordnet ✓` : `${x.txIds.length} zugeordnet zu „${m.name}“ ✓`, () => erkUndo([m])); }
++  if (a === 'erkNo') { ERK.no[x.sig] = Date.now(); erkSave(); route(); toast('Ausgeblendet', () => { delete ERK.no[x.sig]; erkSave(); route(); }); }
++  if (a === 'erkEdit') entSheet('recurring', -1, { name: x.name, type: x.type, cat: x.cat, amount: x.amount, interval: x.interval, first: x.first, _erk: x });
++}
+ function viewMore(sub) {
+   if (sub && ENT[sub]) {
+     const E = ENT[sub], arr = S[sub];
+     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>${E.title}</h1><p class="mut small">${E.hint}</p>
+-    ${sub === 'recurring' ? aboSummary() : ''}
++    ${sub === 'recurring' ? aboSummary() + erkBox() : ''}
+     <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}"><span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : '<div class="empty">Noch nichts angelegt.</div>'}</div>
+     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
+   }
+@@ -870,7 +966,7 @@ function viewMore(sub) {
+   <h2>Monate im Überblick</h2>
+   <div class="card scroll"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table>
+   <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></div>
+-  <p class="note">CentPilot v0.13.1 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
++  <p class="note">CentPilot v0.14.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+ }
+ 
+ // ---------- Sheets (Formulare) ----------
+@@ -1035,7 +1131,8 @@ function payeeHint(cat) { return (MP.INCOME_TYPES.find(x => x[0] === cat) || MP.
+ 
+ function entSheet(kind, idx, preset) {
+   const E = ENT[kind]; const isNew = idx < 0;
+-  const obj = isNew ? { ...E.blank(), ...(preset || {}) } : S[kind][idx];
++  const { _erk, ...pre } = preset || {};
++  const obj = isNew ? { ...E.blank(), ...pre } : S[kind][idx];
+   const html = `<h2>${E.title}: ${isNew ? 'neu' : 'bearbeiten'}</h2><form id="entForm">${E.fields().map(fd => field(fd, fd[0] === 'active' ? String(obj.active !== false) : obj[fd[0]])).join('')}
+     <div class="acts">${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div>
+     ${kind === 'recurring' && !isNew && !obj.cancelled ? '<button type="button" class="btn sec full" data-kuend style="margin-top:8px">✉️ Kündigen …</button>' : ''}</form>`;
+@@ -1060,6 +1157,8 @@ function entSheet(kind, idx, preset) {
+       if (!isNew && kind === 'categories' && out.name !== obj.name) {
+         S.rules.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); S.tx.forEach(t => { if (t.ownCat === obj.name) t.ownCat = out.name; }); S.recurring.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); (S.incomes || []).forEach(r => { if (r.cat === obj.name) r.cat = out.name; });
+       }
++      if (isNew && _erk) { erkTake(_erk, out); closeSheet(); nav('#mehr/' + kind); refresh(); toast(`„${out.name}“ angelegt, Buchungen zugeordnet ✓`); return; }
++      if (!isNew && kind === 'recurring' && obj.name && out.name !== obj.name) { ERK.yes.forEach(m => { if (m.name === obj.name) { m.name = out.name; if (m.rec) m.rec.name = out.name; } }); erkSave(); }
+       if (isNew) S[kind].push(out); else S[kind][idx] = out;
+       closeSheet(); nav('#mehr/' + kind); refresh(); toast('Gespeichert ✓');
+     };
+@@ -1067,7 +1166,7 @@ function entSheet(kind, idx, preset) {
+     if (kb) kb.onclick = () => { closeSheet(); kuendSheet(idx); };
+     const del = root.querySelector('[data-del]');
+     if (del) del.onclick = () => {
+-      if (del.dataset.sure) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); closeSheet(); refresh(); toast('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
++      if (del.dataset.sure) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); if (kind === 'recurring') erkForget(gone); closeSheet(); refresh(); toast('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
+       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
+     };
+     const up = root.querySelector('[data-up]');
+@@ -1097,6 +1196,7 @@ function bind(v, sub) {
+     if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
+     if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
+     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
++    if (a.startsWith('erk')) { erkAct(a, arg); return; }
+     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
+     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
+     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
+@@ -1208,6 +1308,7 @@ $('#addBtn').onclick = () => txSheet(null);
+ // Verschlüsselung: Lesen kann jede Version ab v0.12. Schreiben verschlüsselt erst, wenn alle Geräte v0.12+ haben (Stufe 2).
+ const SEAL_WRITE = false;
+ const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
++const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Erkennung (eigene Supabase-Funktion)
+ async function api(route, body, raw) {
+   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');
+   let r;
+diff --git a/core.js b/core.js
+index 9a21221..af6cc44 100644
+--- a/core.js
++++ b/core.js
+@@ -315,6 +315,197 @@ const MP = (() => {
+     };
+   }
+ 
++  // ---------- Erkennung: Abos & Fixkosten (läuft komplett auf dem Gerät, ohne KI-Dienst, ohne Kosten) ----------
++  // Sucht wiederkehrende Abbuchungen: gleicher Empfänger (bereinigt), ähnlicher Betrag, regelmäßiger Abstand
++  // (monatlich, vierteljährlich, halbjährlich, jährlich). Ergebnis sind nur Vorschläge – du bestätigst oder lehnst ab.
++  const BRANDS = [
++    // [Suchmuster, Anzeigename ('' = Empfängername nehmen), Typ, Kategorie]
++    [/netflix/, 'Netflix', 'Abo', 'Streaming & Abos'], [/spotify/, 'Spotify', 'Abo', 'Streaming & Abos'],
++    [/disney/, 'Disney+', 'Abo', 'Streaming & Abos'], [/amazon ?prime|prime video|amzn ?prime/, 'Amazon Prime', 'Abo', 'Streaming & Abos'],
++    [/dazn/, 'DAZN', 'Abo', 'Streaming & Abos'], [/\bsky\b|wow tv/, 'Sky/WOW', 'Abo', 'Streaming & Abos'],
++    [/youtube/, 'YouTube Premium', 'Abo', 'Streaming & Abos'], [/audible/, 'Audible', 'Abo', 'Streaming & Abos'],
++    [/apple|itunes|icloud/, 'Apple', 'Abo', 'Streaming & Abos'], [/google ?(one|play|storage)/, 'Google', 'Abo', 'Streaming & Abos'],
++    [/crunchyroll/, 'Crunchyroll', 'Abo', 'Streaming & Abos'], [/paramount/, 'Paramount+', 'Abo', 'Streaming & Abos'],
++    [/rtl ?\+|joyn/, 'TV-Abo', 'Abo', 'Streaming & Abos'], [/xbox|game ?pass/, 'Xbox Game Pass', 'Abo', 'Streaming & Abos'],
++    [/playstation|psn/, 'PlayStation Plus', 'Abo', 'Streaming & Abos'], [/nintendo/, 'Nintendo Online', 'Abo', 'Streaming & Abos'],
++    [/microsoft|office ?365/, 'Microsoft 365', 'Abo', 'Streaming & Abos'], [/adobe/, 'Adobe', 'Abo', 'Streaming & Abos'],
++    [/openai|chatgpt/, 'ChatGPT', 'Abo', 'Streaming & Abos'], [/anthropic|claude\.ai/, 'Claude', 'Abo', 'Streaming & Abos'],
++    [/patreon/, 'Patreon', 'Abo', 'Streaming & Abos'], [/fitness|mcfit|gym|clever ?fit|urban ?sports/, 'Fitnessstudio', 'Abo', 'Fitness'],
++    [/deutschlandticket|d-ticket/, 'Deutschlandticket', 'Abo', 'Mobilität'],
++    [/beitragsservice|rundfunk/, 'Rundfunkbeitrag', 'Fixkosten', 'Wohnen'],
++    [/miete|hausverwaltung|wohnungsbau|hausgeld/, '', 'Fixkosten', 'Wohnen'],
++    [/strom|stadtwerke|vattenfall|eon\b|e\.on|enbw|gasag|abschlag/, '', 'Fixkosten', 'Energie'],
++    [/telekom|vodafone|o2|telefonica|1&1|congstar|mobilfunk|internet|dsl/, '', 'Fixkosten', 'Kommunikation'],
++    [/versicherung|allianz|huk|ergo|axa|devk|r\+v|krankenkasse/, '', 'Fixkosten', 'Versicherung'],
++    [/darlehen|kredit|ratenkauf|finanzierung/, '', 'Fixkosten', 'Kredit & Raten'],
++  ];
++  const ABO_WORDS = /\b(abo|abonnement|monatsabo|jahresabo|mitgliedschaft|membership|subscription|premium|plus)\b/;
++  const VARIABLE_CATS = ['Lebensmittel', 'Drogerie', 'Mobilität', 'Essen gehen', 'Freizeit', 'Shopping', 'Kleidung'];
++  const NOISE = /\b(gmbh|ag|se|kg|co|ltd|inc|llc|eu|sarl|s\.a\.r\.l|bv|b\.v|ug|ohg|e\.?v|deutschland|germany|europe|payments?|services?|digital|online|com|de|www|sagt danke|lastschrift|kartenzahlung|sepa|rechnung|rg|nr|kd|kunde|zahlung|ref|mandat)\b/g;
++  const fold = s => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
++  // Empfänger bereinigen: "NETFLIX.COM 123" → "netflix", "PAYPAL *SPOTIFY" → "spotify"
++  function payeeKey(t) {
++    let p = fold(t.payee);
++    const via = /^(paypal|pp\.|klarna|google pay|apple pay|sumup|stripe)/.test(p);
++    if (via) { const star = p.split('*')[1]; p = star ? star : fold(t.purpose); }
++    if (!p.trim()) p = fold(t.purpose);
++    p = p.replace(/\.(com|de|net|eu|io)\b/g, ' ').replace(/[^a-z0-9&+ ]+/g, ' ').replace(NOISE, ' ').replace(/\b\d[\d ]*\b/g, ' ').replace(/\s+/g, ' ').trim();
++    return p.split(' ').filter(w => w.length > 1).slice(0, 2).join(' ');
++  }
++  const prettyName = k => k.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
++  const IVS = [[1, 6], [3, 10], [6, 15], [12, 20]]; // Monate, erlaubte Abweichung in Tagen
++  const IV_TXT = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
++  function findInterval(dates) {
++    const gaps = []; for (let i = 1; i < dates.length; i++) gaps.push(dayNum(dates[i]) - dayNum(dates[i - 1]));
++    if (!gaps.length) return null;
++    for (const [iv, tol] of IVS) {
++      const len = 30.44 * iv;
++      const per = gaps.map(g => Math.round(g / len));
++      if (per.some(n => n < 1)) continue;
++      if (!gaps.every((g, i) => Math.abs(g - per[i] * len) <= tol + per[i] * 2)) continue;
++      const single = per.filter(n => n === 1).length;
++      if (single / per.length < 0.6) continue;
++      return { iv, missed: per.reduce((a, n) => a + n - 1, 0), allSingle: single === per.length };
++    }
++    return null;
++  }
++  const near = (a, b) => Math.abs(a - b) <= Math.max(1, 0.15 * Math.max(a, b));
++  const nameHit = (rName, key) => { const n = fold(rName).replace(/[^a-z0-9 ]+/g, ' '); return key.split(' ').some(w => w.length > 2 && n.includes(w)) || n.split(' ').some(w => w.length > 3 && key.includes(w)); };
++  const detSig = s => `${s.kind}|${s.key}|${s.interval || 0}|${Math.round(s.amount)}|${s.kind === 'zuordnen' ? s.name : ''}`;
++
++  function detectRecurring(state, now = today(state), declined = {}) {
++    const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount) && +t.amount <= -0.5)
++      .map(t => ({ ...t, amount: +t.amount, ...classify(state, t) }));
++    markTransfers(state, tx);
++    const groups = {};
++    tx.filter(t => !t.transfer).forEach(t => { const k = payeeKey(t); if (k) (groups[k] = groups[k] || []).push(t); });
++    const rec = (state.recurring || []).filter(r => r.name && !(r.cancelled && r.cancelled < now));
++    const refNames = new Set([...(state.recurring || []).map(r => r.name), ...(state.debts || []).map(d => d.name)]);
++    const out = [];
++    Object.keys(groups).forEach(key => {
++      // Beträge bündeln: ähnliche Beträge (±15 %, mind. 1 €) gehören zusammen (z. B. Preiserhöhung)
++      const list = groups[key].sort((a, b) => -a.amount - -b.amount);
++      const clusters = [];
++      list.forEach(t => { const c = clusters[clusters.length - 1]; if (c && near(-c[0].amount, -t.amount)) c.push(t); else clusters.push([t]); });
++      clusters.forEach(cl => {
++        cl.sort((a, b) => a.date < b.date ? -1 : 1);
++        const last = cl[cl.length - 1], amount = -last.amount;
++        const open = cl.filter(t => !t.ref);
++        if (!open.length) return; // alles schon zugeordnet
++        const hay = fold(cl.map(t => t.payee + ' ' + t.purpose).join(' '));
++        const brand = BRANDS.find(b => b[0].test(hay));
++        // 1) Gehört zu etwas, das du schon angelegt hast? → zuordnen
++        const known = cl.find(t => t.ref && refNames.has(t.ref));
++        const target = known ? rec.find(r => r.name === known.ref) || { name: known.ref }
++          : rec.find(r => near(Math.abs(+r.amount || 0), amount) && (nameHit(r.name, key) || (brand && brand[1] && fold(r.name).includes(fold(brand[1]).split(/[ /+]/)[0]))));
++        if (target) {
++          const s = { kind: 'zuordnen', key, name: target.name, amount, interval: +target.interval || 0, count: open.length, txIds: open.map(t => t.id), last: last.date, score: 90,
++            reason: `${open.length} ${open.length === 1 ? 'Buchung passt' : 'Buchungen passen'} zu „${target.name}“` };
++          s.sig = detSig(s); if (!declined[s.sig]) out.push(s);
++          return;
++        }
++        // 2) Neues Abo / neue Fixkosten?
++        if (cl.length < 2) return;
++        const dates = [...new Set(cl.map(t => t.date))].sort();
++        if (dates.length < 2) return;
++        const f = findInterval(dates);
++        if (!f) return;
++        const nextDue = addMonths(last.date, f.iv);
++        const stale = dayNum(now) > dayNum(nextDue) + 10;
++        if (dayNum(now) > dayNum(addMonths(last.date, 2 * f.iv)) + 10) return; // lange nichts mehr → vermutlich beendet
++        const variable = VARIABLE_CATS.includes(cl[0].cat) && !brand;
++        const aboWord = ABO_WORDS.test(hay);
++        const exact = cl.every(t => t.amount === cl[0].amount);
++        let score = dates.length >= 5 ? 85 : dates.length === 4 ? 75 : dates.length === 3 ? 65 : 45;
++        if (f.allSingle) score += 10; else score -= 5 * f.missed;
++        if (brand || aboWord) score += 10;
++        if (exact) score += 5;
++        if (variable) score -= 35;
++        if (stale) score -= 15;
++        score = Math.max(0, Math.min(99, score));
++        if (score < 50) return;
++        const type = brand ? brand[2] : aboWord ? 'Abo' : amount >= 40 ? 'Fixkosten' : 'Abo';
++        const catOk = c => c && c !== 'Unkategorisiert' && (state.categories || []).some(x => x.name === c && x.type === 'out');
++        const cat = brand && catOk(brand[3]) ? brand[3] : catOk(cl[0].cat) ? cl[0].cat : type === 'Abo' && catOk('Streaming & Abos') ? 'Streaming & Abos' : 'Sonstige Ausgaben';
++        const name = brand && brand[1] ? brand[1] : prettyName(key);
++        const why = [`${dates.length}× ${IV_TXT[f.iv]}`, exact ? 'immer gleicher Betrag' : 'ähnlicher Betrag'];
++        if (brand || aboWord) why.push('typischer Abo-/Vertragsname');
++        if (stale) why.push(`zuletzt am ${last.date.split('-').reverse().join('.')} – evtl. gekündigt?`);
++        const s = { kind: 'neu', key, name, type, cat, amount: round2(amount), interval: f.iv, first: cl[0].date, last: last.date, next: nextDue, count: dates.length,
++          txIds: open.map(t => t.id), score, level: score >= 75 ? 'sicher' : 'wahrscheinlich', stale, reason: why.join(' · ') };
++        s.sig = detSig(s); if (!declined[s.sig]) out.push(s);
++      });
++    });
++    return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'zuordnen' ? -1 : 1) || b.score - a.score || b.amount - a.amount);
++  }
++
++  // Vorschlag übernehmen: legt den Posten an (falls neu) und ordnet die Buchungen zu.
++  // Gibt das „Merkmal“ zurück, mit dem künftige Buchungen automatisch zugeordnet werden.
++  function acceptDetection(state, s, edit = {}) {
++    let name = s.name;
++    if (s.kind === 'neu') {
++      const r = { id: uid(), name: edit.name || s.name, type: edit.type || s.type, cat: edit.cat || s.cat, amount: round2(edit.amount || s.amount), interval: +(edit.interval || s.interval),
++        first: edit.first || s.first, cancelled: edit.cancelled || '', auto: true, mt: Date.now() };
++      if (edit.account) r.account = edit.account;
++      if (edit.contact) r.contact = edit.contact;
++      let n = 2; while (state.recurring.some(x => x.name === r.name)) r.name = `${edit.name || s.name} ${n++}`;
++      state.recurring.push(r); name = r.name;
++    }
++    const ids = new Set(s.txIds);
++    state.tx.forEach(t => { if (ids.has(t.id) && !t.ownRef) { t.ownRef = name; t.mt = Date.now(); } });
++    return { key: s.key, amount: s.kind === 'neu' ? round2(edit.amount || s.amount) : s.amount, name, ts: Date.now() };
++  }
++  // Bestätigte Merkmale anwenden: neue Bankbuchungen mit gleichem Empfänger und ähnlichem Betrag automatisch zuordnen.
++  // Fehlt ein bestätigter Posten (z. B. weil ein neuer Stand vom anderen Gerät die Kopie ersetzt hat), wird er
++  // wiederhergestellt – außer er wurde gelöscht. Gibt die Zahl der Änderungen zurück.
++  function applyDetections(state, marks) {
++    let n = 0;
++    (marks || []).forEach(m => {
++      if (m.rec && !state.recurring.some(r => r.id === m.rec.id || r.name === m.name) && !(state.deleted && state.deleted[m.rec.id])) { state.recurring.push({ ...m.rec, name: m.name }); n++; }
++      if (!state.recurring.some(r => r.name === m.name) && !(state.debts || []).some(d => d.name === m.name)) return;
++      state.tx.forEach(t => {
++        if (t.ownRef || !(+t.amount < 0) || !t.date) return;
++        if (classify(state, t).ref) return;
++        if (payeeKey(t) === m.key && near(-t.amount, m.amount)) { t.ownRef = m.name; t.mt = Date.now(); n++; }
++      });
++    });
++    return n;
++  }
++
++  // ---------- KI-Hilfe (optional, nur auf Knopfdruck): unklare Gruppen für die KI vorbereiten ----------
++  // Gesendet werden nur Empfänger, gekürzter Verwendungszweck (lange Zahlen wie IBAN/Kundennummer werden zu #),
++  // Beträge und Daten. Kein Kontostand, keine IBAN, keine Namen aus Notizen.
++  const mask = s => String(s || '').replace(/[A-Z]{2}\d{2}[ \d]{10,}/gi, '#').replace(/\d[\d ./-]{3,}\d/g, '#').slice(0, 80);
++  function kiCandidates(state, now = today(state), sugg = [], declined = {}, max = 60) {
++    const since = addMonths(now, -13);
++    const taken = new Set(sugg.map(s => s.key));
++    const groups = {};
++    state.tx.filter(t => t.date && t.date >= since && +t.amount <= -0.5 && !t.ownRef).forEach(t => {
++      const c = classify(state, t); if (c.ref) return;
++      const k = payeeKey(t); if (!k || taken.has(k)) return;
++      (groups[k] = groups[k] || []).push(t);
++    });
++    return Object.keys(groups).filter(k => groups[k].length >= 2 && !Object.keys(declined).some(sig => sig.split('|')[1] === k))
++      .sort((a, b) => groups[b].length - groups[a].length).slice(0, max)
++      .map(k => {
++        const list = groups[k].sort((a, b) => a.date < b.date ? -1 : 1).slice(-12);
++        return { id: k, payee: mask(list[list.length - 1].payee), purpose: mask(list[list.length - 1].purpose), amounts: list.map(t => round2(-t.amount)), dates: list.map(t => t.date), txIds: list.map(t => t.id) };
++      });
++  }
++  // Antwort der KI in einen normalen Vorschlag umwandeln (gleiche Knöpfe: Übernehmen / Anpassen / Nein)
++  function kiToSuggestion(state, g, r) {
++    if (!r || !r.recurring || !['Abo', 'Fixkosten'].includes(r.type) || !(r.confidence >= 60)) return null;
++    const cats = (state.categories || []).filter(c => c.type === 'out').map(c => c.name);
++    const s = { kind: 'neu', source: 'ki', key: g.id, name: String(r.name || prettyName(g.id)).slice(0, 40), type: r.type,
++      cat: cats.includes(r.cat) ? r.cat : r.type === 'Abo' && cats.includes('Streaming & Abos') ? 'Streaming & Abos' : 'Sonstige Ausgaben',
++      amount: round2(g.amounts[g.amounts.length - 1]), interval: [1, 3, 6, 12].includes(+r.interval) ? +r.interval : 1,
++      first: g.dates[0], last: g.dates[g.dates.length - 1], count: g.dates.length, txIds: g.txIds,
++      score: Math.min(99, Math.round(r.confidence)), level: r.confidence >= 80 ? 'sicher' : 'wahrscheinlich',
++      reason: 'KI: ' + String(r.reason || '').slice(0, 120) };
++    s.sig = detSig(s);
++    return s;
++  }
++
+   // ---------- Kaufcheck ----------
+   function buyCheck(c, price) {
+     price = +price || 0;
+@@ -521,6 +712,6 @@ const MP = (() => {
+     } catch (e) { throw new Error('Daten lassen sich nicht entschlüsseln. Stimmt das Sync-Passwort?'); }
+   }
+ 
+-  return { seal, unseal, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
++  return { kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+ })();
+ if (typeof module !== 'undefined') module.exports = MP;

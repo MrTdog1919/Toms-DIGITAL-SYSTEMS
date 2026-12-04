@@ -21,6 +21,8 @@ jobs:
           node-version: 20
       - name: Rechenkern und Verschlüsselung
         run: node test.js
+      - name: Erkennung Abos & Fixkosten (Dev, Rechenkern)
+        run: node tests/erkennung-test.js
       - name: Entwickler-Version aktuell?
         run: |
           node tools/build-dev.mjs
@@ -49,6 +51,7 @@ jobs:
           node tests/wartung-test.js $U
           node tests/feature-test.js $U centpilot.dev.v1
           node tests/home-test.js $U centpilot.dev.v1
+          node tests/erkennung-test.js $U centpilot.dev.v1
           node tests/wissen-test.js $U centpilot.dev.v1
       - name: App-Widget-Brücke
         run: |
