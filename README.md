@@ -45,3 +45,4 @@ Zum Testen neuer Funktionen mit deinen echten Daten, bevor sie in die Haupt-App 
 - Liest deine Daten und Bankumsätze per Sync-Passwort, **schreibt nie zurück** (kein `state-put`, Bank verbinden/trennen gesperrt)
 - Bauen: `node tools/build-dev.mjs` (aus dem Hauptordner), prüfen: `node tests/dev-test.js http://localhost:8000/dev/`
 - Ablauf: neue Funktion → zuerst nur `dev/` aktualisieren → Tom testet → bei Okay in den Hauptordner (Live) und die Beta
+- Dev-Funktion **Wissen** (`tools/dev-patches/wissen.patch`): Mehr → Wissen. Eigene Notizen + Offline-Suche über Fixkosten, Einnahmen, Schulden, Ziele, Limits, Regeln und Hilfe. Ohne KI, ohne Server. Notizen liegen nur im Gerät (`<Speicher>.wissen`), nicht im Sync, nicht im Backup (eigener Export). Bankumsätze werden nicht durchsucht. Test: `node tests/wissen-test.js http://localhost:8000/dev/`

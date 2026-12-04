@@ -41,7 +41,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Mehr als Kacheln
   await p.click('.tabs a[data-v=mehr]'); await p.waitForTimeout(300);
-  ok((await p.$$('.tiles .tile')).length === 8, 'Mehr: 8 Kacheln');
+  const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length; // Dev-Funktion „Wissen“ bringt eine Kachel mehr
+  ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);
   ok(await p.isVisible('.tile[href="#import"]'), 'Import über Mehr erreichbar');
   await p.click('.tile[href="#import"]'); await p.waitForTimeout(300);
   ok((await p.innerText('#backBtn')).includes('Mehr'), 'Import: Zurück führt zu Mehr');

@@ -730,6 +730,134 @@ function viewHelp() {
   <p class="note">Die Hilfe funktioniert offline und schickt nichts weg.</p>`;
 }
 
+// ---------- WISSEN (lokaler Wissensspeicher, offline, ohne KI) ----------
+// Eigene Notizen liegen NUR auf diesem Gerät: eigener Speicher-Schlüssel, kein Sync, kein Server, kein Sprachmodell.
+// Die Suche liest zusätzlich Fixkosten, Einnahmen, Schulden, Ziele, Kategorien, Regeln und die Hilfe.
+// Bankumsätze werden bewusst NICHT durchsucht und nirgends hin geschickt (dafür gibt es die Suche unter „Umsätze“).
+const WKEY = KEY + '.wissen';
+let W;
+function wLoad() { try { W = JSON.parse(localStorage.getItem(WKEY) || 'null'); } catch (e) { W = null; } if (!W || !Array.isArray(W.notes)) W = { v: 1, notes: [] }; }
+function wSave() { try { localStorage.setItem(WKEY, JSON.stringify(W)); } catch (e) { toast('Speichern nicht möglich. Bitte Wissen exportieren.'); } }
+wLoad();
+const W_STOP = new Set('wann wie was wer wo wofür warum welche welcher welches ist sind war wird werden hab habe hat haben ich mein meine meinen meinem meiner mir mich du dein deine der die das den dem des ein eine einen einem einer und oder für fuer von vom zu zum zur im in am an auf mit bei noch schon nicht kein keine es er sie wir ihr man so da denn doch mal bitte gibt kommt kommen muss soll kann viel wieviel kostet zahle zahlen'.split(' '));
+const W_EVERY = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+function wTerms(q) {
+  const all = q.toLowerCase().replace(/[?!.;:„“"'()]/g, ' ').split(/\s+/).filter(Boolean);
+  const t = all.filter(x => !W_STOP.has(x));
+  return t.length ? t : all;
+}
+function wHit(hay, term) {
+  if (fuzzyHit(hay, term)) return true;
+  const stem = term.length >= 5 ? term.replace(/(en|n|s|e)$/, '') : term; // Abos → abo, Kündigungen → kündigung
+  return stem !== term && hay.includes(stem);
+}
+function wNext(name, sign) { const f = C.forecast.list.find(x => x.name === name && Math.sign(x.amount) === sign); return f ? dDE(f.date) : ''; }
+function wItems() {
+  const out = [];
+  const add = (src, icon, title, text, href, extra, act) => out.push({ src, icon, title, text, href, hay: [title, text, extra || '', src].join(' ').toLowerCase(), act });
+  W.notes.slice().sort((a, b) => (b.mt || 0) - (a.mt || 0)).forEach(n => add('Notiz', '📝', n.title, n.text, '', n.tags, n.id));
+  const F = C.forecast;
+  add('Fixkosten', '📋', 'Fixkosten und Abos gesamt', `${fm(F.monthlyFixed)} pro Monat. Abos: ${fm(F.yearlyAbos)} pro Jahr.`, '#mehr/recurring', 'summe gesamt monat jahr fixkosten abos kosten');
+  S.recurring.forEach(r => {
+    const next = wNext(r.name, -1), gone = r.cancelled && r.cancelled < C.now;
+    add(r.type === 'Abo' ? 'Abo' : 'Fixkosten', '📋', r.name, `${fm(r.amount)} ${W_EVERY[r.interval] || ''}${gone ? ', gekündigt zum ' + dDE(r.cancelled) : next ? ', nächste Abbuchung am ' + next : ''}. Kategorie: ${r.cat}.${r.cancelled && !gone ? ' Gekündigt zum ' + dDE(r.cancelled) + '.' : ''}`, '#mehr/recurring', `${r.type} ${r.cat} abbuchung fixkosten`);
+  });
+  (S.incomes || []).forEach(r => { const next = wNext(r.name, 1); add('Einnahme', '💶', r.name, `ca. ${fm(r.amount)} ${W_EVERY[r.interval] || ''}${next ? ', nächster Eingang am ' + next : ''}. Art: ${incLabel(r.cat)}.`, '#mehr/incomes', 'einnahme geld eingang ' + r.cat); });
+  S.debts.forEach(d => { const x = C.debts.find(y => y.id === d.id) || d; add('Schulden', '🏦', d.name, `Rest ${fm(x.rest)}, Rate ${fm(d.rate)} pro Monat${d.creditor ? ', bei ' + d.creditor : ''}${x.months ? ', noch ca. ' + x.months + ' Monate' : ''}.`, '#mehr/debts', 'schulden rate kredit ' + (d.creditor || '')); });
+  (S.goals || []).forEach(g => { const x = goalInfo(g); add('Sparziel', '🎯', g.name, `${fm0(g.saved)} von ${fm0(g.target)} gespart${x.left <= 0 ? ', geschafft' : x.perMonth ? ', ca. ' + fm0(x.perMonth) + ' pro Monat nötig' : ''}${g.due ? ', bis ' + dDE(g.due) : ''}.`, '#mehr/goals', 'sparziel sparen ziel'); });
+  S.categories.filter(c => c.limit && c.active !== false).forEach(c => add('Limit', '🪣', c.name, `Limit ${fm0(c.limit)} pro Monat.`, '#mehr/categories', 'limit budget topf kategorie'));
+  S.rules.forEach(r => add('Regel', '🏷️', r.word, `Buchungen mit „${r.word}“ kommen in ${r.cat}${r.ref ? ' (Bezug: ' + r.ref + ')' : ''}.`, '#mehr/rules', 'regel kategorie einsortieren'));
+  HELP.forEach(h => add('Hilfe', '💬', h[0], h[1], h[2], 'hilfe'));
+  return out;
+}
+function wSearch(q) {
+  const terms = wTerms(q); if (!terms.length) return [];
+  return wItems().map((it, i) => {
+    const title = String(it.title).toLowerCase(); let n = 0, score = 0;
+    terms.forEach(t => { if (wHit(title, t)) { n++; score += 3; } else if (wHit(it.hay, t)) { n++; score += 1; } });
+    if (it.src === 'Notiz') score += 0.5; // eigenes Wissen leicht bevorzugen
+    if (it.src === 'Regel') score -= 0.5;
+    return { it, n, score, i };
+  }).filter(x => x.n).sort((a, b) => b.n - a.n || b.score - a.score || a.i - b.i).slice(0, 25).map(x => x.it);
+}
+function wRow(it, big) {
+  const inner = `<span class="main"><span class="t">${it.icon} ${esc(it.title)} <span class="chip">${it.src}</span></span><span class="s">${esc(String(it.text).slice(0, big ? 600 : 160))}${String(it.text).length > (big ? 600 : 160) ? ' …' : ''}</span></span><span aria-hidden="true">›</span>`;
+  if (it.act) return `<button class="li${big ? ' wbest' : ''}" data-act="wEdit" data-arg="${esc(it.act)}">${inner}</button>`;
+  return it.href ? `<a class="li${big ? ' wbest' : ''}" href="${it.href}">${inner}</a>` : `<div class="li${big ? ' wbest' : ''}">${inner.replace('<span aria-hidden="true">›</span>', '')}</div>`;
+}
+function wResults() {
+  const q = (ui.wq || '').trim();
+  if (!q) {
+    const notes = W.notes.slice().sort((a, b) => (b.mt || 0) - (a.mt || 0));
+    return `<h2>Deine Notizen</h2><div class="list">${notes.length ? notes.map(n => wRow({ src: 'Notiz', icon: '📝', title: n.title, text: n.text, act: n.id })).join('') : '<div class="empty">Noch keine Notizen. Leg z. B. „Vermieter-Kontakt“ oder „Kündigungsfristen“ an.</div>'}</div>`;
+  }
+  const hits = wSearch(q);
+  if (!hits.length) return '<div class="empty">Dazu habe ich nichts gefunden. Probier ein anderes Wort oder leg eine Notiz an.</div>';
+  return `<h2>Beste Antwort</h2><div class="list">${wRow(hits[0], true)}</div>${hits.length > 1 ? `<h2>Weitere Treffer</h2><div class="list">${hits.slice(1).map(h => wRow(h)).join('')}</div>` : ''}`;
+}
+function viewWissen() {
+  return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Wissen</h1>
+  <p class="mut small" style="margin-top:-6px">Frag einfach: „Wann kommt die Miete?“, „Welche Abos habe ich?“, „Limit Essen“.</p>
+  <input id="wissenQ" class="search" type="search" placeholder="Was möchtest du wissen?" value="${esc(ui.wq || '')}" autocomplete="off">
+  <div id="wissenList">${wResults()}</div>
+  <div class="acts"><button class="btn" data-act="wNew">+ Notiz</button><label class="btn sec" style="text-align:center">Textdatei laden<input type="file" id="wFile" accept=".txt,.md,text/plain,text/markdown" hidden></label></div>
+  <details class="card how" style="margin-top:12px"><summary><b>🔒 Wo liegt mein Wissen?</b></summary><ul class="small">
+    <li><b>Nur auf diesem Gerät.</b> Notizen werden nicht synchronisiert und an keinen Server und keine KI geschickt. Die Suche läuft auch offline.</li>
+    <li>Bankumsätze werden hier nicht durchsucht. Dafür gibt es die Suche unter „Umsätze“.</li>
+    <li>Bitte keine Passwörter, PINs oder TANs speichern.</li>
+    <li>Notizen sind nicht im normalen Backup. Sichere sie hier: <button class="btn sec" data-act="wExport" style="padding:4px 10px;min-height:0">Wissen exportieren</button> <label class="btn sec" style="padding:4px 10px;min-height:0">Wissen laden<input type="file" id="wImport" accept=".json,application/json" hidden></label></li>
+  </ul></details>
+  <p class="note">${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'} · Suche ohne Internet</p>`;
+}
+function wSheet(id, preset) {
+  const n = W.notes.find(x => x.id === id) || { id: '', title: '', text: '', tags: '', ...(preset || {}) };
+  const isNew = !n.id;
+  openSheet(`<h2>Notiz ${isNew ? 'anlegen' : 'bearbeiten'}</h2><form id="wForm">
+    <label class="f"><span>Titel</span><input name="title" value="${esc(n.title)}" autocapitalize="sentences"></label>
+    <label class="f"><span>Inhalt</span><textarea name="text" rows="8" autocapitalize="sentences">${esc(n.text)}</textarea></label>
+    <label class="f"><span>Stichwörter (optional)</span><input name="tags" value="${esc(n.tags)}" placeholder="z. B. Wohnung, Vertrag"></label>
+    <p class="note">Bleibt nur auf diesem Gerät. Keine Passwörter oder PINs eintragen.</p>
+    <div class="acts">${isNew ? '' : '<button type="button" class="btn dang" data-del>Löschen</button>'}<button class="btn">Speichern</button></div></form>`, root => {
+    root.querySelector('#wForm').onsubmit = e => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      const title = String(f.title || '').trim(), text = String(f.text || '').trim();
+      if (!title && !text) { toast('Bitte Titel oder Inhalt eingeben.'); return; }
+      const out = { id: n.id || MP.uid(), title: title || text.split('\n')[0].slice(0, 60), text, tags: String(f.tags || '').trim(), mt: Date.now() };
+      const i = W.notes.findIndex(x => x.id === out.id); if (i >= 0) W.notes[i] = out; else W.notes.push(out);
+      wSave(); closeSheet(); route(); toast('Gespeichert ✓');
+    };
+    const del = root.querySelector('[data-del]');
+    if (del) del.onclick = () => {
+      if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Wirklich löschen?'; return; }
+      const i = W.notes.findIndex(x => x.id === n.id); const gone = W.notes.splice(i, 1)[0]; wSave(); closeSheet(); route();
+      toast('Gelöscht', () => { W.notes.push(gone); wSave(); route(); toast('Wiederhergestellt ✓'); });
+    };
+  });
+}
+function wBind() {
+  const q = $('#wissenQ');
+  q.oninput = () => { ui.wq = q.value; $('#wissenList').innerHTML = wResults(); };
+  $('#wFile').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    if (file.size > 300000) { toast('Datei zu groß (max. 300 KB Text).'); return; }
+    const text = (await file.text()).trim(); if (!text) { toast('Die Datei ist leer.'); return; }
+    wSheet('', { title: file.name.replace(/\.(txt|md)$/i, ''), text });
+  };
+  $('#wImport').onchange = async e => {
+    try {
+      const d = JSON.parse(await e.target.files[0].text()); if (!d || !Array.isArray(d.notes)) throw 0;
+      let n = 0; d.notes.forEach(x => { if (!x || !x.id || (!x.title && !x.text)) return; const i = W.notes.findIndex(y => y.id === x.id); const clean = { id: String(x.id), title: String(x.title || ''), text: String(x.text || ''), tags: String(x.tags || ''), mt: +x.mt || Date.now() }; if (i >= 0) { if ((W.notes[i].mt || 0) < clean.mt) W.notes[i] = clean; } else { W.notes.push(clean); n++; } });
+      wSave(); route(); toast(`${n} ${n === 1 ? 'Notiz' : 'Notizen'} geladen ✓`);
+    } catch (err) { toast('Das ist keine CentPilot-Wissensdatei.'); }
+  };
+}
+function wExport() {
+  const blob = new Blob([JSON.stringify({ app: 'CentPilot-Wissen', v: 1, notes: W.notes }, null, 1)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob); const link = document.createElement('a');
+  link.href = url; link.download = `CentPilot-Wissen-${MP.localToday()}.json`; document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Wissen exportiert');
+}
+
 // ---------- MEHR ----------
 const ENT = {
   recurring: {
@@ -796,6 +924,7 @@ function viewMore(sub) {
   }
   if (sub === 'erfolge') return viewErfolge();
   if (sub === 'hilfe') return viewHelp();
+  if (sub === 'wissen') return viewWissen();
   if (sub === 'einstellungen') {
     const st = S.settings;
     return `<a href="#mehr" class="small" style="color:var(--accInk);text-decoration:none">‹ Mehr</a><h1>Einstellungen</h1>
@@ -861,6 +990,7 @@ function viewMore(sub) {
     ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
     ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
     ['#mehr/hilfe', '💬', 'Hilfe', 'Fragen & Antworten'],
+    ['#mehr/wissen', '🧠', 'Wissen', W.notes.length ? `${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'} · offline suchen` : 'Notizen & Suche, offline'],
   ];
   const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
   return `<h1>Mehr</h1><p class="mut small" style="margin-top:-6px">Alles, was CentPilot für dich erledigen kann.</p>
@@ -1132,6 +1262,9 @@ function bind(v, sub) {
       if (!S.settings.startDate) { const minD = ui.impFresh.reduce((m, t) => t.date < m ? t.date : m, C.now); S.settings.startDate = MP.monthStart(minD); }
       ui.imp = null; nav('#heute'); refresh(); toast(`${n} Umsätze übernommen ✓`);
     }
+    if (a === 'wNew') wSheet('');
+    if (a === 'wEdit') wSheet(arg);
+    if (a === 'wExport') wExport();
     if (a === 'export') {
       const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
@@ -1170,6 +1303,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'hilfe') {
     const hq = $('#helpQ'); hq.oninput = () => { ui.hq = hq.value; const pos = hq.selectionStart; route(); const n = $('#helpQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } };
   }
+  if (v === 'mehr' && sub === 'wissen') wBind();
   if (v === 'mehr' && sub === 'einstellungen') {
     $('#setForm').onsubmit = e => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
