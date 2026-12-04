@@ -208,6 +208,9 @@ details.faq{border-top:1px solid var(--line);padding:0 14px}
 details.faq:first-child{border-top:0}
 details.faq summary{cursor:pointer;padding:12px 0;font-weight:600}
 details.faq p{font-size:15px;margin:0 0 12px}
+/* Wissen (lokaler Wissensspeicher) */
+.li.wbest{border-left:4px solid var(--acc)}
+.li.wbest .s{white-space:pre-line}
 details.faq a{color:var(--accInk)}
 .f textarea{font-size:15px;line-height:1.4}
 

@@ -53,3 +53,4 @@ Zum Testen neuer Funktionen mit deinen echten Daten, bevor sie in die Haupt-App 
 - Übernommene Merkmale ordnen neue Bankbuchungen automatisch zu (Speicher `centpilot.dev.v1.erkennung`, je Gerät)
 - Optional KI-Hilfe für unklare Fälle: `sync/ki-erkennung/index.ts` (Supabase-Funktion, Claude Haiku 5.5), Einrichtung in `sync/KI-ANLEITUNG.md`
 - Test: `node tests/erkennung-test.js` (Rechenkern) bzw. mit Adresse für den Browser-Test
+- Dev-Funktion **Wissen** (`tools/dev-patches/wissen.patch`): Mehr → Wissen. Eigene Notizen + Offline-Suche über Fixkosten, Einnahmen, Schulden, Ziele, Limits, Regeln und Hilfe. Ohne KI, ohne Server. Notizen liegen nur im Gerät (`<Speicher>.wissen`), nicht im Sync, nicht im Backup (eigener Export). Bankumsätze werden nicht durchsucht. Test: `node tests/wissen-test.js http://localhost:8000/dev/`
