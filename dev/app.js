@@ -1205,7 +1205,7 @@ async function kiCheck() {
   ui.kiBusy = true; route();
   try {
     let r;
-    try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mp-token': S.sync.token }, body: JSON.stringify({ groups: groups.map(({ txIds, ...g }) => g), categories: outCats().filter(c => !trCats().includes(c)) }) }); }
+    try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ groups: groups.map(({ txIds, ...g }) => g), categories: outCats().filter(c => !trCats().includes(c)) }) }); }
     catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'KI-Funktion nicht erreichbar.'); }
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
@@ -1376,7 +1376,12 @@ function viewMore(sub) {
       <label class="f"><span>Sync-Passwort</span><input name="token" type="password" autocomplete="off" value="${esc(sy.token || '')}"><small>Dasselbe Passwort wie bei Supabase (MP_TOKEN). Auf jedem Gerät gleich.</small></label>
       <button class="btn sec full">Speichern</button>
     </form>
-    ${sy.token ? `<h2>Verbundene Banken</h2>
+    ${sy.token ? `<details class="card how"><summary><b>🔐 Server-Einrichtung (einmalig)</b></summary>
+      <p class="small">Dein Server soll dein Sync-Passwort nicht kennen müssen. Dafür meldet sich die App mit einem daraus abgeleiteten <b>Anmelde-Code</b> an. Aus dem Code lässt sich nichts entschlüsseln.</p>
+      <p class="small">Trag diesen Code in Supabase als Secret <b>MP_AUTH</b> ein (Anleitung: docs/VERSCHLUESSELUNG.md). Danach kannst du <b>MP_TOKEN</b> löschen.</p>
+      <div class="acts"><button type="button" class="btn sec" data-act="authShow">Anmelde-Code anzeigen</button></div>
+      <div id="authOut"></div></details>
+    <h2>Verbundene Banken</h2>
     <div class="list">${st.length ? st.map(b => `<div class="li"><span class="dot ${b.last_error ? 'bad' : 'ok'}"></span><span class="main"><span class="t">${esc(b.bank)}</span><span class="s">${b.last_error ? esc(b.last_error) : `Zuletzt: ${b.last_sync ? new Date(b.last_sync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie'} · gültig bis ${b.valid_until ? dDE(b.valid_until.slice(0, 10)) : '?'}`}</span></span>${b.last_error ? `<button class="btn" data-act="bankGo" data-arg="${esc(b.bank)}">Neu verbinden</button>` : ''}<button class="btn sec" data-act="bankOff" data-arg="${esc(b.bank)}">Trennen</button></div>`).join('') : '<div class="empty">Noch keine Bank verbunden.</div>'}</div>
     <div class="acts"><button class="btn sec" data-act="syncNow">Jetzt abrufen</button></div>
     <h2>Bank verbinden</h2><p class="note dev-note">In der Entwickler-Version gesperrt. Banken verbindest oder trennst du in deiner Haupt-App. Die Umsätze liest diese Version trotzdem mit.</p>
@@ -1418,7 +1423,7 @@ function viewMore(sub) {
   <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
-  <p class="note">CentPilot Entwickler-Version (Stand v0.17.2) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.17.3) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -1654,6 +1659,8 @@ function bind(v, sub) {
     if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
     if (a === 'search') { searchSheet(); return; }
     if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
+    if (a === 'authShow') { MP.authCode(S.sync.token).then(code => { $('#authOut').innerHTML = `<label class="f"><span>Anmelde-Code (nicht weitergeben)</span><input readonly value="${esc(code)}"></label><div class="acts"><button type="button" class="btn sec" data-act="authCopy" data-arg="${esc(code)}">Kopieren</button></div>`; }).catch(e => toast(e.message)); return; }
+    if (a === 'authCopy') { navigator.clipboard.writeText(arg).then(() => toast('Kopiert ✓'), () => toast('Bitte den Code markieren und kopieren.')); return; }
     if (a === 'logos') { try { localStorage.setItem(LOGO_KEY, logosOn() ? 'aus' : 'an'); } catch (e) { } route(); toast(logosOn() ? 'Logos an' : 'Logos aus'); return; }
     if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: scrollArt(), block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
@@ -1741,7 +1748,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'pilot') wBind();
   if (v === 'mehr' && sub === 'einstellungen') bindSettings();
   if (v === 'mehr' && sub === 'bank') {
-    $('#tokForm').onsubmit = async e => { e.preventDefault(); S.sync = { ...(S.sync || {}), token: new FormData(e.target).get('token').trim() }; saveLocal(); await syncStatus(true); await pollCloud(true); route(); toast('Gespeichert ✓'); };
+    $('#tokForm').onsubmit = async e => { e.preventDefault(); legacyAuth = false; S.sync = { ...(S.sync || {}), token: new FormData(e.target).get('token').trim() }; saveLocal(); await syncStatus(true); await pollCloud(true); route(); toast('Gespeichert ✓'); };
     const q = $('#bankQ');
     if (q) q.oninput = async () => {
       const term = q.value.trim().toLowerCase(); const box = $('#bankList');
@@ -1768,13 +1775,24 @@ $('#addBtn').onclick = () => txSheet(null);
 const SEAL_WRITE = true;
 const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
 const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Erkennung (eigene Supabase-Funktion)
+// Stufe 2b (v0.17.3): Die App meldet sich mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an (x-mp-auth), nicht mit
+// dem Passwort selbst. Nur wenn der Server den neuen Code noch nicht kennt (altes Setup, noch kein MP_AUTH), geht die App
+// für diese Sitzung zurück auf das alte Verfahren (x-mp-token), damit nichts ausgesperrt wird.
+let legacyAuth = false;
+async function authHeaders(tok) { return legacyAuth ? { 'x-mp-token': tok } : { 'x-mp-auth': await MP.authCode(tok) }; }
 async function api(route, body, raw) {
   if (DEV && ['state-put', 'start', 'finish', 'disconnect'].includes(route)) throw new Error('In der Entwickler-Version gesperrt: Bank verbinden/trennen und Zurückschreiben gehen nur in deiner Haupt-App.');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');
-  let r;
-  try { r = await fetch(`${SYNC_URL}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mp-token': tok }, body: JSON.stringify(body || {}) }); }
-  catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline. Deine Daten bleiben auf dem Gerät.' : 'Wir haben derzeit Wartungsarbeiten am Server. Der Abgleich klappt bald wieder, deine Daten bleiben auf dem Gerät.'); }
-  const d = await r.json().catch(() => ({}));
+  let r, d;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { r = await fetch(`${SYNC_URL}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body || {}) }); }
+    catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline. Deine Daten bleiben auf dem Gerät.' : 'Wir haben derzeit Wartungsarbeiten am Server. Der Abgleich klappt bald wieder, deine Daten bleiben auf dem Gerät.'); }
+    d = await r.json().catch(() => ({}));
+    // 401 ohne Kennung „auth: v2“ = Server kennt den neuen Anmelde-Code noch nicht → einmal mit dem alten Verfahren versuchen
+    if (r.status === 401 && !legacyAuth && d.auth !== 'v2') { legacyAuth = true; continue; }
+    if (r.status === 401 && legacyAuth && d.auth === 'v2') { legacyAuth = false; continue; } // Server ist inzwischen umgestellt
+    break;
+  }
   if (raw) return { ...d, status: r.status };
   if (r.status >= 500 && !d.error) throw new Error('Wir haben derzeit Wartungsarbeiten am Server. Der Abgleich klappt bald wieder, deine Daten bleiben auf dem Gerät.');
   if (!r.ok || d.ok === false) throw new Error(d.error || `Serverfehler ${r.status}`);

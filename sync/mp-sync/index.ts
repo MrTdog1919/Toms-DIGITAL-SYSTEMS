@@ -25,9 +25,11 @@ const EB = "https://api.enablebanking.com";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, x-mp-token, x-cron-key, authorization, apikey",
+  "Access-Control-Allow-Headers": "content-type, x-mp-token, x-mp-auth, x-cron-key, authorization, apikey",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+// Vergleich ohne Zeitunterschied (gegen Raten über die Antwortzeit)
+const safeEq = (a: string | null, b: string) => { if (a === null || a.length !== b.length) return false; let d = 0; for (let i = 0; i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 // ---------- JWT (RS256) für Enable Banking ----------
@@ -169,13 +171,17 @@ Deno.serve(async req => {
   const route = new URL(req.url).pathname.split("/").pop();
   const body = await req.json().catch(() => ({}));
   // Zugang: App mit Sync-Passwort, Zeitplan mit internem Schlüssel aus der Datenbank
+  // Neu (Stufe 2b): Die App meldet sich mit einem abgeleiteten Anmelde-Code (x-mp-auth) an. Der Server kennt dann nur MP_AUTH,
+  // nicht mehr das Sync-Passwort, aus dem der Schlüssel entsteht. Das alte Verfahren (x-mp-token = MP_TOKEN) geht so lange,
+  // wie MP_TOKEN gesetzt ist. Nach der Umstellung MP_TOKEN löschen (siehe docs/VERSCHLUESSELUNG.md).
   const token = Deno.env.get("MP_TOKEN");
-  let allowed = !!token && req.headers.get("x-mp-token") === token;
+  const authCode = Deno.env.get("MP_AUTH");
+  let allowed = (!!authCode && safeEq(req.headers.get("x-mp-auth"), authCode)) || (!!token && safeEq(req.headers.get("x-mp-token"), token));
   if (!allowed && (route === "run" || route === "health") && req.headers.get("x-cron-key")) {
     const { data } = await db.from("mp_config").select("value").eq("key", "cron_key").maybeSingle();
     allowed = !!data && data.value === req.headers.get("x-cron-key");
   }
-  if (!allowed) return json({ ok: false, error: "Sync-Passwort falsch oder nicht gesetzt." }, 401);
+  if (!allowed) return json({ ok: false, error: "Sync-Passwort falsch oder nicht gesetzt.", auth: authCode ? "v2" : "v1" }, 401);
   try {
     if (route === "banks") {
       const d = await eb(`/aspsps?country=${encodeURIComponent(body.country || "DE")}&psu_type=personal`);
@@ -212,7 +218,7 @@ Deno.serve(async req => {
     }
     if (route === "run") return json(await run());
     if (route === "health") {
-      const has = { EB_APP_ID: !!Deno.env.get("EB_APP_ID"), EB_PRIVATE_KEY: !!Deno.env.get("EB_PRIVATE_KEY"), MP_TOKEN: !!token };
+      const has = { EB_APP_ID: !!Deno.env.get("EB_APP_ID"), EB_PRIVATE_KEY: !!Deno.env.get("EB_PRIVATE_KEY"), MP_TOKEN: !!token, MP_AUTH: !!authCode };
       let eb_ok: unknown = false;
       try { const d = await eb(`/aspsps?country=DE&psu_type=personal`); eb_ok = (d.aspsps || []).length; } catch (e) { eb_ok = String((e as Error).message || e); }
       return json({ ok: true, secrets: has, enable_banking: eb_ok });

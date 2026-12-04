@@ -1,5 +1,12 @@
 # Änderungen
 
+## v0.17.3 (Entwurf, 4.12.2026) – Verschlüsselung Stufe 2b
+- Die App meldet sich am Sync-Server mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an, nicht mit dem Passwort selbst. Der Server kann so die Daten nicht mehr entschlüsseln
+- Ohne Aussperren: Kennt der Server den neuen Code noch nicht, nutzt die App einmal das alte Verfahren. Ein falsches Passwort wird nie an einen umgestellten Server gesendet
+- Mehr → Sync & Bankabruf → „Server-Einrichtung (einmalig)“: Anmelde-Code anzeigen und kopieren
+- Server (mp-sync, ki-erkennung): neues Secret `MP_AUTH`, Vergleich in konstanter Zeit, `MP_TOKEN` bleibt bis zur Umstellung gültig
+- Anleitung: docs/VERSCHLUESSELUNG.md · Tests: test.js (Anmelde-Code), tests/verschluesselung-test.js (Rückfall, kein Passwort in Anfragen)
+
 ## Dev (4.12.2026) – Wischen, Händler-Bericht, automatisch aktualisieren (Dev-Patch 10, noch nicht live)
 - Ruhig-Modus: 4 Karten zum Wischen (Rest bis Monatsende, diese Woche geht ab, neu von der Bank, meiste Ausgaben), Punkte zeigen die Karte
 - Tabs per Wischen links/rechts wechseln (nicht auf Karten, Listen oder Eingaben)

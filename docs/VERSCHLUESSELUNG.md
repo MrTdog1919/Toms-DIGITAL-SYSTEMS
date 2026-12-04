@@ -5,7 +5,7 @@ Stand: 4.12.2026. Ziel: Der Sync-Server soll deine Einträge nicht lesen können
 ## Wie es technisch funktioniert
 
 - Verfahren: AES-256-GCM. Der Schlüssel wird mit PBKDF2-SHA-256 (600.000 Runden) aus deinem **Sync-Passwort** und einem zufälligen Salz berechnet (`core.js`, `MP.seal` / `MP.unseal`).
-- Auf dem Server liegt nur `{ enc: 'cp1', s, iv, ct }`: Salz, Startwert und unlesbarer Inhalt. Ohne Sync-Passwort kann niemand die Daten lesen. Achtung: Bis Stufe 2b kennt der Server das Sync-Passwort (siehe unten).
+- Auf dem Server liegt nur `{ enc: 'cp1', s, iv, ct }`: Salz, Startwert und unlesbarer Inhalt. Ohne Sync-Passwort kann niemand die Daten lesen. Mit Stufe 2b (nach dem Einschalten) kennt der Server das Passwort nicht mehr.
 - **Wichtig:** Geht das Sync-Passwort verloren, sind die Daten auf dem Server nicht mehr lesbar. Die Daten auf deinen Geräten und deine Backups bleiben erhalten.
 
 ## Stufe 1 – Lesen (fertig seit v0.12, 2.12.2026)
@@ -32,15 +32,27 @@ Jede App-Version ab v0.12 kann verschlüsselte und alte unverschlüsselte Ständ
 
 ## Ehrliche Grenze von Stufe 2 (gefunden 4.12.2026)
 
-Der Server prüft das Sync-Passwort, indem er es mit dem Secret `MP_TOKEN` vergleicht. **Er kennt also das Passwort, aus dem der Schlüssel entsteht.** Wer Zugriff auf die Supabase-Secrets hat (heute nur Tom), könnte die Daten entschlüsseln. Für Toms eigene Nutzung ist das kein Problem, für einen Verkauf schon. Stufe 2 schützt vor allem gegen fremden Zugriff auf die Datenbank (z. B. ein Datenleck der Tabelle), nicht gegen den Betreiber.
+Der Server prüfte das Sync-Passwort, indem er es mit dem Secret `MP_TOKEN` verglich. **Er kannte also das Passwort, aus dem der Schlüssel entsteht.** Wer Zugriff auf die Supabase-Secrets hat (heute nur Tom), könnte die Daten entschlüsseln. Für Toms eigene Nutzung ist das kein Problem, für einen Verkauf schon. Stufe 2b behebt das.
 
-## Stufe 2b – Anmeldung und Schlüssel trennen (klein, ca. 2–3 h, 0 €)
+## Stufe 2b – Anmeldung und Schlüssel trennen (gebaut in v0.17.3)
 
-- Die App schickt nicht mehr das Passwort, sondern einen **Anmelde-Code**, der daraus abgeleitet wird: `auth = PBKDF2(Passwort, "centpilot-auth", 600.000)`. Der Schlüssel entsteht weiter getrennt mit eigenem Salz.
-- Der Server speichert nur noch diesen Anmelde-Code (bzw. dessen Hash) als `MP_AUTH`. Aus ihm lässt sich der Schlüssel nicht berechnen.
-- Übergang ohne Aussperren: Server nimmt eine Zeit lang `MP_TOKEN` **oder** `MP_AUTH` an, danach wird `MP_TOKEN` gelöscht.
-- Schritte für Tom: einmal ein neues Secret setzen und die Funktion neu bereitstellen (Anleitung kommt mit dem PR).
-- Danach stimmt der Satz „der Server kann deine Einträge nicht lesen“ wirklich.
+**Idee:** Die App schickt dem Server nicht mehr das Sync-Passwort, sondern einen daraus abgeleiteten **Anmelde-Code** (`x-mp-auth`, PBKDF2 mit eigenem festen Salz, `MP.authCode`). Der Schlüssel zum Verschlüsseln entsteht getrennt (zufälliges Salz). Aus dem Code lässt sich der Schlüssel nicht berechnen. Der Server kennt nur noch den Code (`MP_AUTH`), nicht das Passwort. Danach stimmt „der Server kann deine Einträge nicht lesen“ wirklich.
+
+**Ohne Aussperren:** Der Server nimmt `MP_AUTH` (neu) **oder** `MP_TOKEN` (alt), solange `MP_TOKEN` gesetzt ist. Kennt der Server `MP_AUTH` noch nicht, fällt die App einmal auf das alte Verfahren zurück (ein Fehlversuch, dann läuft es wie bisher). Ist der Server schon umgestellt und das Passwort falsch, sendet die App das Passwort **nicht**.
+
+### Einschalten (Reihenfolge, nur mit Toms Okay)
+
+1. **App ausrollen:** PR mergen (Live v0.17.3). Funktioniert mit dem alten Server unverändert (Rückfall).
+2. **Server-Funktionen neu bereitstellen:** `sync/mp-sync/index.ts` und `sync/ki-erkennung/index.ts` (nehmen jetzt `x-mp-auth` an, `MP_TOKEN` weiter erlaubt).
+3. **Code holen:** In der App unter Mehr → Sync & Bankabruf → „Server-Einrichtung (einmalig)“ → „Anmelde-Code anzeigen“ → Kopieren. (Der Code ist kein Schlüssel für die Daten, aber trotzdem nicht weitergeben.)
+4. **Secret setzen:** In Supabase unter Edge Functions → Secrets `MP_AUTH` = der kopierte Code.
+5. **Testen:** App auf allen Geräten öffnen, „Jetzt abrufen“ oder eine Änderung machen. Alles läuft jetzt mit dem Code.
+6. **Altes abschalten:** Secret `MP_TOKEN` löschen. Ab jetzt kennt der Server das Passwort nicht mehr.
+
+**Vorsicht bei Schritt 6:** Geräte mit alter App (bis v0.17.2) und **die Android-/iPhone-App „CP Dev“** (enthält den Stand vom letzten Bauen, GitHub Actions → „Apps bauen“) melden sich nur mit `MP_TOKEN` an. Erst neu bauen und installieren, dann `MP_TOKEN` löschen. Solange `MP_TOKEN` gesetzt ist, geht alles weiter.
+
+### Rückweg
+`MP_TOKEN` wieder als Secret setzen (gleiches Sync-Passwort): alte Apps melden sich wieder an. `MP_AUTH` kann stehen bleiben.
 
 ## Stufe 3 – vor einem Verkauf (größer, ca. 15–25 h, Kosten prüfen)
 
@@ -60,7 +72,7 @@ Der Server prüft das Sync-Passwort, indem er es mit dem Secret `MP_TOKEN` vergl
 - Vor dem Verkauf eine unabhängige Prüfung des Verschlüsselungs-Codes erwägen.
 
 ### Empfohlene Reihenfolge
-1. **Stufe 2b** (Anmeldung trennen) – klein, sofortiger Nutzen.
+1. ✓ **Stufe 2b** (Anmeldung trennen) – gebaut, wartet auf Einschalten.
 2. **3a** Aufbewahrung der Bankumsätze begrenzen.
 3. **3b/3c** erst, wenn der Verkauf konkret wird.
 

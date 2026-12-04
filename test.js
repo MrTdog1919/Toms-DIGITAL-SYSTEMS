@@ -91,3 +91,5 @@ console.log('Alle Tests ok');
 }
 // Ende-zu-Ende-Verschlüsselung (v0.12)
 (async () => { const x = await MP.seal({ tx: [{ payee: 'Geheim' }] }, 'pw'); assert.ok(x.enc === 'cp1' && !JSON.stringify(x).includes('Geheim')); assert.deepStrictEqual(await MP.unseal(x, 'pw'), { tx: [{ payee: 'Geheim' }] }); await assert.rejects(MP.unseal(x, 'falsch')); assert.deepStrictEqual(await MP.unseal({ a: 1 }, 'pw'), { a: 1 }); console.log('Verschlüsselung ok'); })();
+// Stufe 2b: Anmelde-Code getrennt vom Schlüssel
+(async () => { const a = await MP.authCode('pw'), a2 = await MP.authCode('pw'), b = await MP.authCode('anderes'); assert.strictEqual(a, a2); assert.notStrictEqual(a, b); assert.ok(/^[A-Za-z0-9_-]{43}$/.test(a), 'Code 256 Bit, URL-sicher'); assert.ok(!a.includes('pw')); const s = await MP.seal({ x: 1 }, 'pw'); assert.ok(!JSON.stringify(s).includes(a)); await assert.rejects(MP.authCode('')); console.log('Anmelde-Code ok'); })();

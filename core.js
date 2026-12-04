@@ -704,6 +704,20 @@ const MP = (() => {
     const ct = await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
     return { enc: CRYPTO_V, s: b64(sealSalt), iv: b64(iv), ct: b64(new Uint8Array(ct)) };
   }
+  // Stufe 2b: Anmelde-Code für den Server. Wird getrennt vom Schlüssel aus dem Sync-Passwort abgeleitet (eigenes festes Salz,
+  // PBKDF2-SHA-256, 600.000 Runden). Der Server bekommt nur diesen Code, nie das Passwort. Aus dem Code lässt sich der
+  // Schlüssel zum Entschlüsseln nicht berechnen (anderes Salz, Einwegfunktion).
+  const authCache = new Map();
+  async function authCode(pass) {
+    if (!pass) throw new Error('Kein Sync-Passwort');
+    if (authCache.has(pass)) return authCache.get(pass);
+    const c = globalThis.crypto.subtle;
+    const base = await c.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+    const bits = await c.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('centpilot-auth-v1'), iterations: KDF_ROUNDS }, base, 256);
+    const code = b64(new Uint8Array(bits)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    authCache.set(pass, code);
+    return code;
+  }
   async function unseal(data, pass) {
     if (!isSealed(data)) return data; // ältere, unverschlüsselte Stände weiter lesen
     const key = await deriveKey(pass, unb64(data.s));
@@ -713,7 +727,7 @@ const MP = (() => {
     } catch (e) { throw new Error('Daten lassen sich nicht entschlüsseln. Stimmt das Sync-Passwort?'); }
   }
 
-  return { kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
