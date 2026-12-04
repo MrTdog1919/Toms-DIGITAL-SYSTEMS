@@ -38,3 +38,9 @@ Quelle: `native/ios-widget/` (SwiftUI/WidgetKit, Plugin, eigener Start-Controlle
 ## Bekannte Grenzen (Stand 0.1)
 - Backup-Download (JSON) speichert in der App evtl. keine Datei. Backup weiter über die Web-Version.
 - Kein Bank verbinden (wie in `dev/`). Bankumsätze kommen über den Sync.
+
+## Automatische Updates (ab 4.12.2026)
+Nach jedem Merge in den Live-Zweig baut „Apps bauen“ neu und legt APK + IPA in die Vorabversion **app-dev**
+(https://github.com/MrTdog1919/Toms-DIGITAL-SYSTEMS/releases/tag/app-dev). Die App fragt beim Öffnen höchstens stündlich nach
+und zeigt „Neue App-Version da“. Damit Android das Update ohne Deinstallieren annimmt, braucht das Repo das Secret
+`CP_DEBUG_KEYSTORE_B64` (fester Schlüssel, liegt privat in den Projektdateien, nie ins Repo).

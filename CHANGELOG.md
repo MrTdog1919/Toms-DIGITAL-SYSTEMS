@@ -1,5 +1,15 @@
 # Änderungen
 
+## Dev (4.12.2026) – Wischen, Händler-Bericht, automatisch aktualisieren (Dev-Patch 10, noch nicht live)
+- Ruhig-Modus: 4 Karten zum Wischen (Rest bis Monatsende, diese Woche geht ab, neu von der Bank, meiste Ausgaben), Punkte zeigen die Karte
+- Tabs per Wischen links/rechts wechseln (nicht auf Karten, Listen oder Eingaben)
+- Nach unten ziehen = aktualisieren (Gerätesync + neue Bank-Umsätze, löst keinen Bankabruf aus)
+- Neue Bank-Umsätze alle 5 Minuten automatisch holen, solange die App offen ist (vorher nur beim Öffnen, höchstens alle 30 Min.)
+- Neue Bank-Umsätze tragen „neu“, Leiste „✨ n neu von der Bank“ mit „Alle gesehen“ (gemerkt nur auf diesem Gerät)
+- Umsätze: Bericht „Bei wem gebe ich am meisten aus?“ (Top 8 Händler, Anzahl, Vergleich zum Vormonat, Antippen filtert)
+- App (Android/iOS): Hinweis „Neue App-Version da“ mit Link zur neuen Datei; Freigabe „app-dev“ wird nach jedem Merge automatisch gebaut
+- Tests: tests/wisch-test.js, tests/update-test.js
+
 ## v0.17.2 (4.12.2026) – Haupt-App: Verschlüsselung Stufe 2
 - Gerätesync wird nur noch verschlüsselt geschrieben (AES-256, Schlüssel aus deinem Sync-Passwort). Der Server sieht nur unlesbare Daten
 - Neu: Kann ein Gerät den Server-Stand nicht entschlüsseln (falsches Sync-Passwort), schickt es nichts mehr zum Server und überschreibt so nie deine Daten

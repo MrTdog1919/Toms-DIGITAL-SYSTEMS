@@ -407,6 +407,25 @@ details.pfaq>summary,details.pmore>summary{cursor:pointer;min-height:44px;displa
 
 .pchips[hidden]{display:none}
 
+/* v0.18 Dev: Wisch-Karten im Ruhig-Modus, Neu von der Bank, Händler, Aktualisieren */
+.deck{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:8px 0 6px;overscroll-behavior-x:contain}
+.deck::-webkit-scrollbar{display:none}
+.deck>.calm{flex:0 0 100%;scroll-snap-align:center;scroll-snap-stop:always;margin:0;min-height:210px;display:flex;flex-direction:column;justify-content:center}
+.calm-k{font-size:15px;opacity:.75;margin:0 0 8px;text-transform:none}
+.calm-link{color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;display:inline-block;min-height:44px;line-height:44px}
+.dots{display:flex;justify-content:center;gap:8px;margin:6px 0 4px}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--mut,#94A3B8);opacity:.45}
+.dots i.on{opacity:1;background:var(--acc,#00A6E8);width:20px;border-radius:4px}
+.deck-hint{text-align:center}
+.chip.new{background:var(--soft);color:var(--accInk);border-color:var(--acc)}
+.newbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.newbar .linkbtn{min-height:44px}
+.upd-line{margin:-6px 0 12px}
+#payBox .catrow .small{display:block;text-align:left;margin-top:2px}
+.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translate(-50%,-30px);opacity:0;pointer-events:none;background:var(--steel);color:#F1F4F7;border-radius:999px;padding:8px 14px;font-size:14px;box-shadow:0 4px 16px #0003;z-index:60;transition:opacity .15s,transform .15s}
+.ptr.on{opacity:1;transform:translate(-50%,0)}
+.ptr.go{background:#00A6E8;color:#fff}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
