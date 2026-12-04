@@ -1,0 +1,346 @@
+diff --git a/app.css b/app.css
+index 888796a..5cc3459 100644
+--- a/app.css
++++ b/app.css
+@@ -330,3 +330,56 @@ h2{font-size:16px;margin:18px 0 8px}
+ .tiles.three .tile{min-height:84px}
+ .gsearch{min-height:46px;margin-bottom:10px}
+ .search{margin-bottom:10px}
++/* v0.17 Einstellungen: Gruppen, Schalter; Anzeige je Gerät (Schrift, Kontrast, Bewegung, Rot vermeiden) */
++.setgrp>summary{list-style:none;display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
++.setgrp>summary::-webkit-details-marker{display:none}
++.setgrp>summary::after{content:'›';margin-left:auto;padding-left:6px;color:var(--accInk);font-weight:700;font-size:22px;line-height:1;transition:transform .15s}
++.setgrp[open]>summary::after{transform:rotate(90deg)}
++.setgrp .gi{flex:none;width:28px;font-size:22px;text-align:center}
++.setgrp .gt{display:flex;flex-direction:column;min-width:0;flex:1}
++.setgrp .gt b{font-size:16px}
++.setgrp .gt small{font-size:14px;color:var(--mut)}
++.gb{margin-top:10px;padding-top:6px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
++.setlink{display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}
++.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;cursor:pointer}
++.setcard{padding-top:6px;padding-bottom:6px}
++.setrow .st{display:flex;flex-direction:column;min-width:0}
++.setrow .st b{font-size:16px;font-weight:600}
++.setrow .st small{font-size:14px;color:var(--mut)}
++input.sw{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:52px;height:32px;margin:0;border-radius:99px;background:var(--mut);cursor:pointer;transition:background .15s}
++input.sw::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:transform .15s}
++input.sw:checked{background:var(--acc)}
++input.sw:checked::after{transform:translateX(20px)}
++input.sw:focus-visible,.setseg input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
++fieldset.setrow{display:block;border:0;margin:0;padding:4px 0;min-width:0;cursor:default}
++fieldset.setrow legend{padding:0;margin-bottom:6px;font-size:16px;font-weight:600}
++.setseg{display:flex;gap:6px}
++.setgrp{padding-top:10px;padding-bottom:10px}
++.setseg label{flex:1;position:relative;min-width:0}
++.setseg input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
++.setseg span{display:flex;align-items:center;justify-content:center;min-height:44px;padding:6px 4px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:15px;font-weight:550;text-align:center}
++.setseg input:checked+span{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:var(--soft);color:var(--accInk);font-weight:700}
++.setrow[hidden],.setgrp[hidden],.setcard[hidden],.gb>[hidden]{display:none}
++/* Schriftgröße: ganze App größer (Abstände wachsen mit, Tippflächen bleiben ≥ 44 px) */
++html.fs-gross{--fs:1.12}html.fs-sehrgross{--fs:1.25}
++html.fs-gross body,html.fs-sehrgross body{zoom:var(--fs)}
++html.fs-gross .sheet-card,html.fs-sehrgross .sheet-card{max-height:calc(92vh / var(--fs))}
++html.fs-gross .toast,html.fs-sehrgross .toast{max-width:calc(90vw / var(--fs))}
++html.fs-gross .h1row,html.fs-sehrgross .h1row{flex-wrap:wrap}
++@media (max-width:699px){html.fs-gross .hb.s,html.fs-sehrgross .hb.s,html.fs-gross .tiles.three .tile,html.fs-sehrgross .tiles.three .tile{grid-column:span 3}html.fs-gross .tiles.three,html.fs-sehrgross .tiles.three{grid-template-columns:repeat(6,minmax(0,1fr))}}
++/* Bewegung reduzieren: Einstellung oder Systemeinstellung */
++html.wenig-bewegung *,html.wenig-bewegung *::before,html.wenig-bewegung *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
++@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
++/* Hoher Kontrast */
++html.kontrast{--mut:#2f3b49;--line:#7d8b9b;--accInk:#005b80}
++@media (prefers-color-scheme:dark){html.kontrast:not([data-theme=light]){--mut:#d5dde6;--line:#6b7d93;--accInk:#8adcfb}}
++html.kontrast[data-theme=dark]{--mut:#d5dde6;--line:#6b7d93;--accInk:#8adcfb}
++html.kontrast .card,html.kontrast .list,html.kontrast .btn.sec,html.kontrast .setseg span{border-width:2px}
++html.kontrast :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
++/* Rot vermeiden: Warnungen in ruhigem Orange („Pause“ statt Stopp) */
++html.kein-rot{--red:#B35C00}
++@media (prefers-color-scheme:dark){html.kein-rot:not([data-theme=light]){--red:#F2A541}}
++html.kein-rot[data-theme=dark]{--red:#F2A541}
++html.kein-rot .lamp.red{background:#E8873A;color:#151A22;box-shadow:0 0 0 6px #E8873A33}
++html.kein-rot .chip.bad{background:#fde9cc;color:#8a4b00}
++html.kein-rot .btn.dang{background:#F2A541;color:#151A22}
+diff --git a/app.js b/app.js
+index e61cb00..db0be9c 100644
+--- a/app.js
++++ b/app.js
+@@ -35,6 +35,7 @@ load();
+ if (S.demo) { const tok = S.sync && S.sync.token; S = MP.emptyState(); S.welcome = true; if (tok) S.sync = { token: tok }; saveLocal(); }
+ ['goals', 'corrections', 'wishlist'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
+ if (!S.deleted) S.deleted = {};
++S.settings = { ...MP.emptyState().settings, ...(S.settings || {}) }; // Migration: neue Einstellungen bekommen ihren Standardwert
+ S.settings.testDate = '';
+ // Migration: Kategorie "Umbuchung" (zählt nicht als Ein-/Ausgabe) nachrüsten
+ if (!S.categories.some(c => c.type === 'transfer')) {
+@@ -79,15 +80,39 @@ function toast(msg, undo) {
+     const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Rückgängig';
+     b.onclick = () => { t.hidden = true; undo(); }; t.append(' ', b);
+   }
+-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, undo ? 10000 : 2600); // Rückgängig 10 s sichtbar: kein Zeitdruck
+-}
++  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, undo ? (S.settings.undoSec === 20 ? 20000 : 10000) : 2600); // Rückgängig 10 s (oder 20 s, Einstellung) sichtbar: kein Zeitdruck
++}
++// ---------- Anzeige je Gerät (Schrift, Farben, Kontrast, Bewegung): eigener Speicher-Eintrag, wird nicht synchronisiert ----------
++const GER_KEY = KEY + '.geraet';
++const GER_STD = { fs: 'normal', theme: 'auto', kontrast: false, bewegung: false, keinRot: false };
++const FS_TXT = { normal: 'Normal', gross: 'Groß', sehrgross: 'Sehr groß' };
++const THEME_TXT = { auto: 'Auto', hell: 'Hell', dunkel: 'Dunkel' };
++function gerLoad() {
++  let x = {}; try { x = JSON.parse(localStorage.getItem(GER_KEY) || '{}') || {}; } catch (e) { }
++  const g = { ...GER_STD, ...(typeof x === 'object' ? x : {}) };
++  if (!FS_TXT[g.fs]) g.fs = 'normal'; if (!THEME_TXT[g.theme]) g.theme = 'auto';
++  return g;
++}
++let GER = gerLoad();
++function gerSave() { try { localStorage.setItem(GER_KEY, JSON.stringify(GER)); } catch (e) { } }
++function gerApply() {
++  const h = document.documentElement;
++  h.classList.toggle('fs-gross', GER.fs === 'gross'); h.classList.toggle('fs-sehrgross', GER.fs === 'sehrgross');
++  h.classList.toggle('kontrast', !!GER.kontrast); h.classList.toggle('wenig-bewegung', !!GER.bewegung); h.classList.toggle('kein-rot', !!GER.keinRot);
++  if (GER.theme === 'auto') delete h.dataset.theme; else h.dataset.theme = GER.theme === 'hell' ? 'light' : 'dark';
++}
++gerApply();
++// Weiches Scrollen nur, wenn Bewegung erwünscht ist (Einstellung oder Systemeinstellung „Bewegung reduzieren“)
++const scrollArt = () => GER.bewegung || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth';
+ function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
+ 
+ // ---------- Router ----------
+ const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore };
+ function route() {
+-  const [v, sub] = (location.hash.slice(1) || 'heute').split('/');
++  const [v, sub, extra] = (location.hash.slice(1) || 'heute').split('/');
+   const fn = VIEWS[v] || viewToday;
++  if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
++  if (!('startTab' in S.settings)) S.settings = { ...MP.emptyState().settings, ...S.settings };
+   if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
+   if (ERK.yes.length && MP.applyDetections(S, ERK.yes)) save();
+   C = MP.compute(S);
+@@ -366,7 +391,7 @@ function homeAct(a, arg) {
+   if (a === 'hbEdit') { ui.homeEdit = true; ui.homeSel = null; ui.homeOpen = {}; route(); window.scrollTo(0, 0); return; }
+   if (a === 'hbDone') { ui.homeEdit = false; ui.homeSel = null; route(); toast('Startseite gespeichert ✓'); return; }
+   if (a === 'hbSel') { ui.homeSel = ui.homeSel === arg ? null : arg; route(); return; }
+-  if (a === 'hbOpen') { ui.homeOpen = { ...(ui.homeOpen || {}), [arg]: true }; if (items.findIndex(i => i[0] === arg) > items.findIndex(i => i[0] === 'fold')) ui.todayMore = true; route(); const el = document.querySelector(`[data-hb="${arg}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
++  if (a === 'hbOpen') { ui.homeOpen = { ...(ui.homeOpen || {}), [arg]: true }; if (items.findIndex(i => i[0] === arg) > items.findIndex(i => i[0] === 'fold')) ui.todayMore = true; route(); const el = document.querySelector(`[data-hb="${arg}"]`); if (el) el.scrollIntoView({ behavior: scrollArt(), block: 'start' }); return; }
+   if (a === 'hbReset') { const old = { items, hidden }; homeSave(HOME_DEFAULT); ui.homeSel = null; route(); toast('Standard-Anordnung', () => { homeSave(old); route(); }); return; }
+   if (a === 'hbShow') { homeSave({ items: [...items, [arg, (HOME_DEFAULT.items.find(x => x[0] === arg) || [])[1] || 'l']], hidden: hidden.filter(h => h !== arg) }); ui.homeSel = arg; route(); return; }
+   if (at < 0) return;
+@@ -801,7 +826,12 @@ function viewHelp() {
+ // Oben auf „Heute“ und als 🔍 oben rechts auf jeder Seite. Findet Buchungen, Fixkosten/Abos, Einnahmen, Schulden, Ziele,
+ // Limits, Regeln, Notizen, Hilfe und Seiten der App. Läuft nur auf diesem Gerät (offline), schickt nichts weg.
+ const PAGES = [
+-  ['Einstellungen', '#mehr/einstellungen', '⚙️', 'startkontostand stichtag puffer ruhig runden kontostand korrektur'],
++  ['Einstellungen', '#mehr/einstellungen', '⚙️', 'startkontostand stichtag puffer ruhig runden kontostand korrektur einstellung'],
++  ['Schriftgröße', '#mehr/einstellungen/schrift', '🔠', 'schrift schriftgröße text größer lesen lupe'],
++  ['Farbschema & Kontrast', '#mehr/einstellungen/anzeige', '👀', 'farbschema dunkel hell dunkelmodus nachtmodus kontrast farben anzeige'],
++  ['Bewegung & Rot vermeiden', '#mehr/einstellungen/fokus', '🧠', 'bewegung animation reduzieren rot vermeiden ampel orange startseite start öffnen'],
++  ['Löschen & Rückgängig', '#mehr/einstellungen/hinweise', '🔔', 'löschen nachfrage bestätigung rückgängig undo sekunden hinweis'],
++  ['Firmenlogos', '#mehr/einstellungen/logos', '🔒', 'logos firmenlogo symbol duckduckgo'],
+   ['Kontostand korrigieren', '#mehr/einstellungen', '⚙️', 'kontostand stimmt nicht korrektur'],
+   ['Backup & Daten', '#mehr/daten', '💾', 'backup sichern export datenschutz neu einrichten löschen daten'],
+   ['Sync & Bankabruf', '#mehr/bank', '🔄', 'sync bank abruf passwort iphone pc gerät verbinden'],
+@@ -1128,6 +1158,107 @@ function erkAct(a, arg) {
+   if (a === 'erkNo') { ERK.no[x.sig] = Date.now(); erkSave(); route(); toast('Ausgeblendet', () => { delete ERK.no[x.sig]; erkSave(); route(); }); }
+   if (a === 'erkEdit') entSheet('recurring', -1, { name: x.name, type: x.type, cat: x.cat, amount: x.amount, interval: x.interval, first: x.first, _erk: x });
+ }
++// ---------- Einstellungen: oben das Wichtigste, darunter eingeklappte Gruppen. Jede Änderung speichert sofort. ----------
++const START_TABS = { heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick' };
++function setSwitch(name, on, title, sub, keys) {
++  return `<label class="setrow" data-k="${esc(keys)}"><span class="st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" class="sw" role="switch" name="${name}" data-set="${name}" ${on ? 'checked' : ''}></label>`;
++}
++function setSeg(name, val, opts, title, keys) {
++  return `<fieldset class="setrow segrow" data-k="${esc(keys)}"><legend>${title}</legend><div class="setseg">${Object.entries(opts).map(([k, t]) => `<label><input type="radio" name="${name}" value="${k}" data-set="${name}" ${String(val) === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>`;
++}
++function setGroup(id, icon, title, summary, keys, body) {
++  return `<details class="card setgrp" data-grp="${id}" data-k="${esc(keys)}" ${ui.setOpen && ui.setOpen[id] ? 'open' : ''}><summary><span class="gi" aria-hidden="true">${icon}</span><span class="gt"><b>${title}</b><small>${summary}</small></span></summary><div class="gb">${body}</div></details>`;
++}
++function viewSettings() {
++  const st = S.settings, g = GER, lo = logosOn(), undo = st.undoSec === 20 ? 20 : 10;
++  const moneyOpen = !st.startDate || (ui.setOpen && ui.setOpen.konto);
++  return `<h1>Einstellungen</h1>
++  <input id="setQ" class="search" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen" value="${esc(ui.setQ || '')}" autocomplete="off">
++  <p id="setNone" class="empty card" hidden>Nichts gefunden. Probier ein anderes Wort.</p>
++  <details class="card setgrp set-main" data-grp="konto" data-k="kontostand stichtag startkontostand puffer sicherheitspuffer start geld" ${moneyOpen ? 'open' : ''}>
++    <summary><span class="gi" aria-hidden="true">🏦</span><span class="gt"><b>Kontostand & Puffer</b><small>${st.startDate ? `${esc(fm0(st.startBalance))} am ${dDE(st.startDate)} · Puffer ${esc(fm0(st.buffer))}` : 'Noch nicht eingerichtet'}</small></span></summary>
++    <form id="setForm" class="gb">
++      <label class="f"><span>Kontostand am Stichtag (€)</span><input name="startBalance" inputmode="decimal" value="${esc(String(st.startBalance).replace('.', ','))}"><small>Wie viel war an diesem Tag auf dem Konto?</small></label>
++      <label class="f"><span>Stichtag</span><input type="date" name="startDate" value="${esc(st.startDate)}"><small>Ab diesem Tag zählen Umsätze.</small></label>
++      <label class="f"><span>Sicherheitspuffer (€)</span><input name="buffer" inputmode="decimal" value="${esc(String(st.buffer).replace('.', ','))}"><small>Darunter wird die Ampel gelb.</small></label>
++      <button class="btn full">Speichern</button>
++    </form>
++  </details>
++  <div class="card setcard">${setSwitch('calm', st.calm, '🌙 Ruhig-Modus', '„Heute“ zeigt nur einen Satz.', 'ruhig modus ruhe einfach weniger fokus')}</div>
++  <div class="card setcard">${setSeg('fs', g.fs, FS_TXT, '🔠 Schriftgröße', 'schrift schriftgröße text größer lesen groß anzeige')}</div>
++  ${setGroup('anzeige', '👀', 'Anzeige', `${THEME_TXT[g.theme]} · Kontrast ${g.kontrast ? 'hoch' : 'normal'}`, 'anzeige farben aussehen',
++    setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben')
++    + setSwitch('kontrast', g.kontrast, 'Hoher Kontrast', 'Dunklere Schrift, klarere Ränder.', 'kontrast hoher sehen lesen')
++    + `<div data-k="zurücksetzen standard reset anzeige schrift farben"><button type="button" class="btn sec full" data-act="gerReset">Anzeige auf Standard zurücksetzen</button><p class="note">Schrift, Farben, Kontrast, Bewegung und Rot. Gilt für dieses Gerät.</p></div>`)}
++  ${setGroup('fokus', '🧠', 'Fokus & Ruhe', `Start: ${START_TABS[st.startTab] || 'Heute'} · ${g.bewegung ? 'wenig Bewegung' : 'mit Bewegung'}${g.keinRot ? ' · ohne Rot' : ''}`, 'fokus ruhe adhs konzentration',
++    setSeg('startTab', START_TABS[st.startTab] ? st.startTab : 'heute', START_TABS, 'Beim Öffnen starten mit', 'startseite start öffnen tab beginnen heute umsätze ausblick')
++    + setSwitch('bewegung', g.bewegung, 'Bewegung reduzieren', 'Keine Animationen. Gilt für dieses Gerät.', 'bewegung animation reduzieren wackeln übergang')
++    + setSwitch('keinRot', g.keinRot, 'Rot vermeiden', 'Warnungen in ruhigem Orange statt Rot.', 'rot vermeiden ampel orange farbe warnung stress'))}
++  ${setGroup('hinweise', '🔔', 'Hinweise & Rückgängig', `Rückgängig ${undo} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
++    setSeg('undoSec', undo, { 10: '10 Sekunden', 20: '20 Sekunden' }, '„Rückgängig“ zeigen für', 'rückgängig undo sekunden zeit dauer')
++    + setSwitch('confirmDel', st.confirmDel !== false, 'Vor dem Löschen nachfragen', '„Wirklich löschen?“ als zweiter Tipp.', 'löschen nachfrage bestätigung sicher fragen'))}
++  ${setGroup('geld', '💶', 'Geld & Budget', `${st.round ? 'Ganze Euro' : 'Mit Cent'} · Korrektur`, 'geld budget euro betrag',
++    setSwitch('round', st.round, 'Beträge runden', 'Ganze Euro statt Cent.', 'runden beträge cent euro ganze')
++    + `<form id="corrForm" data-k="kontostand stimmt nicht korrektur korrigieren abgleich echter"><label class="f"><span>Kontostand stimmt nicht? Echter Stand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>Die Differenz wird als Korrektur gebucht.</small></label>
++      <button class="btn sec full">Korrigieren</button></form>
++    <a class="btn sec full setlink" href="#mehr/categories" data-k="kategorien limits budget töpfe">Kategorien & Limits ›</a>`)}
++  ${setGroup('daten', '🔒', 'Datenschutz & Gerät', `Logos ${lo ? 'an' : 'aus'} · Backup, Sync`, 'datenschutz gerät privat sicherheit',
++    setSwitch('logos', lo, 'Firmenlogos', 'Fragt nur die Webadresse (z. B. netflix.com) bei DuckDuckGo ab, nie Beträge. Gilt für dieses Gerät.', 'logos firmenlogo symbol duckduckgo internet')
++    + `<a class="btn sec full setlink" href="#mehr/daten" data-k="backup daten sichern export neu">Backup & Daten ›</a>
++    <a class="btn sec full setlink" href="#mehr/bank" data-k="sync bank passwort iphone pc gerät">Sync & Bankabruf ›</a>`)}`;
++}
++// Suche in den Einstellungen: blendet Unpassendes aus und klappt passende Gruppen auf (nur auf dem Gerät)
++function setFilter() {
++  const terms = (ui.setQ || '').toLowerCase().split(/\s+/).filter(x => x.length >= 2);
++  const hay = el => ((el.dataset.k || '') + ' ' + el.textContent).toLowerCase();
++  let any = false;
++  $('#view').querySelectorAll('.setgrp, .setcard').forEach(box => {
++    const rows = [...box.querySelectorAll(':scope > .gb > *, :scope > .setrow')];
++    const head = box.querySelector(':scope > summary .gt b, :scope > .setrow');
++    if (!terms.length) {
++      box.hidden = false; rows.forEach(r => { r.hidden = false; });
++      if (box.tagName === 'DETAILS') box.open = !!(ui.setOpen && ui.setOpen[box.dataset.grp]) || (box.dataset.grp === 'konto' && !S.settings.startDate);
++      any = true; return;
++    }
++    const headHit = !!head && terms.every(t => ((box.dataset.k || '') + ' ' + head.textContent).toLowerCase().includes(t));
++    let n = 0; rows.forEach(r => { r.hidden = !(headHit || terms.every(t => hay(r).includes(t))); if (!r.hidden) n++; });
++    box.hidden = !(headHit || n); if (!box.hidden) any = true;
++    if (box.tagName === 'DETAILS' && !box.hidden) box.open = true;
++  });
++  $('#setNone').hidden = any;
++}
++function setChange(inp) {
++  const k = inp.dataset.set, v = inp.type === 'checkbox' ? inp.checked : inp.value;
++  if (k in GER_STD) { GER[k] = typeof GER_STD[k] === 'boolean' ? !!v : v; gerSave(); gerApply(); }
++  else if (k === 'logos') { try { localStorage.setItem(LOGO_KEY, v ? 'an' : 'aus'); } catch (e) { } }
++  else {
++    S.settings[k] = k === 'undoSec' ? +v : v;
++    if (k === 'calm') { S.settings.viewChosen = true; ui.showAll = false; }
++    save();
++  }
++  route();
++  const n = $('#view').querySelector(`[data-set="${k}"]${inp.type === 'radio' ? `[value="${v}"]` : ''}`);
++  if (n) n.focus({ preventScroll: true });
++  toast('Gespeichert ✓');
++}
++function bindSettings() {
++  const view = $('#view'), q = $('#setQ');
++  q.oninput = () => { ui.setQ = q.value; setFilter(); };
++  setFilter();
++  view.querySelectorAll('details.setgrp').forEach(d => { d.ontoggle = () => { if (!(ui.setQ || '').trim()) ui.setOpen = { ...(ui.setOpen || {}), [d.dataset.grp]: d.open }; }; });
++  view.querySelectorAll('[data-set]').forEach(inp => { inp.onchange = () => setChange(inp); });
++  $('#setForm').onsubmit = e => {
++    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
++    S.settings = { ...S.settings, startBalance: num(f.startBalance), startDate: f.startDate || '', buffer: num(f.buffer), testDate: '' };
++    ui.setOpen = { ...(ui.setOpen || {}), konto: false };
++    refresh(); toast('Gespeichert ✓');
++  };
++  $('#corrForm').onsubmit = e => {
++    e.preventDefault(); const real = new FormData(e.target).get('real'); if (!real) return;
++    const diff = MP.round2(num(real) - C.M.close); if (!diff) { toast('Stimmt schon.'); return; }
++    S.corrections.push({ id: MP.uid(), month: C.now, amount: diff, note: 'Abgleich Kontostand' }); refresh(); toast(`Korrektur ${fm(diff)} gebucht`);
++  };
++}
+ function viewMore(sub) {
+   if (sub && ENT[sub]) {
+     const E = ENT[sub], arr = S[sub];
+@@ -1139,25 +1270,7 @@ function viewMore(sub) {
+   if (sub === 'erfolge') return viewErfolge();
+   if (sub === 'hilfe') return viewHelp();
+   if (sub === 'wissen') return viewWissen();
+-  if (sub === 'einstellungen') {
+-    const st = S.settings;
+-    return `<h1>Einstellungen</h1>
+-    <form id="setForm" class="card">
+-      <label class="f"><span>Kontostand am Stichtag (€)</span><input name="startBalance" inputmode="decimal" value="${esc(String(st.startBalance).replace('.', ','))}"><small>Wie viel war am Stichtag auf dem Konto?</small></label>
+-      <label class="f"><span>Stichtag</span><input type="date" name="startDate" value="${esc(st.startDate)}"><small>Ab diesem Tag zählen Umsätze für den Kontostand.</small></label>
+-      <label class="f"><span>Sicherheitspuffer (€)</span><input name="buffer" inputmode="decimal" value="${esc(String(st.buffer).replace('.', ','))}"><small>Darunter springt die Ampel auf Gelb.</small></label>
+-      <label class="f check"><input type="checkbox" name="calm" ${st.calm ? 'checked' : ''}> <span>Ruhig-Modus: „Heute“ zeigt nur einen Satz</span></label>
+-      <label class="f check"><input type="checkbox" name="round" ${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>
+-      <button class="btn full">Speichern</button>
+-    </form>
+-    <div class="card"><b>Firmenlogos</b><p class="small mut" style="margin:4px 0 8px">Zeigt bei Netflix, Amazon & Co. das echte Logo. Dafür fragt die App nur die Webadresse der Firma (z. B. netflix.com) bei DuckDuckGo ab, nie Beträge. Jedes Logo wird nur einmal geladen und dann auf dem Gerät gespeichert. Gilt für dieses Gerät.</p>
+-      <button type="button" class="btn sec full" data-act="logos">${logosOn() ? 'Logos ausschalten (nur Buchstaben, offline)' : 'Logos einschalten'}</button></div>
+-    <h2>Kontostand stimmt nicht?</h2>
+-    <form id="corrForm" class="card">
+-      <label class="f"><span>Echter Kontostand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>CentPilot bucht die Differenz als Korrektur in diesen Monat.</small></label>
+-      <button class="btn sec full">Korrigieren</button>
+-    </form>`;
+-  }
++  if (sub === 'einstellungen') return viewSettings();
+   if (sub === 'bank') {
+     const sy = S.sync || {};
+     const st = S.syncStatus || [];
+@@ -1353,7 +1466,7 @@ function txSheet(t) {
+     };
+     const del = root.querySelector('[data-del]');
+     if (del) del.onclick = () => {
+-      if (del.dataset.sure) { const gone = S.tx.find(x => x.id === t.id); S.tx = S.tx.filter(x => x.id !== t.id); tomb(t.id); closeSheet(); refresh(); toast('Gelöscht', () => { untomb(gone.id); S.tx.push({ ...gone, mt: Date.now() }); refresh(); toast('Wiederhergestellt ✓'); }); }
++      if (del.dataset.sure || S.settings.confirmDel === false) { const gone = S.tx.find(x => x.id === t.id); S.tx = S.tx.filter(x => x.id !== t.id); tomb(t.id); closeSheet(); refresh(); toast('Gelöscht', () => { untomb(gone.id); S.tx.push({ ...gone, mt: Date.now() }); refresh(); toast('Wiederhergestellt ✓'); }); }
+       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
+     };
+   };
+@@ -1412,7 +1525,7 @@ function entSheet(kind, idx, preset) {
+     if (kb) kb.onclick = () => { closeSheet(); kuendSheet(idx); };
+     const del = root.querySelector('[data-del]');
+     if (del) del.onclick = () => {
+-      if (del.dataset.sure) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); if (kind === 'recurring') erkForget(gone); closeSheet(); refresh(); toast('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
++      if (del.dataset.sure || S.settings.confirmDel === false) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); if (kind === 'recurring') erkForget(gone); closeSheet(); refresh(); toast('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
+       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
+     };
+     const up = root.querySelector('[data-up]');
+@@ -1441,8 +1554,9 @@ function bind(v, sub) {
+     if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit', 'todoJump'].includes(a)) e.preventDefault();
+     if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
+     if (a === 'search') { searchSheet(); return; }
++    if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
+     if (a === 'logos') { try { localStorage.setItem(LOGO_KEY, logosOn() ? 'aus' : 'an'); } catch (e) { } route(); toast(logosOn() ? 'Logos an' : 'Logos aus'); return; }
+-    if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
++    if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: scrollArt(), block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
+     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
+     if (a.startsWith('erk')) { erkAct(a, arg); return; }
+     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
+@@ -1522,18 +1636,7 @@ function bind(v, sub) {
+     const hq = $('#helpQ'); hq.oninput = () => { ui.hq = hq.value; const pos = hq.selectionStart; route(); const n = $('#helpQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } };
+   }
+   if (v === 'mehr' && sub === 'wissen') wBind();
+-  if (v === 'mehr' && sub === 'einstellungen') {
+-    $('#setForm').onsubmit = e => {
+-      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+-      S.settings = { ...S.settings, startBalance: num(f.startBalance), startDate: f.startDate || '', buffer: num(f.buffer), testDate: '', calm: f.calm === 'on', round: f.round === 'on', viewChosen: true };
+-      refresh(); toast('Gespeichert ✓');
+-    };
+-    $('#corrForm').onsubmit = e => {
+-      e.preventDefault(); const real = new FormData(e.target).get('real'); if (!real) return;
+-      const diff = MP.round2(num(real) - C.M.close); if (!diff) { toast('Stimmt schon.'); return; }
+-      S.corrections.push({ id: MP.uid(), month: C.now, amount: diff, note: 'Abgleich Kontostand' }); refresh(); toast(`Korrektur ${fm(diff)} gebucht`);
+-    };
+-  }
++  if (v === 'mehr' && sub === 'einstellungen') bindSettings();
+   if (v === 'mehr' && sub === 'bank') {
+     $('#tokForm').onsubmit = async e => { e.preventDefault(); S.sync = { ...(S.sync || {}), token: new FormData(e.target).get('token').trim() }; saveLocal(); await syncStatus(true); await pollCloud(true); route(); toast('Gespeichert ✓'); };
+     const q = $('#bankQ');
+@@ -1736,6 +1839,8 @@ function setupSheet() {
+   });
+ }
+ 
++// Einstellung „Beim Öffnen starten mit“: nur beim frischen Öffnen, nicht beim Neuladen einer Seite
++if (!history.state && !S.welcome && ['', '#heute'].includes(location.hash) && START_TABS[S.settings.startTab] && S.settings.startTab !== 'heute') history.replaceState({ mp: 0 }, '', '#' + S.settings.startTab);
+ route();
+ if (S.welcome) welcome();
+ boot();
+diff --git a/core.js b/core.js
+index af6cc44..8bfa8f7 100644
+--- a/core.js
++++ b/core.js
+@@ -67,7 +67,8 @@ const MP = (() => {
+   function emptyState() {
+     return {
+       version: 1,
+-      settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '' },
++      // calm/round/confirmDel/undoSec/startTab: Einstellungen (Mehr → Einstellungen). Alte Stände ohne diese Felder bekommen die Standardwerte.
++      settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '', calm: false, round: false, confirmDel: true, undoSec: 10, startTab: 'heute' },
+       categories: CATS.map(c => ({ ...c })),
+       rules: RULES.map(r => ({ ...r })),
+       recurring: [], incomes: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], deleted: {},
