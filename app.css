@@ -44,7 +44,7 @@ p{margin:0 0 10px}
 .li:first-child{border-top:0}
 .li .main{flex:1;min-width:0}
 .li .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:550}
-.li .s{display:block;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .s{display:block;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .amt{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
 .amt.pos{color:var(--green)}
 .chip{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--accInk);white-space:nowrap}
@@ -52,7 +52,7 @@ p{margin:0 0 10px}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--acc)}
 .dot.warn{background:#F2B705}.dot.bad{background:var(--red)}.dot.ok{background:var(--green)}
 .empty{padding:18px 14px;color:var(--mut)}
-.day{font-size:13px;color:var(--mut);margin:16px 4px 6px;font-weight:600}
+.day{font-size:14px;color:var(--mut);margin:16px 4px 6px;font-weight:600}
 /* Töpfe */
 .pot{padding:12px 14px;border-top:1px solid var(--line)}
 .pot:first-child{border-top:0}
@@ -92,7 +92,7 @@ table.prev td,table.prev th{padding:6px 8px;border-bottom:1px solid var(--line);
 .drop input{display:none}
 /* Tab-Leiste */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + var(--safeB)) max(8px,env(safe-area-inset-left,0px))}
-.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--mut);text-decoration:none;padding:4px 0}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;color:var(--mut);text-decoration:none;padding:4px 0}
 .tabs a.on{color:var(--accInk);font-weight:650}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tabs a svg circle{fill:currentColor;stroke:none}
@@ -116,7 +116,7 @@ table.prev td,table.prev th{padding:6px 8px;border-bottom:1px solid var(--line);
 .catrow .bar{display:block}
 .catrow.on .h{color:var(--accInk);font-weight:650}
 details.card summary{cursor:pointer;list-style-position:inside}
-.linkbtn{background:none;border:0;color:var(--accInk);cursor:pointer;padding:4px;font-size:13px;text-decoration:underline}
+.linkbtn{background:none;border:0;color:var(--accInk);cursor:pointer;padding:4px;font-size:14px;min-height:44px;text-decoration:underline}
 /* v0.8: Ruhig-Modus, Stimmung, Erfolge, Schnell-Eingabe */
 .h1row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .pill{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 12px;font-size:14px;cursor:pointer;margin-top:4px;min-height:36px}
@@ -406,3 +406,22 @@ details.pfaq>summary,details.pmore>summary{cursor:pointer;min-height:44px;displa
 .pnote{margin-top:14px}
 
 .pchips[hidden]{display:none}
+
+/* v0.18 Dev: Wisch-Karten im Ruhig-Modus, Neu von der Bank, Händler, Aktualisieren */
+.deck{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:8px 0 6px;overscroll-behavior-x:contain}
+.deck::-webkit-scrollbar{display:none}
+.deck>.calm{flex:0 0 100%;scroll-snap-align:center;scroll-snap-stop:always;margin:0;min-height:210px;display:flex;flex-direction:column;justify-content:center}
+.calm-k{font-size:15px;opacity:.75;margin:0 0 8px;text-transform:none}
+.calm-link{color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;display:inline-block;min-height:44px;line-height:44px}
+.dots{display:flex;justify-content:center;gap:8px;margin:6px 0 4px}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--mut,#94A3B8);opacity:.45}
+.dots i.on{opacity:1;background:var(--acc,#00A6E8);width:20px;border-radius:4px}
+.deck-hint{text-align:center}
+.chip.new{background:var(--soft);color:var(--accInk);border-color:var(--acc)}
+.newbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.newbar .linkbtn{min-height:44px}
+.upd-line{margin:-6px 0 12px}
+#payBox .catrow .small{display:block;text-align:left;margin-top:2px}
+.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translate(-50%,-30px);opacity:0;pointer-events:none;background:var(--steel);color:#F1F4F7;border-radius:999px;padding:8px 14px;font-size:14px;box-shadow:0 4px 16px #0003;z-index:60;transition:opacity .15s,transform .15s}
+.ptr.on{opacity:1;transform:translate(-50%,0)}
+.ptr.go{background:#00A6E8;color:#fff}

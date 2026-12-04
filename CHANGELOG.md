@@ -1,5 +1,11 @@
 # Änderungen
 
+## v0.17.3 (4.12.2026) – Haupt-App
+- Wisch-Karten im Ruhig-Modus (Dev-Patch 10): Karten per Wischen durchblättern, Nach-unten-Ziehen holt neue Umsätze
+- Neu von der Bank, Händler-Bericht, Aktualisieren mit App-Update-Hinweis
+- Design-Feinschliff: Mindestschrift 14 px bei Untertiteln, Tages-Überschriften, Link-Knöpfen; 44 px Tippfläche; Tab-Beschriftung 13 px
+- Tests: Ruhig-Modus-Test prüft jetzt die Taste „Alles anzeigen“ im neuen Aufbau
+
 ## Dev (4.12.2026) – Wischen, Händler-Bericht, automatisch aktualisieren (Dev-Patch 10, noch nicht live)
 - Ruhig-Modus: 4 Karten zum Wischen (Rest bis Monatsende, diese Woche geht ab, neu von der Bank, meiste Ausgaben), Punkte zeigen die Karte
 - Tabs per Wischen links/rechts wechseln (nicht auf Karten, Listen oder Eingaben)
