@@ -155,18 +155,9 @@ index ff3dbc5..5941cb7 100644
      if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
      if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
 diff --git a/core.js b/core.js
-index 9a21221..a3b818f 100644
+index 9a21221..e73f7b5 100644
 --- a/core.js
 +++ b/core.js
-@@ -78,7 +78,7 @@ const MP = (() => {
-     const s = emptyState();
-     s.settings = { startBalance: 700, startDate: '2026-10-01', buffer: 150, testDate: '2026-11-15' };
-     s.recurring = [
--      ['Miete', 'Fixkosten', 'Wohnen', 750, 1, '2026-01-01'], ['Strom', 'Fixkosten', 'Energie', 85, 1, '2026-01-28'],
-+      ['', 'Fixkosten', 'Wohnen', 750, 1, '2026-01-01'], ['Strom', 'Fixkosten', 'Energie', 85, 1, '2026-01-28'],
-       ['Handyvertrag', 'Fixkosten', 'Kommunikation', 20, 1, '2026-03-15'], ['Kfz-Versicherung', 'Fixkosten', 'Versicherung', 120, 3, '2026-01-01'],
-       ['Netflix', 'Abo', 'Streaming & Abos', 13.99, 1, '2026-02-05'], ['Amazon Prime', 'Abo', 'Streaming & Abos', 89.9, 12, '2026-07-10'],
-       ['Fitnessstudio', 'Abo', 'Fitness', 29.9, 1, '2026-03-01', '2026-09-30'],
 @@ -315,6 +315,163 @@ const MP = (() => {
      };
    }
@@ -189,7 +180,7 @@ index 9a21221..a3b818f 100644
 +    [/patreon/, 'Patreon', 'Abo', 'Streaming & Abos'], [/fitness|mcfit|gym|clever ?fit|urban ?sports/, 'Fitnessstudio', 'Abo', 'Fitness'],
 +    [/deutschlandticket|d-ticket/, 'Deutschlandticket', 'Abo', 'Mobilität'],
 +    [/beitragsservice|rundfunk/, 'Rundfunkbeitrag', 'Fixkosten', 'Wohnen'],
-+    [/miete|hausverwaltung|wohnungsbau|hausgeld/, 'Miete', 'Fixkosten', 'Wohnen'],
++    [/miete|hausverwaltung|wohnungsbau|hausgeld/, '', 'Fixkosten', 'Wohnen'],
 +    [/strom|stadtwerke|vattenfall|eon\b|e\.on|enbw|gasag|abschlag/, '', 'Fixkosten', 'Energie'],
 +    [/telekom|vodafone|o2|telefonica|1&1|congstar|mobilfunk|internet|dsl/, '', 'Fixkosten', 'Kommunikation'],
 +    [/versicherung|allianz|huk|ergo|axa|devk|r\+v|krankenkasse/, '', 'Fixkosten', 'Versicherung'],
