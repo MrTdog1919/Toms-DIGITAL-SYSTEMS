@@ -53,6 +53,7 @@ jobs:
           node tests/home-test.js $U centpilot.dev.v1
           node tests/erkennung-test.js $U centpilot.dev.v1
           node tests/wissen-test.js $U centpilot.dev.v1
+          node tests/suche-test.js $U centpilot.dev.v1
       - name: App-Widget-Brücke
         run: |
           node tools/build-native.mjs

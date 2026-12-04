@@ -41,7 +41,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Mehr als Kacheln
   await p.click('.tabs a[data-v=mehr]'); await p.waitForTimeout(300);
-  const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length; // Dev-Funktion „Wissen“ bringt eine Kachel mehr
+  const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length // Dev-Funktion „Wissen“ bringt eine Kachel mehr
+    - ((await p.$$('#searchBtn')).length && !(await p.$$('.tiles .tile[href="#ausblick"]')).length ? 1 : 0); // Dev: doppelte Ausblick-Kachel entfernt (Tab unten)
   ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);
   ok(await p.isVisible('.tile[href="#import"]'), 'Import über Mehr erreichbar');
   await p.click('.tile[href="#import"]'); await p.waitForTimeout(300);
