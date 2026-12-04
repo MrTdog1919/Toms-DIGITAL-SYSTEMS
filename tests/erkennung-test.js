@@ -17,6 +17,7 @@ function sample() {
   add('2026-09-22', 'REWE Markt GmbH', 'Kartenzahlung', -38.1);                // Einkauf: kein Abo
   add('2025-11-28', 'Muster Haftpflicht AG', 'Beitrag 2026', -64.2); add('2026-11-27', 'Muster Haftpflicht AG', 'Beitrag 2027', -66.9); // jährlich, Preis leicht erhöht
   add('2026-11-14', 'FunkNetz Mobil GmbH', 'Rechnung 11/2026', -20);           // gehört zu angelegtem „Handyvertrag“
+  add('2026-09-03', 'Lesezirkel Muster', 'Kd 12345678 DE89 3704 0044 0532 0130 00', -9.9); add('2026-11-20', 'Lesezirkel Muster', 'Lieferung', -9.9); // unregelmäßig → Fall für die KI
   add('2026-03-05', 'Altabo Beispiel', 'Monatsabo', -7.99); add('2026-04-05', 'Altabo Beispiel', 'Monatsabo', -7.99); // längst beendet
   s.settings.testDate = '2026-11-30';
   return s;
@@ -72,6 +73,21 @@ ok(MP.detectRecurring(MP.emptyState()).length === 0, 'Leerer Stand: keine Vorsch
 const e = MP.emptyState(); ['2026-09-01', '2026-10-01', '2026-11-01'].forEach((d, i) => e.tx.push({ id: 'g' + i, date: d, payee: 'Arbeitgeber Muster', purpose: 'GEHALT', amount: 2000 }));
 ok(MP.detectRecurring(e, '2026-11-15').length === 0, 'Gehalt (Einnahme) ist kein Abo');
 
+// 7) KI-Hilfe: nur unklare Gruppen, Nummern maskiert, Antwort wird normaler Vorschlag
+{
+  const k = sample();
+  const sg = MP.detectRecurring(k, '2026-11-30');
+  const cand = MP.kiCandidates(k, '2026-11-30', sg);
+  const lz = cand.find(g => g.id === 'lesezirkel muster');
+  ok(lz && !cand.some(g => sg.some(x => x.key === g.id)), 'KI bekommt nur Gruppen, die die Regeln nicht schon erkannt haben');
+  const first = MP.kiCandidates(k, '2026-11-30', [], {}).find(g => g.id === 'lesezirkel muster');
+  ok(first && !/\d{4}/.test(JSON.stringify(cand.map(({ txIds, dates, ...g }) => g))), 'Lange Nummern (Kundennr., IBAN) werden nicht gesendet');
+  const ks = MP.kiToSuggestion(k, lz, { recurring: true, type: 'Abo', name: 'Lesezirkel', cat: 'Freizeit', interval: 1, confidence: 82, reason: 'Zeitschriften-Abo' });
+  ok(ks && ks.kind === 'neu' && ks.source === 'ki' && ks.cat === 'Freizeit' && ks.txIds.length === 2 && ks.level === 'sicher', 'KI-Antwort → Vorschlag mit Übernehmen/Nein');
+  ok(!MP.kiToSuggestion(k, lz, { recurring: false, type: 'Keins', confidence: 90 }) && !MP.kiToSuggestion(k, lz, { recurring: true, type: 'Abo', confidence: 40 }), 'Kein Abo oder unsicher → kein Vorschlag');
+  ok(MP.kiToSuggestion(k, lz, { recurring: true, type: 'Abo', name: 'X', cat: 'Gibtsnicht', interval: 7, confidence: 90 }).cat === 'Streaming & Abos', 'Unbekannte Kategorie/Intervall der KI werden abgefangen');
+}
+
 (async () => {
   const url = process.argv[2];
   if (url) {
@@ -79,6 +95,13 @@ ok(MP.detectRecurring(e, '2026-11-15').length === 0, 'Gehalt (Einnahme) ist kein
     const { chromium, devices } = require('playwright');
     const b = await chromium.launch();
     const ctx = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+    let kiCalls = 0, kiBody = null;
+    await ctx.route('**/functions/v1/ki-erkennung', async r => {
+      kiCalls++; kiBody = JSON.parse(r.request().postData() || '{}');
+      const ids = (kiBody.groups || []).map(g => g.id);
+      await r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, results: ids.map(id => id === 'lesezirkel muster' ? { id, recurring: true, type: 'Abo', name: 'Lesezirkel', cat: 'Freizeit', interval: 1, confidence: 85, reason: 'Zeitschriften-Abo' } : { id, recurring: false, type: 'Keins', name: '', cat: '', interval: 0, confidence: 90, reason: 'Einkauf' }) }) });
+    });
+    await ctx.route('**/functions/v1/mp-sync/**', r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true,"version":0,"data":null,"tx":[],"banks":[]}' }));
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', x => errs.push(x.message));
     await p.goto(url); await p.waitForTimeout(300);
     const st = sample(); st.demo = false; st.welcome = false; st.betaOk = true; st.settings.viewChosen = true;
@@ -109,6 +132,23 @@ ok(MP.detectRecurring(e, '2026-11-15').length === 0, 'Gehalt (Einnahme) ist kein
     if (all) { await all.click(); await p.waitForTimeout(400); }
     v = await p.innerText('#view');
     ok(!v.includes('Zuordnen: Handyvertrag'), 'Alle sicheren übernehmen');
+    // KI-Hilfe: ohne Sync-Passwort kein Knopf; mit: erst Nachfrage, dann Vorschlag mit KI-Zeichen
+    ok(!(await p.$('[data-act=erkKiAsk]')), 'Ohne Sync-Passwort kein KI-Knopf');
+    await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.sync = { token: 'test-token', lastPull: Date.now() }; s.cloudVer = 1; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+    await p.reload(); await p.waitForTimeout(600);
+    await p.evaluate(() => { location.hash = '#heute'; }); await p.waitForTimeout(200);
+    await p.evaluate(() => { location.hash = '#mehr/recurring'; }); await p.waitForTimeout(500);
+    await p.click('[data-act=erkKiAsk]'); await p.waitForTimeout(200);
+    ok((await p.innerText('#view')).includes('keine IBAN') && kiCalls === 0, 'Erst Nachfrage mit Datenschutz-Hinweis, noch nichts gesendet');
+    await p.click('[data-act=erkKiGo]'); await p.waitForTimeout(800);
+    ok(kiCalls === 1 && kiBody.groups.some(g => g.id === 'lesezirkel muster') && !JSON.stringify(kiBody).includes('txIds') && !/\d{5}/.test(JSON.stringify(kiBody.groups.map(g => g.payee + g.purpose))), 'Sendet nur unklare Gruppen, ohne IDs und lange Nummern');
+    v = await p.innerText('#view');
+    ok(v.includes('Lesezirkel') && v.includes('KI'), 'KI-Vorschlag erscheint mit KI-Zeichen');
+    await p.click('.li.erk:has-text("Lesezirkel") [data-act=erkYes]'); await p.waitForTimeout(400);
+    const s4 = await p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
+    ok(s4.recurring.some(x => x.name === 'Lesezirkel') && s4.tx.filter(t => t.ownRef === 'Lesezirkel').length === 2, 'KI-Vorschlag übernehmen legt Abo an');
+    await p.click('[data-act=erkKiAsk]'); await p.waitForTimeout(200); await p.click('[data-act=erkKiGo]'); await p.waitForTimeout(600);
+    ok(kiCalls === 1 || !kiBody.groups.some(g => /rewe/.test(g.id)), '„Kein Abo“-Antworten werden nicht erneut gesendet');
     ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
     await b.close();
   }

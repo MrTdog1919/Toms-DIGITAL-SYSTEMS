@@ -68,7 +68,7 @@ let C;
 // no = abgelehnte Vorschläge, yes = bestätigte Merkmale (künftige Buchungen werden automatisch zugeordnet).
 // Hinweis für Live: diese Liste in S verschieben, damit sie zwischen Geräten mitsynchronisiert wird.
 const ERK_KEY = KEY + '.erkennung';
-function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) || '{}') || {}; return { no: x.no || {}, yes: Array.isArray(x.yes) ? x.yes : [] }; } catch (e) { return { no: {}, yes: [] }; } }
+function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) || '{}') || {}; return { no: x.no || {}, yes: Array.isArray(x.yes) ? x.yes : [], ki: x.ki || {} }; } catch (e) { return { no: {}, yes: [], ki: {} }; } }
 const ERK = erkLoad();
 function erkSave() { try { localStorage.setItem(ERK_KEY, JSON.stringify(ERK)); } catch (e) { } }
 let SUG = [];
@@ -91,7 +91,12 @@ function route() {
   if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
   if (ERK.yes.length && MP.applyDetections(S, ERK.yes)) save();
   C = MP.compute(S);
-  try { SUG = MP.detectRecurring(S, C.now, ERK.no); } catch (e) { console.error(e); SUG = []; }
+  try {
+    SUG = MP.detectRecurring(S, C.now, ERK.no);
+    // KI-Vorschläge (falls schon einmal abgefragt): nur solange die Buchungen noch nicht zugeordnet sind
+    const open = id => { const t = S.tx.find(y => y.id === id); return t && !t.ownRef; };
+    SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
+  } catch (e) { console.error(e); SUG = []; }
   $('#demoTag').hidden = !S.demo;
   const tabOf = { import: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
@@ -797,20 +802,52 @@ function aboSummary() {
   <p class="note" style="margin:-4px 0 12px">${abos.length} laufende ${abos.length === 1 ? 'Abo' : 'Abos'}. Tippe auf einen Eintrag → <b>Kündigen</b>, dann schreibt CentPilot die Kündigung für dich.</p>`;
 }
 function erkBox() {
-  if (!SUG.length) return S.tx.length ? '<p class="note erk-none">🤖 Erkennung: gerade keine neuen Abos oder Fixkosten in deinen Umsätzen gefunden.</p>' : '';
+  if (!SUG.length) return S.tx.length ? '<p class="note erk-none">🤖 Erkennung: gerade keine neuen Abos oder Fixkosten in deinen Umsätzen gefunden.</p>' + kiBox() : '';
   const sure = SUG.filter(x => x.kind === 'zuordnen' || x.level === 'sicher');
   const row = x => {
     const z = x.kind === 'zuordnen';
     return `<div class="li erk" data-sig="${esc(x.sig)}"><span class="main"><span class="t">${esc(z ? 'Zuordnen: ' + x.name : x.name)}</span>
       <span class="s">${esc(z ? x.reason : `${x.type} · ${MP.IV_TXT[x.interval]} · ${x.cat}`)}</span>${z ? '' : `<span class="s">${esc(x.reason)}</span>`}
-      <span class="chip ${z || x.level === 'sicher' ? '' : 'warn'}">${z ? 'passt' : x.level === 'sicher' ? 'ziemlich sicher' : 'wahrscheinlich'}</span>
+      <span class="chip ${z || x.level === 'sicher' ? '' : 'warn'}">${z ? 'passt' : x.level === 'sicher' ? 'ziemlich sicher' : 'wahrscheinlich'}</span>${x.source === 'ki' ? ' <span class="chip">🤖 KI</span>' : ''}
       <span class="erk-acts"><button type="button" class="btn" data-act="erkYes" data-arg="${esc(x.sig)}">Übernehmen</button>${z ? '' : `<button type="button" class="btn sec" data-act="erkEdit" data-arg="${esc(x.sig)}">Anpassen</button>`}<button type="button" class="btn sec" data-act="erkNo" data-arg="${esc(x.sig)}">Nein</button></span></span>
       <span class="amt">${fm(-x.amount)}</span></div>`;
   };
   return `<h2 class="erk-h">🤖 Automatisch erkannt</h2><p class="note" style="margin-top:0">Aus deinen Umsätzen berechnet, nur auf diesem Gerät. Nichts wird übernommen, bevor du es bestätigst.</p>
   <div class="list">${SUG.map(row).join('')}</div>
   ${sure.length > 1 ? `<button type="button" class="btn sec full" data-act="erkAll" style="margin-bottom:16px">Alle sicheren übernehmen (${sure.length})</button>` : ''}
+  ${kiBox()}
   <h2>Deine Fixkosten & Abos</h2>`;
+}
+// Optional: unklare Buchungen von der KI einordnen lassen (nur auf Knopfdruck, nur mit Sync-Passwort)
+function kiBox() {
+  if (!S.sync || !S.sync.token) return '';
+  if (ui.kiBusy) return '<p class="note ki-box">🤖 KI prüft …</p>';
+  if (ui.kiAsk) return `<div class="card ki-box"><b>Unklare Buchungen von der KI prüfen lassen?</b>
+    <p class="note">Gesendet werden nur Empfänger, ein gekürzter Verwendungszweck (lange Nummern unkenntlich), Beträge und Daten von bis zu 60 Gruppen. Kein Kontostand, keine IBAN. Die KI (Claude von Anthropic) läuft über deine eigene Supabase-Funktion und speichert nichts. Kosten: ca. 0,1 Cent pro Prüfung, nur wenn du einen API-Schlüssel hinterlegt hast.</p>
+    <div class="erk-acts"><button type="button" class="btn" data-act="erkKiGo">Ja, prüfen</button><button type="button" class="btn sec" data-act="erkKiNo">Abbrechen</button></div></div>`;
+  return '<button type="button" class="btn sec full ki-box" data-act="erkKiAsk" style="margin-bottom:16px">🤖 Unklare Buchungen von der KI prüfen lassen</button>';
+}
+async function kiCheck() {
+  const kiNo = Object.fromEntries(Object.keys(ERK.ki).filter(k => k.startsWith('ki|')).map(k => [k, 1]));
+  const groups = MP.kiCandidates(S, C.now, SUG, { ...ERK.no, ...kiNo });
+  if (!groups.length) { toast('Keine unklaren Buchungen gefunden ✓'); return; }
+  ui.kiBusy = true; route();
+  try {
+    let r;
+    try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mp-token': S.sync.token }, body: JSON.stringify({ groups: groups.map(({ txIds, ...g }) => g), categories: outCats().filter(c => !trCats().includes(c)) }) }); }
+    catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'KI-Funktion nicht erreichbar.'); }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
+    let n = 0;
+    (d.results || []).forEach(res => {
+      const g = groups.find(x => x.id === res.id); if (!g) return;
+      const sug = MP.kiToSuggestion(S, g, res);
+      if (sug) { ERK.ki[sug.sig] = sug; n++; } else ERK.ki['ki|' + g.id] = { ts: Date.now() }; // „kein Abo“ merken, nicht erneut senden
+    });
+    erkSave();
+    toast(n ? `🤖 KI: ${n} ${n === 1 ? 'neuer Vorschlag' : 'neue Vorschläge'}` : '🤖 KI: nichts Wiederkehrendes gefunden');
+  } catch (e) { toast(e.message); }
+  finally { ui.kiBusy = false; route(); }
 }
 // Vorschlag übernehmen: Posten anlegen (falls neu), Buchungen zuordnen, Merkmal für künftige Buchungen merken
 function erkTake(x, edit) {
@@ -833,10 +870,14 @@ function erkAct(a, arg) {
   const x = SUG.find(y => y.sig === arg);
   if (a === 'erkAll') {
     const list = SUG.filter(y => y.kind === 'zuordnen' || y.level === 'sicher');
-    const marks = list.map(y => erkTake(y));
+    const marks = list.map(y => { if (y.source === 'ki') delete ERK.ki[y.sig]; return erkTake(y); });
     refresh(); toast(`${marks.length} übernommen ✓`, () => erkUndo(marks)); return;
   }
+  if (a === 'erkKiAsk') { ui.kiAsk = true; route(); return; }
+  if (a === 'erkKiNo') { ui.kiAsk = false; route(); return; }
+  if (a === 'erkKiGo') { ui.kiAsk = false; kiCheck(); return; }
   if (!x) return;
+  if (x.source === 'ki' && (a === 'erkYes' || a === 'erkNo')) { delete ERK.ki[x.sig]; erkSave(); }
   if (a === 'erkYes') { const m = erkTake(x); refresh(); toast(x.kind === 'neu' ? `„${m.name}“ angelegt und ${x.txIds.length} ${x.txIds.length === 1 ? 'Buchung' : 'Buchungen'} zugeordnet ✓` : `${x.txIds.length} zugeordnet zu „${m.name}“ ✓`, () => erkUndo([m])); }
   if (a === 'erkNo') { ERK.no[x.sig] = Date.now(); erkSave(); route(); toast('Ausgeblendet', () => { delete ERK.no[x.sig]; erkSave(); route(); }); }
   if (a === 'erkEdit') entSheet('recurring', -1, { name: x.name, type: x.type, cat: x.cat, amount: x.amount, interval: x.interval, first: x.first, _erk: x });
@@ -1267,6 +1308,7 @@ $('#addBtn').onclick = () => txSheet(null);
 // Verschlüsselung: Lesen kann jede Version ab v0.12. Schreiben verschlüsselt erst, wenn alle Geräte v0.12+ haben (Stufe 2).
 const SEAL_WRITE = false;
 const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
+const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Erkennung (eigene Supabase-Funktion)
 async function api(route, body, raw) {
   if (DEV && ['state-put', 'start', 'finish', 'disconnect'].includes(route)) throw new Error('In der Entwickler-Version gesperrt: Bank verbinden/trennen und Zurückschreiben gehen nur in deiner Haupt-App.');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');

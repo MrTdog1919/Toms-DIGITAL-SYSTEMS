@@ -472,6 +472,40 @@ const MP = (() => {
     return n;
   }
 
+  // ---------- KI-Hilfe (optional, nur auf Knopfdruck): unklare Gruppen für die KI vorbereiten ----------
+  // Gesendet werden nur Empfänger, gekürzter Verwendungszweck (lange Zahlen wie IBAN/Kundennummer werden zu #),
+  // Beträge und Daten. Kein Kontostand, keine IBAN, keine Namen aus Notizen.
+  const mask = s => String(s || '').replace(/[A-Z]{2}\d{2}[ \d]{10,}/gi, '#').replace(/\d[\d ./-]{3,}\d/g, '#').slice(0, 80);
+  function kiCandidates(state, now = today(state), sugg = [], declined = {}, max = 60) {
+    const since = addMonths(now, -13);
+    const taken = new Set(sugg.map(s => s.key));
+    const groups = {};
+    state.tx.filter(t => t.date && t.date >= since && +t.amount <= -0.5 && !t.ownRef).forEach(t => {
+      const c = classify(state, t); if (c.ref) return;
+      const k = payeeKey(t); if (!k || taken.has(k)) return;
+      (groups[k] = groups[k] || []).push(t);
+    });
+    return Object.keys(groups).filter(k => groups[k].length >= 2 && !Object.keys(declined).some(sig => sig.split('|')[1] === k))
+      .sort((a, b) => groups[b].length - groups[a].length).slice(0, max)
+      .map(k => {
+        const list = groups[k].sort((a, b) => a.date < b.date ? -1 : 1).slice(-12);
+        return { id: k, payee: mask(list[list.length - 1].payee), purpose: mask(list[list.length - 1].purpose), amounts: list.map(t => round2(-t.amount)), dates: list.map(t => t.date), txIds: list.map(t => t.id) };
+      });
+  }
+  // Antwort der KI in einen normalen Vorschlag umwandeln (gleiche Knöpfe: Übernehmen / Anpassen / Nein)
+  function kiToSuggestion(state, g, r) {
+    if (!r || !r.recurring || !['Abo', 'Fixkosten'].includes(r.type) || !(r.confidence >= 60)) return null;
+    const cats = (state.categories || []).filter(c => c.type === 'out').map(c => c.name);
+    const s = { kind: 'neu', source: 'ki', key: g.id, name: String(r.name || prettyName(g.id)).slice(0, 40), type: r.type,
+      cat: cats.includes(r.cat) ? r.cat : r.type === 'Abo' && cats.includes('Streaming & Abos') ? 'Streaming & Abos' : 'Sonstige Ausgaben',
+      amount: round2(g.amounts[g.amounts.length - 1]), interval: [1, 3, 6, 12].includes(+r.interval) ? +r.interval : 1,
+      first: g.dates[0], last: g.dates[g.dates.length - 1], count: g.dates.length, txIds: g.txIds,
+      score: Math.min(99, Math.round(r.confidence)), level: r.confidence >= 80 ? 'sicher' : 'wahrscheinlich',
+      reason: 'KI: ' + String(r.reason || '').slice(0, 120) };
+    s.sig = detSig(s);
+    return s;
+  }
+
   // ---------- Kaufcheck ----------
   function buyCheck(c, price) {
     price = +price || 0;
@@ -678,6 +712,6 @@ const MP = (() => {
     } catch (e) { throw new Error('Daten lassen sich nicht entschlüsseln. Stimmt das Sync-Passwort?'); }
   }
 
-  return { detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 if (typeof module !== 'undefined') module.exports = MP;

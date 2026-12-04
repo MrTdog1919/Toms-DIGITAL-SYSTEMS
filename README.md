@@ -51,4 +51,5 @@ Zum Testen neuer Funktionen mit deinen echten Daten, bevor sie in die Haupt-App 
 - Erkennt wiederkehrende Abbuchungen auf dem Gerät, ohne KI-Dienst und ohne Kosten: gleicher Empfänger (bereinigt, auch PayPal), ähnlicher Betrag (±15 %), regelmäßiger Abstand (monatlich, vierteljährlich, halbjährlich, jährlich)
 - Vorschläge unter Mehr → Fixkosten & Abos: Übernehmen / Anpassen / Nein, „Alle sicheren übernehmen“, Rückgängig
 - Übernommene Merkmale ordnen neue Bankbuchungen automatisch zu (Speicher `centpilot.dev.v1.erkennung`, je Gerät)
+- Optional KI-Hilfe für unklare Fälle: `sync/ki-erkennung/index.ts` (Supabase-Funktion, Claude Haiku 5.5), Einrichtung in `sync/KI-ANLEITUNG.md`
 - Test: `node tests/erkennung-test.js` (Rechenkern) bzw. mit Adresse für den Browser-Test
