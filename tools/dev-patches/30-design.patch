@@ -1,0 +1,38 @@
+--- app.css	2026-12-04 18:18:48.068414865 +0000
++++ app.css	2026-12-04 18:18:48.127853966 +0000
+@@ -44,7 +44,7 @@
+ .li:first-child{border-top:0}
+ .li .main{flex:1;min-width:0}
+ .li .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:550}
+-.li .s{display:block;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
++.li .s{display:block;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .amt{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+ .amt.pos{color:var(--green)}
+ .chip{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--accInk);white-space:nowrap}
+@@ -52,7 +52,7 @@
+ .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--acc)}
+ .dot.warn{background:#F2B705}.dot.bad{background:var(--red)}.dot.ok{background:var(--green)}
+ .empty{padding:18px 14px;color:var(--mut)}
+-.day{font-size:13px;color:var(--mut);margin:16px 4px 6px;font-weight:600}
++.day{font-size:14px;color:var(--mut);margin:16px 4px 6px;font-weight:600}
+ /* Töpfe */
+ .pot{padding:12px 14px;border-top:1px solid var(--line)}
+ .pot:first-child{border-top:0}
+@@ -92,7 +92,7 @@
+ .drop input{display:none}
+ /* Tab-Leiste */
+ .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + var(--safeB)) max(8px,env(safe-area-inset-left,0px))}
+-.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--mut);text-decoration:none;padding:4px 0}
++.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;color:var(--mut);text-decoration:none;padding:4px 0}
+ .tabs a.on{color:var(--accInk);font-weight:650}
+ .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+ .tabs a svg circle{fill:currentColor;stroke:none}
+@@ -116,7 +116,7 @@
+ .catrow .bar{display:block}
+ .catrow.on .h{color:var(--accInk);font-weight:650}
+ details.card summary{cursor:pointer;list-style-position:inside}
+-.linkbtn{background:none;border:0;color:var(--accInk);cursor:pointer;padding:4px;font-size:13px;text-decoration:underline}
++.linkbtn{background:none;border:0;color:var(--accInk);cursor:pointer;padding:4px;font-size:14px;min-height:44px;text-decoration:underline}
+ /* v0.8: Ruhig-Modus, Stimmung, Erfolge, Schnell-Eingabe */
+ .h1row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+ .pill{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 12px;font-size:14px;cursor:pointer;margin-top:4px;min-height:36px}
