@@ -1418,7 +1418,7 @@ function viewMore(sub) {
   <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
-  <p class="note">CentPilot Entwickler-Version (Stand v0.17.2) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.17.3) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -1763,7 +1763,7 @@ function bind(v, sub) {
 $('#addBtn').onclick = () => txSheet(null);
 
 // ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
-// Verschlüsselung Stufe 2 (v0.17.2): Lesen kann jede Version ab v0.12, deshalb schreibt die App jetzt nur noch verschlüsselt.
+// Verschlüsselung Stufe 2 (v0.17.3): Lesen kann jede Version ab v0.12, deshalb schreibt die App jetzt nur noch verschlüsselt.
 // Der Server bekommt nur {enc:'cp1', s, iv, ct}. Optional lehnt er Klartext ab (MP_REQUIRE_SEALED=1, siehe docs/VERSCHLUESSELUNG.md).
 const SEAL_WRITE = true;
 const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
@@ -1898,23 +1898,6 @@ window.addEventListener('touchmove', e => {
 }, { passive: true });
 window.addEventListener('touchend', () => { const go = pt && pt.dy > 90; pt = null; ptr.classList.remove('on', 'go'); if (go) refreshAll(); });
 // Wischen links/rechts wechselt die Tabs (nicht auf Karten, Listen zum Scrollen, Eingaben oder im Fenster)
-const TAB_ORDER = ['heute', 'umsaetze', 'ausblick', 'mehr'];
-let tw = null;
-window.addEventListener('touchstart', e => {
-  tw = null;
-  if (e.touches.length !== 1 || !$('#sheet').hidden || S.welcome) return;
-  const t = e.touches[0], tg = e.target;
-  if (t.clientX < 30 || !tg.closest || tg.closest('.tabs,.top,.toast,.deck,.scroll,.filters,input,select,textarea,table,.hgrid.editing,svg')) return;
-  const v = (location.hash.slice(1) || 'heute').split('/');
-  if (v.length > 1 || !TAB_ORDER.includes(v[0])) return;
-  tw = { x: t.clientX, y: t.clientY, v: v[0] };
-}, { passive: true });
-window.addEventListener('touchend', e => {
-  if (!tw) return; const t = e.changedTouches[0], dx = t.clientX - tw.x, dy = t.clientY - tw.y, v = tw.v; tw = null;
-  if (Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
-  const i = TAB_ORDER.indexOf(v) + (dx < 0 ? 1 : -1);
-  if (i >= 0 && i < TAB_ORDER.length) nav('#' + TAB_ORDER[i]);
-});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { pollCloud(false); pull(false).then(n => { if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } }).catch(() => { }); }
   else if (S.cloudDirty) pushNow(false);
