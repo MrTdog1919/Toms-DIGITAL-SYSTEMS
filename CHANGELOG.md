@@ -1,5 +1,11 @@
 # Änderungen
 
+## Stufe 3a (Entwurf, 4.12.2026) – Bankumsätze nur kurz auf dem Server
+- Neu, standardmäßig AUS: Secret `MP_TX_RETENTION_DAYS` (mindestens 7). Der Server löscht dann Bankumsätze nach dieser Frist, aber nur solche, die ein Gerät schon im verschlüsselten Stand gespeichert und bestätigt hat (`tx-ack`)
+- App: bestätigt abgeholte Umsätze erst nach erfolgreichem verschlüsseltem Speichern
+- Server merkt sich das letzte Buchungsdatum je Konto (`lastbook:`), damit nach dem Löschen nicht 2 Jahre neu geholt werden
+- Version bleibt v0.17.3 (baut auf Entwurf #34 auf)
+
 ## v0.17.3 (Entwurf, 4.12.2026) – Verschlüsselung Stufe 2b
 - Die App meldet sich am Sync-Server mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an, nicht mit dem Passwort selbst. Der Server kann so die Daten nicht mehr entschlüsseln
 - Ohne Aussperren: Kennt der Server den neuen Code noch nicht, nutzt die App einmal das alte Verfahren. Ein falsches Passwort wird nie an einen umgestellten Server gesendet

@@ -137,7 +137,10 @@ async function syncSession(s0: any) {
         if (!done) throw lastErr;
       } else {
         const { data: last } = await db.from("mp_bank_tx").select("booking_date").eq("account_uid", acc).order("booking_date", { ascending: false }).limit(1);
-        const from = last?.length ? Date.parse(last[0].booking_date) - 10 * 864e5 : Date.now() - 90 * 864e5;
+        // Auch der Merkzettel `lastbook:<Konto>` zählt: Nach dem Aufräumen alter Umsätze (MP_TX_RETENTION_DAYS) fehlen sie sonst in der Tabelle
+        const lb = await cfgGet(`lastbook:${acc}`);
+        const lastDay = Math.max(last?.length ? Date.parse(last[0].booking_date) : 0, lb ? Date.parse(lb) : 0);
+        const from = lastDay ? lastDay - 10 * 864e5 : Date.now() - 90 * 864e5;
         total += await fetchAccount(s, acc, isoDay(from));
       }
     } catch (e) { errs.push(String((e as Error).message || e)); }
@@ -146,6 +149,27 @@ async function syncSession(s0: any) {
   s0._pending = s._pending;
   if (errs.length) await db.from("mp_session").update({ last_error: `${errs.length} von ${s.accounts.length} Konten: ${errs[0]}`.slice(0, 300) }).eq("bank", s.bank);
   return total;
+}
+
+// Stufe 3a: Bankumsätze liegen im Klartext in mp_bank_tx (der Server holt sie selbst bei der Bank). Damit sie dort nicht dauerhaft
+// liegen, löscht der Server Umsätze, die (a) älter als MP_TX_RETENTION_DAYS Tage (mindestens 7) sind UND (b) von der App bestätigt
+// wurden (Route tx-ack: die App hat sie übernommen und verschlüsselt in ihren Gerätesync geschrieben). Ohne das Secret passiert nichts.
+async function purgeOld() {
+  const days = Number(Deno.env.get("MP_TX_RETENTION_DAYS") || 0);
+  if (!(days >= 7)) return { aktiv: false };
+  const ack = await cfgGet("tx_ack");
+  if (!ack) return { aktiv: true, geloescht: 0, grund: "noch keine Bestätigung der App" };
+  const cutoff = new Date(Math.min(Date.now() - days * 864e5, Date.parse(ack))).toISOString();
+  // Letzten Buchungstag je Konto merken, damit der nächste Abruf nicht wieder bei „2 Jahre zurück“ beginnt
+  const { data: sess } = await db.from("mp_session").select("accounts");
+  const accs = [...new Set((sess || []).flatMap((x: any) => x.accounts || []))] as string[];
+  for (const acc of accs) {
+    const { data: m } = await db.from("mp_bank_tx").select("booking_date").eq("account_uid", acc).lt("created_at", cutoff).order("booking_date", { ascending: false }).limit(1);
+    if (m?.length) { const key = `lastbook:${acc}`; const cur = await cfgGet(key); if (!cur || m[0].booking_date > cur) await cfgSet(key, m[0].booking_date); }
+  }
+  const { error, count } = await db.from("mp_bank_tx").delete({ count: "exact" }).lt("created_at", cutoff);
+  if (error) throw error;
+  return { aktiv: true, geloescht: count || 0 };
 }
 
 async function run() {
@@ -163,7 +187,8 @@ async function run() {
       await db.from("mp_session").update({ last_error: String((e as Error).message || e).slice(0, 300) }).eq("bank", s.bank);
     }
   }
-  return { ok: true, result };
+  const purge = await purgeOld().catch((e) => ({ fehler: String((e as Error).message || e) }));
+  return { ok: true, result, purge };
 }
 
 Deno.serve(async req => {
@@ -239,6 +264,14 @@ Deno.serve(async req => {
         if (!data || data.length < 1000) break;
       }
       return json({ ok: true, tx: all });
+    }
+    if (route === "tx-ack") {
+      // Die App meldet: alle Umsätze bis `upto` (created_at) sind übernommen und verschlüsselt im Gerätesync gespeichert
+      const up = String(body.upto || "");
+      if (!/^\d{4}-\d\d-\d\dT/.test(up) || isNaN(Date.parse(up))) return json({ ok: false, error: "upto fehlt" }, 400);
+      const cur = await cfgGet("tx_ack");
+      if (!cur || Date.parse(up) > Date.parse(cur)) await cfgSet("tx_ack", up);
+      return json({ ok: true });
     }
     if (route === "state-get") {
       const { data, error } = await db.from("mp_state").select("data,version,updated_at").eq("id", 1).maybeSingle();
