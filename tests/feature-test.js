@@ -72,9 +72,14 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // Hilfe
   await go('#mehr/hilfe');
   ok((await p.$$('details.faq')).length >= 10, 'Hilfe: Fragen & Antworten');
-  await p.fill('#helpQ', 'kündigen'); await p.waitForTimeout(300);
-  const n = (await p.$$('details.faq')).length;
-  ok(n >= 1 && n < 5, 'Hilfe-Suche filtert');
+  if (await p.$('#pilotQ')) { // Dev: Hilfe ist Teil von „Pilot“ (eine Antwort statt Liste)
+    await p.fill('#pilotQ', 'kündigen'); await p.waitForTimeout(300);
+    ok(await p.evaluate(() => location.hash) === '#mehr/pilot' && (await p.$$('.pcard')).length === 1 && (await p.innerText('.pcard')).includes('Kündigen'), 'Hilfe (Pilot): Frage liefert eine Antwort');
+  } else {
+    await p.fill('#helpQ', 'kündigen'); await p.waitForTimeout(300);
+    const n = (await p.$$('details.faq')).length;
+    ok(n >= 1 && n < 5, 'Hilfe-Suche filtert');
+  }
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'keine waagerechte Verschiebung');
   ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
   await b.close();

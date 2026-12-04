@@ -16,7 +16,7 @@ const patches = fs.existsSync(patchDir) ? fs.readdirSync(patchDir).filter(f => f
 let src = root;
 if (patches.length) {
   src = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-dev-'));
-  for (const f of ['app.js', 'app.css', 'core.js', 'index.html', 'sw.js', 'manifest.webmanifest', 'wartung.html', 'wartung.json']) fs.copyFileSync(path.join(root, f), path.join(src, f));
+  for (const f of ['app.js', 'app.css', 'core.js', 'wissen-db.js', 'index.html', 'sw.js', 'manifest.webmanifest', 'wartung.html', 'wartung.json']) fs.copyFileSync(path.join(root, f), path.join(src, f));
   for (const p of patches) {
     try { execFileSync('git', ['apply', '--whitespace=nowarn', path.join(patchDir, p)], { cwd: src, stdio: 'pipe' }); }
     catch (e) { throw new Error('Dev-Patch passt nicht mehr: ' + p + '\n' + String(e.stderr || e.message)); }
@@ -53,6 +53,7 @@ man.description = 'Entwickler-Version zum Testen. Liest deine echten Daten, schr
 fs.mkdirSync(path.join(dev, 'icons'), { recursive: true });
 fs.writeFileSync(path.join(dev, 'app.js'), js);
 fs.writeFileSync(path.join(dev, 'core.js'), read('core.js'));
+fs.writeFileSync(path.join(dev, 'wissen-db.js'), read('wissen-db.js')); // Wissensdatenbank für Pilot (offline)
 fs.writeFileSync(path.join(dev, 'app.css'), read('app.css') + '\n/* Entwickler-Version */\n.tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}\n.tag.dev+.tag{margin-left:8px}\n#bankBox,[data-act=bankOff]{display:none!important}\n');
 fs.writeFileSync(path.join(dev, 'index.html'), html);
 fs.writeFileSync(path.join(dev, 'sw.js'), sw);

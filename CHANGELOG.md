@@ -1,5 +1,11 @@
 # Änderungen
 
+## Dev: Pilot (4.12.2026) – nur Entwickler-Version (Dev-Patch `tools/dev-patches/20-pilot.patch`)
+- Neu: „Pilot“ – Hilfe und Wissen auf einer Seite (Mehr → 🧭 Pilot, `#mehr/pilot`; `#mehr/hilfe` und `#mehr/wissen` leiten weiter)
+- Fragen in normaler Sprache, ohne Sprachmodell und ohne Server: Ausgaben je Kategorie/Händler/Zeitraum, „Kann ich mir 80 € leisten?“, Tagesbudget, Monatsstand, Kontostand, Abbuchungen und Gehalt, Abos/Fixkosten (teuerstes, kündigen), Schulden, Sparziele, Vergleich zum Vormonat; sonst Suche in Wissensdatenbank, Notizen und App-Einträgen
+- Eine Antwort-Karte mit großer Zahl, dazu 2–4 verknüpfte Seiten/Einträge/Notizen/Artikel; letzte 3 Fragen; Suche (🔍) bietet „Pilot fragen: …“
+- Neue Datei `wissen-db.js` (Wissensdatenbank, offline); Rechenlogik in `core.js` unter `MP.pilot`. Alles lokal, keine Netzaufrufe; keine Rechts-, Steuer- oder Anlageberatung
+
 ## v0.16.0 (4.12.2026) – Haupt-App
 - Übernimmt alles aus der Entwickler-Version: Erkennung von Abos & Fixkosten (Dev v0.14.0, KI-Knopf optional), Wissen/Notizen offline, eine Suche für alles oben auf Heute, aufgeräumtes Mehr, kompaktere Ansicht, Symbole je Kategorie und Firmenlogos (abschaltbar) – Details unten bei Dev v0.14.0–v0.16.0
 

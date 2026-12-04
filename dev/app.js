@@ -86,6 +86,7 @@ function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
 // ---------- Router ----------
 const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore };
 function route() {
+  if (/^#mehr\/(hilfe|wissen)$/.test(location.hash)) history.replaceState(history.state, '', '#mehr/pilot'); // Hilfe + Wissen sind jetzt „Pilot“
   const [v, sub] = (location.hash.slice(1) || 'heute').split('/');
   const fn = VIEWS[v] || viewToday;
   if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
@@ -768,7 +769,7 @@ function kuendSheet(idx) {
   });
 }
 
-// ---------- HILFE (Pilot-Hilfe, offline) ----------
+// ---------- HILFE (Häufige Fragen, offline; Teil von „Pilot“) ----------
 const HELP = [
   ['Wo finde ich etwas?', 'Oben auf Heute ins Suchfeld tippen (oder 🔍 oben rechts auf jeder Seite). Die Suche findet Buchungen, Abos, Einnahmen, Notizen, Hilfe und Einstellungen. Sie läuft nur auf deinem Gerät.', '#heute'],
   ['Was bedeutet die Zahl auf Heute?', 'So viel kannst du pro Tag bis Monatsende ausgeben. Fixkosten, Abos und Raten sind schon abgezogen.', '#heute'],
@@ -787,15 +788,6 @@ const HELP = [
   ['Wie komme ich zurück?', 'Zurück-Taste oben links. Als App: vom linken Rand nach rechts wischen.', ''],
   ['Was bedeuten die Abzeichen?', 'Kleine Erfolge, z. B. Tage ohne Impulskauf. Gefühl bei Käufen kannst du unter „Mehr Angaben“ eintragen.', '#mehr/erfolge'],
 ];
-function viewHelp() {
-  const q = (ui.hq || '').trim().toLowerCase();
-  const hits = q ? HELP.filter(h => fuzzyHit((h[0] + ' ' + h[1]).toLowerCase(), q)) : HELP;
-  return `<h1>Hilfe</h1>
-  <input id="helpQ" class="search" type="search" placeholder="Was möchtest du wissen? z. B. „kündigen“" value="${esc(ui.hq || '')}" autocomplete="off">
-  <div class="list" id="helpList">${hits.length ? hits.map(h => `<details class="faq"><summary>${esc(h[0])}</summary><p>${esc(h[1])}${h[2] ? ` <a href="${h[2]}">Hinführen ›</a>` : ''}</p></details>`).join('') : '<div class="empty">Dazu gibt es noch keine Antwort. Schreib deine Frage gern ins Feedback.</div>'}</div>
-  <p class="note">Die Hilfe funktioniert offline und schickt nichts weg.</p>`;
-}
-
 
 // ---------- SUCHE (eine Suche für alles) ----------
 // Oben auf „Heute“ und als 🔍 oben rechts auf jeder Seite. Findet Buchungen, Fixkosten/Abos, Einnahmen, Schulden, Ziele,
@@ -815,8 +807,7 @@ const PAGES = [
   ['Stimmung & Erfolge', '#mehr/erfolge', '🏅', 'erfolge abzeichen stimmung serie'],
   ['Ausblick 30 Tage', '#ausblick', '🔭', 'ausblick vorschau abbuchung tiefster stand kalender'],
   ['Umsätze', '#umsaetze', '🧾', 'umsätze buchungen ausgaben monat'],
-  ['Hilfe', '#mehr/hilfe', '💬', 'hilfe fragen antworten'],
-  ['Wissen (Notizen)', '#mehr/wissen', '🧠', 'wissen notiz notizen'],
+  ['Pilot – Fragen, Hilfe, Notizen', '#mehr/pilot', '🧭', 'pilot hilfe fragen antworten wissen notiz notizen frag assistent ki'],
 ];
 function gPages(q) {
   const terms = wTerms(q);
@@ -833,9 +824,11 @@ function gResults(q) {
   if (!q) return `<p class="small mut" style="margin:4px 0 8px">Ein Wort oder eine Frage reicht. Zum Beispiel:</p>
     <div class="gchips">${['Welche Abos habe ich?', 'Miete', 'Backup', 'Limit'].map(x => `<button type="button" class="chip gq" data-gq="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   const info = wSearch(q), tx = gTx(q), pages = gPages(q);
-  if (!info.length && !tx.length && !pages.length) return '<div class="empty">Nichts gefunden. Probier ein anderes Wort.</div>';
+  let P = null; try { P = pilotAsk(q); } catch (e) { console.error(e); }
+  const pRow = `<div class="list"><a class="li pask" href="#mehr/pilot" data-pq="${esc(q)}"><span class="pi" aria-hidden="true">🧭</span><span class="main"><span class="t">Pilot fragen: „${esc(q)}“</span>${P && P.intent !== 'wissen' ? `<span class="s">${esc(P.title)}</span>` : ''}</span><span aria-hidden="true">›</span></a></div>`;
+  if (!info.length && !tx.length && !pages.length) return pRow + '<div class="empty">Nichts gefunden. Probier ein anderes Wort.</div>';
   const txRow = t => `<button class="li" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${dDE(t.date)} · ${esc(t.cat)}</span></span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
-  let h = '';
+  let h = pRow;
   if (info[0]) h += `<h2>Beste Antwort</h2><div class="list">${wRow(info[0], true)}</div>`;
   if (tx.length) h += `<h2>Buchungen <span class="chip">${tx.length}</span></h2><div class="list">${tx.slice(0, 4).map(txRow).join('')}</div>
     <button type="button" class="btn sec full" data-gtx style="margin-top:8px">${tx.length > 4 ? `Alle ${tx.length} Buchungen in Umsätze zeigen` : 'In Umsätze zeigen'}</button>`;
@@ -854,6 +847,7 @@ function searchSheet() {
     root.querySelector('#gForm').onsubmit = e => { e.preventDefault(); q.blur(); };
     root.onclick = e => {
       const c = e.target.closest('[data-gq]'); if (c) { q.value = c.dataset.gq; upd(); return; }
+      const pq = e.target.closest('[data-pq]'); if (pq) { ui.pq = pq.dataset.pq; pilotRemember(ui.pq); return; } // Link öffnet Pilot mit der Frage
       if (e.target.closest('[data-gtx]')) { ui.q = wTerms(q.value).join(' '); ui.filter = 'alle'; ui.cat = ''; closeSheet(); nav('#umsaetze'); return; }
       const el = e.target.closest('[data-act]'); if (!el) return;
       if (el.dataset.act === 'txEdit') txSheet(S.tx.find(t => t.id === el.dataset.arg));
@@ -863,7 +857,7 @@ function searchSheet() {
   });
 }
 
-// ---------- WISSEN (lokaler Wissensspeicher, offline, ohne KI) ----------
+// ---------- WISSEN (lokaler Wissensspeicher, offline, ohne KI; Teil von „Pilot“) ----------
 // Eigene Notizen liegen NUR auf diesem Gerät: eigener Speicher-Schlüssel, kein Sync, kein Server, kein Sprachmodell.
 // Die Suche liest zusätzlich Fixkosten, Einnahmen, Schulden, Ziele, Kategorien, Regeln und die Hilfe.
 // Bankumsätze werden bewusst NICHT durchsucht und nirgends hin geschickt (dafür gibt es die Suche unter „Umsätze“).
@@ -918,30 +912,71 @@ function wRow(it, big) {
   if (it.act) return `<button class="li${big ? ' wbest' : ''}" data-act="wEdit" data-arg="${esc(it.act)}">${inner}</button>`;
   return it.href ? `<a class="li${big ? ' wbest' : ''}" href="${it.href}">${inner}</a>` : `<div class="li${big ? ' wbest' : ''}">${inner.replace('<span aria-hidden="true">›</span>', '')}</div>`;
 }
-function wResults() {
-  const q = (ui.wq || '').trim();
+// ---------- PILOT (ein Ort für Fragen, Hilfe, Wissen und Notizen; rechnet nur auf dem Gerät) ----------
+// Die Absichten (Ausgaben, Leistbarkeit, Tagesbudget, Abbuchungen, Abos, Schulden, Ziele, Vergleich) stecken in core.js (MP.pilot).
+// Bankumsätze werden nur zum Rechnen gelesen, nie gespeichert oder verschickt. Gemerkt werden nur die letzten 3 Fragen (auf dem Gerät).
+const PKEY = KEY + '.pilot';
+const P_EX = ['Wie viel darf ich heute ausgeben?', 'Was wird diese Woche abgebucht?', 'Kann ich mir 80 € leisten?', 'Welche Abos habe ich?'];
+function pilotLast() { try { const x = JSON.parse(localStorage.getItem(PKEY) || '{}'); return Array.isArray(x.last) ? x.last.slice(0, 3) : []; } catch (e) { return []; } }
+function pilotRemember(q) {
+  q = String(q || '').trim().slice(0, 120); if (!q) return;
+  try { localStorage.setItem(PKEY, JSON.stringify({ last: [q, ...pilotLast().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 3) })); } catch (e) { }
+}
+const pilotDb = () => (typeof window !== 'undefined' && window.CP_WISSEN && Array.isArray(window.CP_WISSEN.artikel)) ? window.CP_WISSEN : null; // fehlt die Datei, geht Pilot trotzdem
+function pilotExtra() {
+  return wItems().filter(it => it.src !== 'Notiz').map(it => ({ src: it.src, icon: it.icon, title: it.title, text: it.text, hay: it.hay, link: it.href ? { href: it.href } : {} }));
+}
+function pilotAsk(q) { return MP.pilot.ask(q, { state: S, c: C, notes: W.notes, extra: pilotExtra(), db: pilotDb() }); }
+const pRowHtml = (icon, label, sub, l) => {
+  const inner = `<span class="pi" aria-hidden="true">${esc(icon || '›')}</span><span class="main"><span class="t">${esc(label)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span><span aria-hidden="true">›</span>`;
+  if (l && l.href) return `<a class="li plink" href="${esc(l.href)}">${inner}</a>`;
+  if (l && l.act) return `<button type="button" class="li plink" data-act="${esc(l.act)}" data-arg="${esc(l.arg || '')}">${inner}</button>`;
+  return `<div class="li plink">${inner.replace('<span aria-hidden="true">›</span>', '')}</div>`;
+};
+function pilotOut() {
+  const q = (ui.pq || '').trim();
   if (!q) {
-    const notes = W.notes.slice().sort((a, b) => (b.mt || 0) - (a.mt || 0));
-    return `<h2>Deine Notizen</h2><div class="list">${notes.length ? notes.map(n => wRow({ src: 'Notiz', icon: '📝', title: n.title, text: n.text, act: n.id })).join('') : '<div class="empty">Noch keine Notizen. Leg z. B. „Vermieter-Kontakt“ oder „Kündigungsfristen“ an.</div>'}</div>`;
+    const last = pilotLast(), notes = W.notes.slice().sort((a, b) => (b.mt || 0) - (a.mt || 0));
+    const arts = ((pilotDb() || {}).artikel || []).filter(a => a && a.id && a.titel);
+    return `${last.length ? `<h2>Zuletzt gefragt</h2><div class="pchips">${last.map(x => `<button type="button" class="pchip sec" data-act="pAsk" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+    <h2>Deine Notizen</h2><div class="list" id="wissenList">${notes.length ? notes.map(n => wRow({ src: 'Notiz', icon: '📝', title: n.title, text: n.text, act: n.id })).join('') : '<div class="empty">Noch keine Notizen. Leg z. B. „Vermieter-Kontakt“ oder „Kündigungsfristen“ an.</div>'}</div>
+    <div class="acts"><button class="btn" data-act="wNew">+ Notiz</button><label class="btn sec" style="text-align:center">Textdatei laden<input type="file" id="wFile" accept=".txt,.md,text/plain,text/markdown" hidden></label></div>
+    <details class="card pfaq"><summary><b>Häufige Fragen</b></summary><div class="list" style="margin-top:10px">${HELP.map(h => `<details class="faq"><summary>${esc(h[0])}</summary><p>${esc(h[1])}${h[2] ? ` <a href="${h[2]}">Hinführen ›</a>` : ''}</p></details>`).join('')}</div>
+      ${arts.length ? `<div class="list">${arts.map(a => pRowHtml('📘', a.titel, a.thema, { act: 'pArt', arg: a.id })).join('')}</div>` : ''}</details>`;
   }
-  const hits = wSearch(q);
-  if (!hits.length) return '<div class="empty">Dazu habe ich nichts gefunden. Probier ein anderes Wort oder leg eine Notiz an.</div>';
-  return `<h2>Beste Antwort</h2><div class="list">${wRow(hits[0], true)}</div>${hits.length > 1 ? `<h2>Weitere Treffer</h2><div class="list">${hits.slice(1).map(h => wRow(h)).join('')}</div>` : ''}`;
+  let P = null;
+  try { P = pilotAsk(q); } catch (e) { console.error(e); }
+  if (!P) return '<div class="empty">Das habe ich nicht verstanden. Probier es mit anderen Worten.</div>';
+  return `<section class="pcard t-${esc(P.tone)}" aria-live="polite"><small class="plbl">Beste Antwort</small>
+    ${P.big ? `<div class="pbig">${esc(P.big)}</div>${P.bigLabel ? `<div class="pbl">${esc(P.bigLabel)}</div>` : ''}` : ''}
+    <p class="ptitle">${esc(P.title)}</p>${P.text ? `<p class="ptext">${esc(P.text)}</p>` : ''}</section>
+    ${P.links.length ? `<h2>Verknüpft</h2><div class="list" id="pLinks">${P.links.map(l => pRowHtml(l.icon, l.label, '', l)).join('')}</div>` : ''}
+    ${P.more.length ? `<details class="card pmore"><summary><b>Weitere Treffer</b> <span class="small mut">${P.more.length}</span></summary><div class="list" style="margin-top:10px">${P.more.map(h => pRowHtml(h.icon, h.title, h.text, h.link)).join('')}</div></details>` : ''}`;
 }
-function viewWissen() {
-  return `<h1>Wissen</h1>
-  <p class="mut small" style="margin-top:-6px">Deine Notizen. Frag einfach: „Wann kommt die Miete?“, „Welche Abos habe ich?“. Buchungen findest du mit 🔍 oben rechts.</p>
-  <input id="wissenQ" class="search" type="search" placeholder="Was möchtest du wissen?" value="${esc(ui.wq || '')}" autocomplete="off">
-  <div id="wissenList">${wResults()}</div>
-  <div class="acts"><button class="btn" data-act="wNew">+ Notiz</button><label class="btn sec" style="text-align:center">Textdatei laden<input type="file" id="wFile" accept=".txt,.md,text/plain,text/markdown" hidden></label></div>
-  <details class="card how" style="margin-top:12px"><summary><b>🔒 Wo liegt mein Wissen?</b></summary><ul class="small">
-    <li><b>Nur auf diesem Gerät.</b> Notizen werden nicht synchronisiert und an keinen Server und keine KI geschickt. Die Suche läuft auch offline.</li>
-    <li>Bankumsätze werden hier nicht durchsucht. Dafür gibt es die Suche unter „Umsätze“.</li>
+function viewPilot() {
+  return `<h1>Pilot</h1>
+  <form id="pilotForm" role="search" autocomplete="off"><input id="pilotQ" class="search pilot-q" type="search" enterkeyhint="search" placeholder="Frag mich etwas …" aria-label="Frag Pilot etwas" value="${esc(ui.pq || '')}"></form>
+  <div class="pchips">${P_EX.map(x => `<button type="button" class="pchip" data-act="pAsk" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  <div id="pilotOut">${pilotOut()}</div>
+  <p class="note pnote">🔒 Pilot rechnet nur auf deinem Gerät. Ohne Internet. Keine Rechts-, Steuer- oder Anlageberatung.</p>
+  <details class="card how"><summary><b>🔒 Wo liegen meine Notizen?</b></summary><ul class="small">
+    <li><b>Nur auf diesem Gerät.</b> Notizen werden nicht synchronisiert und an keinen Server und keine KI geschickt. Pilot funktioniert auch offline.</li>
+    <li>Für Antworten wie „Was hab ich bei Amazon ausgegeben?“ rechnet Pilot mit deinen Umsätzen, nur im Speicher des Geräts. Gemerkt werden nur deine letzten 3 Fragen.</li>
     <li>Bitte keine Passwörter, PINs oder TANs speichern.</li>
-    <li>Notizen sind nicht im normalen Backup. Sichere sie hier: <button class="btn sec" data-act="wExport" style="padding:4px 10px;min-height:0">Wissen exportieren</button> <label class="btn sec" style="padding:4px 10px;min-height:0">Wissen laden<input type="file" id="wImport" accept=".json,application/json" hidden></label></li>
+    <li>Notizen sind nicht im normalen Backup. Sichere sie hier: <button class="btn sec" data-act="wExport" style="padding:4px 10px;min-height:44px">Notizen exportieren</button> <label class="btn sec" style="padding:4px 10px;min-height:44px">Notizen laden<input type="file" id="wImport" accept=".json,application/json" hidden></label></li>
   </ul></details>
-  <p class="note">${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'} · Suche ohne Internet</p>`;
+  <p class="note">${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'} · funktioniert ohne Internet</p>`;
 }
+function pilotArt(id) {
+  const a = ((pilotDb() || {}).artikel || []).find(x => x && x.id === id); if (!a) return;
+  const links = (a.links || []).filter(l => l && /^#/.test(l.ziel || ''));
+  openSheet(`<p class="small mut" style="margin:0 0 4px">📘 ${esc(a.thema || 'Wissen')}</p><h2>${esc(a.titel)}</h2>
+    ${a.kurz ? `<p><b>${esc(a.kurz)}</b></p>` : ''}<p class="ptext">${esc(a.text || '')}</p>
+    ${links.length ? `<div class="list">${links.map(l => pRowHtml('›', l.label, '', { href: l.ziel })).join('')}</div>` : ''}
+    <p class="note">Allgemeine Info, keine Rechts-, Steuer- oder Anlageberatung. Hilfe gibt es z. B. bei der Verbraucherzentrale oder einer Schuldnerberatung.</p>
+    <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`);
+}
+function pilotRender() { const o = $('#pilotOut'); if (o) { o.innerHTML = pilotOut(); wFileBind(); } }
 function wSheet(id, preset) {
   const n = W.notes.find(x => x.id === id) || { id: '', title: '', text: '', tags: '', ...(preset || {}) };
   const isNew = !n.id;
@@ -967,15 +1002,20 @@ function wSheet(id, preset) {
     };
   });
 }
-function wBind() {
-  const q = $('#wissenQ');
-  q.oninput = () => { ui.wq = q.value; $('#wissenList').innerHTML = wResults(); };
-  $('#wFile').onchange = async e => {
+function wFileBind() { // eigener Teil: die Notizenliste wird beim Tippen neu gezeichnet
+  const f = $('#wFile'); if (!f) return;
+  f.onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
     if (file.size > 300000) { toast('Datei zu groß (max. 300 KB Text).'); return; }
     const text = (await file.text()).trim(); if (!text) { toast('Die Datei ist leer.'); return; }
     wSheet('', { title: file.name.replace(/\.(txt|md)$/i, ''), text });
   };
+}
+function wBind() {
+  const q = $('#pilotQ');
+  q.oninput = () => { ui.pq = q.value; pilotRender(); };
+  $('#pilotForm').onsubmit = e => { e.preventDefault(); pilotRemember(q.value); q.blur(); };
+  wFileBind();
   $('#wImport').onchange = async e => {
     try {
       const d = JSON.parse(await e.target.files[0].text()); if (!d || !Array.isArray(d.notes)) throw 0;
@@ -1137,8 +1177,7 @@ function viewMore(sub) {
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
   if (sub === 'erfolge') return viewErfolge();
-  if (sub === 'hilfe') return viewHelp();
-  if (sub === 'wissen') return viewWissen();
+  if (sub === 'pilot') return viewPilot();
   if (sub === 'einstellungen') {
     const st = S.settings;
     return `<h1>Einstellungen</h1>
@@ -1204,8 +1243,7 @@ function viewMore(sub) {
     ['#mehr/debts', '🏦', 'Schulden', `${S.debts.length} · Rest ${fm0(C.debts.reduce((a, d) => a + d.rest, 0))}`],
     ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
     ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
-    ['#mehr/hilfe', '💬', 'Hilfe', 'Fragen & Antworten'],
-    ['#mehr/wissen', '🧠', 'Wissen', W.notes.length ? `${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'} · offline suchen` : 'Notizen & Suche, offline'],
+    ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
   ];
   const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
   return `<h1>Mehr</h1>
@@ -1480,6 +1518,10 @@ function bind(v, sub) {
       if (!S.settings.startDate) { const minD = ui.impFresh.reduce((m, t) => t.date < m ? t.date : m, C.now); S.settings.startDate = MP.monthStart(minD); }
       ui.imp = null; nav('#heute'); refresh(); toast(`${n} Umsätze übernommen ✓`);
     }
+    if (a === 'pAsk') { ui.pq = arg; pilotRemember(arg); const q = $('#pilotQ'); if (q) q.value = arg; pilotRender(); window.scrollTo(0, 0); return; }
+    if (a === 'pArt') { pilotArt(arg); return; }
+    if (a === 'pKuend') { kuendSheet(+arg); return; }
+    if (a === 'pTx') { const [k, val, m] = arg.split('|'); ui.filter = k === 'q' && !val ? 'aus' : 'alle'; ui.cat = k === 'cat' ? val : ''; ui.q = k === 'q' ? val : ''; ui.month = m || null; nav('#umsaetze'); return; }
     if (a === 'wNew') wSheet('');
     if (a === 'wEdit') wSheet(arg);
     if (a === 'wExport') wExport();
@@ -1518,10 +1560,7 @@ function bind(v, sub) {
     };
     $('#view').querySelectorAll('[data-map]').forEach(s => s.onchange = () => { ui.imp.map[s.dataset.map] = +s.value; route(); });
   }
-  if (v === 'mehr' && sub === 'hilfe') {
-    const hq = $('#helpQ'); hq.oninput = () => { ui.hq = hq.value; const pos = hq.selectionStart; route(); const n = $('#helpQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } };
-  }
-  if (v === 'mehr' && sub === 'wissen') wBind();
+  if (v === 'mehr' && sub === 'pilot') wBind();
   if (v === 'mehr' && sub === 'einstellungen') {
     $('#setForm').onsubmit = e => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));

@@ -1,4 +1,5 @@
 // Wissen (lokaler Wissensspeicher, Dev-Funktion): node tests/wissen-test.js http://localhost:8000/dev/ [localStorage-Key]
+// Läuft gegen beide Stände: Live/Beta (Seite „Wissen“) und Dev mit „Pilot“ (Hilfe + Wissen zusammengelegt, #mehr/wissen leitet um).
 // Prüft: Fragen finden Fixkosten/Notizen, Notiz anlegen/löschen, eigener Speicher (kein Sync), offline nutzbar, keine Bankumsätze, kein Netzverkehr.
 // Nur fiktive Beispieldaten.
 const { chromium, devices } = require('playwright');
@@ -19,23 +20,26 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   }, KEY);
   await p.goto(url + '#mehr'); await p.reload(); await p.waitForTimeout(600);
   const go = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(350); };
-  const ask = async q => { await p.fill('#wissenQ', q); await p.waitForTimeout(150); return p.innerText('#wissenList'); };
+  const PILOT = !!(await p.$('#view .tile[href="#mehr/pilot"]')); // Dev: Pilot ersetzt Hilfe + Wissen
+  if (PILOT) console.log('(Pilot-Version: Notizen und Wissen liegen unter #mehr/pilot)');
+  const ask = async q => { await p.fill(PILOT ? '#pilotQ' : '#wissenQ', q); await p.waitForTimeout(150); return p.innerText(PILOT ? '#pilotOut' : '#wissenList'); };
+  const tile = PILOT ? '#view .tile[href="#mehr/pilot"]' : '#view .tile[href="#mehr/wissen"]';
 
-  ok(await p.isVisible('#view .tile[href="#mehr/wissen"]'), 'Mehr: Kachel „Wissen“');
-  await p.click('#view .tile[href="#mehr/wissen"]'); await p.waitForTimeout(350);
+  ok(await p.isVisible(tile), PILOT ? 'Mehr: Kachel „Pilot“ (enthält Wissen)' : 'Mehr: Kachel „Wissen“');
+  await p.click(tile); await p.waitForTimeout(350);
   ok((await p.innerText('#view')).includes('Noch keine Notizen'), 'Leerer Start: Hinweis auf erste Notiz');
 
   // Wissen aus der App
   const origin = new URL(url).origin; const net = [];
   p.on('request', r => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) net.push(r.url()); });
   let r = await ask('Wann kommt die Miete?');
-  ok(/Beste Antwort[\s\S]*Miete[\s\S]*nächste Abbuchung am \d\d\.\d\d\.\d{4}/.test(r), 'Frage „Wann kommt die Miete?“ → Miete mit nächster Abbuchung');
+  ok(PILOT ? /Beste Antwort[\s\S]*Miete: nächste Abbuchung (heute|morgen|seit|am \w\w \d\d\.\d\d\.)/.test(r) : /Beste Antwort[\s\S]*Miete[\s\S]*nächste Abbuchung am \d\d\.\d\d\.\d{4}/.test(r), 'Frage „Wann kommt die Miete?“ → Miete mit nächster Abbuchung');
   r = await ask('Welche Abos habe ich');
   ok(r.includes('Netflix') && r.includes('Beste Antwort'), 'Frage nach Abos findet Abos');
   r = await ask('wie kündige ich');
-  ok(r.includes('Wie kündige ich ein Abo?'), 'Hilfe-Antworten werden mit durchsucht');
+  ok(PILOT ? /Beste Antwort[\s\S]*Kündigen/.test(r) : r.includes('Wie kündige ich ein Abo?'), 'Hilfe-Antworten werden mit durchsucht');
   r = await ask('Gehalt');
-  ok(r.includes('Gehalt') && r.includes('Eingang'), 'Einnahmen werden gefunden');
+  ok(r.includes('Gehalt') && (PILOT ? /kommt|eingegangen|noch nicht da/.test(r) : r.includes('Eingang')), 'Einnahmen werden gefunden');
   r = await ask('Mite');
   ok(r.includes('Miete'), 'Tippfehler wird verziehen („Mite“ → Miete)');
   r = await ask('Xylophon');
