@@ -20,7 +20,9 @@ jobs:
         with:
           node-version: 20
       - name: Rechenkern und Verschlüsselung
-        run: node test.js
+        run: |
+          node test.js
+          node tests/wissen-db-test.js
       - name: Erkennung Abos & Fixkosten (Dev, Rechenkern)
         run: node tests/erkennung-test.js
       - name: Entwickler-Version aktuell?
