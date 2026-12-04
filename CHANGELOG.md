@@ -1,6 +1,10 @@
 # Änderungen
 
-## Dev v0.17 (4.12.2026) – nur Entwickler-Version (Dev-Patches `10-einstellungen.patch`, `20-pilot.patch`)
+## v0.17.0 (4.12.2026) – Haupt-App
+- Übernimmt alles aus Dev v0.17: Einstellungen in Gruppen (Schrift, Farbschema, Kontrast, Bewegung, Rot vermeiden je Gerät), Pilot (Hilfe + Wissen, Fragen in normaler Sprache, offline) und Wissensdatenbank mit 90 Artikeln
+- Bankabruf, Gerätesync und Bank verbinden/trennen wie bisher nur in der Haupt-App
+
+## Dev v0.17 (4.12.2026) – Entwickler-Version (seit v0.17.0 auch live)
 ### Einstellungen: viel einstellbar, nicht überladen
 - Oben nur das Wichtigste (Kontostand & Puffer, Ruhig-Modus, Schriftgröße), Rest in eingeklappten Gruppen mit Stand-Zeile; Suchfeld „Einstellung suchen“; jede Änderung speichert sofort
 - Neu je Gerät: Schriftgröße (Normal/Groß/Sehr groß), Farbschema (Auto/Hell/Dunkel), hoher Kontrast, Bewegung reduzieren (auch Systemeinstellung), „Rot vermeiden“ (ruhiges Orange)
