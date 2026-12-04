@@ -1,13 +1,22 @@
 # Änderungen
 
-## v0.16.1 (Entwurf, 4.12.2026) – Haupt-App: Verschlüsselung Stufe 2
+## v0.17.2 (4.12.2026) – Haupt-App: Verschlüsselung Stufe 2
 - Gerätesync wird nur noch verschlüsselt geschrieben (AES-256, Schlüssel aus deinem Sync-Passwort). Der Server sieht nur unlesbare Daten
 - Neu: Kann ein Gerät den Server-Stand nicht entschlüsseln (falsches Sync-Passwort), schickt es nichts mehr zum Server und überschreibt so nie deine Daten
 - Alte unverschlüsselte Stände werden weiter gelesen und beim nächsten Speichern verschlüsselt
 - Server: optionale Sperre für Klartext (`MP_REQUIRE_SEALED=1`, standardmäßig aus)
 - Datenschutz-Übersicht angepasst · Plan: docs/VERSCHLUESSELUNG.md · Test: tests/verschluesselung-test.js
 
-## Dev v0.17 (4.12.2026) – nur Entwickler-Version (Dev-Patches `10-einstellungen.patch`, `20-pilot.patch`)
+## v0.17.1 (4.12.2026) – Haupt-App
+- Bankabruf: Bank mit Fehler hat jetzt „Neu verbinden“ direkt in Mehr → Bank (ohne vorher zu trennen)
+- Nach dem Verbinden zeigt die Meldung die Zahl der freigegebenen Konten oder den Fehler der Bank
+- Server (mp-sync v7): Konten nachladen, erster Abruf je Konto bis 2 Jahre, alle Umsätze an die App
+
+## v0.17.0 (4.12.2026) – Haupt-App
+- Übernimmt alles aus Dev v0.17: Einstellungen in Gruppen (Schrift, Farbschema, Kontrast, Bewegung, Rot vermeiden je Gerät), Pilot (Hilfe + Wissen, Fragen in normaler Sprache, offline) und Wissensdatenbank mit 90 Artikeln
+- Bankabruf, Gerätesync und Bank verbinden/trennen wie bisher nur in der Haupt-App
+
+## Dev v0.17 (4.12.2026) – Entwickler-Version (seit v0.17.0 auch live)
 ### Einstellungen: viel einstellbar, nicht überladen
 - Oben nur das Wichtigste (Kontostand & Puffer, Ruhig-Modus, Schriftgröße), Rest in eingeklappten Gruppen mit Stand-Zeile; Suchfeld „Einstellung suchen“; jede Änderung speichert sofort
 - Neu je Gerät: Schriftgröße (Normal/Groß/Sehr groß), Farbschema (Auto/Hell/Dunkel), hoher Kontrast, Bewegung reduzieren (auch Systemeinstellung), „Rot vermeiden“ (ruhiges Orange)

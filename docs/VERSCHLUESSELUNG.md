@@ -12,17 +12,17 @@ Stand: 4.12.2026. Ziel: Der Sync-Server soll deine Einträge nicht lesen können
 
 Jede App-Version ab v0.12 kann verschlüsselte und alte unverschlüsselte Stände lesen. Geschrieben wurde noch im Klartext, damit ältere Geräte nicht ausgesperrt werden.
 
-## Stufe 2 – Schreiben (dieser Schritt, v0.16.1)
+## Stufe 2 – Schreiben (dieser Schritt, v0.17.2)
 
 1. **App:** `SEAL_WRITE = true`. Jeder Abgleich wird vor dem Senden auf dem Gerät verschlüsselt.
 2. **Schutz bei falschem Passwort (neu):** Kann ein Gerät den Server-Stand nicht entschlüsseln, schickt es nichts mehr zum Server. So kann ein Tippfehler im Sync-Passwort nie deine echten Daten überschreiben.
 3. **Altstände:** Ein unverschlüsselter Stand auf dem Server wird weiter gelesen und beim nächsten Speichern automatisch verschlüsselt.
-4. **Server-Sperre (optional, später):** `sync/mp-sync/index.ts` kann Klartext ablehnen. Sie ist **aus**, bis das Secret `MP_REQUIRE_SEALED=1` in Supabase gesetzt und die Funktion neu bereitgestellt ist. Erst einschalten, wenn alle Geräte v0.16.1 oder neuer haben.
+4. **Server-Sperre (optional, später):** `sync/mp-sync/index.ts` kann Klartext ablehnen. Sie ist **aus**, bis das Secret `MP_REQUIRE_SEALED=1` in Supabase gesetzt und die Funktion neu bereitgestellt ist. Erst einschalten, wenn alle Geräte v0.17.2 oder neuer haben.
 
 ### Reihenfolge zum Einschalten (nur mit Toms Okay)
 
-1. PR mergen → Live-App v0.16.1 ist online.
-2. Auf **allen** Geräten (iPhone, PC, Android) CentPilot einmal öffnen und unter Mehr prüfen: „CentPilot v0.16.1“. Falls nicht: App schließen und neu öffnen.
+1. PR mergen → Live-App v0.17.2 ist online.
+2. Auf **allen** Geräten (iPhone, PC, Android) CentPilot einmal öffnen und unter Mehr prüfen: „CentPilot v0.17.2“. Falls nicht: App schließen und neu öffnen.
 3. Auf einem Gerät eine kleine Änderung machen (z. B. Ruhig-Modus an/aus). Ab jetzt liegt der Stand verschlüsselt auf dem Server.
 4. Optional nach ein paar Tagen: Server-Sperre einschalten (Secret setzen, Funktion neu bereitstellen).
 

@@ -50,8 +50,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok((await view()).includes('Alle Monate · nur Umsätze mit Hinweis'), 'Hinweise-Filter erklärt sich');
   await p.click('[data-act=filter][data-arg=alle]'); await p.waitForTimeout(300);
   // Beträge runden
-  await go('#mehr/einstellungen');
-  await p.check('input[name=round]'); await p.click('#setForm button'); await p.waitForTimeout(300);
+  await go('#mehr/einstellungen/runden'); // ab v0.17: Gruppen + Suche, jede Änderung speichert sofort
+  await p.check('input[name=round]'); await p.waitForTimeout(300);
   await go('#umsaetze');
   ok(!/,\d\d\s€/.test(await p.innerText('#txRows')), 'Beträge runden: keine Cent mehr in der Liste');
   // Import

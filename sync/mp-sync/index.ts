@@ -12,7 +12,7 @@
 //   /banks   {country}            → Liste der Banken
 //   /start   {bank, country, redirect} → Link zur Bank-Freigabe
 //   /finish  {code}               → Freigabe abschließen, Konten speichern
-//   /run     {}                   → Umsätze abrufen (App oder täglicher Zeitplan)
+//   /run     {}                   → Umsätze abrufen (App oder täglicher Zeitplan); erster Abruf je Konto bis 2 Jahre zurück
 //   /tx      {since}              → gespeicherte Umsätze für die App
 //   /status  {}                   → verbundene Banken, Gültigkeit, letzter Abruf
 //   /health  {}                   → Prüfung: Secrets gesetzt? Enable Banking erreichbar?
@@ -78,26 +78,71 @@ async function mapTx(acc: string, t: any) {
   return { id, account_uid: acc, booking_date: date, amount, payee: party || "", purpose: purpose.slice(0, 500), status: t.status || "BOOK" };
 }
 
-async function syncSession(s: any) {
-  if (s.valid_until && new Date(s.valid_until) < new Date()) throw new Error("Freigabe abgelaufen. Bitte Bank neu verbinden.");
-  const { data: last } = await db.from("mp_bank_tx").select("booking_date").in("account_uid", s.accounts).order("booking_date", { ascending: false }).limit(1);
-  const from = last?.length ? new Date(Date.parse(last[0].booking_date) - 10 * 864e5) : new Date(Date.now() - 90 * 864e5);
-  const dateFrom = from.toISOString().slice(0, 10);
-  let total = 0;
-  for (const acc of s.accounts as string[]) {
-    let ck: string | undefined;
-    let guard = 0;
-    do {
-      const q = new URLSearchParams({ date_from: dateFrom });
-      if (ck) q.set("continuation_key", ck);
-      const d = await eb(`/accounts/${acc}/transactions?${q}`);
-      const rows = [];
-      for (const t of d.transactions || []) { if ((t.status || "BOOK") === "BOOK") rows.push({ ...(await mapTx(acc, t)), bank: s.bank }); }
-      if (rows.length) { const { error } = await db.from("mp_bank_tx").upsert(rows, { onConflict: "id", ignoreDuplicates: true }); if (error) throw error; }
-      total += rows.length;
-      ck = d.continuation_key || undefined;
-    } while (ck && ++guard < 20);
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+async function cfgGet(key: string) { const { data } = await db.from("mp_config").select("value").eq("key", key).maybeSingle(); return data?.value ?? null; }
+async function cfgSet(key: string, value: string) { await db.from("mp_config").upsert({ key, value }); }
+
+// Konten einer Freigabe nachladen: manche Banken (z. B. PayPal, Sparda) liefern beim Abschluss noch keine Konten-Liste.
+async function ensureAccounts(s: any) {
+  if (Array.isArray(s.accounts) && s.accounts.length) return s;
+  const d = await eb(`/sessions/${s.session_id}`);
+  const uids: string[] = (d.accounts || []).map((a: any) => typeof a === "string" ? a : a?.uid).filter(Boolean);
+  if (!uids.length) throw new Error("Bei dieser Bank wurden keine Konten freigegeben. Bitte die Bank trennen, neu verbinden und bei der Bank die Konten auswählen.");
+  const names: string[] = [];
+  for (const uid of uids) {
+    let n = "Konto";
+    try { const a = await eb(`/accounts/${uid}/details`); n = a.name || a.product || a.account_id?.iban?.replace(/^(.{4}).*(.{4})$/, "$1 … $2") || a.account_id?.other?.identification || "Konto"; } catch { /* Name ist nicht wichtig */ }
+    names.push(n);
   }
+  await db.from("mp_session").update({ accounts: uids, account_names: names }).eq("bank", s.bank);
+  return { ...s, accounts: uids, account_names: names };
+}
+
+async function fetchAccount(s: any, acc: string, dateFrom: string) {
+  let ck: string | undefined, guard = 0, total = 0;
+  do {
+    const q = new URLSearchParams({ date_from: dateFrom });
+    if (ck) q.set("continuation_key", ck);
+    const d = await eb(`/accounts/${acc}/transactions?${q}`);
+    const rows = [];
+    for (const t of d.transactions || []) {
+      if ((t.status || "BOOK") !== "BOOK") { s._pending = (s._pending || 0) + 1; continue; } // vorgemerkt: kommt, sobald die Bank bucht
+      if (t.booking_date || t.value_date || t.transaction_date) rows.push({ ...(await mapTx(acc, t)), bank: s.bank });
+    }
+    if (rows.length) { const { error } = await db.from("mp_bank_tx").upsert(rows, { onConflict: "id", ignoreDuplicates: true }); if (error) throw error; }
+    total += rows.length;
+    ck = d.continuation_key || undefined;
+  } while (ck && ++guard < 50);
+  return total;
+}
+
+// Erster Abruf je Konto: so weit zurück, wie die Bank erlaubt (2 Jahre → 1 Jahr → 180 → 90 Tage).
+// Danach nur noch ab dem letzten Umsatz dieses Kontos (10 Tage Überlappung, Doppelte werden übersprungen).
+const BACKFILL_DAYS = [730, 365, 180, 90];
+async function syncSession(s0: any) {
+  if (s0.valid_until && new Date(s0.valid_until) < new Date()) throw new Error("Freigabe abgelaufen. Bitte Bank neu verbinden.");
+  const s = await ensureAccounts(s0); s0._pending = 0; s._pending = 0;
+  let total = 0; const errs: string[] = [];
+  for (const acc of s.accounts as string[]) {
+    try {
+      const bfKey = `backfill:${acc}`;
+      if (!(await cfgGet(bfKey))) {
+        let lastErr: unknown = null, done = false;
+        for (const days of BACKFILL_DAYS) {
+          try { total += await fetchAccount(s, acc, isoDay(Date.now() - days * 864e5)); await cfgSet(bfKey, `${days}|${new Date().toISOString()}`); done = true; break; }
+          catch (e) { lastErr = e; if (/\b429\b|too many/i.test(String((e as Error).message || e))) break; }
+        }
+        if (!done) throw lastErr;
+      } else {
+        const { data: last } = await db.from("mp_bank_tx").select("booking_date").eq("account_uid", acc).order("booking_date", { ascending: false }).limit(1);
+        const from = last?.length ? Date.parse(last[0].booking_date) - 10 * 864e5 : Date.now() - 90 * 864e5;
+        total += await fetchAccount(s, acc, isoDay(from));
+      }
+    } catch (e) { errs.push(String((e as Error).message || e)); }
+  }
+  if (errs.length && errs.length === s.accounts.length) throw new Error(errs[0]);
+  s0._pending = s._pending;
+  if (errs.length) await db.from("mp_session").update({ last_error: `${errs.length} von ${s.accounts.length} Konten: ${errs[0]}`.slice(0, 300) }).eq("bank", s.bank);
   return total;
 }
 
@@ -107,8 +152,10 @@ async function run() {
   const result: Record<string, unknown> = {};
   for (const s of list) {
     try {
-      result[s.bank] = await syncSession(s);
-      await db.from("mp_session").update({ last_sync: new Date().toISOString(), last_error: null }).eq("bank", s.bank);
+      await db.from("mp_session").update({ last_error: null }).eq("bank", s.bank);
+      const n = await syncSession(s);
+      result[s.bank] = s._pending ? { gebucht: n, vorgemerkt: s._pending } : n;
+      await db.from("mp_session").update({ last_sync: new Date().toISOString() }).eq("bank", s.bank);
     } catch (e) {
       result[s.bank] = String((e as Error).message || e);
       await db.from("mp_session").update({ last_error: String((e as Error).message || e).slice(0, 300) }).eq("bank", s.bank);
@@ -153,6 +200,10 @@ Deno.serve(async req => {
       const names = (d.accounts || []).map((a: any) => a.name || a.account_id?.iban?.replace(/^(.{4}).*(.{4})$/, "$1 … $2") || "Konto");
       const bank = pending.bank || d.aspsp?.name || "Bank";
       const sess = { bank, session_id: d.session_id, accounts, account_names: names, valid_until: d.access?.valid_until || null, last_sync: null, last_error: null };
+      // Direkt nach der Bank-Anmeldung erlauben viele Banken mehr als 90 Tage Verlauf: Konten dieser Bank neu ganz abrufen
+      const { data: old } = await db.from("mp_session").select("accounts").eq("bank", bank).maybeSingle();
+      const resetUids = [...new Set([...(old?.accounts || []), ...accounts])];
+      if (resetUids.length) await db.from("mp_config").delete().in("key", resetUids.map((u: string) => `backfill:${u}`));
       await db.from("mp_session").upsert(sess);
       await db.from("mp_config").delete().eq("key", "auth_state");
       let fetched: unknown = 0;
@@ -172,10 +223,16 @@ Deno.serve(async req => {
       return json({ ok: true });
     }
     if (route === "tx") {
-      let q = db.from("mp_bank_tx").select("id,account_uid,booking_date,amount,payee,purpose,created_at").order("created_at").limit(2000);
-      if (body.since) q = q.gt("created_at", body.since);
-      const { data, error } = await q; if (error) throw error;
-      return json({ ok: true, tx: data });
+      // Alle neuen Umsätze in Seiten zu 1000 (die Datenbank liefert pro Abfrage höchstens 1000 Zeilen)
+      const all: any[] = [];
+      for (let off = 0; off < 50000; off += 1000) {
+        let q = db.from("mp_bank_tx").select("id,account_uid,booking_date,amount,payee,purpose,created_at").order("created_at").order("id").range(off, off + 999);
+        if (body.since) q = q.gt("created_at", body.since);
+        const { data, error } = await q; if (error) throw error;
+        all.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      return json({ ok: true, tx: all });
     }
     if (route === "state-get") {
       const { data, error } = await db.from("mp_state").select("data,version,updated_at").eq("id", 1).maybeSingle();
@@ -187,7 +244,7 @@ Deno.serve(async req => {
     if (route === "state-put") {
       if (!body.data || typeof body.data !== "object") return json({ ok: false, error: "Keine Daten" }, 400);
       if (JSON.stringify(body.data).length > 5_000_000) return json({ ok: false, error: "Daten zu groß" }, 413);
-      // Verschlüsselung Stufe 2: mit MP_REQUIRE_SEALED=1 nimmt der Server nur noch verschlüsselte Stände an (App ab v0.16.1).
+      // Verschlüsselung Stufe 2: mit MP_REQUIRE_SEALED=1 nimmt der Server nur noch verschlüsselte Stände an (App ab v0.17.2).
       const sealed = body.data.enc === "cp1" && typeof body.data.ct === "string" && typeof body.data.iv === "string" && typeof body.data.s === "string";
       if (Deno.env.get("MP_REQUIRE_SEALED") === "1" && !sealed) return json({ ok: false, error: "Bitte CentPilot aktualisieren: Der Server nimmt nur noch verschlüsselte Daten an." }, 426);
       const { data: cur, error } = await db.from("mp_state").select("data,version").eq("id", 1).maybeSingle();

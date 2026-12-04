@@ -1322,7 +1322,7 @@ function viewMore(sub) {
       <button class="btn sec full">Speichern</button>
     </form>
     ${sy.token ? `<h2>Verbundene Banken</h2>
-    <div class="list">${st.length ? st.map(b => `<div class="li"><span class="dot ${b.last_error ? 'bad' : 'ok'}"></span><span class="main"><span class="t">${esc(b.bank)}</span><span class="s">${b.last_error ? esc(b.last_error) : `Zuletzt: ${b.last_sync ? new Date(b.last_sync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie'} · gültig bis ${b.valid_until ? dDE(b.valid_until.slice(0, 10)) : '?'}`}</span></span><button class="btn sec" data-act="bankOff" data-arg="${esc(b.bank)}">Trennen</button></div>`).join('') : '<div class="empty">Noch keine Bank verbunden.</div>'}</div>
+    <div class="list">${st.length ? st.map(b => `<div class="li"><span class="dot ${b.last_error ? 'bad' : 'ok'}"></span><span class="main"><span class="t">${esc(b.bank)}</span><span class="s">${b.last_error ? esc(b.last_error) : `Zuletzt: ${b.last_sync ? new Date(b.last_sync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie'} · gültig bis ${b.valid_until ? dDE(b.valid_until.slice(0, 10)) : '?'}`}</span></span>${b.last_error ? `<button class="btn" data-act="bankGo" data-arg="${esc(b.bank)}">Neu verbinden</button>` : ''}<button class="btn sec" data-act="bankOff" data-arg="${esc(b.bank)}">Trennen</button></div>`).join('') : '<div class="empty">Noch keine Bank verbunden.</div>'}</div>
     <div class="acts"><button class="btn sec" data-act="syncNow">Jetzt abrufen</button></div>
     <h2>Bank verbinden</h2><p class="note dev-note">In der Entwickler-Version gesperrt. Banken verbindest oder trennst du in deiner Haupt-App. Die Umsätze liest diese Version trotzdem mit.</p>
     ${S.welcome ? '<div class="card small">Bitte zuerst einrichten (Willkommen-Fenster) oder Daten vom anderen Gerät holen.</div>' : `<div class="card" id="bankBox">
@@ -1363,7 +1363,7 @@ function viewMore(sub) {
   <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
-  <p class="note">CentPilot Entwickler-Version (Stand v0.16.1) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.17.2) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -1699,7 +1699,7 @@ function bind(v, sub) {
 $('#addBtn').onclick = () => txSheet(null);
 
 // ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
-// Verschlüsselung Stufe 2 (v0.16.1): Lesen kann jede Version ab v0.12, deshalb schreibt die App jetzt nur noch verschlüsselt.
+// Verschlüsselung Stufe 2 (v0.17.2): Lesen kann jede Version ab v0.12, deshalb schreibt die App jetzt nur noch verschlüsselt.
 // Der Server bekommt nur {enc:'cp1', s, iv, ct}. Optional lehnt er Klartext ab (MP_REQUIRE_SEALED=1, siehe docs/VERSCHLUESSELUNG.md).
 const SEAL_WRITE = true;
 const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
@@ -1830,7 +1830,7 @@ async function boot() {
   if (qs.get('code') && qs.get('state')) {
     history.replaceState(null, '', location.pathname + '#mehr/bank');
     route(); toast('Verbinde Bank …');
-    try { const d = await api('finish', { code: qs.get('code'), state: qs.get('state') }); await syncStatus(); const n = await pull(true); route(); toast(`${d.bank} verbunden ✓ ${n} Umsätze`); }
+    try { const d = await api('finish', { code: qs.get('code'), state: qs.get('state') }); await syncStatus(); const n = await pull(true); route(); toast(typeof d.fetched === 'string' ? `${d.bank}: ${d.fetched}` : `${d.bank} verbunden ✓ ${(d.accounts || []).length} Konten · ${n} Umsätze`); }
     catch (e) { toast(e.message); }
     return;
   }
