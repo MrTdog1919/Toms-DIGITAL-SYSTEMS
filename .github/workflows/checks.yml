@@ -48,6 +48,7 @@ jobs:
           node tests/erkennung-test.js $U moneypilot.v1
           node tests/wissen-test.js $U moneypilot.v1
           node tests/suche-test.js $U moneypilot.v1
+          node tests/verschluesselung-test.js $U moneypilot.v1
           node tests/einstellungen-test.js $U moneypilot.v1
           node tests/pilot-test.js $U moneypilot.v1
       - name: Entwickler-Version im Browser
