@@ -15,7 +15,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.evaluate(k => {
     const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.settings.testDate = '';
     s.tx.push({ id: 'such1', date: MP.localToday(), payee: 'Zauberladen Xylophon', purpose: 'Kartenzahlung', amount: -12.5, ownCat: '', ownRef: '', note: '' });
-    localStorage.setItem(k, JSON.stringify(s));
+    localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus'); // Netz-Prüfung ohne Logos
   }, KEY);
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
   const go = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(350); };
@@ -76,8 +76,20 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await go('#umsaetze');
   ok(await p.isVisible('#view details summary >> text=Monate im Überblick'), 'Monate im Überblick jetzt unter Umsätze (eingeklappt)');
 
+  // Symbole und Firmenlogos
+  ok(await p.$$eval('#view .li.tx .av', a => a.length > 0), 'Buchungen zeigen Symbol/Logo');
+  ok(await p.evaluate(() => !document.querySelector('#view .av img')), 'Logos aus: kein Bild aus dem Netz, nur Buchstabe');
+  await p.click('#searchBtn'); await p.waitForTimeout(200); await ask('Netflix');
+  ok(await p.evaluate(() => [...document.querySelectorAll('#gList .av.brand .av-l')].some(e => e.textContent === 'N')), 'Netflix: rotes N ohne Internet');
+  await p.click('#sheet [data-close].btn');
   ok(!net.length, 'Kein Netzverkehr durch die Suche' + (net.length ? ': ' + net.join(', ') : ''));
   ok(!errs.length, 'Keine JS-Fehler' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  // Logos an: nur Webadresse bekannter Firmen, nie Beträge
+  const logoReq = []; p.on('request', r => { if (r.url().includes('icons.duckduckgo.com')) logoReq.push(r.url()); });
+  await p.evaluate(k => localStorage.setItem(k + '.logos', 'an'), KEY);
+  await go('#mehr'); await p.click('#searchBtn'); await p.waitForTimeout(200); await ask('Netflix'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => !!document.querySelector('#gList .av img[src*="netflix.com"]')), 'Logos an: Netflix-Logo wird angezeigt');
+  ok(logoReq.length > 0 && logoReq.every(u => /^https:\/\/icons\.duckduckgo\.com\/ip3\/[a-z0-9.-]+\.ico$/.test(u)), 'Logo-Abfrage enthält nur die Webadresse');
   await b.close();
   console.log(fails ? `\n${fails} FEHLER` : '\nAlle Such-Prüfungen ok');
   process.exit(fails ? 1 : 0);

@@ -542,12 +542,53 @@ function txList() {
   if (ui.cat) list = list.filter(t => t.cat === ui.cat);
   return list;
 }
+
+// ---------- Symbole, Farben und Firmenlogos bei Buchungen ----------
+// Kategorie → Symbol + Farbe (offline). Bekannte Firmen → echtes Logo (Favicon) über DuckDuckGo-Icons.
+// Datenschutz: abgefragt wird nur die Webadresse einer BEKANNTEN Firma (z. B. netflix.com), nie Beträge oder eigene Namen.
+// Ohne Internet oder ausgeschaltet: farbiger Kreis mit Anfangsbuchstabe. Schalter je Gerät unter Einstellungen.
+const CAT_ICON = {
+  'Gehalt': ['💶', '#1FA855'], 'Prämie': ['🎁', '#1FA855'], 'Erstattung': ['↩️', '#1FA855'], 'Zuschuss': ['🤝', '#1FA855'], 'Nebeneinkunft': ['💼', '#1FA855'], 'Sonstige Einnahmen': ['💰', '#1FA855'],
+  'Wohnen': ['🏠', '#7A5AF8'], 'Energie': ['⚡', '#F2B705'], 'Kommunikation': ['📱', '#0EA5E9'], 'Streaming & Abos': ['📺', '#E5484D'],
+  'Versicherung': ['🛡️', '#475569'], 'Mobilität': ['🚗', '#0284C7'], 'Lebensmittel': ['🛒', '#16A34A'], 'Drogerie': ['🧴', '#DB2777'],
+  'Essen gehen': ['🍔', '#EA580C'], 'Freizeit': ['🎮', '#9333EA'], 'Shopping': ['🛍️', '#C026D3'], 'Kleidung': ['👕', '#2563EB'],
+  'Gesundheit': ['💊', '#DC2626'], 'Kredit & Raten': ['🏦', '#64748B'], 'Fitness': ['🏋️', '#0D9488'], 'Sonstige Ausgaben': ['📦', '#78716C'],
+  'Umbuchung': ['🔁', '#94A3B8'], 'Korrektur': ['✏️', '#94A3B8'], 'Unkategorisiert': ['❓', '#F2B705'],
+};
+// [Suchwort im Namen, Webadresse, Markenfarbe, Buchstabe, dunkle Schrift?]
+const BRANDS = [
+  ['netflix', 'netflix.com', '#E50914', 'N'], ['amazon prime', 'amazon.de', '#00A8E1', 'P'], ['prime video', 'amazon.de', '#00A8E1', 'P'], ['amazon', 'amazon.de', '#FF9900', 'a', 1], ['amzn', 'amazon.de', '#FF9900', 'a', 1],
+  ['spotify', 'spotify.com', '#1DB954', 'S'], ['disney', 'disneyplus.com', '#113CCF', 'D'], ['youtube', 'youtube.com', '#FF0000', '▶'], ['apple', 'apple.com', '#111111', ''], ['google', 'google.com', '#4285F4', 'G'],
+  ['dazn', 'dazn.com', '#111111', 'D'], ['audible', 'audible.de', '#F7991C', 'A', 1], ['paypal', 'paypal.com', '#003087', 'P'], ['revolut', 'revolut.com', '#191C1F', 'R'], ['microsoft', 'microsoft.com', '#737373', 'M'],
+  ['playstation', 'playstation.com', '#003791', 'P'], ['nintendo', 'nintendo.com', '#E60012', 'N'], ['xbox', 'xbox.com', '#107C10', 'X'], ['steam', 'steampowered.com', '#171A21', 'S'],
+  ['rewe', 'rewe.de', '#CC071E', 'R'], ['edeka', 'edeka.de', '#FFD400', 'E', 1], ['lidl', 'lidl.de', '#0050AA', 'L'], ['aldi', 'aldi-nord.de', '#00005F', 'A'], ['kaufland', 'kaufland.de', '#E10915', 'K'],
+  ['netto', 'netto-online.de', '#FFE500', 'N', 1], ['penny', 'penny.de', '#CD1414', 'P'], ['rossmann', 'rossmann.de', '#C5003E', 'R'], ['dm-drogerie', 'dm.de', '#0A2B5B', 'dm'], ['dm drogerie', 'dm.de', '#0A2B5B', 'dm'],
+  ['ikea', 'ikea.com', '#0058A3', 'I'], ['zalando', 'zalando.de', '#FF6900', 'Z'], ['otto', 'otto.de', '#E3000F', 'O'], ['mediamarkt', 'mediamarkt.de', '#DF0000', 'M'], ['saturn', 'saturn.de', '#F26522', 'S'], ['h&m', 'hm.com', '#E50010', 'H'],
+  ['mcdonald', 'mcdonalds.de', '#FFC72C', 'M', 1], ['burger king', 'burgerking.de', '#D62300', 'B'], ['lieferando', 'lieferando.de', '#FF8000', 'L'], ['wolt', 'wolt.com', '#009DE0', 'W'], ['uber', 'uber.com', '#000000', 'U'],
+  ['deutsche bahn', 'bahn.de', '#EC0016', 'DB'], ['db vertrieb', 'bahn.de', '#EC0016', 'DB'], ['bvg', 'bvg.de', '#F0D722', 'B', 1], ['shell', 'shell.de', '#FFD500', 'S', 1], ['aral', 'aral.de', '#0063AF', 'A'], ['esso', 'esso.de', '#ED1C24', 'E'],
+  ['telekom', 'telekom.de', '#E20074', 'T'], ['vodafone', 'vodafone.de', '#E60000', 'V'], ['o2 ', 'o2online.de', '#0019A5', 'O₂'], ['1&1', '1und1.de', '#003D8F', '1'], ['congstar', 'congstar.de', '#1C1C1C', 'c'],
+  ['tchibo', 'tchibo.de', '#2D2D2D', 'T'], ['ebay', 'ebay.de', '#E53238', 'e'], ['airbnb', 'airbnb.de', '#FF5A5F', 'A'], ['booking.com', 'booking.com', '#003580', 'B'], ['lufthansa', 'lufthansa.com', '#05164D', 'L'], ['ryanair', 'ryanair.com', '#073590', 'R'],
+  ['flixbus', 'flixbus.de', '#73D700', 'F', 1], ['sixt', 'sixt.de', '#FF5F00', 'S'], ['adobe', 'adobe.com', '#FA0F00', 'A'], ['chatgpt', 'openai.com', '#10A37F', 'AI'], ['openai', 'openai.com', '#10A37F', 'AI'], ['anthropic', 'anthropic.com', '#D97757', 'A'],
+];
+const LOGO_KEY = KEY + '.logos';
+const logosOn = () => { try { return localStorage.getItem(LOGO_KEY) !== 'aus'; } catch (e) { return true; } };
+function brandOf(name) { const n = ' ' + String(name || '').toLowerCase() + ' '; return BRANDS.find(b => n.includes(b[0])); }
+function avatar(t, name) {
+  const b = brandOf(name || t.payee || t.purpose);
+  if (b) {
+    const letter = `<span class="av-l" style="color:${b[4] ? '#151A22' : '#fff'}">${esc(b[3])}</span>`;
+    const img = logosOn() ? `<img src="https://icons.duckduckgo.com/ip3/${b[1]}.ico" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+    return `<span class="av brand" style="background:${b[2]}" aria-hidden="true">${letter}${img}</span>`;
+  }
+  const c = CAT_ICON[t.cat] || ['💳', '#94A3B8'];
+  return `<span class="av" style="background:${c[1]}26;border-color:${c[1]}55" aria-hidden="true">${c[0]}</span>`;
+}
 function txRows(list) {
   let lastDay = '', rows = '';
   list.forEach(t => {
     if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
     const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
-    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
+    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
   });
   if (rows) rows += '</div>';
   if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
@@ -793,7 +834,7 @@ function gResults(q) {
     <div class="gchips">${['Welche Abos habe ich?', 'Miete', 'Backup', 'Limit'].map(x => `<button type="button" class="chip gq" data-gq="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   const info = wSearch(q), tx = gTx(q), pages = gPages(q);
   if (!info.length && !tx.length && !pages.length) return '<div class="empty">Nichts gefunden. Probier ein anderes Wort.</div>';
-  const txRow = t => `<button class="li" data-act="txEdit" data-arg="${esc(t.id)}"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${dDE(t.date)} · ${esc(t.cat)}</span></span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
+  const txRow = t => `<button class="li" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${dDE(t.date)} · ${esc(t.cat)}</span></span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
   let h = '';
   if (info[0]) h += `<h2>Beste Antwort</h2><div class="list">${wRow(info[0], true)}</div>`;
   if (tx.length) h += `<h2>Buchungen <span class="chip">${tx.length}</span></h2><div class="list">${tx.slice(0, 4).map(txRow).join('')}</div>
@@ -1092,7 +1133,7 @@ function viewMore(sub) {
     const E = ENT[sub], arr = S[sub];
     return `<h1>${E.title}</h1><p class="mut small">${E.hint}</p>
     ${sub === 'recurring' ? aboSummary() + erkBox() : ''}
-    <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}"><span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : '<div class="empty">Noch nichts angelegt.</div>'}</div>
+    <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}">${sub === 'recurring' || sub === 'incomes' ? avatar({ cat: x.cat }, x.name) : ''}<span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : '<div class="empty">Noch nichts angelegt.</div>'}</div>
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
   if (sub === 'erfolge') return viewErfolge();
@@ -1109,6 +1150,8 @@ function viewMore(sub) {
       <label class="f check"><input type="checkbox" name="round" ${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>
       <button class="btn full">Speichern</button>
     </form>
+    <div class="card"><b>Firmenlogos</b><p class="small mut" style="margin:4px 0 8px">Zeigt bei Netflix, Amazon & Co. das echte Logo. Dafür fragt die App nur die Webadresse der Firma (z. B. netflix.com) bei DuckDuckGo ab, nie Beträge. Jedes Logo wird nur einmal geladen und dann auf dem Gerät gespeichert. Gilt für dieses Gerät.</p>
+      <button type="button" class="btn sec full" data-act="logos">${logosOn() ? 'Logos ausschalten (nur Buchstaben, offline)' : 'Logos einschalten'}</button></div>
     <h2>Kontostand stimmt nicht?</h2>
     <form id="corrForm" class="card">
       <label class="f"><span>Echter Kontostand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>CentPilot bucht die Differenz als Korrektur in diesen Monat.</small></label>
@@ -1145,6 +1188,7 @@ function viewMore(sub) {
       <li><b>Gerätesync:</b> Supabase-Server in Frankfurt (EU). Verschlüsselung mit deinem Sync-Passwort (AES-256) wird gerade eingeführt.</li>
       <li><b>Bankabruf:</b> Enable Banking (lizenzierter Kontoinformationsdienst, EU). Nur Lesezugriff, nie dein Bank-Passwort. Freigabe max. 180 Tage, jederzeit trennbar.</li>
       <li><b>Keine Werbung, kein Tracking,</b> keine Cookies, keine fremden Schriften oder Analyse-Dienste.</li>
+      <li><b>Firmenlogos:</b> für bekannte Firmen lädt die App das Logo von DuckDuckGo (nur die Webadresse, z. B. netflix.com). Abschaltbar unter Einstellungen.</li>
       <li><b>Deine Rechte:</b> Backup = Export deiner Daten. „Neu einrichten“ löscht auf dem Gerät, „Bank trennen“ beendet den Abruf.</li>
     </ul></details>
     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
@@ -1168,7 +1212,7 @@ function viewMore(sub) {
   <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
-  <p class="note">CentPilot Entwickler-Version (Stand v0.15.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.16.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -1397,6 +1441,7 @@ function bind(v, sub) {
     if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit', 'todoJump'].includes(a)) e.preventDefault();
     if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
     if (a === 'search') { searchSheet(); return; }
+    if (a === 'logos') { try { localStorage.setItem(LOGO_KEY, logosOn() ? 'aus' : 'an'); } catch (e) { } route(); toast(logosOn() ? 'Logos an' : 'Logos aus'); return; }
     if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
     if (a.startsWith('erk')) { erkAct(a, arg); return; }

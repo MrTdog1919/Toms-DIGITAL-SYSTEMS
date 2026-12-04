@@ -1,5 +1,11 @@
 # Änderungen
 
+## Dev v0.16.0 (4.12.2026) – nur Entwickler-Version
+- Kompakter: kleinere Überschriften, Abstände, Kacheln und Tagesbudget-Karte; Tippflächen bleiben mind. 44 px
+- Buchungen, Fixkosten und Einnahmen mit Symbol und Farbe je Kategorie (🛒 Lebensmittel, 📺 Abos, 🏠 Wohnen …)
+- Echte Firmenlogos für ca. 70 bekannte Firmen (Netflix, Amazon, REWE, Telekom …) über DuckDuckGo-Icons. Abgefragt wird nur die Webadresse der Firma, nie Beträge; jedes Logo wird einmal geladen und im Gerät gespeichert (Service Worker, Cache „cp-logos“). Ohne Internet oder ausgeschaltet: farbiger Kreis mit Buchstabe. Schalter: Mehr → Einstellungen → Firmenlogos (je Gerät)
+- Datenschutz-Übersicht um Firmenlogos ergänzt
+
 ## Dev v0.15.0 (4.12.2026) – nur Entwickler-Version
 - Neu: Eine Suche für alles. Großes Suchfeld ganz oben auf „Heute“ (auch im Ruhig-Modus) und 🔍 oben rechts auf jeder Seite
 - Findet Buchungen (auch per Betrag, z. B. „12,50“), Fixkosten/Abos, Einnahmen, Schulden, Ziele, Limits, Regeln, Notizen, Hilfe und Seiten der App („Backup“, „Regeln“ …). „In Umsätze zeigen“ übernimmt den Suchbegriff
