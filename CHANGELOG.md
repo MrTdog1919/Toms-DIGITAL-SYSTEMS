@@ -1,5 +1,12 @@
 # Änderungen
 
+## v0.16.1 (Entwurf, 4.12.2026) – Haupt-App: Verschlüsselung Stufe 2
+- Gerätesync wird nur noch verschlüsselt geschrieben (AES-256, Schlüssel aus deinem Sync-Passwort). Der Server sieht nur unlesbare Daten
+- Neu: Kann ein Gerät den Server-Stand nicht entschlüsseln (falsches Sync-Passwort), schickt es nichts mehr zum Server und überschreibt so nie deine Daten
+- Alte unverschlüsselte Stände werden weiter gelesen und beim nächsten Speichern verschlüsselt
+- Server: optionale Sperre für Klartext (`MP_REQUIRE_SEALED=1`, standardmäßig aus)
+- Datenschutz-Übersicht angepasst · Plan: docs/VERSCHLUESSELUNG.md · Test: tests/verschluesselung-test.js
+
 ## Dev v0.17 (4.12.2026) – nur Entwickler-Version (Dev-Patches `10-einstellungen.patch`, `20-pilot.patch`)
 ### Einstellungen: viel einstellbar, nicht überladen
 - Oben nur das Wichtigste (Kontostand & Puffer, Ruhig-Modus, Schriftgröße), Rest in eingeklappten Gruppen mit Stand-Zeile; Suchfeld „Einstellung suchen“; jede Änderung speichert sofort

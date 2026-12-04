@@ -778,9 +778,9 @@ index b693855..f254519 100644
    v.innerHTML = '<div class="card" style="margin:16px"><b>CentPilot konnte nicht starten.</b><p>Deine Daten sind sicher. Meist hilft einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">' + String(e.message || '').replace(/[<>&]/g, '') + '</small></div>';
  });
  </script>
-+<script src="wissen-db.js?v=0.16.0"></script>
- <script src="core.js?v=0.16.0"></script>
- <script src="app.js?v=0.16.0"></script>
++<script src="wissen-db.js?v=0.16.1"></script>
+ <script src="core.js?v=0.16.1"></script>
+ <script src="app.js?v=0.16.1"></script>
  </body>
 diff --git a/sw.js b/sw.js
 index e3ddb1b..f6b4b3e 100644
@@ -788,7 +788,7 @@ index e3ddb1b..f6b4b3e 100644
 +++ b/sw.js
 @@ -1,6 +1,6 @@
  // CentPilot Service Worker: App läuft offline. Version erhöhen, wenn sich Dateien ändern.
- const V = 'mp-v0.16.0';
+ const V = 'mp-v0.16.1';
 -const FILES = ['./', 'index.html', 'app.css', 'core.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg', 'wartung.html'];
 +const FILES = ['./', 'index.html', 'app.css', 'wissen-db.js', 'core.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg', 'wartung.html'];
  self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
