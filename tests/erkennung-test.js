@@ -138,6 +138,12 @@ ok(MP.detectRecurring(e, '2026-11-15').length === 0, 'Gehalt (Einnahme) ist kein
     await p.reload(); await p.waitForTimeout(600);
     await p.evaluate(() => { location.hash = '#heute'; }); await p.waitForTimeout(200);
     await p.evaluate(() => { location.hash = '#mehr/recurring'; }); await p.waitForTimeout(500);
+    if (process.env.BETA === '1') {
+      // Beta: keine KI, kein Server – auch mit Sync-Daten kein KI-Knopf und kein Aufruf
+      ok(!(await p.$('[data-act=erkKiAsk]')) && kiCalls === 0, 'Beta: kein KI-Knopf, nichts gesendet');
+      ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
+      await b.close(); console.log(fails ? `${fails} FEHLER` : 'Erkennung ok'); process.exit(fails ? 1 : 0);
+    }
     await p.click('[data-act=erkKiAsk]'); await p.waitForTimeout(200);
     ok((await p.innerText('#view')).includes('keine IBAN') && kiCalls === 0, 'Erst Nachfrage mit Datenschutz-Hinweis, noch nichts gesendet');
     await p.click('[data-act=erkKiGo]'); await p.waitForTimeout(800);

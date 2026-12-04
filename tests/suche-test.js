@@ -1,9 +1,11 @@
 // Suche für alles (Dev-Funktion): node tests/suche-test.js http://localhost:8000/dev/ [localStorage-Key]
 // Prüft: Suchfeld oben auf Heute (auch im Ruhig-Modus), Lupe auf jeder Seite, findet Buchungen/Abos/Hilfe/Seiten,
 // Sprung in Umsätze, kein Netzverkehr, aufgeräumtes Mehr. Nur fiktive Beispieldaten.
+// Für die Beta mit BETA=1 starten: dann wird geprüft, dass Logos aus dem Internet fest aus sind.
 const { chromium, devices } = require('playwright');
 const url = process.argv[2] || 'http://localhost:8000/dev/';
 const KEY = process.argv[3] || 'centpilot.dev.v1';
+const BETA = process.env.BETA === '1'; // Beta: Logos fest aus
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 (async () => {
@@ -88,8 +90,14 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const logoReq = []; p.on('request', r => { if (r.url().includes('icons.duckduckgo.com')) logoReq.push(r.url()); });
   await p.evaluate(k => localStorage.setItem(k + '.logos', 'an'), KEY);
   await go('#mehr'); await p.click('#searchBtn'); await p.waitForTimeout(200); await ask('Netflix'); await p.waitForTimeout(400);
-  ok(await p.evaluate(() => !!document.querySelector('#gList .av img[src*="netflix.com"]')), 'Logos an: Netflix-Logo wird angezeigt');
-  ok(logoReq.length > 0 && logoReq.every(u => /^https:\/\/icons\.duckduckgo\.com\/ip3\/[a-z0-9.-]+\.ico$/.test(u)), 'Logo-Abfrage enthält nur die Webadresse');
+  if (BETA) {
+    // Beta: Logos aus dem Internet sind fest aus, auch wenn der Schalter auf „an“ steht
+    ok(await p.evaluate(() => !document.querySelector('#gList .av img')), 'Beta: auch mit Schalter „an“ kein Logo-Bild');
+    ok(!logoReq.length, 'Beta: keine Anfrage an den Logo-Dienst');
+  } else {
+    ok(await p.evaluate(() => !!document.querySelector('#gList .av img[src*="netflix.com"]')), 'Logos an: Netflix-Logo wird angezeigt');
+    ok(logoReq.length > 0 && logoReq.every(u => /^https:\/\/icons\.duckduckgo\.com\/ip3\/[a-z0-9.-]+\.ico$/.test(u)), 'Logo-Abfrage enthält nur die Webadresse');
+  }
   await b.close();
   console.log(fails ? `\n${fails} FEHLER` : '\nAlle Such-Prüfungen ok');
   process.exit(fails ? 1 : 0);
