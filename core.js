@@ -315,6 +315,197 @@ const MP = (() => {
     };
   }
 
+  // ---------- Erkennung: Abos & Fixkosten (läuft komplett auf dem Gerät, ohne KI-Dienst, ohne Kosten) ----------
+  // Sucht wiederkehrende Abbuchungen: gleicher Empfänger (bereinigt), ähnlicher Betrag, regelmäßiger Abstand
+  // (monatlich, vierteljährlich, halbjährlich, jährlich). Ergebnis sind nur Vorschläge – du bestätigst oder lehnst ab.
+  const BRANDS = [
+    // [Suchmuster, Anzeigename ('' = Empfängername nehmen), Typ, Kategorie]
+    [/netflix/, 'Netflix', 'Abo', 'Streaming & Abos'], [/spotify/, 'Spotify', 'Abo', 'Streaming & Abos'],
+    [/disney/, 'Disney+', 'Abo', 'Streaming & Abos'], [/amazon ?prime|prime video|amzn ?prime/, 'Amazon Prime', 'Abo', 'Streaming & Abos'],
+    [/dazn/, 'DAZN', 'Abo', 'Streaming & Abos'], [/\bsky\b|wow tv/, 'Sky/WOW', 'Abo', 'Streaming & Abos'],
+    [/youtube/, 'YouTube Premium', 'Abo', 'Streaming & Abos'], [/audible/, 'Audible', 'Abo', 'Streaming & Abos'],
+    [/apple|itunes|icloud/, 'Apple', 'Abo', 'Streaming & Abos'], [/google ?(one|play|storage)/, 'Google', 'Abo', 'Streaming & Abos'],
+    [/crunchyroll/, 'Crunchyroll', 'Abo', 'Streaming & Abos'], [/paramount/, 'Paramount+', 'Abo', 'Streaming & Abos'],
+    [/rtl ?\+|joyn/, 'TV-Abo', 'Abo', 'Streaming & Abos'], [/xbox|game ?pass/, 'Xbox Game Pass', 'Abo', 'Streaming & Abos'],
+    [/playstation|psn/, 'PlayStation Plus', 'Abo', 'Streaming & Abos'], [/nintendo/, 'Nintendo Online', 'Abo', 'Streaming & Abos'],
+    [/microsoft|office ?365/, 'Microsoft 365', 'Abo', 'Streaming & Abos'], [/adobe/, 'Adobe', 'Abo', 'Streaming & Abos'],
+    [/openai|chatgpt/, 'ChatGPT', 'Abo', 'Streaming & Abos'], [/anthropic|claude\.ai/, 'Claude', 'Abo', 'Streaming & Abos'],
+    [/patreon/, 'Patreon', 'Abo', 'Streaming & Abos'], [/fitness|mcfit|gym|clever ?fit|urban ?sports/, 'Fitnessstudio', 'Abo', 'Fitness'],
+    [/deutschlandticket|d-ticket/, 'Deutschlandticket', 'Abo', 'Mobilität'],
+    [/beitragsservice|rundfunk/, 'Rundfunkbeitrag', 'Fixkosten', 'Wohnen'],
+    [/miete|hausverwaltung|wohnungsbau|hausgeld/, '', 'Fixkosten', 'Wohnen'],
+    [/strom|stadtwerke|vattenfall|eon\b|e\.on|enbw|gasag|abschlag/, '', 'Fixkosten', 'Energie'],
+    [/telekom|vodafone|o2|telefonica|1&1|congstar|mobilfunk|internet|dsl/, '', 'Fixkosten', 'Kommunikation'],
+    [/versicherung|allianz|huk|ergo|axa|devk|r\+v|krankenkasse/, '', 'Fixkosten', 'Versicherung'],
+    [/darlehen|kredit|ratenkauf|finanzierung/, '', 'Fixkosten', 'Kredit & Raten'],
+  ];
+  const ABO_WORDS = /\b(abo|abonnement|monatsabo|jahresabo|mitgliedschaft|membership|subscription|premium|plus)\b/;
+  const VARIABLE_CATS = ['Lebensmittel', 'Drogerie', 'Mobilität', 'Essen gehen', 'Freizeit', 'Shopping', 'Kleidung'];
+  const NOISE = /\b(gmbh|ag|se|kg|co|ltd|inc|llc|eu|sarl|s\.a\.r\.l|bv|b\.v|ug|ohg|e\.?v|deutschland|germany|europe|payments?|services?|digital|online|com|de|www|sagt danke|lastschrift|kartenzahlung|sepa|rechnung|rg|nr|kd|kunde|zahlung|ref|mandat)\b/g;
+  const fold = s => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+  // Empfänger bereinigen: "NETFLIX.COM 123" → "netflix", "PAYPAL *SPOTIFY" → "spotify"
+  function payeeKey(t) {
+    let p = fold(t.payee);
+    const via = /^(paypal|pp\.|klarna|google pay|apple pay|sumup|stripe)/.test(p);
+    if (via) { const star = p.split('*')[1]; p = star ? star : fold(t.purpose); }
+    if (!p.trim()) p = fold(t.purpose);
+    p = p.replace(/\.(com|de|net|eu|io)\b/g, ' ').replace(/[^a-z0-9&+ ]+/g, ' ').replace(NOISE, ' ').replace(/\b\d[\d ]*\b/g, ' ').replace(/\s+/g, ' ').trim();
+    return p.split(' ').filter(w => w.length > 1).slice(0, 2).join(' ');
+  }
+  const prettyName = k => k.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+  const IVS = [[1, 6], [3, 10], [6, 15], [12, 20]]; // Monate, erlaubte Abweichung in Tagen
+  const IV_TXT = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+  function findInterval(dates) {
+    const gaps = []; for (let i = 1; i < dates.length; i++) gaps.push(dayNum(dates[i]) - dayNum(dates[i - 1]));
+    if (!gaps.length) return null;
+    for (const [iv, tol] of IVS) {
+      const len = 30.44 * iv;
+      const per = gaps.map(g => Math.round(g / len));
+      if (per.some(n => n < 1)) continue;
+      if (!gaps.every((g, i) => Math.abs(g - per[i] * len) <= tol + per[i] * 2)) continue;
+      const single = per.filter(n => n === 1).length;
+      if (single / per.length < 0.6) continue;
+      return { iv, missed: per.reduce((a, n) => a + n - 1, 0), allSingle: single === per.length };
+    }
+    return null;
+  }
+  const near = (a, b) => Math.abs(a - b) <= Math.max(1, 0.15 * Math.max(a, b));
+  const nameHit = (rName, key) => { const n = fold(rName).replace(/[^a-z0-9 ]+/g, ' '); return key.split(' ').some(w => w.length > 2 && n.includes(w)) || n.split(' ').some(w => w.length > 3 && key.includes(w)); };
+  const detSig = s => `${s.kind}|${s.key}|${s.interval || 0}|${Math.round(s.amount)}|${s.kind === 'zuordnen' ? s.name : ''}`;
+
+  function detectRecurring(state, now = today(state), declined = {}) {
+    const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount) && +t.amount <= -0.5)
+      .map(t => ({ ...t, amount: +t.amount, ...classify(state, t) }));
+    markTransfers(state, tx);
+    const groups = {};
+    tx.filter(t => !t.transfer).forEach(t => { const k = payeeKey(t); if (k) (groups[k] = groups[k] || []).push(t); });
+    const rec = (state.recurring || []).filter(r => r.name && !(r.cancelled && r.cancelled < now));
+    const refNames = new Set([...(state.recurring || []).map(r => r.name), ...(state.debts || []).map(d => d.name)]);
+    const out = [];
+    Object.keys(groups).forEach(key => {
+      // Beträge bündeln: ähnliche Beträge (±15 %, mind. 1 €) gehören zusammen (z. B. Preiserhöhung)
+      const list = groups[key].sort((a, b) => -a.amount - -b.amount);
+      const clusters = [];
+      list.forEach(t => { const c = clusters[clusters.length - 1]; if (c && near(-c[0].amount, -t.amount)) c.push(t); else clusters.push([t]); });
+      clusters.forEach(cl => {
+        cl.sort((a, b) => a.date < b.date ? -1 : 1);
+        const last = cl[cl.length - 1], amount = -last.amount;
+        const open = cl.filter(t => !t.ref);
+        if (!open.length) return; // alles schon zugeordnet
+        const hay = fold(cl.map(t => t.payee + ' ' + t.purpose).join(' '));
+        const brand = BRANDS.find(b => b[0].test(hay));
+        // 1) Gehört zu etwas, das du schon angelegt hast? → zuordnen
+        const known = cl.find(t => t.ref && refNames.has(t.ref));
+        const target = known ? rec.find(r => r.name === known.ref) || { name: known.ref }
+          : rec.find(r => near(Math.abs(+r.amount || 0), amount) && (nameHit(r.name, key) || (brand && brand[1] && fold(r.name).includes(fold(brand[1]).split(/[ /+]/)[0]))));
+        if (target) {
+          const s = { kind: 'zuordnen', key, name: target.name, amount, interval: +target.interval || 0, count: open.length, txIds: open.map(t => t.id), last: last.date, score: 90,
+            reason: `${open.length} ${open.length === 1 ? 'Buchung passt' : 'Buchungen passen'} zu „${target.name}“` };
+          s.sig = detSig(s); if (!declined[s.sig]) out.push(s);
+          return;
+        }
+        // 2) Neues Abo / neue Fixkosten?
+        if (cl.length < 2) return;
+        const dates = [...new Set(cl.map(t => t.date))].sort();
+        if (dates.length < 2) return;
+        const f = findInterval(dates);
+        if (!f) return;
+        const nextDue = addMonths(last.date, f.iv);
+        const stale = dayNum(now) > dayNum(nextDue) + 10;
+        if (dayNum(now) > dayNum(addMonths(last.date, 2 * f.iv)) + 10) return; // lange nichts mehr → vermutlich beendet
+        const variable = VARIABLE_CATS.includes(cl[0].cat) && !brand;
+        const aboWord = ABO_WORDS.test(hay);
+        const exact = cl.every(t => t.amount === cl[0].amount);
+        let score = dates.length >= 5 ? 85 : dates.length === 4 ? 75 : dates.length === 3 ? 65 : 45;
+        if (f.allSingle) score += 10; else score -= 5 * f.missed;
+        if (brand || aboWord) score += 10;
+        if (exact) score += 5;
+        if (variable) score -= 35;
+        if (stale) score -= 15;
+        score = Math.max(0, Math.min(99, score));
+        if (score < 50) return;
+        const type = brand ? brand[2] : aboWord ? 'Abo' : amount >= 40 ? 'Fixkosten' : 'Abo';
+        const catOk = c => c && c !== 'Unkategorisiert' && (state.categories || []).some(x => x.name === c && x.type === 'out');
+        const cat = brand && catOk(brand[3]) ? brand[3] : catOk(cl[0].cat) ? cl[0].cat : type === 'Abo' && catOk('Streaming & Abos') ? 'Streaming & Abos' : 'Sonstige Ausgaben';
+        const name = brand && brand[1] ? brand[1] : prettyName(key);
+        const why = [`${dates.length}× ${IV_TXT[f.iv]}`, exact ? 'immer gleicher Betrag' : 'ähnlicher Betrag'];
+        if (brand || aboWord) why.push('typischer Abo-/Vertragsname');
+        if (stale) why.push(`zuletzt am ${last.date.split('-').reverse().join('.')} – evtl. gekündigt?`);
+        const s = { kind: 'neu', key, name, type, cat, amount: round2(amount), interval: f.iv, first: cl[0].date, last: last.date, next: nextDue, count: dates.length,
+          txIds: open.map(t => t.id), score, level: score >= 75 ? 'sicher' : 'wahrscheinlich', stale, reason: why.join(' · ') };
+        s.sig = detSig(s); if (!declined[s.sig]) out.push(s);
+      });
+    });
+    return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'zuordnen' ? -1 : 1) || b.score - a.score || b.amount - a.amount);
+  }
+
+  // Vorschlag übernehmen: legt den Posten an (falls neu) und ordnet die Buchungen zu.
+  // Gibt das „Merkmal“ zurück, mit dem künftige Buchungen automatisch zugeordnet werden.
+  function acceptDetection(state, s, edit = {}) {
+    let name = s.name;
+    if (s.kind === 'neu') {
+      const r = { id: uid(), name: edit.name || s.name, type: edit.type || s.type, cat: edit.cat || s.cat, amount: round2(edit.amount || s.amount), interval: +(edit.interval || s.interval),
+        first: edit.first || s.first, cancelled: edit.cancelled || '', auto: true, mt: Date.now() };
+      if (edit.account) r.account = edit.account;
+      if (edit.contact) r.contact = edit.contact;
+      let n = 2; while (state.recurring.some(x => x.name === r.name)) r.name = `${edit.name || s.name} ${n++}`;
+      state.recurring.push(r); name = r.name;
+    }
+    const ids = new Set(s.txIds);
+    state.tx.forEach(t => { if (ids.has(t.id) && !t.ownRef) { t.ownRef = name; t.mt = Date.now(); } });
+    return { key: s.key, amount: s.kind === 'neu' ? round2(edit.amount || s.amount) : s.amount, name, ts: Date.now() };
+  }
+  // Bestätigte Merkmale anwenden: neue Bankbuchungen mit gleichem Empfänger und ähnlichem Betrag automatisch zuordnen.
+  // Fehlt ein bestätigter Posten (z. B. weil ein neuer Stand vom anderen Gerät die Kopie ersetzt hat), wird er
+  // wiederhergestellt – außer er wurde gelöscht. Gibt die Zahl der Änderungen zurück.
+  function applyDetections(state, marks) {
+    let n = 0;
+    (marks || []).forEach(m => {
+      if (m.rec && !state.recurring.some(r => r.id === m.rec.id || r.name === m.name) && !(state.deleted && state.deleted[m.rec.id])) { state.recurring.push({ ...m.rec, name: m.name }); n++; }
+      if (!state.recurring.some(r => r.name === m.name) && !(state.debts || []).some(d => d.name === m.name)) return;
+      state.tx.forEach(t => {
+        if (t.ownRef || !(+t.amount < 0) || !t.date) return;
+        if (classify(state, t).ref) return;
+        if (payeeKey(t) === m.key && near(-t.amount, m.amount)) { t.ownRef = m.name; t.mt = Date.now(); n++; }
+      });
+    });
+    return n;
+  }
+
+  // ---------- KI-Hilfe (optional, nur auf Knopfdruck): unklare Gruppen für die KI vorbereiten ----------
+  // Gesendet werden nur Empfänger, gekürzter Verwendungszweck (lange Zahlen wie IBAN/Kundennummer werden zu #),
+  // Beträge und Daten. Kein Kontostand, keine IBAN, keine Namen aus Notizen.
+  const mask = s => String(s || '').replace(/[A-Z]{2}\d{2}[ \d]{10,}/gi, '#').replace(/\d[\d ./-]{3,}\d/g, '#').slice(0, 80);
+  function kiCandidates(state, now = today(state), sugg = [], declined = {}, max = 60) {
+    const since = addMonths(now, -13);
+    const taken = new Set(sugg.map(s => s.key));
+    const groups = {};
+    state.tx.filter(t => t.date && t.date >= since && +t.amount <= -0.5 && !t.ownRef).forEach(t => {
+      const c = classify(state, t); if (c.ref) return;
+      const k = payeeKey(t); if (!k || taken.has(k)) return;
+      (groups[k] = groups[k] || []).push(t);
+    });
+    return Object.keys(groups).filter(k => groups[k].length >= 2 && !Object.keys(declined).some(sig => sig.split('|')[1] === k))
+      .sort((a, b) => groups[b].length - groups[a].length).slice(0, max)
+      .map(k => {
+        const list = groups[k].sort((a, b) => a.date < b.date ? -1 : 1).slice(-12);
+        return { id: k, payee: mask(list[list.length - 1].payee), purpose: mask(list[list.length - 1].purpose), amounts: list.map(t => round2(-t.amount)), dates: list.map(t => t.date), txIds: list.map(t => t.id) };
+      });
+  }
+  // Antwort der KI in einen normalen Vorschlag umwandeln (gleiche Knöpfe: Übernehmen / Anpassen / Nein)
+  function kiToSuggestion(state, g, r) {
+    if (!r || !r.recurring || !['Abo', 'Fixkosten'].includes(r.type) || !(r.confidence >= 60)) return null;
+    const cats = (state.categories || []).filter(c => c.type === 'out').map(c => c.name);
+    const s = { kind: 'neu', source: 'ki', key: g.id, name: String(r.name || prettyName(g.id)).slice(0, 40), type: r.type,
+      cat: cats.includes(r.cat) ? r.cat : r.type === 'Abo' && cats.includes('Streaming & Abos') ? 'Streaming & Abos' : 'Sonstige Ausgaben',
+      amount: round2(g.amounts[g.amounts.length - 1]), interval: [1, 3, 6, 12].includes(+r.interval) ? +r.interval : 1,
+      first: g.dates[0], last: g.dates[g.dates.length - 1], count: g.dates.length, txIds: g.txIds,
+      score: Math.min(99, Math.round(r.confidence)), level: r.confidence >= 80 ? 'sicher' : 'wahrscheinlich',
+      reason: 'KI: ' + String(r.reason || '').slice(0, 120) };
+    s.sig = detSig(s);
+    return s;
+  }
+
   // ---------- Kaufcheck ----------
   function buyCheck(c, price) {
     price = +price || 0;
@@ -521,6 +712,6 @@ const MP = (() => {
     } catch (e) { throw new Error('Daten lassen sich nicht entschlüsseln. Stimmt das Sync-Passwort?'); }
   }
 
-  return { seal, unseal, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 if (typeof module !== 'undefined') module.exports = MP;

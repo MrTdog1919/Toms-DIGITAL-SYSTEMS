@@ -37,7 +37,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     await backBtn(); ok(await hash() === '#heute', 'Zurück-Taste: Mehr → Heute');
     ok(!(await vis()), 'wieder keine Zurück-Taste');
     await tab('mehr'); await p.click('a[href="#mehr/einstellungen"]'); await p.waitForTimeout(250);
-    await p.click('#view a[href="#mehr"]'); await p.waitForTimeout(300); ok(await hash() === '#mehr', 'Link „‹ Mehr“ funktioniert');
+    await backBtn(); ok(await hash() === '#mehr', 'Zurück-Taste führt zu Mehr (kleiner „‹ Mehr“-Link entfällt seit v0.16)');
     await back(); ok(await hash() === '#heute', '… danach Zurück = Heute');
 
     // Direkt geöffnet (z. B. Lesezeichen) ohne Verlauf

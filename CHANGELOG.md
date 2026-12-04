@@ -1,5 +1,22 @@
 # Änderungen
 
+## v0.16.0 (4.12.2026) – Haupt-App
+- Übernimmt alles aus der Entwickler-Version: Erkennung von Abos & Fixkosten (Dev v0.14.0, KI-Knopf optional), Wissen/Notizen offline, eine Suche für alles oben auf Heute, aufgeräumtes Mehr, kompaktere Ansicht, Symbole je Kategorie und Firmenlogos (abschaltbar) – Details unten bei Dev v0.14.0–v0.16.0
+
+## Dev v0.16.0 (4.12.2026) – nur Entwickler-Version
+- Kompakter: kleinere Überschriften, Abstände, Kacheln und Tagesbudget-Karte; Tippflächen bleiben mind. 44 px
+- Buchungen, Fixkosten und Einnahmen mit Symbol und Farbe je Kategorie (🛒 Lebensmittel, 📺 Abos, 🏠 Wohnen …)
+- Echte Firmenlogos für ca. 70 bekannte Firmen (Netflix, Amazon, REWE, Telekom …) über DuckDuckGo-Icons. Abgefragt wird nur die Webadresse der Firma, nie Beträge; jedes Logo wird einmal geladen und im Gerät gespeichert (Service Worker, Cache „cp-logos“). Ohne Internet oder ausgeschaltet: farbiger Kreis mit Buchstabe. Schalter: Mehr → Einstellungen → Firmenlogos (je Gerät)
+- Datenschutz-Übersicht um Firmenlogos ergänzt
+
+## Dev v0.15.0 (4.12.2026) – nur Entwickler-Version
+- Neu: Eine Suche für alles. Großes Suchfeld ganz oben auf „Heute“ (auch im Ruhig-Modus) und 🔍 oben rechts auf jeder Seite
+- Findet Buchungen (auch per Betrag, z. B. „12,50“), Fixkosten/Abos, Einnahmen, Schulden, Ziele, Limits, Regeln, Notizen, Hilfe und Seiten der App („Backup“, „Regeln“ …). „In Umsätze zeigen“ übernimmt den Suchbegriff
+- Läuft nur auf dem Gerät, offline, ohne Netzverkehr
+- Aufgeräumt: „Mehr“ ohne doppelte Ausblick-Kachel (Tab unten) und ohne Einleitungssatz; „Monate im Überblick“ jetzt eingeklappt unter „Umsätze“; doppelte kleine „‹ Mehr“-Links entfernt (Zurück-Taste oben bleibt). Mehr auf iPhone SE: 1.685 → 1.225 px
+- ADHS: „Rückgängig“ bleibt 10 statt 6 Sekunden sichtbar; Hinweistexte 14 px statt 13 px; Tippflächen (Zurück, Import-Link, Erkennung, Monate) mind. 44 px
+- Dev-Patch: tools/dev-patches/zz-suche-aufraeumen.patch · Test: tests/suche-test.js
+
 ## Dev v0.14.0 (4.12.2026) – nur Entwickler-Version
 - Neu: Automatische Erkennung von Abos und Fixkosten aus den Umsätzen (regelbasiert, läuft auf dem Gerät, keine Kosten, keine Daten an Dritte)
 - Vorschläge bestätigen, anpassen oder ablehnen; bestätigte Abos ordnen künftige Buchungen automatisch zu
