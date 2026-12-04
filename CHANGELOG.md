@@ -1,5 +1,8 @@
 # Änderungen
 
+## v0.16.0 (4.12.2026) – Haupt-App
+- Übernimmt alles aus der Entwickler-Version: Erkennung von Abos & Fixkosten (Dev v0.14.0, KI-Knopf optional), Wissen/Notizen offline, eine Suche für alles oben auf Heute, aufgeräumtes Mehr, kompaktere Ansicht, Symbole je Kategorie und Firmenlogos (abschaltbar) – Details unten bei Dev v0.14.0–v0.16.0
+
 ## Dev v0.16.0 (4.12.2026) – nur Entwickler-Version
 - Kompakter: kleinere Überschriften, Abstände, Kacheln und Tagesbudget-Karte; Tippflächen bleiben mind. 44 px
 - Buchungen, Fixkosten und Einnahmen mit Symbol und Farbe je Kategorie (🛒 Lebensmittel, 📺 Abos, 🏠 Wohnen …)
