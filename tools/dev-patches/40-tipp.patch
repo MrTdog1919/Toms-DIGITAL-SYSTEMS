@@ -1,0 +1,26 @@
+--- a/app.css
++++ b/app.css
+@@ -47,7 +47,7 @@
+ .li .s{display:block;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .amt{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+ .amt.pos{color:var(--green)}
+-.chip{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--accInk);white-space:nowrap}
++.chip{font-size:13px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--accInk);white-space:nowrap}
+ .chip.warn{background:#fdecc8;color:#8a5a00}.chip.bad{background:#fbe1df;color:#a3221a}
+ .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--acc)}
+ .dot.warn{background:#F2B705}.dot.bad{background:var(--red)}.dot.ok{background:var(--green)}
+@@ -322,7 +322,7 @@
+ .day{margin:12px 4px 4px}
+ .hero{padding:16px;border-radius:18px}
+ .hero .big{font-size:clamp(40px,12vw,56px)}
+-.lamp{width:64px;height:64px;font-size:12px}
++.lamp{width:64px;height:64px;font-size:13px}
+ .say{margin:8px 2px 0}
+ .tiles{gap:8px}
+ .tile{min-height:86px;padding:11px 12px;border-radius:14px}
+@@ -425,3 +425,5 @@
+ .ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translate(-50%,-30px);opacity:0;pointer-events:none;background:var(--steel);color:#F1F4F7;border-radius:999px;padding:8px 14px;font-size:14px;box-shadow:0 4px 16px #0003;z-index:60;transition:opacity .15s,transform .15s}
+ .ptr.on{opacity:1;transform:translate(-50%,0)}
+ .ptr.go{background:#00A6E8;color:#fff}
++/* v0.17.4: Tippfläche für Textlinks in Hinweisen (Trefferfläche größer, Layout bleibt) */
++.note a{display:inline-block;padding:12px 4px;margin:-12px -4px;}
