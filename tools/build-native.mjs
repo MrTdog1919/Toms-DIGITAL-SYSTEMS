@@ -64,5 +64,36 @@ if (js.includes("    setSwitch('logos', lo,")) {
       <label class="f check"><input type="checkbox" name="widgetHide" \${st.widgetHide ? 'checked' : ''}> <span>Widget: Beträge auf dem Startbildschirm verbergen</span></label>`, 'Widget-Einstellung');
   js = rep(js, "round: f.round === 'on', viewChosen: true };", "round: f.round === 'on', widgetHide: f.widgetHide === 'on', viewChosen: true };", 'Widget-Einstellung speichern');
 }
+// App-Update (nur in der App): fragt beim Öffnen höchstens stündlich die GitHub-Freigabe „app-dev“ ab.
+// Ist dort ein neuerer Stand, erscheint unten ein Hinweis mit Link zur neuen APK bzw. IPA. Es wird nichts gesendet außer der Abfrage selbst.
+const stand = (fs.readFileSync(path.join(out, 'index.html'), 'utf8').match(/app\.js\?v=([^"]+)/) || [])[1] || '';
+js += `
+// ---------- App-Update (nur in der App) ----------
+const APP_STAND = '${stand}';
+const UPD_KEY = 'centpilot.dev.v1.update'; // Datei-Block ist oben schon zu, deshalb fester Name
+async function appUpdateCheck() {
+  try {
+    const cap = window.Capacitor; if (!cap || !cap.getPlatform || cap.getPlatform() === 'web') return;
+    let last = 0; try { last = +localStorage.getItem(UPD_KEY) || 0; } catch (e) { }
+    if (!window.CP_UPDATE && Date.now() - last < 60 * 60e3) return;
+    try { localStorage.setItem(UPD_KEY, String(Date.now())); } catch (e) { }
+    const r = await fetch('https://api.github.com/repos/MrTdog1919/Toms-DIGITAL-SYSTEMS/releases/tags/app-dev', { cache: 'no-store' });
+    if (!r.ok) return; const d = await r.json();
+    const m = /Stand:\\s*(\\S+)/.exec(d.body || ''); if (!m) return;
+    const num = x => (String(x).match(/dev\\.(\\d{12})/) || [])[1] || '';
+    if (!(num(m[1]) > num(APP_STAND))) return;
+    const ios = cap.getPlatform() === 'ios';
+    const asset = (d.assets || []).find(a => ios ? /\\.ipa$/.test(a.name) : /\\.apk$/.test(a.name));
+    window.CP_UPDATE = { url: asset ? asset.browser_download_url : d.html_url, ios };
+    if (document.getElementById('updBar')) return;
+    const el = document.createElement('a'); el.id = 'updBar'; el.className = 'updbar'; el.href = window.CP_UPDATE.url;
+    el.textContent = ios ? '⬆︎ Neue App-Version · Datei laden, dann mit Sideloadly installieren' : '⬆︎ Neue App-Version da · Antippen zum Laden und Installieren';
+    document.body.appendChild(el);
+  } catch (e) { }
+}
+setTimeout(appUpdateCheck, 3000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') appUpdateCheck(); });
+`;
 fs.writeFileSync(path.join(out, 'app.js'), js);
-console.log('App-Inhalt gebaut: native/www (aus dev/)');
+fs.appendFileSync(path.join(out, 'app.css'), '\n/* App-Update-Hinweis */\n.updbar{position:fixed;left:12px;right:12px;bottom:calc(var(--safeB,0px) + 78px);z-index:70;display:block;padding:12px 16px;min-height:44px;border-radius:14px;background:#00A6E8;color:#fff;font-weight:650;text-decoration:none;box-shadow:0 6px 20px #0004}\n');
+console.log('App-Inhalt gebaut: native/www (aus dev/, Stand ' + stand + ')');

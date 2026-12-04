@@ -1,9 +1,13 @@
 name: Apps bauen
 
 # Baut CentPilot (Entwickler-Version) als Android-App (APK) und als unsignierte iOS-App (IPA).
+# Nach jedem Merge in den Live-Zweig: neue Dateien in der Freigabe „app-dev“ (die App zeigt dann „Neue App-Version da“).
 # Läuft bei Pull Requests, die App-Dateien ändern, und per Hand (Actions → Apps bauen → Run workflow).
 # Keine Schlüssel nötig: Android wird mit dem Debug-Schlüssel signiert, iOS bleibt unsigniert.
 on:
+  push:
+    branches: [claude/project-thread-uuxvih]
+    paths: ['native/**', 'dev/**', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
   pull_request:
     paths: ['native/**', 'dev/**', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
   workflow_dispatch:
@@ -42,6 +46,13 @@ jobs:
           done
       - name: Startbildschirm-Widget einbauen
         run: node tools/add-android-widget.mjs
+      - name: Fester App-Schlüssel (falls eingerichtet)
+        # Secret CP_DEBUG_KEYSTORE_B64 = eigener Debug-Schlüssel (Base64). Damit lassen sich neue APKs über die alte installieren.
+        # Ohne Secret: jedes Mal ein neuer Schlüssel, ein Update braucht dann einmal Deinstallieren.
+        env:
+          KS: ${{ secrets.CP_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore && echo "Fester Schlüssel aktiv"; else echo "::warning::Kein fester App-Schlüssel (Secret CP_DEBUG_KEYSTORE_B64 fehlt)"; fi
       - name: APK bauen
         working-directory: native/android
         run: ./gradlew --no-daemon assembleDebug
@@ -101,3 +112,27 @@ jobs:
           name: CentPilot-Dev-iOS-unsigniert
           path: CentPilot-Dev-unsigniert.ipa
           retention-days: 30
+
+  freigabe:
+    # Nur nach Merge in den Live-Zweig oder per Hand: Dateien in die Freigabe „app-dev“ legen (Vorabversion).
+    if: github.event_name != 'pull_request'
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Freigabe „app-dev“ aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STAND=$(grep -o 'app.js?v=[^"]*' dev/index.html | head -1 | cut -d= -f2)
+          NOTES="Stand: $STAND
+          Automatisch gebaut aus dev/ ($GITHUB_SHA). Android: APK antippen und installieren. iPhone: IPA mit Sideloadly installieren."
+          gh release view app-dev >/dev/null 2>&1 || gh release create app-dev --prerelease --target "$GITHUB_SHA" --title "CentPilot Dev (App)" --notes "$NOTES"
+          gh release upload app-dev dl/CentPilot-Dev-Android/CentPilot-Dev.apk dl/CentPilot-Dev-iOS-unsigniert/CentPilot-Dev-unsigniert.ipa --clobber
+          gh release edit app-dev --notes "$NOTES"
