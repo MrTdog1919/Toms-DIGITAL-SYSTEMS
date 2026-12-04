@@ -1816,7 +1816,7 @@ async function pull(force) {
     if (twin) { twin.bankId = b.id; twin.acct = t.acct; keys.delete(MP.dupKey(t)); return; }
     S.tx.push({ id: 'b_' + b.id, bankId: b.id, ...t, ownCat: '', ownRef: '', note: '' }); n++;
   });
-  if (d.tx && d.tx.length) S.sync.since = d.tx[d.tx.length - 1].created_at;
+  if (d.tx && d.tx.length) { S.sync.since = d.tx[d.tx.length - 1].created_at; S.sync.pendingAck = S.sync.since; } // Bestätigung an den Server erst, wenn der Gerätesync die Umsätze gespeichert hat
   S.sync.lastPull = Date.now();
   if (!S.settings.startDate && n) S.settings.startDate = MP.monthStart(S.tx.reduce((m, t) => t.date < m ? t.date : m, C.now));
   save();
@@ -1855,10 +1855,15 @@ async function pushNow(force) {
   pushing = true; clearTimeout(pushT);
   try {
     for (let i = 0; i < 3; i++) {
+      const ackUpto = S.sync && S.sync.pendingAck; // nur Umsätze bestätigen, die schon im gesendeten Stand stecken
       const out = SEAL_WRITE ? await MP.seal(MP.sharedPart(S), S.sync.token) : MP.sharedPart(S);
       const r = await api('state-put', { data: out, base: S.cloudVer || 0, force: !!force }, true);
       if (r.data) { try { r.data = await MP.unseal(r.data, S.sync.token); } catch (e) { sealBad = S.sync.token; throw e; } }
-      if (r.ok) { S.cloudVer = r.version; S.cloudDirty = false; S.cloudAt = Date.now(); S.cloudErr = ''; saveLocal(); break; }
+      if (r.ok) {
+        S.cloudVer = r.version; S.cloudDirty = false; S.cloudAt = Date.now(); S.cloudErr = ''; saveLocal();
+        if (ackUpto) api('tx-ack', { upto: ackUpto }).then(() => { if (S.sync && S.sync.pendingAck === ackUpto) { delete S.sync.pendingAck; saveLocal(); } }).catch(() => { }); // Server darf diese Umsätze nach der Frist löschen (Stufe 3a)
+        break;
+      }
       if (r.conflict) { applyRemote(r.data, r.version, true); if (!r.data) S.cloudVer = r.version; continue; }
       throw new Error(r.error || `Serverfehler ${r.status}`);
     }

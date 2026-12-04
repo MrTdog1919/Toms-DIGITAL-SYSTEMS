@@ -54,6 +54,14 @@ Der Server prüfte das Sync-Passwort, indem er es mit dem Secret `MP_TOKEN` verg
 ### Rückweg
 `MP_TOKEN` wieder als Secret setzen (gleiches Sync-Passwort): alte Apps melden sich wieder an. `MP_AUTH` kann stehen bleiben.
 
+## Stufe 3a – Bankumsätze nur kurz auf dem Server (gebaut, Entwurf, standardmäßig aus)
+
+- App: Nach dem Abholen merkt sich die App den Zeitpunkt (`pendingAck`). Erst wenn der verschlüsselte Gerätesync erfolgreich gespeichert wurde, schickt sie `tx-ack`.
+- Server: Secret `MP_TX_RETENTION_DAYS` (Zahl ≥ 7) einschalten, dann löscht `purgeOld()` Umsätze, die älter als die Frist **und** bestätigt sind. Ohne das Secret passiert nichts.
+- Das letzte Buchungsdatum je Konto bleibt als `lastbook:<Konto>` in `mp_config`, damit der nächste Abruf nicht von vorn beginnt (Abruf startet 10 Tage davor, die App erkennt Doppelte an der Bank-ID).
+- Grenzen: Ein Gerät, das länger als die Frist nicht geöffnet wird, bekommt die Umsätze trotzdem über den Gerätesync von einem anderen Gerät. Nicht gegen echtes Supabase getestet (nur gespielter Server); vor dem Einschalten Frist 30 Tage wählen und beobachten.
+- Einschalten nur mit Toms Okay, erst nach Stufe 2b.
+
 ## Stufe 3 – vor einem Verkauf (größer, ca. 15–25 h, Kosten prüfen)
 
 ### 3a Bankumsätze auf dem Server

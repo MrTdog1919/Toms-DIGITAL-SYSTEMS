@@ -9,7 +9,7 @@ const ok = (c, m) => { console.log((c ? 'ok     ' : 'FEHLER ') + m); if (!c) fai
 
 (async () => {
   const b = await chromium.launch();
-  const server = { row: null, puts: [], seen: [], mode: 'v2', auth: '', token: '' }; // gespielter Supabase-Server (mp_state); mode v2 = MP_AUTH gesetzt, legacy = nur MP_TOKEN
+  const server = { bank: null, row: null, puts: [], seen: [], mode: 'v2', auth: '', token: '', acks: [] }; // gespielter Supabase-Server (mp_state); mode v2 = MP_AUTH gesetzt, legacy = nur MP_TOKEN
   const mock = async ctx => {
     await ctx.route('**/*supabase.co/**', async r => {
       const route = r.request().url().split('/').pop();
@@ -33,7 +33,8 @@ const ok = (c, m) => { console.log((c ? 'ok     ' : 'FEHLER ') + m); if (!c) fai
         return json({ ok: true, version: v, data: server.row.data });
       }
       if (route === 'status') return json({ ok: true, banks: [] });
-      if (route === 'tx') return json({ ok: true, tx: [] });
+      if (route === 'tx') return json({ ok: true, tx: server.bank || [] });
+      if (route === 'tx-ack') { server.acks.push({ upto: body.upto, puts: server.puts.length }); return json({ ok: true }); }
       return json({ ok: false, error: 'Unbekannte Route' }, 404);
     });
   };
@@ -52,6 +53,7 @@ const ok = (c, m) => { console.log((c ? 'ok     ' : 'FEHLER ') + m); if (!c) fai
   const base = await (async () => { const ctx = await b.newContext(); const p = await ctx.newPage(); await p.goto(url); const s = await p.evaluate(() => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.settings.viewChosen = true; s.settings.testDate = ''; return s; }); await ctx.close(); return s; })();
   const pass = 'Test-Sync-Passwort-123';
   server.auth = await (async () => { const ctx = await b.newContext(); const p = await ctx.newPage(); await p.goto(url); const c = await p.evaluate(x => MP.authCode(x), pass); await ctx.close(); return c; })();
+  server.bank = [{ id: 'x1', created_at: '2026-12-01T10:00:00Z', booking_date: '2026-12-01', amount: -1.5, payee: 'Testbank', note: '' }];
   const A = await device({ ...base, sync: { token: pass }, cloudVer: 0, cloudDirty: true });
   // Die App gleicht beim Start selbst ab (pollCloud → pushNow); warten, bis der Server etwas bekommen hat
   for (let i = 0; i < 60 && !server.puts.length; i++) await A.p.waitForTimeout(500);
@@ -65,13 +67,16 @@ const ok = (c, m) => { console.log((c ? 'ok     ' : 'FEHLER ') + m); if (!c) fai
   ok(!raw.includes('"tx"') && !raw.includes('recurring'), 'Keine Feldnamen der Daten im Server');
   const stA = await st(A.p);
   ok(stA.cloudVer >= 1 && !stA.cloudErr, 'Gerät A: abgeglichen, kein Fehler');
+  for (let i = 0; i < 30 && !server.acks.length; i++) await A.p.waitForTimeout(500);
+  ok(server.acks.length >= 1 && server.acks[0].upto === '2026-12-01T10:00:00Z' && server.acks[0].puts >= 1, 'Stufe 3a: Umsätze werden erst nach dem verschlüsselten Speichern beim Server bestätigt (tx-ack)');
+  server.bank = null;
   await A.ctx.close();
 
   // Gerät B: gleiches Passwort, neu eingerichtet → liest den verschlüsselten Stand
   const B = await device({ ...MP_empty(base), sync: { token: pass }, cloudVer: 0 });
   await B.p.waitForTimeout(2500);
   const nB = (await st(B.p)).tx.length;
-  ok(nB === base.tx.length, `Gerät B entschlüsselt mit gleichem Passwort (${nB}/${base.tx.length} Buchungen)`);
+  ok(nB >= base.tx.length, `Gerät B entschlüsselt mit gleichem Passwort (${nB}/${base.tx.length} Buchungen)`);
   await B.ctx.close();
   const vBeforeC = server.row.version; server.puts.length = 0;
 
