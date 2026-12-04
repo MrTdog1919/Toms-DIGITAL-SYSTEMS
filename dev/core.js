@@ -67,7 +67,8 @@ const MP = (() => {
   function emptyState() {
     return {
       version: 1,
-      settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '' },
+      // calm/round/confirmDel/undoSec/startTab: Einstellungen (Mehr → Einstellungen). Alte Stände ohne diese Felder bekommen die Standardwerte.
+      settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '', calm: false, round: false, confirmDel: true, undoSec: 10, startTab: 'heute' },
       categories: CATS.map(c => ({ ...c })),
       rules: RULES.map(r => ({ ...r })),
       recurring: [], incomes: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], deleted: {},
@@ -713,5 +714,499 @@ const MP = (() => {
   }
 
   return { kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+})();
+// ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
+// Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
+// Liest Umsätze nur zum Rechnen im Speicher des Geräts; speichert und verschickt nichts.
+MP.pilot = (() => {
+  const UM = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
+  const fold = s => String(s == null ? '' : s).toLowerCase().replace(/[äöüß]/g, c => UM[c]);
+  const words = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
+  const r2 = MP.round2;
+  const E2 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+  const E0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const fm = x => E2.format(r2(x || 0)), fm0 = x => E0.format(Math.round(x || 0));
+  const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const MON = MONTHS.map(fold);
+  const MON_SHORT = { jan: 0, feb: 1, mrz: 2, apr: 3, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, okt: 9, nov: 10, dez: 11 };
+  const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const dayOfWeek = s => new Date(s + 'T12:00:00Z').getUTCDay();
+  const dS = s => s ? `${WD[dayOfWeek(s)]} ${s.slice(8)}.${s.slice(5, 7)}.` : '';
+  const when = (d, now) => { const n = MP.dayNum(d) - MP.dayNum(now); return n === 0 ? 'heute' : n === 1 ? 'morgen' : n < 0 ? `seit ${dS(d)}` : `am ${dS(d)} (in ${n} Tagen)`; };
+  const mLabel = m => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+  const EVERY = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+
+  // ---- unscharfer Vergleich (ein Tippfehler erlaubt) ----
+  function near1(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++d > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  }
+  // Wort aus der Frage (tok) passt zu einem Stichwort (stem): Anfang gleich oder ein Tippfehler (ab 5 Buchstaben)
+  function wordHit(tok, stem) {
+    if (tok.startsWith(stem)) return true;
+    if (stem.length < 5 || tok.length < 4) return false;
+    const L = stem.length;
+    return near1(tok, stem) || near1(tok.slice(0, L), stem) || near1(tok.slice(0, L + 1), stem) || near1(tok.slice(0, L - 1), stem);
+  }
+  function mkQ(q) {
+    const t = words(q);
+    return { raw: String(q || ''), f: fold(q), t, str: ' ' + t.join(' ') + ' ' };
+  }
+  // Enthält die Frage eines der Stichwörter? Mehrwort-Einträge als Wortfolge, sonst Wort für Wort (tippfehlertolerant)
+  const has = (Q, list) => list.some(k => { const f = fold(k).trim(); return f.includes(' ') ? Q.str.includes(' ' + f + ' ') || Q.str.includes(' ' + f) : Q.t.some(x => wordHit(x, f)); });
+  const hasExact = (Q, list) => list.some(k => Q.t.includes(fold(k)));
+
+  const STOP = new Set(words('wann wie was wer wo wofür warum welche welcher welches welchen ist sind war waren wird werden hab habe hast hat haben hatte ich mein meine meinen meinem meiner meines mir mich du dein deine der die das den dem des ein eine einen einem einer und oder für fuer von vom zu zum zur im in am an auf mit bei noch schon nicht kein keine es er sie wir ihr man so da denn doch mal bitte gibt gib kommt kommen muss soll kann könnte darf viel viele wieviel wieviele kostet zahle zahlen als aus über ueber unter bis seit nach vor sich sag sage zeig zeige mehr weniger insgesamt gesamt alles alle geld euro eur insg ca etwa gerade jetzt'));
+  const TIMEW = new Set(words('heute gestern morgen woche wochen monat monats monate jahr jahres diese dieser diesen diesem dieses letzte letzten letzter letztes vorige vorigen vergangene vergangenen nächste nächsten kommende kommenden tage tagen tag bisher aktuell aktuellen vormonat vorjahr').concat(MON, Object.keys(MON_SHORT)));
+  const SPENDW = ['ausgegeben', 'ausgaben', 'verbraucht', 'bezahlt', 'gezahlt', 'gekostet', 'verballert', 'verprasst', 'gelassen', 'geblecht', 'gekauft', 'shoppen'];
+  const INTENTW = new Set(words('ausgegeben ausgaben ausgabe ausgeben verbraucht bezahlt gezahlt gekostet gekauft kaufen leisten kosten abgebucht abbuchung abbuchungen fällig budget limit übrig'));
+
+  // ---- Betrag aus der Frage: „80“, „80,50“, „80 Euro“, „1.200 €“ ----
+  function amountOf(raw) {
+    const s = fold(raw);
+    const re = /(\d+(?:[.,]\d+)*)\s*(€|euro|eur\b|e\b)?/g;
+    let m, first = null, cur = null;
+    while ((m = re.exec(s))) {
+      const n = m[1], unit = !!m[2], rest = s.slice(m.index + m[0].length);
+      if (/^\d{1,2}\.\d{1,2}$/.test(n) && rest[0] === '.') continue; // Datum 15.12.
+      if (!unit && /^\s*(tag|tage|tagen|monat|monate|monaten|jahr|jahre|jahren|woche|wochen|%|prozent|uhr|mal|x\b|stunde)/.test(rest)) continue;
+      if (!unit && /^(19|20)\d\d$/.test(n)) continue; // Jahreszahl
+      let v;
+      if (/,\d{1,2}$/.test(n)) v = +n.replace(/\./g, '').replace(',', '.');
+      else if (/^\d{1,3}(\.\d{3})+$/.test(n)) v = +n.replace(/\./g, '');
+      else if (/\.\d{1,2}$/.test(n)) v = +n.replace(/,/g, '');
+      else v = +n.replace(/[.,]/g, '');
+      if (!Number.isFinite(v) || v <= 0) continue;
+      if (unit && cur == null) cur = v;
+      if (first == null) first = v;
+    }
+    return cur != null ? cur : first;
+  }
+
+  // ---- Zeitraum: heute, gestern, diese/letzte/nächste Woche, diesen/letzten Monat, Monatsnamen, Jahr ----
+  function range(Q, now, future) {
+    const s = Q.str, cur = MP.monthStart(now), A = MP.addDays;
+    const mon = A(now, -((dayOfWeek(now) + 6) % 7));
+    const R = (from, to, label) => ({ from, to, label });
+    let m;
+    if ((m = s.match(/ (?:naechsten|kommenden|folgenden) (\d+) tage/))) return R(now, A(now, +m[1] - 1), `in den nächsten ${m[1]} Tagen`);
+    if ((m = s.match(/ (?:letzten|vergangenen) (\d+) tage/))) return R(A(now, -(+m[1] - 1)), now, `in den letzten ${m[1]} Tagen`);
+    if (s.includes(' heute ')) return R(now, now, 'heute');
+    if (s.includes(' gestern ')) { const d = A(now, -1); return R(d, d, 'gestern'); }
+    if (s.includes(' morgen ') && future) { const d = A(now, 1); return R(d, d, 'morgen'); }
+    if (/ (naechste|naechsten|kommende|kommenden) woche /.test(s)) return R(A(mon, 7), A(mon, 13), 'nächste Woche');
+    if (/ (letzte|letzten|vorige|vorigen|vergangene|vergangenen) woche /.test(s)) return R(A(mon, -7), A(mon, -1), 'letzte Woche');
+    if (/ (diese|dieser|diesen) woche | woche /.test(s)) return future ? R(now, A(mon, 6), 'diese Woche') : R(mon, now, 'diese Woche');
+    if (/ (letzte|letzten|letzter|vorige|vorigen|voriger|vergangene|vergangenen) monat| vormonat/.test(s)) { const p = MP.addMonths(cur, -1); return R(p, MP.monthEnd(p), 'im ' + MONTHS[+p.slice(5, 7) - 1]); }
+    if (/ (naechste|naechsten|naechster|kommende|kommenden) monat/.test(s)) { const p = MP.addMonths(cur, 1); return R(p, MP.monthEnd(p), 'im ' + MONTHS[+p.slice(5, 7) - 1]); }
+    if (/ (letzte|letzten|letztes|vorige|voriges|vergangene|vergangenen) jahr| vorjahr /.test(s)) { const y = +now.slice(0, 4) - 1; return R(y + '-01-01', y + '-12-31', 'im Jahr ' + y); }
+    if (/ (dieses|diesem|im) jahr| seit januar /.test(s)) return R(now.slice(0, 4) + '-01-01', now, 'dieses Jahr');
+    // Monatsname (tippfehlertolerant ab 5 Buchstaben), optional mit Jahr
+    let mi = -1;
+    Q.t.forEach(x => { if (mi >= 0) return; const i = MON.findIndex(n => x === n || (n.length >= 5 && x.length >= 4 && near1(x, n))); if (i >= 0) mi = i; else if (MON_SHORT[x] != null) mi = MON_SHORT[x]; });
+    if (mi >= 0) {
+      const yq = s.match(/ (20\d\d) /); let y = yq ? +yq[1] : +now.slice(0, 4);
+      if (!yq && !future && mi + 1 > +now.slice(5, 7)) y--;
+      if (!yq && future && mi + 1 < +now.slice(5, 7)) y++;
+      const p = MP.iso(y, mi + 1, 1);
+      return R(p, MP.monthEnd(p), 'im ' + MONTHS[mi] + (y !== +now.slice(0, 4) ? ' ' + y : ''));
+    }
+    if (/ (diesen|dieser|diesem|aktuellen|laufenden|im) monat|bisher | monat /.test(s)) return future ? R(now, MP.monthEnd(now), 'bis Monatsende') : R(cur, now, 'diesen Monat');
+    return null;
+  }
+
+  // ---- Kategorien (Namen + Alltagswörter) ----
+  const SYN = {
+    'Lebensmittel': ['lebensmittel', 'einkauf', 'einkaufen', 'einkaeufe', 'supermarkt', 'nahrung', 'essen'],
+    'Essen gehen': ['essen gehen', 'restaurant', 'lieferdienst', 'imbiss', 'doener', 'takeaway', 'fastfood', 'pizza', 'auswaerts'],
+    'Mobilität': ['mobilitaet', 'tanken', 'sprit', 'benzin', 'diesel', 'auto', 'bahn', 'fahrkarte', 'ticket', 'oepnv', 'bus'],
+    'Kleidung': ['kleidung', 'klamotten', 'schuhe', 'mode'],
+    'Shopping': ['shopping', 'onlineshopping'],
+    'Freizeit': ['freizeit', 'kino', 'hobby', 'ausgehen'],
+    'Drogerie': ['drogerie', 'kosmetik'],
+    'Gesundheit': ['gesundheit', 'apotheke', 'arzt', 'medikament'],
+    'Wohnen': ['wohnen', 'miete', 'wohnung'],
+    'Energie': ['energie', 'strom', 'heizung'],
+    'Kommunikation': ['kommunikation', 'handy', 'internet', 'telefon', 'mobilfunk'],
+    'Streaming & Abos': ['streaming'],
+    'Versicherung': ['versicherung', 'versicherungen'],
+    'Fitness': ['fitness', 'fitnessstudio', 'gym'],
+    'Kredit & Raten': ['kredit', 'raten'],
+  };
+  function catOf(Q, state) {
+    const cats = (state.categories || []).filter(c => c.type === 'out' && c.active !== false).map(c => c.name);
+    let best = null, bl = 0;
+    cats.forEach(name => {
+      const keys = (SYN[name] || []).concat([fold(name)]);
+      keys.forEach(k => {
+        const hit = k.includes(' ') ? Q.str.includes(' ' + k + ' ') : Q.t.some(x => !STOP.has(x) && !TIMEW.has(x) && (x === k || (k.length >= 5 && x.length >= k.length - (k.length >= 7 ? 1 : 0) && x.length <= k.length + 3 && wordHit(x, k))));
+        if (hit && k.length > bl) { best = name; bl = k.length; }
+      });
+    });
+    return best;
+  }
+
+  // ---- Einträge der App (Fixkosten/Abos, Einnahmen, Schulden, Ziele) in der Frage erkennen ----
+  function entityOf(Q, state) {
+    const all = [];
+    (state.recurring || []).forEach((r, i) => all.push({ kind: 'rec', i, name: r.name, x: r }));
+    (state.incomes || []).forEach((r, i) => all.push({ kind: 'inc', i, name: r.name, x: r }));
+    (state.debts || []).forEach((r, i) => all.push({ kind: 'debt', i, name: r.name, x: r }));
+    (state.goals || []).forEach((r, i) => all.push({ kind: 'goal', i, name: r.name, x: r }));
+    let best = null, bs = 0;
+    all.forEach(e => {
+      const nt = words(e.name).filter(w => w.length >= 3 && !STOP.has(w));
+      if (!nt.length) return;
+      const qt = Q.t.filter(x => !STOP.has(x) && !TIMEW.has(x));
+      const hits = nt.filter(w => qt.some(x => x === w || (w.length >= 5 && x.length >= w.length - 1 && wordHit(x, w)) || (x.length >= 5 && w.startsWith(x))));
+      if (!hits.length) return;
+      const sc = hits.length / nt.length + (hits[0] === nt[0] ? 0.5 : 0) + hits.join('').length / 100;
+      if (sc > bs) { bs = sc; best = { ...e, full: hits.length === nt.length }; }
+    });
+    return best;
+  }
+
+  // ---- Wissenssuche: Wissensdatenbank + Notizen + Einträge der App ----
+  function terms(q) {
+    const all = words(q);
+    const t = all.filter(x => !STOP.has(x));
+    return t.length ? t : all;
+  }
+  function tHit(hay, hw, term) {
+    if (hay.includes(term)) return true;
+    if (term.length >= 4 && hw.some(w => wordHit(w, term) || near1(w, term))) return true;
+    const stem = term.length >= 5 ? term.replace(/(en|n|s|e)$/, '') : term;
+    return stem !== term && hay.includes(stem);
+  }
+  function knowItems(ctx) {
+    const out = [];
+    const db = ctx.db !== undefined ? ctx.db : (typeof globalThis !== 'undefined' ? globalThis.CP_WISSEN : null);
+    const arts = db && Array.isArray(db.artikel) ? db.artikel : [];
+    arts.forEach(a => {
+      if (!a || !a.id || !a.titel) return;
+      out.push({ src: 'Wissen', icon: '📘', title: a.titel, text: a.kurz || '', art: a, link: { act: 'pArt', arg: a.id, label: a.titel },
+        head: fold(a.titel), keys: fold((a.stichwoerter || []).join(' ') + ' ' + (a.fragen || []).join(' ') + ' ' + (a.thema || '')), hay: fold([a.titel, a.thema, a.kurz, a.text].join(' ')) });
+    });
+    (ctx.notes || []).forEach(n => {
+      if (!n || !n.id) return;
+      out.push({ src: 'Notiz', icon: '📝', title: n.title || 'Notiz', text: n.text || '', link: { act: 'wEdit', arg: n.id, label: 'Notiz: ' + (n.title || 'öffnen') },
+        head: fold(n.title), keys: fold(n.tags), hay: fold(n.text), mt: n.mt || 0 });
+    });
+    (ctx.extra || []).forEach(it => out.push({ ...it, link: it.link || {}, head: fold(it.title), keys: fold(it.keys || ''), hay: fold((it.text || '') + ' ' + (it.hay || '')) }));
+    return out;
+  }
+  function know(q, ctx, items, strict) {
+    const T = terms(q); if (!T.length) return [];
+    const fq = words(q).join(' ');
+    return (items || knowItems(ctx)).map((it, i) => {
+      const hw = { head: words(it.head), keys: words(it.keys), hay: words(it.hay) };
+      let n = 0, sc = 0;
+      T.forEach(t => {
+        if (tHit(it.head, hw.head, t)) { n++; sc += 3; } else if (tHit(it.keys, hw.keys, t)) { n++; sc += 2; } else if (tHit(it.hay, hw.hay, t)) { n++; sc += 1; }
+      });
+      if (it.art && (it.art.fragen || []).some(f => words(f).join(' ') === fq)) { n += 5; sc += 10; }
+      if (it.src === 'Notiz') sc += 0.5; // eigenes Wissen leicht bevorzugen
+      if (it.src === 'Regel') sc -= 0.5;
+      return { it, n, sc, i };
+    }).filter(x => x.n && x.n >= (strict ? Math.min(2, T.length) : Math.min(2, Math.ceil(T.length / 2)))).sort((a, b) => b.n - a.n || b.sc - a.sc || a.i - b.i).map(x => x.it);
+  }
+
+  // ---- Hilfen zum Rechnen ----
+  const spentIn = (c, from, to, pred) => {
+    const l = c.tx.filter(t => t.date >= from && t.date <= to && t.amount < 0 && !t.transfer && (!pred || pred(t)));
+    return { sum: r2(-l.reduce((a, t) => a + t.amount, 0)), n: l.length, list: l };
+  };
+  const txHay = t => fold([t.payee, t.purpose, t.note].join(' '));
+  function merchantOf(Q, c, cat) {
+    const cand = Q.t.filter(x => x.length >= 3 && !STOP.has(x) && !TIMEW.has(x) && !INTENTW.has(x) && !/^\d/.test(x) && !SPENDW.some(w => wordHit(x, w)));
+    const after = Q.t.findIndex(x => x === 'bei' || x === 'an');
+    if (after >= 0 && cand.includes(Q.t[after + 1])) { const x = Q.t[after + 1]; cand.splice(cand.indexOf(x), 1); cand.unshift(x); }
+    for (const x of cand) {
+      if (cat && (SYN[cat] || []).concat([fold(cat)]).some(k => wordHit(x, k))) continue;
+      const hit = c.tx.some(t => { const h = txHay(t); return h.includes(x) || (x.length >= 5 && words(h).some(w => near1(w, x) || near1(w.slice(0, x.length), x))); });
+      if (hit) return x;
+    }
+    return '';
+  }
+  const activeRec = (state, now) => (state.recurring || []).map((r, i) => ({ r, i, m: Math.abs(+r.amount || 0) / (+r.interval || 1) })).filter(x => x.r.name && (!x.r.cancelled || x.r.cancelled >= now));
+  const nextOf = (c, name, sign) => c.forecast.list.find(f => f.name === name && Math.sign(f.amount) === sign) || null;
+
+  // ---- Hauptfunktion: Frage → eine klare Antwort + verknüpfte Links ----
+  function ask(q, ctx) {
+    q = String(q || '').trim();
+    if (!q) return null;
+    const state = ctx.state, c = ctx.c || MP.compute(state), now = c.now;
+    const Q = mkQ(q), items = knowItems(ctx);
+    const A = amountOf(q), cat = catOf(Q, state), ent = entityOf(Q, state);
+    const R = { q, intent: '', title: '', text: '', big: '', bigLabel: '', tone: 'info', value: null, links: [], more: [] };
+    const L = (label, o) => R.links.push({ label, ...o });
+    const relate = topic => { // passende Wissensartikel und Notizen dazulegen (verknüpfen)
+      const hits = know(topic ? q + ' ' + topic : q, ctx, items);
+      const art = hits.find(h => h.src === 'Wissen'), note = (ent && know(ent.name, ctx, items, true).find(h => h.src === 'Notiz')) || know(q, ctx, items, true).find(h => h.src === 'Notiz');
+      [art, note].forEach(h => { if (h && !R.links.some(l => l.act === h.link.act && l.arg === h.link.arg)) R.links.push({ ...h.link, icon: h.icon }); });
+      R.more = know(q, ctx, items, true).filter(h => !R.links.some(l => l.act === h.link.act && l.arg === h.link.arg && h.link.act) && !(h.link.href && R.links.some(l => l.href === h.link.href && l.label === h.title))).slice(0, 6);
+    };
+    const done = (topic) => { relate(topic); R.links = R.links.slice(0, 4); return R; };
+    const recLinks = e => { L(`${e.name} ansehen`, { act: 'entEdit', arg: 'recurring|' + e.i, icon: '📋' }); if (e.x.type === 'Abo' || /abo|streaming/i.test(e.x.cat || '')) L(`${e.name} kündigen`, { act: 'pKuend', arg: String(e.i), icon: '✉️' }); };
+
+    // 1) Keine Anlage- oder Rechtsberatung
+    if (has(Q, ['aktie', 'aktien', 'etf', 'fonds', 'krypto', 'bitcoin', 'investieren', 'investment', 'geld anlegen', 'geldanlage', 'rendite', 'anwalt', 'verklagen', 'klage', 'rechtsberatung', 'rechtlich', 'gericht', 'insolvenz', 'privatinsolvenz', 'pfaendung'])) {
+      R.intent = 'beratung'; R.title = 'Dazu gebe ich keine Beratung.';
+      R.text = 'Pilot rechnet nur mit deinen Zahlen. Für Geldanlage, Recht oder Insolvenz wende dich bitte an eine unabhängige Stelle: z. B. die Verbraucherzentrale (Geld, Verträge) oder eine kostenlose Schuldnerberatung (Schulden).';
+      return done('schulden beratung');
+    }
+
+    // 1b) Erklär-Fragen („Was bedeutet …?“, „Wie kann ich sparen?“) beantwortet das Wissen, wenn es etwas hat
+    const explain = !A && !ent && has(Q, ['was bedeutet', 'was heisst', 'was ist ein', 'was ist eine', 'was ist der', 'was ist die', 'was ist das', 'erklaer', 'wie funktioniert', 'wie geht', 'wie mache', 'wie kann ich', 'wie lege', 'wo finde', 'tipps', 'tipp', 'hilfe bei', 'was tun']);
+    if (explain && know(q, ctx, items).length) return knowledge();
+
+    // 2) Leistbarkeit: „Kann ich mir 80 € leisten?“
+    if (has(Q, ['leisten', 'leistbar', 'bezahlbar', 'kaufen', 'kauf', 'reicht']) || Q.str.includes(' kann ich mir ') || (A && has(Q, ['drin', 'ausgeben']) && !has(Q, SPENDW))) {
+      R.intent = 'leisten';
+      if (!A) { R.title = 'Wie viel kostet es?'; R.text = 'Nenn mir den Preis, z. B. „Kann ich mir 80 € leisten?“. Dann rechne ich mit deinem Tagesbudget.'; L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' }); return done('impulskauf'); }
+      const v = MP.buyCheck(c, A); R.value = A;
+      if (v.verdict === 'nein') { R.title = `Nein, ${fm(A)} passen gerade nicht.`; R.big = 'Nein'; R.bigLabel = `${fm0(v.missing)} fehlen dann bis Monatsende`; R.text = 'Heute lieber nicht. Leg den Wunsch auf die Merkliste und schau nach dem nächsten Geldeingang wieder.'; R.tone = 'bad'; }
+      else if (v.verdict === 'knapp') { R.title = `Knapp. ${fm(A)} gehen, aber es wird eng.`; R.big = 'Knapp'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = 'Schlaf eine Nacht drüber (24-Stunden-Regel). Willst du es morgen noch, ist es ein echter Wunsch.'; R.tone = 'warn'; }
+      else { R.title = `Ja, ${fm(A)} passen.`; R.big = 'Ja'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = `Danach bleiben dir bis Monatsende etwa ${fm0(v.dailyAfter)} pro Tag.`; R.tone = 'ok'; }
+      L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' });
+      return done('impulskauf kaufen');
+    }
+
+    // 3) Kontostand
+    if (has(Q, ['kontostand', 'guthaben', 'auf dem konto', 'aufm konto'])) {
+      R.intent = 'kontostand'; R.value = c.M.close; R.big = fm(c.M.close); R.bigLabel = 'Kontostand laut CentPilot';
+      R.title = `Dein Kontostand: ${fm(c.M.close)}.`; R.text = 'Gerechnet aus Startkontostand und allen Buchungen. Stimmt er nicht? Unter Einstellungen kannst du ihn korrigieren.';
+      R.tone = c.M.close < 0 ? 'bad' : 'info';
+      L('Kontostand korrigieren', { href: '#mehr/einstellungen', icon: '⚙️' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      return done('kontostand');
+    }
+
+    // 4) Topf/Limit einer Kategorie: „Wie viel ist bei Lebensmitteln noch übrig?“
+    const catObj = cat && (state.categories || []).find(x => x.name === cat);
+    if (cat && catObj && +catObj.limit > 0 && has(Q, ['limit', 'budget', 'uebrig', 'topf', 'noch'])) {
+      const s = spentIn(c, c.cur, MP.monthEnd(c.cur), t => t.cat === cat), left = r2(+catObj.limit - s.sum);
+      R.intent = 'topf'; R.value = left; R.big = fm0(Math.abs(left)); R.bigLabel = left >= 0 ? `noch übrig von ${fm0(catObj.limit)}` : `über dem Limit von ${fm0(catObj.limit)}`;
+      R.title = left >= 0 ? `${cat}: noch ${fm0(left)} übrig.` : `${cat}: ${fm0(-left)} über dem Limit.`;
+      R.text = `Diesen Monat ${fm(s.sum)} ausgegeben (${s.n} ${s.n === 1 ? 'Buchung' : 'Buchungen'}).`; R.tone = left < 0 ? 'warn' : 'ok';
+      L(`${cat}-Buchungen`, { act: 'pTx', arg: 'cat|' + cat + '|' + c.cur, icon: '🧾' }); L('Kategorien & Limits', { href: '#mehr/categories', icon: '🪣' });
+      return done('budget');
+    }
+
+    // 5) Tagesbudget / was darf ich heute ausgeben
+    if (has(Q, ['pro tag', 'am tag', 'tagesbudget', 'heute ausgeben', 'darf ich', 'noch ausgeben', 'uebrig', 'restbudget', 'bis monatsende', 'spielraum', 'frei verfuegbar', 'kann ich ausgeben', 'kann ich heute'])) {
+      R.intent = 'tagesbudget'; R.value = r2(c.daily);
+      if (c.rest < 0) { R.big = fm0(-c.rest); R.bigLabel = 'fehlen bis Monatsende'; R.title = 'Heute lieber nichts Neues kaufen.'; R.text = `Bis Monatsende fehlen ${fm0(-c.rest)}. Fixkosten, Abos und Raten sind schon eingerechnet.`; R.tone = 'bad'; }
+      else { R.big = fm0(c.daily); R.bigLabel = 'pro Tag bis Monatsende'; R.title = `Heute kannst du etwa ${fm0(c.daily)} ausgeben.`; R.text = `Noch ${fm0(c.rest)} für ${c.daysLeft} ${c.daysLeft === 1 ? 'Tag' : 'Tage'}. Fixkosten, Abos und Raten sind schon abgezogen.`; R.tone = c.light === 'yellow' ? 'warn' : 'ok'; }
+      L('Heute', { href: '#heute', icon: '🧭' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      return done('tagesbudget');
+    }
+
+    // 6) Vergleich mit dem Vormonat
+    if (has(Q, ['vergleich', 'verglichen', 'gegenueber']) || (Q.str.includes(' als ') && hasExact(Q, ['mehr', 'weniger']))) {
+      const day = +now.slice(8, 10), pm = MP.addMonths(c.cur, -1), pe = MP.iso(+pm.slice(0, 4), +pm.slice(5, 7), Math.min(day, +MP.monthEnd(pm).slice(8, 10)));
+      const pred = cat ? (t => t.cat === cat) : null;
+      const a = spentIn(c, c.cur, now, pred), b = spentIn(c, pm, pe, pred), d = r2(a.sum - b.sum);
+      const pct = b.sum > 0 ? Math.round(d / b.sum * 100) : null;
+      R.intent = 'vergleich'; R.value = d; R.big = (d > 0 ? '+' : d < 0 ? '−' : '±') + fm0(Math.abs(d)); R.bigLabel = `als im ${MONTHS[+pm.slice(5, 7) - 1]} bis zum ${day}.`;
+      R.title = d < 0 ? `Du gibst ${cat ? 'für ' + cat + ' ' : ''}weniger aus als im Vormonat.` : d > 0 ? `Du gibst ${cat ? 'für ' + cat + ' ' : ''}mehr aus als im Vormonat.` : 'Genau wie im Vormonat.';
+      R.text = `Bis heute ${fm(a.sum)}, im ${MONTHS[+pm.slice(5, 7) - 1]} bis zum ${day}. waren es ${fm(b.sum)}${pct != null && pct ? ` (${pct > 0 ? '+' : ''}${pct} %)` : ''}.`;
+      R.tone = d <= 0 ? 'ok' : pct != null && pct > 10 ? 'warn' : 'info';
+      L('Umsätze', { href: '#umsaetze', icon: '🧾' });
+      return done('budget');
+    }
+
+    // 7) Ausgaben je Kategorie/Händler/Zeitraum
+    const qWieviel = Q.str.includes(' wie viel ') || Q.str.includes(' wieviel ') || Q.str.includes(' was ');
+    const merchant = merchantOf(Q, c, cat);
+    if (has(Q, SPENDW) || (hasExact(Q, ['ausgaben']) ) || (qWieviel && (cat || merchant) && (hasExact(Q, ['fuer', 'bei']) || range(Q, now, false)) && !has(Q, ['abgebucht', 'abbuchung', 'kommt', 'faellig']) && !(ent && !merchant && !cat) && !(ent && ent.full && ent.kind === 'rec'))) {
+      const rg = range(Q, now, false) || { from: c.cur, to: now, label: 'diesen Monat' };
+      const what = cat && !(merchant && Q.t[Q.t.indexOf('bei') + 1] === merchant) ? cat : merchant ? merchant.charAt(0).toUpperCase() + merchant.slice(1) : '';
+      const pred = what && what === cat ? (t => t.cat === cat) : merchant ? (t => { const h = txHay(t); return h.includes(merchant) || (merchant.length >= 5 && words(h).some(w => near1(w, merchant) || near1(w.slice(0, merchant.length), merchant))); }) : null;
+      const s = spentIn(c, rg.from, rg.to, pred);
+      R.intent = 'ausgaben'; R.value = s.sum; R.big = fm(s.sum); R.bigLabel = `${what ? what + ' · ' : 'Ausgaben · '}${rg.label}`;
+      const subj = what ? (what === cat ? 'Für ' + what : 'Bei ' + what) : '';
+      R.title = s.n ? `${subj ? subj + ' hast du' : 'Du hast'} ${rg.label} ${fm(s.sum)} ausgegeben.` : `${subj ? subj + ' ' + rg.label : rg.label.charAt(0).toUpperCase() + rg.label.slice(1)}: keine Ausgaben gefunden.`;
+      const parts = [`${s.n} ${s.n === 1 ? 'Buchung' : 'Buchungen'}`];
+      if (what === cat && catObj && +catObj.limit > 0 && rg.from === c.cur) parts.push(`Limit ${fm0(catObj.limit)}: noch ${fm0(Math.max(0, catObj.limit - s.sum))} übrig`);
+      if (s.n && !what) { const by = {}; s.list.forEach(t => { by[t.cat] = (by[t.cat] || 0) - t.amount; }); const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0]; if (top) parts.push(`am meisten für ${top[0]} (${fm0(top[1])})`); }
+      R.text = parts.join(' · ') + '.';
+      if (s.n) L('Diese Buchungen ansehen', { act: 'pTx', arg: (what === cat && cat ? 'cat|' + cat : 'q|' + (merchant || '')) + '|' + MP.monthStart(rg.from), icon: '🧾' });
+      if (what === cat && cat) L('Kategorien & Limits', { href: '#mehr/categories', icon: '🪣' });
+      if (ent && ent.kind === 'rec') recLinks(ent);
+      return done('budget ausgaben');
+    }
+
+    // 8) Einnahmen: „Wann kommt mein Gehalt?“
+    if ((ent && ent.kind === 'inc') || has(Q, ['gehalt', 'lohn', 'einnahme', 'einnahmen', 'einkommen', 'kindergeld', 'rente', 'geldeingang', 'buergergeld', 'wohngeld', 'bafoeg']) || Q.str.includes(' geld kommt ') || /kommt (mein|das|wieder|endlich) geld/.test(Q.str)) {
+      R.intent = 'einnahme';
+      const inc = c.incoming || [];
+      const e = ent && ent.kind === 'inc' ? inc.find(x => x.name === ent.name) : (inc.find(x => /gehalt|lohn/i.test(x.name + ' ' + x.cat) && has(Q, ['gehalt', 'lohn'])) || c.nextIncome || inc[0]);
+      if (!e) { R.title = 'Noch keine regelmäßige Einnahme angelegt.'; R.text = 'Leg dein Gehalt unter „Regelmäßige Einnahmen“ an. Dann sage ich dir, wann es kommt.'; L('Einnahme anlegen', { href: '#mehr/incomes', icon: '💶' }); return done('gehalt'); }
+      R.value = e.amount; R.big = e.late ? 'überfällig' : dS(e.date); R.bigLabel = `${e.name} · ca. ${fm0(e.amount)}`;
+      const got = inc.some(x => x.name === e.name && x.received);
+      R.title = e.late ? `${e.name} ist noch nicht da (erwartet am ${dS(MP.iso(+c.cur.slice(0, 4), +c.cur.slice(5, 7), +e.date.slice(8, 10)))}).` : `${e.name} kommt voraussichtlich ${when(e.date, now)}.`;
+      R.text = `${got ? 'Diesen Monat schon eingegangen ✓. ' : ''}Ca. ${fm(e.amount)}. Fürs Budget zählt es erst, wenn das Geld da ist.`;
+      R.tone = e.late ? 'warn' : 'info';
+      L('Regelmäßige Einnahmen', { href: '#mehr/incomes', icon: '💶' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      return done('gehalt');
+    }
+
+    // 9) Abbuchungen: „Was wird diese Woche abgebucht?“, „Wann kommt die Miete?“
+    const upW = has(Q, ['abgebucht', 'abbuchung', 'abbuchungen', 'faellig', 'lastschrift', 'abgezogen', 'abgehen', 'geht ab', 'naechste rate']);
+    if (upW || (ent && (ent.kind === 'rec' || ent.kind === 'debt') && has(Q, ['wann', 'kommt', 'naechste', 'naechsten']))) {
+      R.intent = 'abbuchungen';
+      if (ent && (ent.kind === 'rec' || ent.kind === 'debt')) {
+        const f = nextOf(c, ent.name, -1) || (c.items || []).find(x => x.name === ent.name);
+        if (!f) { R.title = `${ent.name}: keine Abbuchung in den nächsten 30 Tagen.`; R.text = ent.x.cancelled ? `Gekündigt zum ${dS(ent.x.cancelled)}.` : 'Prüf das Datum der ersten Abbuchung im Eintrag.'; }
+        else { const amt = Math.abs(f.amount); R.value = amt; R.big = fm(amt); R.bigLabel = `${ent.name} · ${dS(f.date)}`; R.title = `${ent.name}: nächste Abbuchung ${when(f.date, now)}.`; R.text = `${fm(amt)}${ent.x.interval ? ' ' + (EVERY[ent.x.interval] || '') : ''}.${f.late ? ' Noch nicht gebucht, obwohl fällig.' : ''}`; R.tone = f.late ? 'warn' : 'info'; }
+        if (ent.kind === 'rec') recLinks(ent); else L(`${ent.name} ansehen`, { act: 'entEdit', arg: 'debts|' + ent.i, icon: '🏦' });
+        L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+        return done(ent.kind === 'rec' && ent.x.type === 'Abo' ? 'abo' : ent.kind === 'debt' ? 'schulden' : '');
+      }
+      const rate = has(Q, ['rate', 'raten']) && !range(Q, now, true) && c.forecast.list.find(f => f.type === 'Rate');
+      if (rate) {
+        const di = (state.debts || []).findIndex(d => d.name === rate.name);
+        R.value = -rate.amount; R.big = fm(-rate.amount); R.bigLabel = `${rate.name} · ${dS(rate.date)}`;
+        R.title = `Nächste Rate: ${rate.name} ${when(rate.date, now)}.`; R.text = `${fm(-rate.amount)}.${rate.late ? ' Noch nicht gebucht, obwohl fällig.' : ''}`; R.tone = rate.late ? 'warn' : 'info';
+        if (di >= 0) L(`${rate.name} ansehen`, { act: 'entEdit', arg: 'debts|' + di, icon: '🏦' });
+        L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+        return done('schulden');
+      }
+      const rg = range(Q, now, true) || { from: now, to: MP.addDays(now, 6), label: 'in den nächsten 7 Tagen' };
+      const list = c.forecast.list.filter(f => f.amount < 0 && f.date >= rg.from && f.date <= rg.to);
+      const sum = r2(-list.reduce((a, f) => a + f.amount, 0));
+      R.value = sum; R.big = fm(sum); R.bigLabel = `${list.length} ${list.length === 1 ? 'Abbuchung' : 'Abbuchungen'} · ${rg.label}`;
+      R.title = list.length ? `${rg.label.charAt(0).toUpperCase() + rg.label.slice(1)} ${list.length === 1 ? 'wird 1 Posten' : `werden ${list.length} Posten`} abgebucht.` : `${rg.label.charAt(0).toUpperCase() + rg.label.slice(1)} wird nichts Geplantes abgebucht.`;
+      R.text = list.slice(0, 3).map(f => `${f.name} ${fm(-f.amount)} (${dS(f.date)})`).join(', ') + (list.length > 3 ? ` und ${list.length - 3} weitere` : '') + (list.length ? '.' : 'Kartenzahlungen kommen natürlich dazu.');
+      L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      list.slice(0, 2).forEach(f => { const i = (state.recurring || []).findIndex(r => r.name === f.name); if (i >= 0) L(f.name, { act: 'entEdit', arg: 'recurring|' + i, icon: '📋' }); });
+      return done('abbuchung');
+    }
+
+    // 10) Abos & Fixkosten (Summen, teuerstes, kündigen)
+    const aboCore = has(Q, ['abo', 'abos', 'abonnement', 'fixkosten', 'vertraege', 'vertrag', 'streaming']);
+    const aboW = aboCore || (has(Q, ['kuendig']) && !know(q, ctx, items, true).some(h => h.src === 'Notiz'));
+    if (aboW || (ent && ent.kind === 'rec')) {
+      R.intent = 'abos';
+      const act = activeRec(state, now), abos = act.filter(x => x.r.type === 'Abo');
+      if (ent && ent.kind === 'rec') {
+        const r = ent.x, f = nextOf(c, r.name, -1) || (c.items || []).find(x => x.name === r.name), gone = r.cancelled && r.cancelled < now;
+        R.value = +r.amount; R.big = fm(+r.amount); R.bigLabel = `${r.name} · ${EVERY[r.interval] || 'monatlich'}`;
+        R.title = has(Q, ['kuendig']) ? `${r.name} kündigen: so geht's.` : `${r.name} kostet ${fm(+r.amount)} ${EVERY[r.interval] || ''}.`.replace(' .', '.');
+        R.text = has(Q, ['kuendig']) ? 'Tippe auf „Kündigen“. CentPilot schreibt den Text, dein Mail-Programm verschickt ihn. Kein Rechtsrat.' : `${(+r.interval || 1) !== 1 ? `Das sind ${fm(r.amount * 12 / (+r.interval || 1))} im Jahr. ` : `Das sind ${fm(r.amount * 12)} im Jahr. `}${gone ? 'Gekündigt zum ' + dS(r.cancelled) + '.' : r.cancelled ? 'Gekündigt zum ' + dS(r.cancelled) + '.' : f ? 'Nächste Abbuchung ' + when(f.date, now) + '.' : ''}`.trim();
+        if (has(Q, ['kuendig'])) { L(`${r.name} kündigen`, { act: 'pKuend', arg: String(ent.i), icon: '✉️' }); L(`${r.name} ansehen`, { act: 'entEdit', arg: 'recurring|' + ent.i, icon: '📋' }); }
+        else recLinks(ent);
+        return done(r.type === 'Abo' ? 'abo kündigen' : '');
+      }
+      if (has(Q, ['teuerst', 'teuer', 'meiste', 'groesste'])) {
+        const pool = has(Q, ['fixkosten', 'vertraege', 'vertrag']) ? act : (abos.length ? abos : act);
+        const top = pool.slice().sort((a, b) => b.m - a.m)[0];
+        if (!top) { R.title = 'Du hast noch keine Abos eingetragen.'; R.text = 'Unter Fixkosten & Abos kannst du sie anlegen oder erkennen lassen.'; L('Fixkosten & Abos', { href: '#mehr/recurring', icon: '📋' }); return done('abo'); }
+        R.value = r2(top.m); R.big = fm(top.m); R.bigLabel = `${top.r.name} · pro Monat`;
+        R.title = `Am teuersten: ${top.r.name}.`; R.text = `${fm(+top.r.amount)} ${EVERY[top.r.interval] || ''}, also ${fm(top.m * 12)} im Jahr.`;
+        recLinks({ name: top.r.name, i: top.i, x: top.r });
+        return done('abo kündigen');
+      }
+      if (has(Q, ['kuendig'])) {
+        R.intent = 'kuendigen'; R.title = 'Abo kündigen: Abo antippen, dann „Kündigen“.';
+        R.text = 'CentPilot schreibt den Kündigungstext, dein Mail-Programm verschickt ihn. Online-Verträge haben außerdem einen Kündigen-Knopf beim Anbieter. Kein Rechtsrat.';
+        abos.slice().sort((a, b) => b.m - a.m).slice(0, 2).forEach(x => L(`${x.r.name} kündigen`, { act: 'pKuend', arg: String(x.i), icon: '✉️' }));
+        if (!abos.length) L('Fixkosten & Abos', { href: '#mehr/recurring', icon: '📋' });
+        return done('abo kündigen');
+      }
+      const onlyAbo = !has(Q, ['fixkosten', 'vertraege', 'vertrag']);
+      if (onlyAbo) {
+        const m = r2(abos.reduce((a, x) => a + x.m, 0));
+        R.value = m; R.big = fm(m); R.bigLabel = `${abos.length} ${abos.length === 1 ? 'Abo' : 'Abos'} · pro Monat`;
+        R.title = abos.length ? `Du hast ${abos.length} ${abos.length === 1 ? 'Abo' : 'Abos'}: ${fm(c.forecast.yearlyAbos)} im Jahr.` : 'Du hast noch keine Abos eingetragen.';
+        R.text = abos.slice().sort((a, b) => b.m - a.m).slice(0, 4).map(x => `${x.r.name} ${fm(+x.r.amount)}${(+x.r.interval || 1) !== 1 ? ' ' + EVERY[x.r.interval] : ''}`).join(', ') + (abos.length > 4 ? ` und ${abos.length - 4} weitere.` : abos.length ? '.' : ' Unter Fixkosten & Abos kannst du sie anlegen oder erkennen lassen.');
+      } else {
+        R.value = c.forecast.monthlyFixed; R.big = fm(c.forecast.monthlyFixed); R.bigLabel = `${act.length} Fixkosten & Abos · pro Monat`;
+        R.title = `Deine Fixkosten: ${fm0(c.forecast.monthlyFixed)} pro Monat.`;
+        R.text = `Davon Abos: ${fm(c.forecast.yearlyAbos)} im Jahr. Größter Posten: ${(act.slice().sort((a, b) => b.m - a.m)[0] || { r: { name: '–' } }).r.name}.`;
+      }
+      L('Fixkosten & Abos', { href: '#mehr/recurring', icon: '📋' });
+      return done('abo kündigen');
+    }
+
+    // 11) Schulden
+    if ((ent && ent.kind === 'debt') || has(Q, ['schuld', 'schulden', 'kredit', 'darlehen', 'restschuld', 'raten', 'tilgung', 'abbezahlt', 'schuldenfrei', 'abzahlen'])) {
+      R.intent = 'schulden';
+      const ds = (c.debts || []).filter(d => !ent || ent.kind !== 'debt' || d.id === ent.x.id || d.name === ent.name);
+      if (!ds.length) { R.title = 'Keine Schulden eingetragen.'; R.text = 'Wenn du Raten hast, trag sie unter Schulden ein. Dann rechnet CentPilot die Restschuld.'; L('Schulden', { href: '#mehr/debts', icon: '🏦' }); return done('schulden'); }
+      const rest = r2(ds.reduce((a, d) => a + d.rest, 0)), rate = r2(ds.filter(d => d.rest > 0).reduce((a, d) => a + (+d.rate || 0), 0)), months = Math.max(0, ...ds.map(d => d.months || 0));
+      R.value = rest; R.big = fm(rest); R.bigLabel = ent && ent.kind === 'debt' ? `Rest ${ent.name}` : `Restschuld · ${ds.length} ${ds.length === 1 ? 'Eintrag' : 'Einträge'}`;
+      R.title = rest <= 0 ? 'Schuldenfrei 🎉' : `Noch ${fm0(rest)} offen.`;
+      if (rest > 0 && months && has(Q, ['wann', 'schuldenfrei', 'abbezahlt'])) { R.big = mLabel(MP.addMonths(c.cur, months)); R.bigLabel = `schuldenfrei, noch ${fm0(rest)} offen`; R.title = `Schuldenfrei voraussichtlich im ${mLabel(MP.addMonths(c.cur, months))}.`; }
+      R.text = rest <= 0 ? 'Alle eingetragenen Schulden sind abbezahlt.' : `Raten zusammen ${fm(rate)} pro Monat.${months ? ` Bei gleichen Raten schuldenfrei in ca. ${months} ${months === 1 ? 'Monat' : 'Monaten'} (${mLabel(MP.addMonths(c.cur, months))}).` : ''}`;
+      R.tone = rest <= 0 ? 'ok' : 'info';
+      if (ent && ent.kind === 'debt') L(`${ent.name} ansehen`, { act: 'entEdit', arg: 'debts|' + ent.i, icon: '🏦' });
+      L('Schulden', { href: '#mehr/debts', icon: '🏦' });
+      return done('schulden');
+    }
+
+    // 12) Sparziele
+    if ((ent && ent.kind === 'goal') || has(Q, ['sparziel', 'sparziele', 'ziele', 'gespart', 'ruecklage'])) {
+      R.intent = 'sparziele';
+      const gs = (state.goals || []).filter(g => !ent || ent.kind !== 'goal' || g.name === ent.name);
+      if (!gs.length) { R.title = 'Noch kein Sparziel.'; R.text = 'Ein Ziel, ein Betrag reicht für den Anfang. CentPilot rechnet aus, wie viel pro Monat nötig ist.'; L('Sparziel anlegen', { href: '#mehr/goals', icon: '🎯' }); return done('sparen'); }
+      const saved = r2(gs.reduce((a, g) => a + (+g.saved || 0), 0)), target = r2(gs.reduce((a, g) => a + (+g.target || 0), 0));
+      const pct = target ? Math.round(saved / target * 100) : 0;
+      R.value = saved; R.big = `${pct} %`; R.bigLabel = `${fm0(saved)} von ${fm0(target)}`;
+      if (gs.length === 1) {
+        const g = gs[0], left = Math.max(0, (+g.target || 0) - (+g.saved || 0));
+        let per = ''; if (g.due && left > 0) { const m = Math.max(1, (+g.due.slice(0, 4) - +now.slice(0, 4)) * 12 + (+g.due.slice(5, 7) - +now.slice(5, 7))); per = ` Bis ${g.due.slice(8)}.${g.due.slice(5, 7)}.${g.due.slice(0, 4)} sind das ca. ${fm0(left / m)} pro Monat.`; }
+        R.title = left <= 0 ? `${g.name}: geschafft 🎉` : `${g.name}: noch ${fm0(left)}.`; R.text = `${fm0(g.saved)} von ${fm0(g.target)} gespart.${per}`;
+        const gi = (state.goals || []).indexOf(g); if (gi >= 0) L(`${g.name} ansehen`, { act: 'entEdit', arg: 'goals|' + gi, icon: '🎯' });
+      } else {
+        R.title = `${gs.length} Sparziele: ${pct} % geschafft.`;
+        R.text = gs.slice(0, 3).map(g => `${g.name} ${fm0(g.saved)}/${fm0(g.target)}`).join(', ') + '.';
+      }
+      R.tone = pct >= 100 ? 'ok' : 'info';
+      L('Sparziele', { href: '#mehr/goals', icon: '🎯' });
+      return done('sparen');
+    }
+
+    // 13) Wie steht mein Monat?
+    if (has(Q, ['wie steht', 'wie laeuft', 'wie siehts', 'wie sieht', 'ampel', 'ueberblick', 'bilanz', 'status', 'monat', 'stand'])) {
+      R.intent = 'monat'; R.value = c.rest;
+      const word = { green: 'im Plan', yellow: 'wird eng', red: 'im Minus' }[c.light];
+      R.big = c.rest >= 0 ? fm0(c.rest) : '−' + fm0(-c.rest); R.bigLabel = c.rest >= 0 ? 'frei bis Monatsende' : 'fehlen bis Monatsende';
+      R.title = `Dein Monat: ${word}.`;
+      R.text = `${fm0(c.M.inc)} rein, ${fm0(c.M.exp)} raus. ${c.rest >= 0 ? `Etwa ${fm0(c.daily)} pro Tag bis Monatsende.` : 'Heute nichts Neues kaufen. Das reicht für heute.'}`;
+      R.tone = c.light === 'red' ? 'bad' : c.light === 'yellow' ? 'warn' : 'ok';
+      L('Heute', { href: '#heute', icon: '🧭' }); L('Umsätze', { href: '#umsaetze', icon: '🧾' });
+      return done('budget');
+    }
+
+    // 14) Sonst: Wissen (Datenbank, Notizen, Einträge der App)
+    return knowledge();
+  function knowledge() {
+    const hits = know(q, ctx, items);
+    R.intent = 'wissen';
+    if (!hits.length) {
+      R.title = 'Dazu weiß ich noch nichts.'; R.text = 'Probier andere Wörter, z. B. „Abos“, „Gehalt“, „diese Woche“. Oder leg eine Notiz an: dann finde ich sie beim nächsten Mal.';
+      L('Neue Notiz', { act: 'wNew', arg: '', icon: '📝' });
+      return R;
+    }
+    const b = hits[0];
+    R.title = b.title; R.text = b.src === 'Notiz' ? String(b.text).slice(0, 400) : b.text; R.src = b.src;
+    if (b.art) { L('Ganzen Artikel lesen', { ...b.link, icon: '📘' }); (b.art.links || []).filter(x => x && /^#/.test(x.ziel || '')).forEach(x => L(x.label, { href: x.ziel, icon: '›' })); }
+    else if (b.link && (b.link.href || b.link.act)) L(b.src === 'Notiz' ? 'Notiz öffnen' : 'Öffnen', { ...b.link, icon: b.icon });
+    const note = hits.find(h => h.src === 'Notiz' && h !== b); if (note) L('Notiz: ' + note.title, { ...note.link, icon: '📝' });
+    const art = hits.find(h => h.art && h !== b); if (art) L(art.title, { ...art.link, icon: '📘' });
+    R.links = R.links.slice(0, 4);
+    R.more = hits.slice(1).filter(h => !R.links.some(l => l.act && l.act === h.link.act && l.arg === h.link.arg)).slice(0, 6);
+    return R;
+  }
+  }
+
+  return { ask, amountOf, range: (q, now, future) => range(mkQ(q), now, future), know: (q, ctx) => know(q, ctx), catOf: (q, s) => catOf(mkQ(q), s), entityOf: (q, s) => entityOf(mkQ(q), s), fold, near1 };
 })();
 if (typeof module !== 'undefined') module.exports = MP;

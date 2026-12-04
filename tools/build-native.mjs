@@ -54,9 +54,15 @@ function widgetPush() {
 // ---------- Router ----------
 `, 'Widget-Funktion');
 js = rep(js, "try { $('#view').innerHTML = fn(sub); bind(v, sub); }", "try { $('#view').innerHTML = fn(sub); bind(v, sub); widgetPush(); }", 'Widget nach jedem Anzeigen');
-js = rep(js, `<label class="f check"><input type="checkbox" name="round" \${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>`,
-  `<label class="f check"><input type="checkbox" name="round" \${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>
+// Widget-Einstellung: in der neuen Einstellungsseite (Dev-Patch 10) als Schalter unter „Datenschutz & Gerät“ (speichert sofort),
+// sonst wie bisher im alten Formular.
+if (js.includes("    setSwitch('logos', lo,")) {
+  js = rep(js, "    setSwitch('logos', lo,", "    setSwitch('widgetHide', !!st.widgetHide, 'Widget: Beträge verbergen', 'Auf dem Startbildschirm nur •••.', 'widget startbildschirm beträge verbergen') + setSwitch('logos', lo,", 'Widget-Einstellung');
+} else {
+  js = rep(js, `<label class="f check"><input type="checkbox" name="round" \${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>`,
+    `<label class="f check"><input type="checkbox" name="round" \${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>
       <label class="f check"><input type="checkbox" name="widgetHide" \${st.widgetHide ? 'checked' : ''}> <span>Widget: Beträge auf dem Startbildschirm verbergen</span></label>`, 'Widget-Einstellung');
-js = rep(js, "round: f.round === 'on', viewChosen: true };", "round: f.round === 'on', widgetHide: f.widgetHide === 'on', viewChosen: true };", 'Widget-Einstellung speichern');
+  js = rep(js, "round: f.round === 'on', viewChosen: true };", "round: f.round === 'on', widgetHide: f.widgetHide === 'on', viewChosen: true };", 'Widget-Einstellung speichern');
+}
 fs.writeFileSync(path.join(out, 'app.js'), js);
 console.log('App-Inhalt gebaut: native/www (aus dev/)');

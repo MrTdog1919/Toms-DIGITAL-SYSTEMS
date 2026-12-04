@@ -26,9 +26,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.evaluate(() => { location.hash = '#umsaetze'; }); await p.waitForTimeout(300);
   ok((await p.evaluate(() => window.__w.length)) === 1, 'Ohne Änderung kein erneutes Senden');
   await p.evaluate(() => { location.hash = '#mehr/einstellungen'; }); await p.waitForTimeout(400);
+  await p.evaluate(() => { const d = document.querySelector('details[data-grp=daten]'); if (d) d.open = true; }); // neue Einstellungsseite: Gruppe aufklappen
   ok(await p.isVisible('input[name=widgetHide]'), 'Einstellung „Widget: Beträge verbergen“ vorhanden');
   await p.check('input[name=widgetHide]');
-  await p.click('#view form button.btn:not(.sec), #view form [type=submit]').catch(() => { });
+  if (!(await p.$('[data-set=widgetHide]'))) await p.click('#view form button.btn:not(.sec), #view form [type=submit]').catch(() => { }); // altes Formular: Speichern
   await p.waitForTimeout(400);
   w = await p.evaluate(() => window.__w);
   const hid = w[w.length - 1];

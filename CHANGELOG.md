@@ -1,5 +1,19 @@
 # Änderungen
 
+## Dev v0.17 (4.12.2026) – nur Entwickler-Version (Dev-Patches `10-einstellungen.patch`, `20-pilot.patch`)
+### Einstellungen: viel einstellbar, nicht überladen
+- Oben nur das Wichtigste (Kontostand & Puffer, Ruhig-Modus, Schriftgröße), Rest in eingeklappten Gruppen mit Stand-Zeile; Suchfeld „Einstellung suchen“; jede Änderung speichert sofort
+- Neu je Gerät: Schriftgröße (Normal/Groß/Sehr groß), Farbschema (Auto/Hell/Dunkel), hoher Kontrast, Bewegung reduzieren (auch Systemeinstellung), „Rot vermeiden“ (ruhiges Orange)
+- Neu: Startseite beim Öffnen (Heute/Umsätze/Ausblick), Rückgängig 10 oder 20 s, vor dem Löschen nachfragen an/aus; „Anzeige auf Standard zurücksetzen“
+- Grundansicht auf iPhone SE: 945 px · Test: tests/einstellungen-test.js
+### Wissensdatenbank
+- `wissen-db.js`: 90 eigene Artikel (App-Hilfe, Budget, Sparen, Schulden, Abos & Verträge, Banking & Sicherheit, ADHS-Alltag, Amt & Steuern); Beträge, die sich ändern, mit „Stand prüfen“ · Test: tests/wissen-db-test.js
+### Pilot
+- Neu: „Pilot“ – Hilfe und Wissen auf einer Seite (Mehr → 🧭 Pilot, `#mehr/pilot`; `#mehr/hilfe` und `#mehr/wissen` leiten weiter)
+- Fragen in normaler Sprache, ohne Sprachmodell und ohne Server: Ausgaben je Kategorie/Händler/Zeitraum, „Kann ich mir 80 € leisten?“, Tagesbudget, Monatsstand, Kontostand, Abbuchungen und Gehalt, Abos/Fixkosten (teuerstes, kündigen), Schulden, Sparziele, Vergleich zum Vormonat; sonst Suche in Wissensdatenbank, Notizen und App-Einträgen
+- Eine Antwort-Karte mit großer Zahl, dazu 2–4 verknüpfte Seiten/Einträge/Notizen/Artikel; letzte 3 Fragen; Suche (🔍) bietet „Pilot fragen: …“
+- Neue Datei `wissen-db.js` (Wissensdatenbank, offline); Rechenlogik in `core.js` unter `MP.pilot`. Alles lokal, keine Netzaufrufe; keine Rechts-, Steuer- oder Anlageberatung
+
 ## v0.16.0 (4.12.2026) – Haupt-App
 - Übernimmt alles aus der Entwickler-Version: Erkennung von Abos & Fixkosten (Dev v0.14.0, KI-Knopf optional), Wissen/Notizen offline, eine Suche für alles oben auf Heute, aufgeräumtes Mehr, kompaktere Ansicht, Symbole je Kategorie und Firmenlogos (abschaltbar) – Details unten bei Dev v0.14.0–v0.16.0
 
