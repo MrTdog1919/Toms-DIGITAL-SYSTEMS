@@ -1,5 +1,8 @@
 # Änderungen
 
+## v0.17.6 (5.12.2026) – Design-Feinschliff
+- Kennzeichen-Chips 14 px, Listen-Chips 12 px, Tippflächen 44 px (aus Dev-Patches 40 und 50)
+
 ## v0.17.5 (5.12.2026) – Wissen für offline erweitert
 - Wissensdatenbank: 9 neue Artikel (Verschlüsselung, zweites Gerät, Bank neu verbinden, KI-Prüfung, Einstellungen, offline nutzen, Wartungsseite, zwei ADHS-Tipps). Insgesamt 99 Artikel, alle offline über die Suche und den Pilot
 - Keine Verhaltensänderung an Buchungen oder Sync
