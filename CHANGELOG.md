@@ -1,5 +1,9 @@
 # Änderungen
 
+## v0.17.7 (5.12.2026) – Export und Kontrast
+- Neu: Umsätze als CSV für Excel exportieren (Mehr → Daten), Datei bleibt auf dem Gerät
+- Ergebnis-Texte „Ja“ und „Knapp“ besser lesbar (WCAG AA)
+
 ## v0.17.6 (5.12.2026) – Design-Feinschliff
 - Kennzeichen-Chips 14 px, Listen-Chips 12 px, Tippflächen 44 px (aus Dev-Patches 40 und 50)
 
