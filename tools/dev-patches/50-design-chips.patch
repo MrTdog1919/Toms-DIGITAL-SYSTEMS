@@ -1,17 +1,15 @@
-diff --git a/app.css b/app.css
-index 817abe8..7a0f081 100644
 --- a/app.css
 +++ b/app.css
-@@ -47,7 +47,7 @@ p{margin:0 0 10px}
+@@ -47,7 +47,7 @@
  .li .s{display:block;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .amt{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
  .amt.pos{color:var(--green)}
--.chip{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--accInk);white-space:nowrap}
+-.chip{font-size:13px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--accInk);white-space:nowrap}
 +.chip{font-size:14px;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--accInk);white-space:nowrap}
  .chip.warn{background:#fdecc8;color:#8a5a00}.chip.bad{background:#fbe1df;color:#a3221a}
  .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--acc)}
  .dot.warn{background:#F2B705}.dot.bad{background:var(--red)}.dot.ok{background:var(--green)}
-@@ -160,7 +160,7 @@ details.card summary{cursor:pointer;list-style-position:inside}
+@@ -160,7 +160,7 @@
  .li.tx{padding:10px 12px;gap:10px;align-items:flex-start}
  .li.tx .t{font-size:15px}
  .li.tx .s{font-size:12px}
