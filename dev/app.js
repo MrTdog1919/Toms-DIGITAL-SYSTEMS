@@ -1394,7 +1394,7 @@ function viewMore(sub) {
   if (sub === 'daten') {
     return `<h1>Daten</h1>
     <div class="card"><p><b>${S.sync && S.sync.token ? 'Deine Daten liegen auf diesem Gerät und auf deinem Sync-Server in Frankfurt.' : 'Deine Daten liegen nur auf diesem Gerät.'}</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
-      <div class="acts"><button class="btn" data-act="export">Backup speichern</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
+      <div class="acts"><button class="btn" data-act="export">Backup speichern</button><button class="btn sec" data-act="csvExport">Umsätze als CSV (Excel)</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
     <details class="card how"><summary><b>🔒 Datenschutz auf einen Blick</b></summary><ul class="small">
       <li><b>Auf dem Gerät:</b> alle Einträge, Einstellungen und dein Sync-Passwort (im Browser-Speicher).</li>
       <li><b>Gerätesync:</b> Supabase-Server in Frankfurt (EU). Deine Einträge werden auf dem Gerät mit deinem Sync-Passwort verschlüsselt (AES-256), der Server sieht nur unlesbare Daten. Bankumsätze holt der Server selbst und kann sie deshalb lesen.</li>
@@ -1710,6 +1710,20 @@ function bind(v, sub) {
     if (a === 'wNew') wSheet('');
     if (a === 'wEdit') wSheet(arg);
     if (a === 'wExport') wExport();
+    if (a === 'csvExport') {
+      // Umsätze als CSV für Excel: Semikolon, Dezimalkomma, Datum TT.MM.JJJJ, mit BOM für Umlaute. Die Datei bleibt auf dem Gerät.
+      const q = v => { const t = String(v ?? '').replace(/"/g, '""'); return /[;"\n\r]/.test(t) ? `"${t}"` : t; };
+      const rows = [['Datum', 'Betrag', 'Empfänger', 'Verwendungszweck', 'Kategorie'].join(';')];
+      [...S.tx].sort((x, y) => String(x.date).localeCompare(String(y.date))).forEach(t => {
+        const d = String(t.date || ''); const [y, m, dd] = d.split('-');
+        const cat = t.ownCat || (MP.classify ? MP.classify(S, t).cat : '') || '';
+        rows.push([dd && m && y ? `${dd}.${m}.${y}` : d, (Number(t.amount) || 0).toFixed(2).replace('.', ','), t.payee || '', t.purpose || t.note || '', cat].map(q).join(';'));
+      });
+      const blob = new Blob(['\uFEFF' + rows.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob); const link = document.createElement('a');
+      link.href = url; link.download = `CentPilot-Umsaetze-${MP.localToday()}.csv`; document.body.appendChild(link); link.click(); link.remove();
+      toast(`${rows.length - 1} Umsätze exportiert`);
+    }
     if (a === 'export') {
       const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
