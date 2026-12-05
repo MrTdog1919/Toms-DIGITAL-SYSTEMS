@@ -25,9 +25,11 @@ const EB = "https://api.enablebanking.com";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, x-mp-token, x-cron-key, authorization, apikey",
+  "Access-Control-Allow-Headers": "content-type, x-mp-token, x-mp-auth, x-cron-key, authorization, apikey",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+// Vergleich ohne Zeitunterschied (gegen Raten über die Antwortzeit)
+const safeEq = (a: string | null, b: string) => { if (a === null || a.length !== b.length) return false; let d = 0; for (let i = 0; i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 // ---------- JWT (RS256) für Enable Banking ----------
@@ -135,7 +137,10 @@ async function syncSession(s0: any) {
         if (!done) throw lastErr;
       } else {
         const { data: last } = await db.from("mp_bank_tx").select("booking_date").eq("account_uid", acc).order("booking_date", { ascending: false }).limit(1);
-        const from = last?.length ? Date.parse(last[0].booking_date) - 10 * 864e5 : Date.now() - 90 * 864e5;
+        // Auch der Merkzettel `lastbook:<Konto>` zählt: Nach dem Aufräumen alter Umsätze (MP_TX_RETENTION_DAYS) fehlen sie sonst in der Tabelle
+        const lb = await cfgGet(`lastbook:${acc}`);
+        const lastDay = Math.max(last?.length ? Date.parse(last[0].booking_date) : 0, lb ? Date.parse(lb) : 0);
+        const from = lastDay ? lastDay - 10 * 864e5 : Date.now() - 90 * 864e5;
         total += await fetchAccount(s, acc, isoDay(from));
       }
     } catch (e) { errs.push(String((e as Error).message || e)); }
@@ -144,6 +149,27 @@ async function syncSession(s0: any) {
   s0._pending = s._pending;
   if (errs.length) await db.from("mp_session").update({ last_error: `${errs.length} von ${s.accounts.length} Konten: ${errs[0]}`.slice(0, 300) }).eq("bank", s.bank);
   return total;
+}
+
+// Stufe 3a: Bankumsätze liegen im Klartext in mp_bank_tx (der Server holt sie selbst bei der Bank). Damit sie dort nicht dauerhaft
+// liegen, löscht der Server Umsätze, die (a) älter als MP_TX_RETENTION_DAYS Tage (mindestens 7) sind UND (b) von der App bestätigt
+// wurden (Route tx-ack: die App hat sie übernommen und verschlüsselt in ihren Gerätesync geschrieben). Ohne das Secret passiert nichts.
+async function purgeOld() {
+  const days = Number(Deno.env.get("MP_TX_RETENTION_DAYS") || 0);
+  if (!(days >= 7)) return { aktiv: false };
+  const ack = await cfgGet("tx_ack");
+  if (!ack) return { aktiv: true, geloescht: 0, grund: "noch keine Bestätigung der App" };
+  const cutoff = new Date(Math.min(Date.now() - days * 864e5, Date.parse(ack))).toISOString();
+  // Letzten Buchungstag je Konto merken, damit der nächste Abruf nicht wieder bei „2 Jahre zurück“ beginnt
+  const { data: sess } = await db.from("mp_session").select("accounts");
+  const accs = [...new Set((sess || []).flatMap((x: any) => x.accounts || []))] as string[];
+  for (const acc of accs) {
+    const { data: m } = await db.from("mp_bank_tx").select("booking_date").eq("account_uid", acc).lt("created_at", cutoff).order("booking_date", { ascending: false }).limit(1);
+    if (m?.length) { const key = `lastbook:${acc}`; const cur = await cfgGet(key); if (!cur || m[0].booking_date > cur) await cfgSet(key, m[0].booking_date); }
+  }
+  const { error, count } = await db.from("mp_bank_tx").delete({ count: "exact" }).lt("created_at", cutoff);
+  if (error) throw error;
+  return { aktiv: true, geloescht: count || 0 };
 }
 
 async function run() {
@@ -161,7 +187,8 @@ async function run() {
       await db.from("mp_session").update({ last_error: String((e as Error).message || e).slice(0, 300) }).eq("bank", s.bank);
     }
   }
-  return { ok: true, result };
+  const purge = await purgeOld().catch((e) => ({ fehler: String((e as Error).message || e) }));
+  return { ok: true, result, purge };
 }
 
 Deno.serve(async req => {
@@ -169,13 +196,17 @@ Deno.serve(async req => {
   const route = new URL(req.url).pathname.split("/").pop();
   const body = await req.json().catch(() => ({}));
   // Zugang: App mit Sync-Passwort, Zeitplan mit internem Schlüssel aus der Datenbank
+  // Neu (Stufe 2b): Die App meldet sich mit einem abgeleiteten Anmelde-Code (x-mp-auth) an. Der Server kennt dann nur MP_AUTH,
+  // nicht mehr das Sync-Passwort, aus dem der Schlüssel entsteht. Das alte Verfahren (x-mp-token = MP_TOKEN) geht so lange,
+  // wie MP_TOKEN gesetzt ist. Nach der Umstellung MP_TOKEN löschen (siehe docs/VERSCHLUESSELUNG.md).
   const token = Deno.env.get("MP_TOKEN");
-  let allowed = !!token && req.headers.get("x-mp-token") === token;
+  const authCode = Deno.env.get("MP_AUTH");
+  let allowed = (!!authCode && safeEq(req.headers.get("x-mp-auth"), authCode)) || (!!token && safeEq(req.headers.get("x-mp-token"), token));
   if (!allowed && (route === "run" || route === "health") && req.headers.get("x-cron-key")) {
     const { data } = await db.from("mp_config").select("value").eq("key", "cron_key").maybeSingle();
     allowed = !!data && data.value === req.headers.get("x-cron-key");
   }
-  if (!allowed) return json({ ok: false, error: "Sync-Passwort falsch oder nicht gesetzt." }, 401);
+  if (!allowed) return json({ ok: false, error: "Sync-Passwort falsch oder nicht gesetzt.", auth: authCode ? "v2" : "v1" }, 401);
   try {
     if (route === "banks") {
       const d = await eb(`/aspsps?country=${encodeURIComponent(body.country || "DE")}&psu_type=personal`);
@@ -212,7 +243,7 @@ Deno.serve(async req => {
     }
     if (route === "run") return json(await run());
     if (route === "health") {
-      const has = { EB_APP_ID: !!Deno.env.get("EB_APP_ID"), EB_PRIVATE_KEY: !!Deno.env.get("EB_PRIVATE_KEY"), MP_TOKEN: !!token };
+      const has = { EB_APP_ID: !!Deno.env.get("EB_APP_ID"), EB_PRIVATE_KEY: !!Deno.env.get("EB_PRIVATE_KEY"), MP_TOKEN: !!token, MP_AUTH: !!authCode };
       let eb_ok: unknown = false;
       try { const d = await eb(`/aspsps?country=DE&psu_type=personal`); eb_ok = (d.aspsps || []).length; } catch (e) { eb_ok = String((e as Error).message || e); }
       return json({ ok: true, secrets: has, enable_banking: eb_ok });
@@ -233,6 +264,14 @@ Deno.serve(async req => {
         if (!data || data.length < 1000) break;
       }
       return json({ ok: true, tx: all });
+    }
+    if (route === "tx-ack") {
+      // Die App meldet: alle Umsätze bis `upto` (created_at) sind übernommen und verschlüsselt im Gerätesync gespeichert
+      const up = String(body.upto || "");
+      if (!/^\d{4}-\d\d-\d\dT/.test(up) || isNaN(Date.parse(up))) return json({ ok: false, error: "upto fehlt" }, 400);
+      const cur = await cfgGet("tx_ack");
+      if (!cur || Date.parse(up) > Date.parse(cur)) await cfgSet("tx_ack", up);
+      return json({ ok: true });
     }
     if (route === "state-get") {
       const { data, error } = await db.from("mp_state").select("data,version,updated_at").eq("id", 1).maybeSingle();

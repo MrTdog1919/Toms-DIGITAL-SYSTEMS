@@ -1,5 +1,16 @@
 # Änderungen
 
+## v0.17.4 (4.12.2026) – Stufe 3a – Bankumsätze nur kurz auf dem Server
+- Neu, standardmäßig AUS: Secret `MP_TX_RETENTION_DAYS` (mindestens 7). Der Server löscht dann Bankumsätze nach dieser Frist, aber nur solche, die ein Gerät schon im verschlüsselten Stand gespeichert und bestätigt hat (`tx-ack`)
+- App: bestätigt abgeholte Umsätze erst nach erfolgreichem verschlüsseltem Speichern
+- Server merkt sich das letzte Buchungsdatum je Konto (`lastbook:`), damit nach dem Löschen nicht 2 Jahre neu geholt werden
+### Verschlüsselung Stufe 2b
+- Die App meldet sich am Sync-Server mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an, nicht mit dem Passwort selbst. Der Server kann so die Daten nicht mehr entschlüsseln
+- Ohne Aussperren: Kennt der Server den neuen Code noch nicht, nutzt die App einmal das alte Verfahren. Ein falsches Passwort wird nie an einen umgestellten Server gesendet
+- Mehr → Sync & Bankabruf → „Server-Einrichtung (einmalig)“: Anmelde-Code anzeigen und kopieren
+- Server (mp-sync, ki-erkennung): neues Secret `MP_AUTH`, Vergleich in konstanter Zeit, `MP_TOKEN` bleibt bis zur Umstellung gültig
+- Anleitung: docs/VERSCHLUESSELUNG.md · Tests: test.js (Anmelde-Code), tests/verschluesselung-test.js (Rückfall, kein Passwort in Anfragen)
+
 ## v0.17.3 (4.12.2026) – Haupt-App
 - Wisch-Karten im Ruhig-Modus (Dev-Patch 10): Karten per Wischen durchblättern, Nach-unten-Ziehen holt neue Umsätze
 - Neu von der Bank, Händler-Bericht, Aktualisieren mit App-Update-Hinweis

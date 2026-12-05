@@ -18,7 +18,7 @@ import { z } from "npm:zod@4.1.12";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, x-mp-token, authorization, apikey",
+  "Access-Control-Allow-Headers": "content-type, x-mp-token, x-mp-auth, authorization, apikey",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -54,8 +54,12 @@ Gib für jede Gruppe genau ein Ergebnis mit derselben id zurück. Erfinde nichts
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json({ ok: false, error: "Nur POST" }, 405);
+  // Stufe 2b: neuer Anmelde-Code (x-mp-auth = MP_AUTH) oder, solange MP_TOKEN gesetzt ist, das alte Verfahren (x-mp-token)
   const token = Deno.env.get("MP_TOKEN");
-  if (!token || req.headers.get("x-mp-token") !== token) return json({ ok: false, error: "Sync-Passwort stimmt nicht." }, 401);
+  const authCode = Deno.env.get("MP_AUTH");
+  const safeEq = (a: string | null, b: string) => { if (a === null || a.length !== b.length) return false; let d = 0; for (let i = 0; i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+  const okAuth = (!!authCode && safeEq(req.headers.get("x-mp-auth"), authCode)) || (!!token && safeEq(req.headers.get("x-mp-token"), token));
+  if (!okAuth) return json({ ok: false, error: "Sync-Passwort stimmt nicht.", auth: authCode ? "v2" : "v1" }, 401);
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   let body: any = {};
   try { body = await req.json(); } catch { return json({ ok: false, error: "Ungültige Anfrage" }, 400); }
