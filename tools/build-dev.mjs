@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // Baut die Entwickler-Version nach dev/ aus den Dateien im Hauptordner.
 // Aufruf: node tools/build-dev.mjs
 // Dev = alle Funktionen inkl. Bankabruf, eigene Daten (Speicher-Schlüssel centpilot.dev.v1),
@@ -26,7 +27,9 @@ const read = f => fs.readFileSync(path.join(src, f), 'utf8');
 const rep = (s, a, b, name) => { if (!s.includes(a)) throw new Error('Patch passt nicht mehr: ' + name); return s.split(a).join(b); };
 const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
 if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
-const stamp = ver + '-dev.' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+// Stempel aus dem Inhalt der Eingaben statt aus der Uhrzeit: gleicher Stand = gleicher Build (CI-Vergleich bleibt stabil).
+const hash = createHash('sha256').update(['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js'].map(read).join('\0')).digest('hex').slice(0, 10);
+const stamp = ver + '-dev.' + hash;
 
 let js = read('app.js');
 js = rep(js, "const KEY = 'moneypilot.v1';", "const KEY = 'centpilot.dev.v1'; const DEV = true; // Entwickler-Version: eigener Speicher", 'Speicher-Schlüssel');
