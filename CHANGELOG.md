@@ -1,17 +1,21 @@
 # Änderungen
 
-## Stufe 3a (Entwurf, 4.12.2026) – Bankumsätze nur kurz auf dem Server
+## v0.17.4 (4.12.2026) – Stufe 3a – Bankumsätze nur kurz auf dem Server
 - Neu, standardmäßig AUS: Secret `MP_TX_RETENTION_DAYS` (mindestens 7). Der Server löscht dann Bankumsätze nach dieser Frist, aber nur solche, die ein Gerät schon im verschlüsselten Stand gespeichert und bestätigt hat (`tx-ack`)
 - App: bestätigt abgeholte Umsätze erst nach erfolgreichem verschlüsseltem Speichern
 - Server merkt sich das letzte Buchungsdatum je Konto (`lastbook:`), damit nach dem Löschen nicht 2 Jahre neu geholt werden
-- Version bleibt v0.17.3 (baut auf Entwurf #34 auf)
-
-## v0.17.3 (Entwurf, 4.12.2026) – Verschlüsselung Stufe 2b
+### Verschlüsselung Stufe 2b
 - Die App meldet sich am Sync-Server mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an, nicht mit dem Passwort selbst. Der Server kann so die Daten nicht mehr entschlüsseln
 - Ohne Aussperren: Kennt der Server den neuen Code noch nicht, nutzt die App einmal das alte Verfahren. Ein falsches Passwort wird nie an einen umgestellten Server gesendet
 - Mehr → Sync & Bankabruf → „Server-Einrichtung (einmalig)“: Anmelde-Code anzeigen und kopieren
 - Server (mp-sync, ki-erkennung): neues Secret `MP_AUTH`, Vergleich in konstanter Zeit, `MP_TOKEN` bleibt bis zur Umstellung gültig
 - Anleitung: docs/VERSCHLUESSELUNG.md · Tests: test.js (Anmelde-Code), tests/verschluesselung-test.js (Rückfall, kein Passwort in Anfragen)
+
+## v0.17.3 (4.12.2026) – Haupt-App
+- Wisch-Karten im Ruhig-Modus (Dev-Patch 10): Karten per Wischen durchblättern, Nach-unten-Ziehen holt neue Umsätze
+- Neu von der Bank, Händler-Bericht, Aktualisieren mit App-Update-Hinweis
+- Design-Feinschliff: Mindestschrift 14 px bei Untertiteln, Tages-Überschriften, Link-Knöpfen; 44 px Tippfläche; Tab-Beschriftung 13 px
+- Tests: Ruhig-Modus-Test prüft jetzt die Taste „Alles anzeigen“ im neuen Aufbau
 
 ## Dev (4.12.2026) – Wischen, Händler-Bericht, automatisch aktualisieren (Dev-Patch 10, noch nicht live)
 - Ruhig-Modus: 4 Karten zum Wischen (Rest bis Monatsende, diese Woche geht ab, neu von der Bank, meiste Ausgaben), Punkte zeigen die Karte

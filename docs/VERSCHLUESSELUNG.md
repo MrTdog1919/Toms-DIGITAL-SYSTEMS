@@ -34,7 +34,7 @@ Jede App-Version ab v0.12 kann verschlüsselte und alte unverschlüsselte Ständ
 
 Der Server prüfte das Sync-Passwort, indem er es mit dem Secret `MP_TOKEN` verglich. **Er kannte also das Passwort, aus dem der Schlüssel entsteht.** Wer Zugriff auf die Supabase-Secrets hat (heute nur Tom), könnte die Daten entschlüsseln. Für Toms eigene Nutzung ist das kein Problem, für einen Verkauf schon. Stufe 2b behebt das.
 
-## Stufe 2b – Anmeldung und Schlüssel trennen (gebaut in v0.17.3)
+## Stufe 2b – Anmeldung und Schlüssel trennen (gebaut in v0.17.4)
 
 **Idee:** Die App schickt dem Server nicht mehr das Sync-Passwort, sondern einen daraus abgeleiteten **Anmelde-Code** (`x-mp-auth`, PBKDF2 mit eigenem festen Salz, `MP.authCode`). Der Schlüssel zum Verschlüsseln entsteht getrennt (zufälliges Salz). Aus dem Code lässt sich der Schlüssel nicht berechnen. Der Server kennt nur noch den Code (`MP_AUTH`), nicht das Passwort. Danach stimmt „der Server kann deine Einträge nicht lesen“ wirklich.
 
@@ -42,7 +42,7 @@ Der Server prüfte das Sync-Passwort, indem er es mit dem Secret `MP_TOKEN` verg
 
 ### Einschalten (Reihenfolge, nur mit Toms Okay)
 
-1. **App ausrollen:** PR mergen (Live v0.17.3). Funktioniert mit dem alten Server unverändert (Rückfall).
+1. **App ausrollen:** PR mergen (Live v0.17.4). Funktioniert mit dem alten Server unverändert (Rückfall).
 2. **Server-Funktionen neu bereitstellen:** `sync/mp-sync/index.ts` und `sync/ki-erkennung/index.ts` (nehmen jetzt `x-mp-auth` an, `MP_TOKEN` weiter erlaubt).
 3. **Code holen:** In der App unter Mehr → Sync & Bankabruf → „Server-Einrichtung (einmalig)“ → „Anmelde-Code anzeigen“ → Kopieren. (Der Code ist kein Schlüssel für die Daten, aber trotzdem nicht weitergeben.)
 4. **Secret setzen:** In Supabase unter Edge Functions → Secrets `MP_AUTH` = der kopierte Code.

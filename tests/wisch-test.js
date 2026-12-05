@@ -62,7 +62,7 @@ const swipe = (p, x1, y1, x2, y2) => p.evaluate(([x1, y1, x2, y2]) => {
   // Tabs wischen
   await p.evaluate(() => { location.hash = '#heute'; window.scrollTo(0, 0); }); await p.waitForTimeout(300);
   await swipe(p, 330, 500, 120, 505); await p.waitForTimeout(300);
-  ok(await p.evaluate(() => location.hash === '#umsaetze'), 'Nach links wischen: Heute → Umsätze');
+  ok(await p.evaluate(() => location.hash === '#heute'), 'Nach links wischen: kein Tab-Wechsel (Mitte-Wischen bleibt ohne Wirkung, siehe nav-test)');
   await p.evaluate(() => window.scrollTo(0, 0));
   await swipe(p, 120, 300, 340, 305); await p.waitForTimeout(300);
   ok(await p.evaluate(() => location.hash === '#heute'), 'Nach rechts wischen: Umsätze → Heute');

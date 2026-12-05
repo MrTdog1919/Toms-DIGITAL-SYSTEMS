@@ -215,12 +215,57 @@ function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.
 const MOODS = [['freude', '😊', 'Freude'], ['impuls', '⚡', 'Impuls'], ['reue', '😕', 'Reue']];
 const moodLabel = m => { const x = MOODS.find(y => y[0] === m); return x ? `${x[1]} ${x[2]}` : ''; };
 const searchBar = () => `<button type="button" class="gsearch" data-act="search" aria-label="Suchen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>${ui.gq ? esc(ui.gq) : 'Suchen: Buchung, Abo, Notiz, Frage …'}</span></button>`;
+// ---------- Neu von der Bank (nur auf diesem Gerät gemerkt) ----------
+const SEEN_KEY = KEY + '.gesehen';
+function seenSet() { try { const a = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); return a ? new Set(a) : null; } catch (e) { return null; } }
+function seenSave(set) { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...set])); } catch (e) { } }
+function newTx() {
+  const ids = S.tx.filter(t => t.bankId).map(t => t.id);
+  let seen = seenSet();
+  if (!seen) { seen = new Set(ids); seenSave(seen); } // erster Start: alles Bisherige gilt als gesehen
+  const neu = new Set(ids.filter(id => !seen.has(id)));
+  return (C.tx || []).filter(t => neu.has(t.id));
+}
+function markSeen() { const s = seenSet() || new Set(); S.tx.forEach(t => { if (t.bankId) s.add(t.id); }); seenSave(s); }
+function lastPullTxt() { return S.sync && S.sync.lastPull ? `Zuletzt geholt um ${hhmm(S.sync.lastPull)} Uhr.` : 'Sobald die Bank verbunden ist, kommen neue Umsätze von selbst.'; }
+
+// ---------- Händler-Bericht ----------
+function merchantName(k) { return k.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); }
+function merchantTop(m) {
+  const sum = mm => { const e = MP.monthEnd(mm), by = new Map(); C.tx.filter(t => t.date >= mm && t.date <= e && t.amount < 0 && !t.transfer).forEach(t => { const k = MP.payeeKey(t) || 'ohne namen'; const x = by.get(k) || { key: k, sum: 0, n: 0 }; x.sum -= t.amount; x.n++; by.set(k, x); }); return by; };
+  const now = sum(m), prev = sum(MP.addMonths(m, -1));
+  return [...now.values()].map(x => ({ ...x, name: merchantName(x.key), prev: (prev.get(x.key) || {}).sum || 0 })).sort((a, b) => b.sum - a.sum);
+}
+function merchantBox(m) {
+  const all = merchantTop(m); if (!all.length) return '';
+  const top = all.slice(0, 8), max = top[0].sum;
+  const diff = x => { const d = x.sum - x.prev; if (!x.prev) return 'neu diesen Monat'; if (Math.abs(d) < 1) return 'wie Vormonat'; return `${d > 0 ? '↑' : '↓'} ${fm0(Math.abs(d))} ${d > 0 ? 'mehr' : 'weniger'} als Vormonat`; };
+  return `<details class="card" ${ui.payOpen ? 'open' : ''} id="payBox"><summary><b>Bei wem gebe ich am meisten aus?</b> <span class="small mut">${all.length} Händler</span></summary>
+    <div style="margin-top:10px">${top.map(x => `<button class="catrow${ui.payee === x.key ? ' on' : ''}" data-act="payPick" data-arg="${esc(x.key)}"><span class="h"><span>${esc(x.name)} <span class="small mut">${x.n}×</span></span><span class="amt">${fm0(x.sum)}</span></span><span class="bar"><i style="width:${(x.sum / max * 100).toFixed(1)}%"></i></span><span class="small mut">${diff(x)}</span></button>`).join('')}</div>
+    <p class="note">Antippen zeigt nur diesen Händler. Umbuchungen zählen nicht.</p></details>`;
+}
+
+// ---------- Ruhig-Modus: eine Aussage pro Karte, zum Wischen ----------
+function calmCards() {
+  const ok = C.rest >= 0, cards = [];
+  cards.push(`<p class="calm-big">${ok ? `Du hast noch <b>${fm0(C.rest)}</b> bis Monatsende.` : `Bis Monatsende fehlen <b>${fm0(-C.rest)}</b>.`}</p>
+    <p class="calm-sub">${ok ? `Das sind etwa ${fm0(C.daily)} pro Tag. Alles andere kann warten.` : 'Heute nichts Neues kaufen. Das reicht für heute.'}</p>`);
+  const wk = ((C.forecast && C.forecast.list) || []).filter(f => f.amount < 0 && MP.dayNum(f.date) - MP.dayNum(C.now) < 7);
+  const wsum = -wk.reduce((a, f) => a + f.amount, 0);
+  cards.push(wk.length ? `<p class="calm-k">Diese Woche geht ab</p><p class="calm-big"><b>${fm0(wsum)}</b></p><p class="calm-sub">${wk.slice(0, 3).map(f => esc(f.name)).join(', ')}${wk.length > 3 ? ` und ${wk.length - 3} mehr` : ''}. Ist schon eingeplant.</p>`
+    : `<p class="calm-k">Diese Woche</p><p class="calm-big">Keine Abbuchung geplant.</p><p class="calm-sub">Hier ist nichts zu tun.</p>`);
+  const nw = newTx().length;
+  cards.push(`<p class="calm-k">Neu von der Bank</p><p class="calm-big">${nw ? `<b>${nw}</b> ${nw === 1 ? 'neuer Umsatz' : 'neue Umsätze'}` : 'Nichts Neues.'}</p><p class="calm-sub">${nw ? '<a href="#umsaetze/neu" class="calm-link">Ansehen ›</a>' : esc(lastPullTxt())}</p>`);
+  const top = merchantTop(C.cur)[0];
+  cards.push(top ? `<p class="calm-k">Meiste Ausgaben diesen Monat</p><p class="calm-big"><b>${esc(top.name)}</b></p><p class="calm-sub">${fm0(top.sum)} bei ${top.n} ${top.n === 1 ? 'Einkauf' : 'Einkäufen'}. <a href="#umsaetze" class="calm-link" data-act="payJump" data-arg="${esc(top.key)}">Bericht ›</a></p>`
+    : `<p class="calm-k">Diesen Monat</p><p class="calm-big">Noch keine Ausgaben.</p><p class="calm-sub">Gut gestartet.</p>`);
+  return cards;
+}
 function viewCalm() {
-  const ok = C.rest >= 0;
-  return `${searchBar()}<section class="calm" aria-live="polite">
-    <p class="calm-big">${ok ? `Du hast noch <b>${fm0(C.rest)}</b> bis Monatsende.` : `Bis Monatsende fehlen <b>${fm0(-C.rest)}</b>.`}</p>
-    <p class="calm-sub">${ok ? `Das sind etwa ${fm0(C.daily)} pro Tag. Alles andere kann warten.` : 'Heute nichts Neues kaufen. Das reicht für heute.'}</p>
-  </section>
+  const cards = calmCards(), i = Math.min(ui.calmIdx || 0, cards.length - 1);
+  return `${searchBar()}<div class="deck" id="calmDeck" role="region" aria-roledescription="Karten" aria-label="Das Wichtigste, zum Wischen">${cards.map((c, k) => `<section class="calm" aria-label="Karte ${k + 1} von ${cards.length}" aria-live="${k ? 'off' : 'polite'}">${c}</section>`).join('')}</div>
+  <div class="dots" aria-hidden="true">${cards.map((c, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+  <p class="note deck-hint">Zur Seite wischen für die nächste Karte. Nach unten ziehen holt neue Umsätze.</p>
   <div class="acts"><button class="btn sec" data-act="calmOff">Alles anzeigen</button></div>
   <p class="note">Schaltet den Ruhig-Modus aus. Wieder an: 🌙 oben rechts auf „Heute“.</p>`;
 }
@@ -566,6 +611,8 @@ function txList() {
   if (ui.filter === 'ein') list = list.filter(t => t.amount > 0 && !t.transfer);
   if (ui.filter === 'umb') list = list.filter(t => t.transfer);
   if (ui.cat) list = list.filter(t => t.cat === ui.cat);
+  if (ui.payee) list = list.filter(t => (MP.payeeKey(t) || 'ohne namen') === ui.payee && t.amount < 0 && !t.transfer);
+  if (ui.filter === 'neu') { const n = new Set(newTx().map(t => t.id)); list = C.tx.filter(t => n.has(t.id)); }
   return list;
 }
 
@@ -611,10 +658,11 @@ function avatar(t, name) {
 }
 function txRows(list) {
   let lastDay = '', rows = '';
+  const isNew = new Set(newTx().map(t => t.id));
   list.forEach(t => {
     if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
     const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
-    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
+    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}${isNew.has(t.id) ? '<span class="chip new">neu</span>' : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
   });
   if (rows) rows += '</div>';
   if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
@@ -632,6 +680,8 @@ function catBreakdown(m) {
 }
 function viewTx(sub) {
   if (sub === 'hinweis') ui.filter = 'hinweis';
+  if (sub === 'neu') { ui.filter = 'neu'; history.replaceState(history.state, '', '#umsaetze'); }
+  const nNew = newTx().length;
   const m = ui.month || C.cur;
   const e = MP.monthEnd(m);
   const mlist = C.tx.filter(t => t.date >= m && t.date <= e);
@@ -642,14 +692,19 @@ function viewTx(sub) {
   <h1>Umsätze</h1>
   <input id="txQ" class="search" type="search" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
   <p class="small" style="margin:-4px 0 12px"><a href="#import" class="linkplain">⬇︎ Kontoauszug (CSV) importieren ›</a></p>
-  ${ui.filter === 'hinweis' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
+  ${S.sync && S.sync.token ? `<p class="small mut upd-line">🔄 Automatisch: ${esc(lastPullTxt())} Zum Aktualisieren nach unten ziehen.</p>` : ''}
+  ${nNew ? `<div class="newbar"><button class="pill${ui.filter === 'neu' ? ' on' : ''}" data-act="filter" data-arg="neu" aria-pressed="${ui.filter === 'neu'}">✨ ${nNew} neu von der Bank</button><button class="linkbtn" data-act="seenAll">Alle gesehen ✓</button></div>` : ''}
+  ${ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
   <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
-  ${catBreakdown(m)}`}
+  ${catBreakdown(m)}
+  ${merchantBox(m)}`}
   <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
   ${ui.filter === 'hinweis' ? '<p class="small mut">Alle Monate · nur Umsätze mit Hinweis (Kategorie fehlt, doppelt?). Zurück zur Monatsansicht: „Alle“.</p>' : ''}
   ${ui.cat ? `<p class="small"><span class="chip">${esc(ui.cat)}</span> <button class="linkbtn" data-act="catPick" data-arg="">Filter aufheben</button></p>` : ''}
+  ${ui.payee ? `<p class="small"><span class="chip">${esc(merchantName(ui.payee))}</span> <button class="linkbtn" data-act="payPick" data-arg="">Filter aufheben</button></p>` : ''}
+  ${ui.filter === 'neu' ? '<p class="small mut">Neu von der Bank, seit du zuletzt „Alle gesehen“ getippt hast.</p>' : ''}
   <div id="txRows">${rows}</div>
-  ${ui.q || ui.filter === 'hinweis' ? '' : monthsBox()}`;
+  ${ui.q || ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : monthsBox()}`;
 }
 function monthsBox() {
   const last = C.months.slice(-4).reverse(); if (!last.length) return '';
@@ -1368,7 +1423,7 @@ function viewMore(sub) {
   <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
-  <p class="note">CentPilot v0.17.3 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.17.4 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -1591,6 +1646,12 @@ function wishSheet(id) {
 // ---------- Ereignisse ----------
 function bind(v, sub) {
   const view = $('#view');
+  const deck = $('#calmDeck');
+  if (deck) {
+    const w = () => deck.clientWidth || 1;
+    if (ui.calmIdx) deck.scrollLeft = ui.calmIdx * w();
+    deck.onscroll = () => { const i = Math.round(deck.scrollLeft / w()); if (i === ui.calmIdx) return; ui.calmIdx = i; document.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k === i)); };
+  }
   view.onclick = e => {
     const el = e.target.closest('[data-act]'); if (!el) return;
     const a = el.dataset.act, arg = el.dataset.arg;
@@ -1631,6 +1692,9 @@ function bind(v, sub) {
     if (a === 'calmBack') { ui.showAll = false; route(); window.scrollTo(0, 0); }
     if (a === 'mood') { const [id, m] = arg.split('|'); const t = S.tx.find(x => x.id === id); if (t) { t.mood = t.mood === m ? '' : m; t.mt = Date.now(); refresh(); } }
     if (a === 'catPick') { ui.cat = ui.cat === arg ? '' : arg; ui.catOpen = true; route(); }
+    if (a === 'payPick') { ui.payee = ui.payee === arg ? '' : arg; ui.payOpen = true; route(); }
+    if (a === 'payJump') { e.preventDefault(); ui.payee = arg; ui.payOpen = true; ui.filter = 'alle'; ui.month = null; nav('#umsaetze'); return; }
+    if (a === 'seenAll') { markSeen(); if (ui.filter === 'neu') ui.filter = 'alle'; route(); toast('Alles gesehen ✓'); }
     if (a === 'impCancel') { ui.imp = null; route(); }
     if (a === 'impGo') {
       const n = ui.impFresh.length;
@@ -1711,7 +1775,7 @@ $('#addBtn').onclick = () => txSheet(null);
 const SEAL_WRITE = true;
 const SYNC_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
 const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Erkennung (eigene Supabase-Funktion)
-// Stufe 2b (v0.17.3): Die App meldet sich mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an (x-mp-auth), nicht mit
+// Stufe 2b (v0.17.4): Die App meldet sich mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an (x-mp-auth), nicht mit
 // dem Passwort selbst. Nur wenn der Server den neuen Code noch nicht kennt (altes Setup, noch kein MP_AUTH), geht die App
 // für diese Sitzung zurück auf das alte Verfahren (x-mp-token), damit nichts ausgesperrt wird.
 let legacyAuth = false;
@@ -1739,7 +1803,7 @@ async function syncStatus(force) {
 }
 async function pull(force) {
   if (!S.sync || !S.sync.token || S.demo || S.welcome) return 0;
-  if (!force && S.sync.lastPull && Date.now() - S.sync.lastPull < 30 * 60e3) return 0;
+  if (!force && S.sync.lastPull && Date.now() - S.sync.lastPull < 10 * 60e3) return 0; // liest nur die eigene Datenbank, kein Bankabruf
   const d = await api('tx', { since: S.sync.since || null });
   const have = new Set(S.tx.map(t => t.bankId).filter(Boolean));
   const keys = new Map(S.tx.filter(t => !t.bankId).map(t => [MP.dupKey(t), t]));
@@ -1827,6 +1891,34 @@ async function pollCloud(force) {
   return true;
 }
 setInterval(() => { if (document.visibilityState === 'visible') pollCloud(false); }, 15000);
+// Neue Bank-Umsätze automatisch holen, solange die App offen ist (aus der eigenen Datenbank, löst keinen Bankabruf aus)
+setInterval(() => {
+  if (document.visibilityState !== 'visible') return;
+  pull(false).then(n => { if (n) { if (!busy() && $('#sheet').hidden) route(); toast(`${n} neue Umsätze von der Bank ✓`); } }).catch(() => { });
+}, 5 * 60e3);
+// Nach unten ziehen = aktualisieren (Gerätesync + neue Bank-Umsätze)
+async function refreshAll() {
+  if (!S.sync || !S.sync.token) { toast('Automatisch aktualisieren geht mit Sync-Passwort (Mehr → Gerätesync).'); return; }
+  toast('Aktualisiere …');
+  try { await pollCloud(true); const n = await pull(true); route(); toast(n ? `${n} neue Umsätze ✓` : 'Alles aktuell ✓'); }
+  catch (e) { toast(e.message); }
+}
+const ptr = document.createElement('div'); ptr.className = 'ptr'; ptr.setAttribute('aria-hidden', 'true'); document.body.appendChild(ptr);
+let pt = null;
+window.addEventListener('touchstart', e => {
+  pt = null;
+  if (e.touches.length !== 1 || window.scrollY > 0 || !$('#sheet').hidden || S.welcome || busy()) return;
+  if (!e.target.closest || !e.target.closest('#view')) return;
+  pt = { y: e.touches[0].clientY, x: e.touches[0].clientX, dy: 0 };
+}, { passive: true });
+window.addEventListener('touchmove', e => {
+  if (!pt) return;
+  const t = e.touches[0]; pt.dy = t.clientY - pt.y;
+  if (Math.abs(t.clientX - pt.x) > Math.abs(pt.dy) || pt.dy < 0 || window.scrollY > 0) { pt = null; ptr.classList.remove('on', 'go'); return; }
+  if (pt.dy > 12) { ptr.classList.add('on'); ptr.classList.toggle('go', pt.dy > 90); ptr.textContent = pt.dy > 90 ? '↻ Loslassen zum Aktualisieren' : '↓ Weiter ziehen zum Aktualisieren'; }
+}, { passive: true });
+window.addEventListener('touchend', () => { const go = pt && pt.dy > 90; pt = null; ptr.classList.remove('on', 'go'); if (go) refreshAll(); });
+// Wischen links/rechts wechselt die Tabs (nicht auf Karten, Listen zum Scrollen, Eingaben oder im Fenster)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { pollCloud(false); pull(false).then(n => { if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } }).catch(() => { }); }
   else if (S.cloudDirty) pushNow(false);
