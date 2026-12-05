@@ -89,7 +89,7 @@ async function ensureAccounts(s: any) {
   if (Array.isArray(s.accounts) && s.accounts.length) return s;
   const d = await eb(`/sessions/${s.session_id}`);
   const uids: string[] = (d.accounts || []).map((a: any) => typeof a === "string" ? a : a?.uid).filter(Boolean);
-  if (!uids.length) throw new Error("Bei dieser Bank wurden keine Konten freigegeben. Bitte die Bank trennen, neu verbinden und bei der Bank die Konten auswählen.");
+  if (!uids.length) throw new Error(`Bei dieser Bank wurden keine Konten freigegeben. Bitte neu verbinden und bei der Bank die Konten auswählen. (Enable Banking: Status ${d.status || "?"}, Konten ${(d.accounts_data || d.accounts || []).length})`);
   const names: string[] = [];
   for (const uid of uids) {
     let n = "Konto";
