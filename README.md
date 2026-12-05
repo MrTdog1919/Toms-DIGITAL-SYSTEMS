@@ -4,7 +4,7 @@ Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf 
 
 **Für Entwickler:** Aufbau, Versionen, Builds, Tests und Freigabe-Ablauf stehen in [`docs/ENTWICKLUNG.md`](docs/ENTWICKLUNG.md).
 
-## Funktionen (v0.17.4)
+## Funktionen (v0.17.5)
 
 - **Suche für alles:** Suchfeld oben auf Heute und 🔍 auf jeder Seite (Buchungen, Abos, Notizen, Hilfe, Seiten), offline
 - **Erkennung Abos & Fixkosten:** regelbasiert auf dem Gerät, Vorschläge übernehmen/anpassen/ablehnen; KI-Hilfe optional (nur mit eigenem Schlüssel)

@@ -26,7 +26,13 @@ const read = f => fs.readFileSync(path.join(src, f), 'utf8');
 const rep = (s, a, b, name) => { if (!s.includes(a)) throw new Error('Patch passt nicht mehr: ' + name); return s.split(a).join(b); };
 const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
 if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
-const stamp = ver + '-dev.' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+// Stempel = Zeitpunkt des letzten Commits der Eingabedateien (JJJJMMTTHHMM, UTC). Gleicher Stand = gleicher Build,
+// und die App-Update-Prüfung (tools/build-native.mjs) kann weiter nach Zeit vergleichen.
+const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js'];
+let ct = '';
+try { ct = execFileSync('git', ['log', '-1', '--format=%ct', '--', ...eingaben], { cwd: root, stdio: 'pipe' }).toString().trim(); } catch (e) { }
+const zeit = new Date((ct ? +ct : Math.floor(Date.now() / 1000)) * 1000);
+const stamp = ver + '-dev.' + zeit.toISOString().slice(0, 16).replace(/[-:T]/g, '');
 
 let js = read('app.js');
 js = rep(js, "const KEY = 'moneypilot.v1';", "const KEY = 'centpilot.dev.v1'; const DEV = true; // Entwickler-Version: eigener Speicher", 'Speicher-Schlüssel');

@@ -1,5 +1,9 @@
 # Änderungen
 
+## v0.17.5 (5.12.2026) – Wissen für offline erweitert
+- Wissensdatenbank: 9 neue Artikel (Verschlüsselung, zweites Gerät, Bank neu verbinden, KI-Prüfung, Einstellungen, offline nutzen, Wartungsseite, zwei ADHS-Tipps). Insgesamt 99 Artikel, alle offline über die Suche und den Pilot
+- Keine Verhaltensänderung an Buchungen oder Sync
+
 ## v0.17.4 (4.12.2026) – Stufe 3a – Bankumsätze nur kurz auf dem Server
 - Neu, standardmäßig AUS: Secret `MP_TX_RETENTION_DAYS` (mindestens 7). Der Server löscht dann Bankumsätze nach dieser Frist, aber nur solche, die ein Gerät schon im verschlüsselten Stand gespeichert und bestätigt hat (`tx-ack`)
 - App: bestätigt abgeholte Umsätze erst nach erfolgreichem verschlüsseltem Speichern
