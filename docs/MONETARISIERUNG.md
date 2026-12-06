@@ -237,3 +237,18 @@ Bewusst noch nicht gebaut (braucht Konten/Freigabe): Anmeldung in der App, Strip
 
 ### Nächste Schritte (alle 🔒 Toms Freigabe)
 5. Neues Supabase-Projekt „centpilot-prod“ + Auth · 6. Stripe-Konto im Testmodus · 7. Google Play (25 $) · 8. Apple (99 €/Jahr) · 9. Übernahme in Live/Beta mit Flags aus.
+
+### Produkt-Server eingerichtet (6.12.2026, auf Toms Freigabe)
+
+| Teil | Status |
+|---|---|
+| Supabase-Projekt `centpilot-prod` (Ref `xjcbnvznnmyiwikqzwwm`, Frankfurt, Free-Tarif, 0 €) | ✅ angelegt |
+| Schema (Migrationen `billing_schema_v1`, `billing_grants_kpi_v1`), Katalog mit 4 Produkten | ✅ 🧪 (anon liest nur Katalog; Käufe/Ereignisse für anon gesperrt) |
+| Funktion `license` (verify_jwt an) | ✅ 🧪 Start + „Bitte anmelden“ ohne Konto · ⏳ mit echtem Konto |
+| Funktion `stripe-webhook` (verify_jwt aus, eigene Signaturprüfung) | ✅ 🧪 gefälschte Signatur → 400 · ⏳ mit echtem Stripe |
+| Öffentlicher Lizenz-Schlüssel in der Dev-App (`CPL_PUB`) | ✅ |
+| Secret `LICENSE_PRIVATE_JWK` | 🛠 Tom trägt im Dashboard ein (Datei im privaten Projektordner) |
+| Secrets `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `APP_URL` | 🔒 nach Stripe-Testkonto |
+| Anmeldung (Auth) in der App | ⏳ nächster Bau-Schritt |
+
+`moneypilot-sync` wurde nicht verändert.
