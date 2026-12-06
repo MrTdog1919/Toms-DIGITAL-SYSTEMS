@@ -27,10 +27,15 @@ jobs:
         run: node tests/erkennung-test.js
       - name: Pilot – lokaler Assistent (Rechenkern)
         run: node tests/pilot-test.js
+      - name: Lizenz Free/Plus/Lifetime (Rechenkern, Stripe nachgebildet)
+        run: |
+          node tests/billing-test.js
+          node tools/build-billing.mjs
+          git diff --quiet -- sync/billing/_shared/ || { echo "sync/billing/_shared/ veraltet: node tools/build-billing.mjs ausführen"; exit 1; }
       - name: Entwickler-Version aktuell?
         run: |
           node tools/build-dev.mjs
-          git diff --quiet -- dev/app.js dev/core.js dev/app.css dev/wissen-db.js || { echo "dev/ ist nicht neu gebaut: node tools/build-dev.mjs ausführen"; git diff --stat -- dev/; exit 1; }
+          git diff --quiet -- dev/app.js dev/core.js dev/app.css dev/wissen-db.js dev/license.js || { echo "dev/ ist nicht neu gebaut: node tools/build-dev.mjs ausführen"; git diff --stat -- dev/; exit 1; }
       - name: Browser installieren
         run: npm install --no-save --no-audit --no-fund playwright@1.48.2 && npx playwright install --with-deps chromium
       - name: Haupt-App im Browser
@@ -67,6 +72,7 @@ jobs:
           node tests/einstellungen-test.js $U centpilot.dev.v1
           node tests/pilot-test.js $U centpilot.dev.v1
           node tests/wisch-test.js $U centpilot.dev.v1
+          node tests/tarif-test.js $U centpilot.dev.v1
       - name: App-Widget-Brücke
         run: |
           node tools/build-native.mjs
