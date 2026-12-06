@@ -232,7 +232,7 @@ details.how>summary{cursor:pointer;font-size:14px;min-height:44px;display:flex;a
 .legal{display:flex;gap:4px;flex-wrap:wrap}
 .legal a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:var(--accInk)}
 .toast .undo{background:none;border:0;color:#00A6E8;font:inherit;font-weight:700;padding:10px 4px;min-height:44px;margin:-10px 0 -10px 6px;cursor:pointer}
-.say a{color:var(--accent,#00A6E8);font-weight:600;white-space:nowrap}
+.say a{color:var(--acc);font-weight:600;white-space:nowrap}
 .maint{max-width:420px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;gap:6px}
 .maint .logo{width:72px;height:72px;margin-bottom:8px}
 .maint .btn{margin-top:14px}
@@ -427,6 +427,22 @@ details.pfaq>summary,details.pmore>summary{cursor:pointer;min-height:44px;displa
 .ptr.go{background:#00A6E8;color:#fff}
 /* v0.17.4: Tippfläche für Textlinks in Hinweisen (Trefferfläche größer, Layout bleibt) */
 .note a{display:inline-block;padding:12px 4px;margin:-12px -4px;}
+
+/* Tarif-Seite (Free / Plus / Lifetime) */
+.tarif-jetzt b{display:block;font-size:20px;margin-top:2px}
+.tarife{display:grid;gap:12px;margin:12px 0}
+@media (min-width:760px){.tarife{grid-template-columns:repeat(3,1fr)}}
+.tarif{position:relative;display:flex;flex-direction:column;gap:6px;margin:0}
+.tarif.plus{border:2px solid var(--acc)}
+.tarif.an{box-shadow:0 0 0 2px var(--acc) inset}
+.tarif .tag{position:absolute;top:12px;right:12px}
+.tarif-name{font-size:17px}
+.tarif-preis{font-size:28px;font-weight:700;line-height:1.1}
+.tarif-preis small{font-size:15px;font-weight:400}
+.tarif-liste{margin:6px 0 8px;padding-left:20px;line-height:1.5}
+.tarif .btn{margin-top:6px}
+.tarif .btn[disabled]{opacity:.55;cursor:not-allowed}
+.tarif-vorschau{display:flex;gap:10px;align-items:center;min-height:44px}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}

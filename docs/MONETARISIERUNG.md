@@ -1,6 +1,6 @@
 # CentPilot Monetarisierung – Phase 1 (Bestandsaufnahme) und Phase 2 (Architektur)
 
-Stand: 6.12.2026, Basis Live v0.17.7 (Commit 12bfb0e), Beta 1.10. **Nur Analyse und Plan. Kein Code, keine Datenbank, keine Konten geändert.**
+Stand: 6.12.2026, Basis Live v0.17.7 (Commit 12bfb0e), Beta 1.10. Phase 1+2 = Analyse und Plan. Phase 3 Schritte 1–4 umgesetzt, nur in `/dev/` (siehe Abschnitt 3). Keine Datenbank, keine Konten, keine Zahlungen.
 
 Status-Kennzeichen: ✅ fertig implementiert · 🧪 erfolgreich getestet · ⏳ noch nicht getestet · 🔒 externe Freigabe erforderlich · 🛠 manuelle Einrichtung erforderlich · ⚖️ rechtlich ungeprüft
 
@@ -215,3 +215,25 @@ Keine dieser Stellen wurde angelegt oder bezahlt.
 ### 2.11 Testszenarien (geplant, ⏳)
 
 Neuer Nutzer = Free · Kauf Plus monatlich · jährlich · Lifetime · Kündigung (läuft bis Ende) · Ablauf → Free · Zahlung fehlgeschlagen → PAYMENT_PENDING → Free · Erstattung → sofort Free · Gerätewechsel · Neuinstallation · Wiederherstellen · Anmeldung iOS+Android gleiches Konto · Sync Status · Offline mit Token (30 Tage) · Finanzdaten unverändert (Vergleich localStorage vor/nach) · Webhook doppelt → nur einmal angewendet · gefälschter Token → abgelehnt.
+
+---
+
+## PHASE 3 – Schritte 1–4 (6.12.2026, nur `/dev/`)
+
+| Teil | Datei | Status |
+|---|---|---|
+| Sicherungspunkt | Git-Bundle `sicherung-vor-monetarisierung-v0.17.7.bundle` im Projektordner (Tag-Push über den Proxy nicht möglich; Commit 12bfb0e bleibt im Live-Zweig) | ✅ |
+| Feature-Flags + Lizenz-Kern | `billing/license.js` (Katalog, Status, `effective`, `applyEvent`, `can`, ES256-Token) | ✅ 🧪 |
+| Stripe-Übersetzung + Signatur | `billing/stripe.js` | ✅ 🧪 (nachgebildete Ereignisse) · ⏳ echtes Stripe |
+| Tarif-Seite + „Mein Tarif“ | `tools/dev-patches/30-tarif.patch` → `dev/` | ✅ 🧪 |
+| Sperr-Haken (nur mit Flags an) | 2. Sparziel, CSV-Export → Hinweis + Tarif-Seite, keine Daten weg | ✅ 🧪 (Flags im Test eingeschaltet) |
+| Datenbank-Schema | `sync/billing/schema.sql` (neues Projekt, additiv, RLS) | ✅ · ⏳ nicht angewendet |
+| Server-Funktionen | `sync/billing/license/index.ts`, `sync/billing/stripe-webhook/index.ts` (+ `_shared/` per `node tools/build-billing.mjs`) | ✅ typgeprüft (`deno check`) · ⏳ nicht bereitgestellt |
+| Kennzahlen ohne Finanzdaten | View `kpi_overview` (Konten, Plus, Lifetime, MRR, ARR) | ✅ · ⏳ |
+
+Tests: `node tests/billing-test.js` (53 Prüfungen: 15 Szenarien, Manipulation, Idempotenz, fremdes Konto, Reihenfolge, Stripe), `node tests/tarif-test.js <url>/dev/` (26 Prüfungen inkl. „Finanzdaten unverändert“, „kein Aufruf zu Zahlungsanbietern“). Alle bisherigen Tests für Live und Dev grün.
+
+Bewusst noch nicht gebaut (braucht Konten/Freigabe): Anmeldung in der App, Stripe Kundenportal (Abo verwalten, Rechnungen), Konto löschen, Apple/Google-Adapter, Erstattung bei Abos (Abo-ID an der Zahlung fehlt ohne Stripe-Abfrage).
+
+### Nächste Schritte (alle 🔒 Toms Freigabe)
+5. Neues Supabase-Projekt „centpilot-prod“ + Auth · 6. Stripe-Konto im Testmodus · 7. Google Play (25 $) · 8. Apple (99 €/Jahr) · 9. Übernahme in Live/Beta mit Flags aus.

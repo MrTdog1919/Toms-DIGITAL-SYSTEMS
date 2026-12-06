@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (6.12.2026) – Tarife Free / Plus / Lifetime vorbereitet (nur /dev/, alles AUS)
+- Neu in Dev: Mehr → „Mein Tarif“. Zeigt „Beta – alle Funktionen frei“. Preis-Seite nur als Vorschau (Schalter, nur Dev), Kaufknöpfe abgeschaltet
+- Lizenz-Kern `billing/license.js`: Flags `MONETIZATION_ENABLED=false`, `PREMIUM_ENABLED=false`, `BETA_MODE=true` → nichts gesperrt, keine Zahlung
+- Server-Entwurf (nicht bereitgestellt): `sync/billing/` (Schema, Funktionen `license`, `stripe-webhook`) für ein neues, getrenntes Projekt
+- Tests: `tests/billing-test.js` (15 Szenarien + Sicherheit + Stripe nachgebildet), `tests/tarif-test.js`
+- Live (Hauptordner) und Beta unverändert
+
 ## v0.17.7 (5.12.2026) – Export und Kontrast
 - Neu: Umsätze als CSV für Excel exportieren (Mehr → Daten), Datei bleibt auf dem Gerät
 - Ergebnis-Texte „Ja“ und „Knapp“ besser lesbar (WCAG AA)

@@ -73,6 +73,14 @@ function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) ||
 const ERK = erkLoad();
 function erkSave() { try { localStorage.setItem(ERK_KEY, JSON.stringify(ERK)); } catch (e) { } }
 let SUG = [];
+// ---------- Tarif (Free / Plus / Lifetime), vorbereitet, standardmäßig AUS ----------
+// Lizenz-Kern: license.js (CPL). Solange die Flags aus sind, ist alles frei wie bisher (CPL.can → true).
+// Kauf, Konten und Server folgen erst nach Toms Freigabe. Keine echten Zahlungen.
+const CPL_PUB = null; // öffentlicher Schlüssel für Lizenz-Token (kommt mit dem Produkt-Server)
+let LIC = null;
+if (window.CPL && CPL_PUB) CPL.verifyToken(localStorage.getItem(KEY + '.lizenz'), CPL_PUB).then(l => { LIC = l; }).catch(() => { LIC = null; });
+const darf = (f, n) => !window.CPL || CPL.can(f, LIC, n);
+function plusHinweis(f) { const n = (window.CPL && CPL.FEATURES[f] || {}).name || 'Diese Funktion'; toast(`${n} gehört zu CentPilot Plus. Deine Daten bleiben erhalten.`); nav('#mehr/tarif'); }
 
 function toast(msg, undo) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
@@ -1363,6 +1371,7 @@ function viewMore(sub) {
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
   if (sub === 'erfolge') return viewErfolge();
+  if (sub === 'tarif') return viewTarif();
   if (sub === 'pilot') return viewPilot();
   if (sub === 'einstellungen') return viewSettings();
   if (sub === 'bank') {
@@ -1407,7 +1416,7 @@ function viewMore(sub) {
       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
   }
   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
-    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
+    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
   const F = C.forecast;
   const tiles = [
     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
@@ -1424,6 +1433,33 @@ function viewMore(sub) {
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
   <p class="note">CentPilot Entwickler-Version (Stand v0.17.7) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+}
+
+function viewTarif() {
+  if (!window.CPL) return '<h1>Mein Tarif</h1><div class="card">Beta: alle Funktionen frei.</div>';
+  const L = CPL.label(LIC), F = CPL.getFlags();
+  const vorschau = typeof DEV !== 'undefined' && localStorage.getItem(KEY + '.tarifvorschau') === 'an';
+  const zeigen = F.MONETIZATION_ENABLED || vorschau;
+  const p = id => CPL.fmt(CPL.product(id).price_cents);
+  const spar = Math.round((1 - CPL.product('cp_plus_yearly').price_cents / (12 * CPL.product('cp_plus_monthly').price_cents)) * 100);
+  const aktiv = !F.PREMIUM_ENABLED || F.BETA_MODE ? 'BETA' : LIC ? LIC.status : 'FREE'; // Beta: keine Karte als „Dein Tarif“ markieren
+  const knopf = (id, txt) => F.MONETIZATION_ENABLED
+    ? `<button class="btn full" data-act="tarifKauf" data-arg="${id}">${txt}</button>`
+    : `<button class="btn full" disabled aria-disabled="true">${txt}</button>`;
+  const liste = a => `<ul class="tarif-liste">${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const karte = (cls, name, preis, sub, punkte, knoepfe, an) => `<div class="card tarif ${cls}${an ? ' an' : ''}">${an ? '<span class="tag">Dein Tarif</span>' : ''}<b class="tarif-name">${name}</b><div class="tarif-preis">${preis}</div><small class="mut">${sub}</small>${liste(punkte)}${knoepfe}</div>`;
+  return `<h1>Mein Tarif</h1>
+  <div class="card tarif-jetzt"><small class="mut">Dein Tarif</small><b>${esc(L.title)}</b><p class="small" style="margin:4px 0 0">${esc(L.text)}</p></div>
+  ${zeigen ? '' : '<p class="note">CentPilot ist in der Beta. Es gibt noch nichts zu kaufen und nichts wird gesperrt.</p>'}
+  ${typeof DEV !== 'undefined' ? `<label class="setrow tarif-vorschau"><input type="checkbox" data-act="tarifVorschau" ${vorschau ? 'checked' : ''}> <span>Preis-Seite als Vorschau zeigen (nur Entwickler-Version)</span></label>` : ''}
+  ${zeigen ? `${F.MONETIZATION_ENABLED ? '' : '<p class="note warn">Vorschau: Kaufen ist bis zum offiziellen Start abgeschaltet.</p>'}
+  <div class="tarife">
+    ${karte('free', 'CentPilot Free', p('cp_free'), 'dauerhaft kostenlos', ['Einnahmen und Ausgaben', 'Kategorien und Monatsübersicht', 'Budget pro Tag mit Ampel', 'CSV-Import', 'Deine Daten bleiben immer deine'], '', aktiv === 'FREE' || aktiv === 'EXPIRED' || aktiv === 'REFUNDED')}
+    ${karte('plus', 'CentPilot Plus', `${p('cp_plus_monthly')} <small>/ Monat</small>`, `oder ${p('cp_plus_yearly')} im Jahr (${spar} % gespart)`, ['Unbegrenzte Töpfe und Sparziele', 'Ausblick 30 Tage', 'Schulden und Raten', 'Erkennung Abos & Fixkosten', 'Statistiken und CSV-Export', 'Startseite anpassen'], knopf('cp_plus_monthly', `Monatlich · ${p('cp_plus_monthly')}`) + knopf('cp_plus_yearly', `Jährlich · ${p('cp_plus_yearly')}`), ['PLUS_MONTHLY', 'PLUS_YEARLY', 'CANCELLED', 'PAYMENT_PENDING'].includes(aktiv))}
+    ${karte('life', 'CentPilot Lifetime', p('cp_lifetime'), 'einmal zahlen, kein Abo', ['Alles aus Plus, dauerhaft', 'Kleinere Verbesserungen inklusive', 'Auf allen Geräten mit deinem Konto', 'Keine Verlängerung, keine Kündigung nötig'], knopf('cp_lifetime', `Einmalig · ${p('cp_lifetime')}`), aktiv === 'LIFETIME')}
+  </div>
+  <p class="note">Preise inkl. USt. Abos sind jederzeit zum Ende der Laufzeit kündbar. Ohne Plus bleiben alle deine Daten erhalten und lesbar.</p>
+  <p class="note">Rechtstexte (AGB, Widerruf, Datenschutz) folgen vor dem Start.</p>` : ''}`;
 }
 
 // ---------- Sheets (Formulare) ----------
@@ -1669,6 +1705,7 @@ function bind(v, sub) {
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
     if (a === 'entEdit') { const [k, i] = arg.split('|'); entSheet(k, +i); }
+    if (a === 'entNew' && arg === 'goals' && !darf('goals_unlimited', (S.goals || []).length)) { plusHinweis('goals_unlimited'); return; }
     if (a === 'entNew') entSheet(arg, -1);
     if (a === 'incBook') { const inc = (S.incomes || []).find(x => x.name === arg); if (inc) txSheet({ id: '', date: C.now, payee: inc.name, purpose: '', amount: +inc.amount || '', ownCat: inc.cat, ownRef: inc.name, note: '' }); }
     if (a === 'aboNew') { const [p, amt] = arg.split('|'); nav('#mehr/recurring'); setTimeout(() => entSheet('recurring', -1, { name: p, type: 'Abo', cat: 'Streaming & Abos', amount: +amt }), 50); }
@@ -1710,6 +1747,9 @@ function bind(v, sub) {
     if (a === 'wNew') wSheet('');
     if (a === 'wEdit') wSheet(arg);
     if (a === 'wExport') wExport();
+    if (a === 'tarifVorschau') { localStorage.setItem(KEY + '.tarifvorschau', e.target.checked ? 'an' : 'aus'); route(); return; }
+    if (a === 'tarifKauf') { toast('Kaufen ist noch nicht eingerichtet. Es wurde nichts berechnet.'); return; }
+    if (a === 'csvExport' && !darf('csv_export')) { plusHinweis('csv_export'); return; }
     if (a === 'csvExport') {
       // Umsätze als CSV für Excel: Semikolon, Dezimalkomma, Datum TT.MM.JJJJ, mit BOM für Umlaute. Die Datei bleibt auf dem Gerät.
       const q = v => { const t = String(v ?? '').replace(/"/g, '""'); return /[;"\n\r]/.test(t) ? `"${t}"` : t; };
