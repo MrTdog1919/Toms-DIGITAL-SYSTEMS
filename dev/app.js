@@ -76,7 +76,7 @@ let SUG = [];
 // ---------- Tarif (Free / Plus / Lifetime), vorbereitet, standardmäßig AUS ----------
 // Lizenz-Kern: license.js (CPL). Solange die Flags aus sind, ist alles frei wie bisher (CPL.can → true).
 // Kauf, Konten und Server folgen erst nach Toms Freigabe. Keine echten Zahlungen.
-const CPL_PUB = null; // öffentlicher Schlüssel für Lizenz-Token (kommt mit dem Produkt-Server)
+const CPL_PUB = {"kty":"EC","crv":"P-256","x":"VLr6YN_R0p-TmPlSktV-154eRW3AUgvOrK4sxjA8m6o","y":"8CyhgR7w-mZbZDf7FOOBlEObbKX9vP9qyyzVewEJajs"}; // öffentlicher Schlüssel für Lizenz-Token (Projekt centpilot-prod), der private liegt nur als Secret auf dem Server
 let LIC = null;
 if (window.CPL && CPL_PUB) CPL.verifyToken(localStorage.getItem(KEY + '.lizenz'), CPL_PUB).then(l => { LIC = l; }).catch(() => { LIC = null; });
 const darf = (f, n) => !window.CPL || CPL.can(f, LIC, n);
