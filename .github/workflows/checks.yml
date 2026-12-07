@@ -96,10 +96,12 @@ jobs:
           python-version: '3.12'
       - name: Pakete (kostenlos, nur CPU)
         run: pip install numpy psutil qiskit qiskit-aer qulacs
-      - name: Quantum Core, Optimierer + Abgleich mit Qiskit Aer und Qulacs
+      - name: Quantum Core, Optimierer, KI-Steuerung + Abgleich mit Qiskit Aer und Qulacs
         working-directory: plattform
         run: |
           python -m unittest discover -s tests -t . -v
           python -m centpilot_platform info
           python -m centpilot_platform run beispiel.json --shots 500 --seed 1 > /dev/null
           python -m centpilot_platform optimize-demo
+          python -m centpilot_platform ask "Schuldenplan mit 50 € extra"
+          python -m centpilot_platform ask "QFT mit 4 Qubits"

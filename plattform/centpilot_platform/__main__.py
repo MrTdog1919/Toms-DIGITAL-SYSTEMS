@@ -5,6 +5,7 @@
   run DATEI.json [--shots N] [--seed S] [--backend NAME] [--p1 P] [--p2 P] [--readout R] [--max-seconds T]
                             Schaltung im Format centpilot.circuit.v1 rechnen, Ergebnis als JSON
   gpu-test                  GPU-Funktionstest (aktiviert nichts, meldet nur)
+  ask "TEXT" [--daten backup.json]   Aufgabe in Worten an die KI-Steuerung (offline, regelbasiert)
   optimize-demo             Optimierungs-Pipeline an Beispielen (MaxCut, Abo-Auswahl mit fiktiven Daten)
 """
 from __future__ import annotations
@@ -58,6 +59,21 @@ def cmd_optdemo(_):
         print()
 
 
+def cmd_ask(a):
+    from .intelligence import Orchestrator, report
+    o = Orchestrator(log_path=a.log)
+    from .intelligence import classify
+    task = classify(a.text)
+    if a.daten and task.kind == "finanzen":
+        with open(a.daten, encoding="utf-8") as f:
+            task.payload["state"] = json.load(f)  # bleibt lokal, wird nirgends gespeichert oder gesendet
+    o.submit(task)
+    res = o.run()
+    print(report(res))
+    if a.json:
+        _print([r.to_dict() for r in res])
+
+
 def cmd_gpu(_):
     _print(gpu_selftest())
 
@@ -69,6 +85,12 @@ def main(argv=None):
     sub.add_parser("demo").set_defaults(fn=cmd_demo)
     sub.add_parser("gpu-test").set_defaults(fn=cmd_gpu)
     sub.add_parser("optimize-demo").set_defaults(fn=cmd_optdemo)
+    k = sub.add_parser("ask")
+    k.add_argument("text")
+    k.add_argument("--daten", help="CentPilot-Backup (JSON) für Finanzfragen; ohne = fiktive Beispieldaten")
+    k.add_argument("--log", help="Aufgaben-Protokoll (JSON Lines), z. B. aufgaben.jsonl")
+    k.add_argument("--json", action="store_true", help="vollständiges Ergebnis als JSON")
+    k.set_defaults(fn=cmd_ask)
     r = sub.add_parser("run")
     r.add_argument("datei")
     r.add_argument("--shots", type=int, default=1024)

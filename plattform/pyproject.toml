@@ -1,6 +1,6 @@
 [project]
 name = "centpilot-platform"
-version = "0.2.0"
+version = "0.3.0"
 description = "CentPilot AI & Quantum Platform – lokales Rechenmodul (Quantum Core, später Optimierer und Agenten)"
 requires-python = ">=3.9"
 dependencies = ["numpy>=1.22"]

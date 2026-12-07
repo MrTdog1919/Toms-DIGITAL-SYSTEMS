@@ -3,7 +3,7 @@
 Teil der CentPilot-Codebasis, **kein eigenes Produkt**. Die App (PWA, `app.js`/`core.js`) bleibt unverändert.
 Dieses Modul läuft lokal auf dem Entwicklungsrechner (Windows 11, CPU als Standard). 0 €: nur freie Pakete, keine Cloud.
 
-## Stand: Etappe 1 + 2 – Quantum Core und Optimierer (v0.2.0)
+## Stand: Etappe 1–3 – Quantum Core, Optimierer, KI-Steuerung (v0.3.0)
 
 | Baustein | Datei | Inhalt |
 |---|---|---|
@@ -18,6 +18,10 @@ Dieses Modul läuft lokal auf dem Entwicklungsrechner (Windows 11, CPU als Stand
 | Klassisch | `optimization/classical.py` | vollständige Suche (bis 22 Variablen), Simulated Annealing, lokale Suche – immer zuerst gerechnet |
 | Quanten | `optimization/quantum.py` | QAOA (p Schichten) und VQE (RY+CNOT-Ansatz), Parameter per Nelder-Mead, Ergebnis per Sampling |
 | Pipeline | `optimization/pipeline.py` | 9 Schritte: beschreiben, klassisch, Eignung, Schaltung, Simulation, Auswertung, Laufzeit, Qualität, Bericht |
+| KI-Steuerung | `intelligence/orchestrator.py` | Main Orchestrator: deutsche Sätze verstehen (regelbasiert, offline), Prioritäten-Warteschlange, Budgets, Fehler auffangen, Protokoll |
+| Agenten | `intelligence/agents.py` | Finance Agent, Quantum Research Agent, Quantum Optimizer, Classical Optimizer, Quality Agent |
+| Finanzen | `intelligence/finance.py` | Analyse (Monate, Kategorien, Muster), Tilgungsplan Schneeball/Lawine, Was-wäre-wenn, Abo-Auswahl |
+| Schaltungs-Optimierung | `intelligence/circuit_opt.py` | inverse Paare kürzen, Rotationen zusammenfassen – Wirkung bleibt gleich |
 | Hardware | `infrastructure/resources.py` | CPU/Generation, RAM, CPU-Last, GPU-Erkennung; Speicherbedarf **vor** jeder Simulation prüfen; Zeitbudget |
 
 Qubit-Reihenfolge wie Qiskit: Qubit 0 ist das rechte Bit im Ergebnis (`"001"` = Qubit 0 ist 1).
@@ -42,6 +46,9 @@ python -m centpilot_platform demo        # Bell + GHZ mit und ohne Rauschen
 python -m centpilot_platform run beispiel.json --shots 2000 --p2 0.02
 python -m centpilot_platform gpu-test    # meldet nur, aktiviert nichts
 python -m centpilot_platform optimize-demo   # Optimierungsbericht klassisch vs. QAOA/VQE
+python -m centpilot_platform ask "Schuldenplan mit 50 € extra"
+python -m centpilot_platform ask "Analysiere meine Ausgaben" --daten mein-backup.json
+python -m centpilot_platform ask "GHZ-Schaltung mit 5 Qubits mit Rauschen"
 ```
 
 In Python:
@@ -56,11 +63,13 @@ print(r.backend, r.reason, r.counts)
 ```
 python -m unittest discover -s tests -t . -v
 ```
-39 Tests. Quantum Core: Gatter unitär, Konventionen, Verschränkung, Toffoli-Wahrheitstabelle, Statistik, Zeitbudget,
+57 Tests. Quantum Core: Gatter unitär, Konventionen, Verschränkung, Toffoli-Wahrheitstabelle, Statistik, Zeitbudget,
 Dichtematrix = Zustandsvektor ohne Rauschen, Trajektorien = Dichtematrix mit Rauschen, Stabilizer = Zustandsvektor,
 Speicher-Wächter, Backend-Auswahl, JSON. Mit installiertem Qiskit/Qulacs zusätzlich exakter Abgleich mit beiden.
 Optimierer: Ising-Umrechnung exakt, QAOA-Schaltung = exp(−iγH), Heuristiken finden das Optimum, QAOA/VQE lösen MaxCut,
-große Probleme bleiben klassisch. Läuft in der GitHub-Prüfung als eigener Schritt.
+große Probleme bleiben klassisch. KI-Steuerung: Klassifizierung, Tilgungsrechnung (Schneeball/Lawine/Umschichtung),
+QFT = diskrete Fourier-Transformation, Schaltungs-Optimierung gleichwertig, Schutz gegen Agenten-Schleifen,
+Zeit-/Speicher-/KI-Budget, Fehler werden aufgefangen. Läuft in der GitHub-Prüfung als eigener Schritt.
 
 **Ehrliches Ergebnis der Vergleiche:** Im Simulator finden QAOA/VQE bei kleinen Problemen dieselbe Lösung, brauchen aber
 100- bis 1000-mal so lange wie die klassische Rechnung. Der Bericht empfiehlt dann offen die klassische Lösung.
@@ -68,9 +77,13 @@ große Probleme bleiben klassisch. Läuft in der GitHub-Prüfung als eigener Sch
 ## Etappen (Plan)
 1. **Quantum Core** – fertig.
 2. **Optimierer** – fertig (Tensor-Netz-Verfahren/MPS folgt bei Bedarf).
-3. **KI-Orchestrator und Agenten** (Finanz, Quantum Research, Optimizer, Quality) mit festen Schnittstellen und Budget je Aufgabe, ohne Agenten-Schleifen.
+3. **KI-Orchestrator und Agenten** – fertig (regelbasiert, 0 KI-API-Aufrufe; ein Sprachmodell kann später hinter dieselbe Schnittstelle).
 4. **Lokale Schnittstelle + Research Lab** in der Entwickler-Version `/dev/` (nur `localhost`, nichts im Netz).
 5. **Finanz-Planer im Pilot** (Tilgungsplan, Sparziele, Was-wäre-wenn) direkt in `core.js` – offline auf jedem Gerät.
+
+## Datenschutz
+`--daten` liest ein CentPilot-Backup nur lokal. Nichts wird gesendet. Protokolle (`*.jsonl`) und Backups sind per `.gitignore`
+vom Repo ausgeschlossen – bitte trotzdem nie echte Daten in diesen Ordner committen.
 
 ## Regeln
 Bestandsschutz (keine App-Funktion, Berechnung oder Datenstruktur geändert), keine echten Daten, keine Schlüssel,
