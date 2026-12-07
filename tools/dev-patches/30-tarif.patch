@@ -68,7 +68,7 @@ index eef7e99..9384a0e 100644
    const tiles = [
      ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
 @@ -1426,6 +1435,33 @@ function viewMore(sub) {
-   <p class="note">CentPilot v0.17.7 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+   <p class="note">CentPilot v0.18.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
  }
  
 +function viewTarif() {
@@ -125,10 +125,10 @@ index 220dd6c..02928f1 100644
 +++ b/index.html
 @@ -37,6 +37,7 @@ window.addEventListener('error', function (e) {
  </script>
- <script src="wissen-db.js?v=0.17.7"></script>
- <script src="core.js?v=0.17.7"></script>
-+<script src="license.js?v=0.17.7"></script>
- <script src="app.js?v=0.17.7"></script>
+ <script src="wissen-db.js?v=0.18.0"></script>
+ <script src="core.js?v=0.18.0"></script>
++<script src="license.js?v=0.18.0"></script>
+ <script src="app.js?v=0.18.0"></script>
  </body>
  </html>
 diff --git a/sw.js b/sw.js
@@ -137,7 +137,7 @@ index ff2fcf5..fbb7ca8 100644
 +++ b/sw.js
 @@ -1,6 +1,6 @@
  // CentPilot Service Worker: App läuft offline. Version erhöhen, wenn sich Dateien ändern.
- const V = 'mp-v0.17.7';
+ const V = 'mp-v0.18.0';
 -const FILES = ['./', 'index.html', 'app.css', 'wissen-db.js', 'core.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg', 'wartung.html'];
 +const FILES = ['./', 'index.html', 'app.css', 'wissen-db.js', 'core.js', 'license.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg', 'wartung.html'];
  self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
