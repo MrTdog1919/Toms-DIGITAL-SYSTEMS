@@ -1,6 +1,8 @@
 # So funktioniert CentPilot (für Entwickler)
 
-Stand: v0.16.0 (4.12.2026). Kurz und praktisch: was wo liegt, wie gebaut, getestet und freigegeben wird.
+Stand: v0.17.7 (7.12.2026). Kurz und praktisch: was wo liegt, wie gebaut, getestet und freigegeben wird.
+
+Projektstand, Roadmap, Sicherheit und Entscheidungen: [`docs/projekt/`](projekt/README.md).
 
 ## 1. Die drei Versionen
 
@@ -21,6 +23,7 @@ Repos:
 - `sw.js` – Service Worker (offline). Konstante `V` = Cache-Version.
 - `sync/` – Supabase-Funktionen: `mp-sync` (Gerätesync + Bankabruf über Enable Banking), `ki-erkennung` (optional, nur mit eigenem Schlüssel als Secret). Einrichtung: `sync/ANLEITUNG.md`, `sync/KI-ANLEITUNG.md`.
 - `native/` – Capacitor-Hülle (Android/iOS) um `dev/`, siehe `native/README.md`.
+- `billing/` – Lizenz-Kern Free/Plus/Lifetime (alles aus, siehe `docs/MONETARISIERUNG.md`). `sync/billing/` = Funktionen für den getrennten Produkt-Server (`_shared` per `node tools/build-billing.mjs`).
 - `wartung.html` + `wartung.json` (`{"aktiv":true}` schaltet die Wartungsseite ein).
 
 ## 3. Bauen
@@ -49,11 +52,13 @@ Alle Prüfungen stehen in `.github/workflows/checks.yml` (Workflow „Prüfungen
 ```bash
 node test.js                          # Rechenkern + Verschlüsselung
 node tests/erkennung-test.js          # Erkennung (Rechenkern)
+node tests/pilot-test.js              # Pilot (Rechenkern)
+node tests/billing-test.js            # Lizenz Free/Plus/Lifetime
 python3 -m http.server 8000 &
 node tests/start-test.js http://localhost:8000/        # Start mit Altdaten
 node tests/feature-test.js http://localhost:8000/ moneypilot.v1
 node tests/dev-test.js http://localhost:8000/dev/      # Dev schreibt nie zurück
-# … weitere: nav, ux, quickfix, wartung, home, wissen, suche, widget
+# … weitere: nav, ux, quickfix, wartung, home, wissen, suche, einstellungen, pilot, wisch, tarif, widget, update
 ```
 
 Browser-Tests nutzen Playwright/Chromium und blockieren bzw. spielen den Server. **Nie** einen echten Bankabruf auslösen („Jetzt abrufen“ in Dev = echter Abruf, PSD2-Limit ca. 4/Tag).
