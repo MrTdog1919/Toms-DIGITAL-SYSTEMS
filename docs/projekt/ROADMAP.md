@@ -5,7 +5,7 @@ Stand: 7.12.2026 · Priorität nach Nutzen, Risiko, Aufwand, Abhängigkeit
 ## P0 – Jetzt (risikoarm, ohne Kosten)
 1. ✓ Projektdateien anlegen (diese Dateien), Entwicklungs-Doku auf v0.17.7
 2. ✓ Veraltete Entwurf-PRs schließen
-3. ○ **Proaktive Hinweise im Pilot** (Dev-Patch): Budget-Tempo („Monatsbudget wird voraussichtlich um X € überschritten“), ungewöhnliche Ausgabe (deutlich über üblichem Betrag beim Händler/in der Kategorie), Sparziel in Gefahr. Nur aus echten Daten, mit Kennzeichnung Berechnung/Prognose.
+3. ✓ **Proaktive Hinweise im Pilot** (live seit v0.18.0, 7.12.): Budget-Tempo („Monatsbudget wird voraussichtlich um X € überschritten“), ungewöhnliche Ausgabe (deutlich über üblichem Betrag beim Händler/in der Kategorie), Sparziel in Gefahr. Nur aus echten Daten, mit Kennzeichnung Berechnung/Prognose.
 
 ## P1 – Qualität und Sicherheit (ohne Kosten)
 4. Lokales Fehlerprotokoll im Gerät (Mehr → Daten → „Fehler melden“ als Text, kein Fremddienst)
