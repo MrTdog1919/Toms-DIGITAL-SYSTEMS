@@ -1,5 +1,14 @@
 # Änderungen
 
+## Dev (7.12.2026) – Proaktive Hinweise im Pilot (Dev-Patch 60, noch nicht live)
+- Pilot meldet sich von selbst, unter „Zu erledigen“ und oben im Pilot („Hinweise für dich“):
+  - 📈 Prognose: Monatsbudget wird bei diesem Tempo überschritten (ab dem 5. Tag), Topf wird voraussichtlich gerissen (ab dem 7. Tag), Engpass in den nächsten 30 Tagen, Sparziel in Gefahr (nötige Rate vs. was zuletzt übrig blieb)
+  - 🔎 Auffällig: ungewöhnliche Ausgabe der letzten 14 Tage (deutlich mehr als sonst beim Händler bzw. in der Kategorie), Sparziel-Termin vorbei
+- Jeder Hinweis sagt, ob er Prognose oder Berechnung ist, und nennt die Zahlen dahinter. Nur aus vorhandenen Daten, nichts erfunden
+- Neue Pilot-Frage „Was sollte ich wissen?“ (ersetzt die Beispielfrage „Welche Abos habe ich?“; die Frage selbst geht weiter)
+- „Gesehen“ bei ungewöhnlichen Ausgaben: nur auf diesem Gerät (`<Speicher>.hinweise`, nur IDs), nicht im Sync, nicht im Backup
+- Test: `tests/hinweise-test.js` (Rechenkern + Browser), in CI und Tagescheck
+
 ## Dev (6.12.2026) – Tarife Free / Plus / Lifetime vorbereitet (nur /dev/, alles AUS)
 - Neu in Dev: Mehr → „Mein Tarif“. Zeigt „Beta – alle Funktionen frei“. Preis-Seite nur als Vorschau (Schalter, nur Dev), Kaufknöpfe abgeschaltet
 - Lizenz-Kern `billing/license.js`: Flags `MONETIZATION_ENABLED=false`, `PREMIUM_ENABLED=false`, `BETA_MODE=true` → nichts gesperrt, keine Zahlung
