@@ -1,5 +1,13 @@
 # Änderungen
 
+## Dev (7.12.2026) – Lücken zu Finanzguru (Dev-Patch 80, noch nicht live)
+- CSV-Import: Revolut, N26, Volksbank (Soll/Haben), comdirect (Empfänger im Buchungstext), DKB (Absender bei Geldeingang); abgelehnte Revolut-Zahlungen werden übersprungen.
+- Auto-Kategorien: eingebauter Händler-Katalog (offline) nach deinen eigenen Regeln.
+- Erkennung: Miete/Handy werden wieder vorgeschlagen (Standard-Regel ohne angelegten Eintrag blockierte sie).
+- Vertragswecker: „Vertrag läuft bis“ + Kündigungsfrist bei Fixkosten & Abos, Erinnerung 30 Tage vorher in „Zu erledigen“.
+- Statistik (Mehr → Statistik): Vergleich bis zum gleichen Tag, frei verfügbar pro Monat, Kategorien, Top-Händler, letzte Monate.
+- Simulierter Betatest mit 1.000 künstlichen Personas (tools/betatest-sim.js), läuft in den Prüfungen. Bericht: docs/betatest/.
+
 ## Dev (7.12.2026) – Design 2.0 „Ruhige Klarheit“ (Dev-Patch 70, noch nicht live)
 - Neues Aussehen für alle Seiten, nur Anzeige: Funktionen, Daten, Abläufe und Speicher bleiben gleich
 - Vorbilder (nur Prinzipien): YNAB (eine Hauptzahl), Copilot (Ebenen statt Linien), Monefy (schnelles Eintragen), Revolut (klare Hierarchie), Material 3 (markierter Tab)

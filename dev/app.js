@@ -236,6 +236,7 @@ const ICO = {
   '🔭': '<path d="M4 17c2.5-4 6-7 12-9.5M8 21l4-7 4 7M4 13l12-5 2 5-12 5z"/>',
   '📌': '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8"/>',
   '✅': '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
+  '📊': '<path d="M4 20h16M7 16v-4M12 16V7M17 16v-7"/>',
   '🍯': '<path d="M6 9h12l-1 10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM7 9V7a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2M10 13h4"/>',
 };
 const ico = e => ICO[e] ? `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[e]}</svg>` : e;
@@ -603,6 +604,12 @@ function todoList() {
   if (C.uncategorized) out.push({ lvl: 'warn', t: `${C.uncategorized} ${C.uncategorized === 1 ? 'Umsatz' : 'Umsätze'} ohne Kategorie`, s: 'Antippen und einsortieren', href: '#umsaetze/hinweis' });
   if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} ${C.duplicates === 1 ? 'mögliche Doppelbuchung' : 'mögliche Doppelbuchungen'}`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
   S.recurring.forEach((r, i) => { if (r.cancelAsked && !r.cancelled && MP.dayNum(C.now) - MP.dayNum(r.cancelAsked) >= 7) out.push({ lvl: 'warn', t: `${r.name}: Kündigung bestätigt?`, s: 'Bestätigung da? Dann Enddatum eintragen. Sonst nachhaken.', act: 'entEdit', arg: 'recurring|' + i }); });
+  try {
+    MP.contractAlerts(S, C.now).forEach(a => {
+      if (a.soon) out.push({ lvl: a.lvl, t: `⏰ ${a.name}: bis ${dDE(a.deadline)} kündigen`, s: `${a.left === 0 ? 'Heute letzter Tag' : 'Noch ' + a.left + (a.left === 1 ? ' Tag' : ' Tage')}. Sonst verlängert sich der Vertrag (läuft bis ${dDE(a.end)}).`, href: '#mehr/recurring' });
+      else if (a.missed && MP.dayNum(C.now) - MP.dayNum(a.deadline) <= 14) out.push({ lvl: 'warn', t: `${a.name}: Kündigungsfrist verpasst`, s: 'Neuere Verträge (ab März 2022) sind nach der Verlängerung meist monatlich kündbar. Im Vertrag nachsehen.', href: '#mehr/recurring' });
+    });
+  } catch (e) { console.error(e); }
   if (SUG.length) out.push({ lvl: 'warn', t: `🤖 ${SUG.length} ${SUG.length === 1 ? 'Vorschlag' : 'Vorschläge'}: Abos & Fixkosten erkannt`, s: 'Prüfen und mit einem Tipp übernehmen', href: '#mehr/recurring' });
   C.pots.filter(p => p.share > 1).forEach(p => out.push({ lvl: 'bad', t: `Topf ${p.name} überzogen`, s: `${fm0(p.spent - p.limit)} über Limit`, href: '#umsaetze' }));
   (S.syncStatus || []).forEach(b => {
@@ -1156,8 +1163,9 @@ const ENT = {
     title: 'Fixkosten & Abos', hint: 'Alles, was regelmäßig abgebucht wird. Wird es gebucht, zählt es nicht doppelt.',
     fields: () => [['name', 'Name', 'text'], ['type', 'Typ', 'select', ['Fixkosten', 'Abo']], ['cat', 'Kategorie', 'select', outCats().filter(c => !trCats().includes(c))], ['amount', 'Betrag (€)', 'money'],
       ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Erste Abbuchung', 'date'], ['cancelled', 'Gekündigt zum (optional)', 'date'],
+      ['endDate', 'Vertrag läuft bis (Mindestlaufzeit, optional)', 'date'], ['notice', 'Kündigungsfrist', 'select', [['1', '1 Monat'], ['2', '2 Monate'], ['3', '3 Monate'], ['6', '6 Monate'], ['12', '12 Monate']]],
       ['account', 'Kundennummer oder Login-E-Mail (für Kündigung, optional)', 'text'], ['contact', 'E-Mail-Adresse des Anbieters (für Kündigung, optional)', 'email']],
-    line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt zum ' + dDE(r.cancelled) : r.cancelAsked ? ' · Kündigung verschickt ' + dDE(r.cancelAsked) : ''}`, fm(-r.amount)],
+    line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt zum ' + dDE(r.cancelled) : r.cancelAsked ? ' · Kündigung verschickt ' + dDE(r.cancelAsked) : r.endDate ? ' · kündigen bis ' + dDE(MP.addMonths(r.endDate, -(+r.notice || 1))) : ''}`, fm(-r.amount)],
     blank: () => ({ name: '', type: 'Fixkosten', cat: 'Wohnen', amount: 0, interval: 1, first: C.now, cancelled: '' }),
   },
   incomes: {
@@ -1397,6 +1405,7 @@ function viewMore(sub) {
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
   if (sub === 'erfolge') return viewErfolge();
+  if (sub === 'statistik') return viewStats();
   if (sub === 'tarif') return viewTarif();
   if (sub === 'pilot') return viewPilot();
   if (sub === 'einstellungen') return viewSettings();
@@ -1449,6 +1458,7 @@ function viewMore(sub) {
     ['#mehr/incomes', '💶', 'Einnahmen', (S.incomes || []).length ? `${S.incomes.length} geplant` : 'Gehalt planen'],
     ['#mehr/goals', '🎯', 'Sparziele', `${(S.goals || []).length} ${(S.goals || []).length === 1 ? 'Ziel' : 'Ziele'}`],
     ['#mehr/debts', '🏦', 'Schulden', `${S.debts.length} · Rest ${fm0(C.debts.reduce((a, d) => a + d.rest, 0))}`],
+    ['#mehr/statistik', '📊', 'Statistik', 'Monate, Kategorien, frei verfügbar'],
     ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
     ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
@@ -1459,6 +1469,32 @@ function viewMore(sub) {
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
   <p class="note">CentPilot Entwickler-Version (Stand v0.18.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+}
+
+// ---------- STATISTIK (Mehr → Statistik): eine Hauptaussage, dann wenige, große Zeilen ----------
+function viewStats() {
+  let st; try { st = MP.stats(S, C); } catch (e) { console.error(e); return '<h1>Statistik</h1><div class="card">Konnte nicht berechnet werden.</div>'; }
+  const mName = m => MONTHS[+m.slice(5, 7) - 1];
+  const fr = st.free;
+  let lead;
+  if (!st.prevMonths || !st.avgOut) lead = 'Noch zu wenig Verlauf. Nach dem ersten vollen Monat siehst du hier den Vergleich.';
+  else if (!st.curCount) lead = `Diesen Monat ist noch keine Ausgabe gebucht. Im Schnitt gibst du ${fm0(st.avgOut)} pro Monat aus.`;
+  else { const d = st.avgToDay ? Math.round(100 * (st.curOut - st.avgToDay) / st.avgToDay) : 0; lead = Math.abs(d) < 10 ? `Du liegst im Rahmen: bis heute ${fm0(st.curOut)}, sonst bis zum ${st.day}. ca. ${fm0(st.avgToDay)}.` : d < 0 ? `Gut: bis heute ${fm0(st.curOut)} ausgegeben. Sonst waren es bis zum ${st.day}. ca. ${fm0(st.avgToDay)}.` : `Achtung: bis heute ${fm0(st.curOut)} ausgegeben, ${d} % mehr als sonst bis zum ${st.day}. (ca. ${fm0(st.avgToDay)}).`; }
+  const maxM = Math.max(1, ...st.months.map(m => Math.max(m.in, m.out)));
+  const cats = st.cats.slice(0, 6), maxC = Math.max(1, ...cats.map(c => Math.max(c.now, c.avg)));
+  return `<h1>Statistik</h1>
+  <div class="card"><p style="margin:0"><b>${esc(lead)}</b></p>${st.prevMonths && st.curCount ? '<p class="small mut" style="margin:6px 0 0">Vergleich mit dem Schnitt der letzten ' + st.prevMonths + (st.prevMonths === 1 ? ' Monat' : ' Monate') + ', jeweils bis zum gleichen Tag.</p>' : ''}</div>
+  <h2>Frei verfügbar pro Monat</h2>
+  <div class="card"><div class="big" style="font-size:28px;font-weight:700">${fm0(fr.free)}</div>
+    <p class="small mut" style="margin:4px 0 0">${fm0(fr.income)} Einnahmen (${fr.incomeSource}) − ${fm0(fr.fixed)} Fixkosten & Abos${fr.rates ? ' − ' + fm0(fr.rates) + ' Raten' : ''}. Davon lebst du im Alltag.</p></div>
+  <h2>Kategorien diesen Monat</h2>
+  <div class="list">${cats.length ? cats.map(c => `<a class="li" href="#umsaetze"><span class="main"><span class="t">${esc(c.cat)}</span><span class="s">${fm0(c.now)}${st.prevMonths ? ' · sonst ' + fm0(c.avg) : ''}</span><span class="bar"><i class="${st.prevMonths && c.now > c.avg * 1.2 && c.now - c.avg > 20 ? 'warn' : ''}" style="width:${Math.round(100 * c.now / maxC)}%"></i></span></span>${st.prevMonths && st.curCount && c.now && Math.abs(c.diff) >= 5 ? `<span class="chip">${c.diff > 0 ? '+' : '−'}${fm0(Math.abs(c.diff))}</span>` : ''}</a>`).join('') : '<div class="empty">Noch keine Ausgaben diesen Monat.</div>'}</div>
+  ${st.top.length ? `<h2>Wo das meiste Geld hingeht</h2><div class="list">${st.top.map(p => `<div class="li"><span class="main"><span class="t">${esc(nice(p.name))}</span><span class="s">${p.n} ${p.n === 1 ? 'Zahlung' : 'Zahlungen'}</span></span><span class="amt">${fm0(p.sum)}</span></div>`).join('')}</div>` : ''}
+  <details class="card how"><summary><b>Letzte Monate</b></summary>
+    ${st.months.map(m => `<div style="margin:10px 0"><div class="small"><b>${mName(m.month)}</b> · ein ${fm0(m.in)} · aus ${fm0(m.out)} · ${m.saldo >= 0 ? 'plus' : 'minus'} ${fm0(Math.abs(m.saldo))}</div>
+      <span class="bar" style="display:block"><i style="width:${Math.round(100 * m.in / maxM)}%;background:var(--green)"></i></span><span class="bar" style="display:block"><i style="width:${Math.round(100 * m.out / maxM)}%"></i></span></div>`).join('')}
+  </details>
+  <p class="note">Alles wird auf deinem Gerät berechnet. Umbuchungen zählen nicht mit.</p>`;
 }
 
 function viewTarif() {
@@ -1664,6 +1700,7 @@ function entSheet(kind, idx, preset) {
         let v = f[k];
         if (type === 'money') v = v === '' ? (k === 'limit' ? null : 0) : MP.round2(Math.abs(num(v)));
         if (k === 'interval') v = +v;
+        if (k === 'notice') v = +v || 1;
         if (k === 'active') v = v === 'true';
         out[k] = typeof v === 'string' ? v.trim() : v;
       });
