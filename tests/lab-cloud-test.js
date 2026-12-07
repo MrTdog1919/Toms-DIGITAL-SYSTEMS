@@ -31,6 +31,8 @@ async function run(oldPlatform) {
     if (u.pathname === '/api/quantum/providers') return j({ ok: true, anbieter: [{ name: 'ibm', titel: 'IBM Quantum', sdk_installed: false, credentials: false, verification: 'implementiert, nicht live verifiziert', message: 'SDK fehlt' }] });
     if (u.pathname === '/api/quantum/usage') return j({ ok: true, monatsbudget_eur: 0, monat_ausgegeben_eur_geschaetzt: 0, auftragslimit_eur: 0, einstellungen: EINST });
     if (u.pathname === '/api/quantum/jobs') return j({ ok: true, auftraege: JOBS });
+    if (u.pathname === '/api/quantum/algorithms') return j({ ok: true, algorithmen: [{ name: 'grover', titel: 'Grover-Suche', art: 'LOCAL_SIMULATION' }, { name: 'annealing', titel: 'Annealing', art: 'QUANTUM_INSPIRED' }] });
+    if (u.pathname === '/api/algo') return j({ ok: true, ergebnisse: [{ agent: 'Quantum Research Agent', bestanden: true, status: 'ok', zusammenfassung: 'Grover: Trefferquote 96 % (Theorie 96 %)', pruefungen: [] }] });
     if (/\/cancel$/.test(u.pathname)) return j({ ok: true, auftrag: { ...JOBS[1], status: 'CANCELLED' } });
     return r.fulfill({ status: 404, body: '{}' });
   });
@@ -50,6 +52,9 @@ async function run(oldPlatform) {
     ok(/quantum freigeben qbbb/.test(txt), 'Freigabe nur als PC-Befehl');
     ok(await p.locator('button:has-text("Freigeben")').count() === 0, 'Kein Freigabe-Knopf in der App');
     ok(/Kosten unbekannt/.test(txt), 'Blockier-Grund sichtbar');
+    ok(/Grover-Suche/.test(txt) && /Quanteninspiriert/.test(txt), 'Algorithmen-Bibliothek mit Kennzeichnung sichtbar');
+    await p.locator('[data-act="labAlgo"][data-arg="grover"]').click(); await p.waitForTimeout(600);
+    ok(posts.includes('/api/algo') && /Trefferquote 96/.test(await p.evaluate(() => document.querySelector('#labOut').innerText)), 'Algorithmus starten zeigt Ergebnis');
     await p.locator('[data-act="labFilter"][data-arg="CLOUD_SIMULATION"]').click(); await p.waitForTimeout(300);
     const t2 = await p.evaluate(() => document.querySelector('#view').innerText);
     ok(/Cloud-Simulation/.test(t2) && !/Lokale Simulation · fertig/.test(t2), 'Filter nach Kennzeichnung zeigt nur passende Aufträge');
