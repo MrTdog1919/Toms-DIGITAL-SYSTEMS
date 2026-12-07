@@ -6,6 +6,7 @@
                             Schaltung im Format centpilot.circuit.v1 rechnen, Ergebnis als JSON
   gpu-test                  GPU-Funktionstest (aktiviert nichts, meldet nur)
   ask "TEXT" [--daten backup.json]   Aufgabe in Worten an die KI-Steuerung (offline, regelbasiert)
+  serve [--port 8765]       Lokale Schnittstelle für das Research Lab der Entwickler-App (nur dieser PC)
   optimize-demo             Optimierungs-Pipeline an Beispielen (MaxCut, Abo-Auswahl mit fiktiven Daten)
 """
 from __future__ import annotations
@@ -74,6 +75,11 @@ def cmd_ask(a):
         _print([r.to_dict() for r in res])
 
 
+def cmd_serve(a):
+    from .api import serve
+    serve(a.port)
+
+
 def cmd_gpu(_):
     _print(gpu_selftest())
 
@@ -85,6 +91,9 @@ def main(argv=None):
     sub.add_parser("demo").set_defaults(fn=cmd_demo)
     sub.add_parser("gpu-test").set_defaults(fn=cmd_gpu)
     sub.add_parser("optimize-demo").set_defaults(fn=cmd_optdemo)
+    sv = sub.add_parser("serve")
+    sv.add_argument("--port", type=int, default=8765)
+    sv.set_defaults(fn=cmd_serve)
     k = sub.add_parser("ask")
     k.add_argument("text")
     k.add_argument("--daten", help="CentPilot-Backup (JSON) für Finanzfragen; ohne = fiktive Beispieldaten")
