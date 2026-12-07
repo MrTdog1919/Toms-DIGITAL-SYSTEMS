@@ -352,5 +352,19 @@ class TestCliTable(Base):
         self.assertIn("Testanbieter", t)
 
 
+class TestIbmSetup(Base):
+    def test_wizard_writes_settings_but_never_the_brake(self):
+        from centpilot_platform.__main__ import setup_ibm
+        with mock.patch("centpilot_platform.security.secrets.set_secret", return_value=True) as ss:
+            txt = setup_ibm(ask=lambda _: "crn:v1:test", ask_secret=lambda _: "nur-test")
+        ss.assert_called_once_with("IBM_QUANTUM_TOKEN", "nur-test")
+        s = QuantumSettings.load()
+        self.assertEqual(s.provider("ibm"), {"plan": "open", "instance": "crn:v1:test"})
+        self.assertFalse(s.cloud_enabled)
+        self.assertFalse(s.qpu_enabled)
+        self.assertNotIn("nur-test", (Path(self.tmp.name) / "quantum" / "settings.json").read_text())
+        self.assertIn("Kostenbremse unverändert", txt)
+
+
 if __name__ == "__main__":
     unittest.main()

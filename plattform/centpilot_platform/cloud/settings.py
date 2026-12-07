@@ -87,3 +87,15 @@ class QuantumSettings:
                 "QUANTUM_REQUIRE_APPROVAL": d["require_approval"], "QUANTUM_MONTHLY_BUDGET": d["monthly_budget_eur"],
                 "QUANTUM_MAX_JOB_COST": d["max_job_cost_eur"], "USD_EUR": d["usd_eur"], "quelle": d["quelle"],
                 "aendern": "Nur am PC: Datei quantum/settings.json im Datenordner oder Umgebungsvariablen. Die App kann das nicht."}
+
+
+def update_provider_settings(name: str, values: Dict) -> Path:
+    """Nicht geheime Anbieter-Angaben in settings.json ergänzen (z. B. IBM-Plan, Instanz). Ändert NIE die Kostenbremse."""
+    f = quantum_dir() / "settings.json"
+    data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    prov = data.setdefault("providers", {})
+    prov.setdefault(name, {}).update({k: v for k, v in values.items() if v not in (None, "")})
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(f)
+    return f

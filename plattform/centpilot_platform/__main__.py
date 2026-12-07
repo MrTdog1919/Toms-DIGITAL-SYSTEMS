@@ -11,6 +11,7 @@
   geraet neu NAME ROLLE | liste | sperren ID     Geräte-Schlüssel (Rollen: admin, steuerung, knoten, lesen)
   node --server URL --schluessel cp_…            Diesen Rechner als Rechenknoten anmelden
   quantum status|einstellungen|auftraege         Cloud-Anbieter, Kostenbremse, Aufträge anzeigen
+  quantum einrichten ibm                          Assistent: IBM Quantum vorbereiten (Schlüssel sicher speichern)
   quantum geraete ANBIETER                        Geräteliste beim Anbieter lesen (kostenlos, braucht Zugang)
   quantum freigeben ID | abbrechen ID             Cloud-Auftrag am PC freigeben (mit Bestätigung) / abbrechen
   schluessel NAME                                 Zugangsschlüssel sicher im Schlüsselbund speichern (z. B. IBM_QUANTUM_TOKEN)
@@ -143,6 +144,26 @@ def status_table(providers, usage) -> str:
     return "\n".join(lines)
 
 
+def setup_ibm(ask=input, ask_secret=None) -> str:
+    """Assistent: IBM Quantum vorbereiten (Plan „open“, Instanz, Schlüssel im Schlüsselbund). Kein Konto, keine Kosten,
+    keine Änderung an der Kostenbremse. Gibt eine Zusammenfassung zurück."""
+    import getpass
+    from .cloud.settings import update_provider_settings
+    from .security.secrets import set_secret
+    ask_secret = ask_secret or getpass.getpass
+    print("IBM Quantum vorbereiten. Voraussetzung: kostenloses Konto (Plan „Open“) auf quantum.cloud.ibm.com.")
+    tok = ask_secret("API-Schlüssel von IBM einfügen (bleibt unsichtbar, leer = überspringen): ").strip()
+    inst = ask("Instanz (CRN, optional – leer lassen, wenn unbekannt): ").strip()
+    f = update_provider_settings("ibm", {"plan": "open", "instance": inst})
+    out = [f"Einstellungen gespeichert: {f} (Plan „open“{', Instanz gesetzt' if inst else ''})."]
+    if tok:
+        out.append("Schlüssel im Schlüsselbund gespeichert." if set_secret("IBM_QUANTUM_TOKEN", tok) else
+                   "Schlüsselbund fehlt: bitte „pip install keyring“ und den Assistenten erneut starten.")
+    out.append("Kostenbremse unverändert: Cloud und echte Hardware bleiben aus, bis du sie selbst einschaltest.")
+    out.append("Nächster Schritt (kostenlos): pip install qiskit-ibm-runtime  und dann  quantum status --live")
+    return "\n".join(out)
+
+
 def cmd_quantum(a):
     from .cloud import QuantumService
     svc = QuantumService()
@@ -155,6 +176,10 @@ def cmd_quantum(a):
             print(status_table(st, svc.usage()))
     elif a.aktion == "einstellungen":
         out(svc.usage())
+    elif a.aktion == "einrichten":
+        if (a.ziel or "") != "ibm":
+            raise SystemExit("Aufruf: quantum einrichten ibm")
+        print(setup_ibm())
     elif a.aktion == "auftraege":
         jobs = [j.public() for j in svc.store.list(20)]
         if a.json:
@@ -233,7 +258,7 @@ def main(argv=None):
     no.add_argument("--name")
     no.set_defaults(fn=cmd_node)
     qu = sub.add_parser("quantum")
-    qu.add_argument("aktion", choices=["status", "einstellungen", "auftraege", "geraete", "freigeben", "abbrechen"])
+    qu.add_argument("aktion", choices=["status", "einstellungen", "einrichten", "auftraege", "geraete", "freigeben", "abbrechen"])
     qu.add_argument("ziel", nargs="?")
     qu.add_argument("--live", action="store_true", help="Verbindung wirklich prüfen (nur Geräteliste, kostenlos)")
     qu.add_argument("--json", action="store_true", help="Rohdaten als JSON")

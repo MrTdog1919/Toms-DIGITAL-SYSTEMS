@@ -40,7 +40,7 @@ if not exist ".venv\Scripts\python.exe" (
 set "VPY=.venv\Scripts\python.exe"
 
 rem 3. Pakete in .venv installieren (numpy + psutil, zusammen ca. 20 MB)
-"%VPY%" -m pip install --disable-pip-version-check -q numpy psutil
+"%VPY%" -m pip install --disable-pip-version-check -q numpy psutil keyring
 if errorlevel 1 (
   echo FEHLER: Installation von numpy/psutil fehlgeschlagen. Internet pruefen.
   goto :ende
