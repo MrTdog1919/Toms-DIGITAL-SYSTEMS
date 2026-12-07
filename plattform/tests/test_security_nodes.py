@@ -154,5 +154,18 @@ class TestBadRequests(TestApiAuth):
         c.close()
 
 
+class TestLoad(TestApiAuth):
+    def test_parallel_requests_no_crash_and_rate_limit(self):
+        from concurrent.futures import ThreadPoolExecutor
+        body = {"vorlage": "ghz", "qubits": 3, "shots": 200}
+        with ThreadPoolExecutor(12) as ex:
+            codes = list(ex.map(lambda i: self.req("/api/research" if i % 3 == 0 else "/api/status",
+                                                   body if i % 3 == 0 else None)[0], range(36)))
+        self.assertTrue(set(codes) <= {200, 429, 503}, codes)
+        self.assertIn(200, codes)
+        self.assertIn(429, codes)                       # 12 Rechenaufträge > Limit 10/min
+        self.assertEqual(self.req("/api/status")[0], 200)  # Server lebt noch
+
+
 if __name__ == "__main__":
     unittest.main()

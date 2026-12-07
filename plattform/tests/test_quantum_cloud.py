@@ -173,7 +173,20 @@ class TestAdapters(Base):
         self.assertIn("b = measure q;", q)
         self.assertEqual(braket_counts_to_centpilot({"100": 7}), {"001": 7})
 
+    def test_braket_price_file_age(self):
+        from datetime import date
+        from centpilot_platform.cloud.braket import load_prices
+        self.assertTrue(load_prices(today=date(2026, 12, 8))["gueltig"])
+        self.assertFalse(load_prices(today=date(2027, 6, 1))["gueltig"])      # zu alt → unbekannt
+        self.assertFalse(load_prices(Path(self.tmp.name) / "fehlt.json")["gueltig"])
+
     def test_braket_cost(self):
+        from datetime import date
+        from centpilot_platform.cloud import braket
+        real = braket.load_prices
+        patch = mock.patch.object(braket, "load_prices", lambda: real(today=date(2026, 12, 8)))
+        patch.start()
+        self.addCleanup(patch.stop)
         qpu = DeviceInfo("braket", "arn:x", "Garnet", "QPU")
         p = AmazonBraketProvider(QuantumSettings.load())
         self.assertIsNone(p.estimate_cost(self.bell, 1000, qpu).amount)            # kein Kurs → unbekannt
@@ -327,6 +340,16 @@ class TestHardening(Base):
         else:
             self.assertNotEqual(j.device, "qiskit-aer-gpu")
             self.assertIn("Keine GPU", j.reason)
+
+
+class TestCliTable(Base):
+    def test_status_table_shows_brake_and_verification(self):
+        from centpilot_platform.__main__ import status_table
+        svc = self.service()
+        t = status_table(svc.providers_status(), svc.usage())
+        self.assertIn("Cloud aus", t)
+        self.assertIn("Echte Hardware aus", t)
+        self.assertIn("Testanbieter", t)
 
 
 if __name__ == "__main__":

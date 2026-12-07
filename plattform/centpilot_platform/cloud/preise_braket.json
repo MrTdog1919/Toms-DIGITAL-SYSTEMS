@@ -1,0 +1,16 @@
+{
+  "quelle": "https://aws.amazon.com/braket/pricing/",
+  "abgerufen": "2026-12-07",
+  "waehrung": "USD",
+  "pro_auftrag": 0.30,
+  "pro_shot": {
+    "ibex-q1": 0.02350,
+    "forte": 0.08000,
+    "forte-1": 0.08000,
+    "emerald": 0.00160,
+    "garnet": 0.00145,
+    "aquila": 0.01000,
+    "cepheus": 0.000425,
+    "cepheus-1-108q": 0.000425
+  }
+}

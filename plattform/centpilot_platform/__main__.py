@@ -129,16 +129,43 @@ def cmd_schluessel(a):
         raise SystemExit("Schlüsselbund nicht verfügbar: pip install keyring – oder Umgebungsvariable CP_" + a.name.upper())
 
 
+def status_table(providers, usage) -> str:
+    e = usage["einstellungen"]
+    jn = lambda v: "AN" if v else "aus"  # noqa: E731
+    lines = [f"Kostenbremse: Cloud {jn(e['QUANTUM_CLOUD_ENABLED'])} · Echte Hardware {jn(e['QUANTUM_QPU_ENABLED'])} · "
+             f"Freigabe nötig {'ja' if e['QUANTUM_REQUIRE_APPROVAL'] else 'NEIN'} · Monatsbudget {usage['monatsbudget_eur']:.2f} € · "
+             f"bisher {usage['monat_ausgegeben_eur_geschaetzt']:.2f} € (geschätzt)", "",
+             f"{'Anbieter':<16}{'Paket':<7}{'Zugang':<8}{'Erreichbar':<12}Prüfstand / Hinweis"]
+    for p in providers:
+        reach = "-" if p["reachable"] is None else ("ja" if p["reachable"] else "NEIN")
+        lines.append(f"{p['titel']:<16}{'✓' if p['sdk_installed'] else '✗':<7}{'✓' if p['credentials'] else '✗':<8}{reach:<12}"
+                     f"{p['verification']} · {p['message']}")
+    return "\n".join(lines)
+
+
 def cmd_quantum(a):
     from .cloud import QuantumService
     svc = QuantumService()
     out = lambda o: print(json.dumps(o, ensure_ascii=False, indent=2))  # noqa: E731
     if a.aktion == "status":
-        out(svc.providers_status(live=a.live))
+        st = svc.providers_status(live=a.live)
+        if a.json:
+            out(st)
+        else:
+            print(status_table(st, svc.usage()))
     elif a.aktion == "einstellungen":
         out(svc.usage())
     elif a.aktion == "auftraege":
-        out([j.public() for j in svc.store.list(20)])
+        jobs = [j.public() for j in svc.store.list(20)]
+        if a.json:
+            out(jobs)
+        else:
+            from .cloud.labels import TITEL
+            for j in jobs:
+                print(f"{j['id']}  {j['status']:<17} {TITEL.get(j['label'], '-')[:34]:<34} {j['provider']}/{j['device'] or '-'}  {j['shots']} Shots"
+                      + (f"\n   ↳ {j['reason']}" if j['reason'] else ""))
+            if not jobs:
+                print("Noch keine Aufträge.")
     elif a.aktion == "geraete":
         out(svc.devices(a.ziel or ""))
     elif a.aktion == "abbrechen":
@@ -209,6 +236,7 @@ def main(argv=None):
     qu.add_argument("aktion", choices=["status", "einstellungen", "auftraege", "geraete", "freigeben", "abbrechen"])
     qu.add_argument("ziel", nargs="?")
     qu.add_argument("--live", action="store_true", help="Verbindung wirklich prüfen (nur Geräteliste, kostenlos)")
+    qu.add_argument("--json", action="store_true", help="Rohdaten als JSON")
     qu.set_defaults(fn=cmd_quantum)
     sk = sub.add_parser("schluessel")
     sk.add_argument("name")
