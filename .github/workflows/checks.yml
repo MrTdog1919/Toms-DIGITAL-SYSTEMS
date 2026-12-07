@@ -58,6 +58,7 @@ jobs:
           node tests/verschluesselung-test.js $U moneypilot.v1
           node tests/einstellungen-test.js $U moneypilot.v1
           node tests/pilot-test.js $U moneypilot.v1
+          node tests/hinweise-test.js $U moneypilot.v1
       - name: Entwickler-Version im Browser
         run: |
           python3 -m http.server 8000 >/dev/null 2>&1 &

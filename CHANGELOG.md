@@ -1,5 +1,10 @@
 # Änderungen
 
+## v0.18.0 (7.12.2026) – Proaktive Hinweise
+- Pilot meldet sich von selbst (aus Dev-Patch 60, in /dev/ seit 7.12.): Budget-Tempo, Topf-Prognose, Engpass in 30 Tagen, Sparziel in Gefahr (📈 Prognose) sowie ungewöhnliche Ausgabe und abgelaufener Sparziel-Termin (🔎 Auffällig)
+- Anzeige unter „Zu erledigen“ und im Pilot („Hinweise für dich“), neue Beispielfrage „Was sollte ich wissen?“
+- „Gesehen“ nur auf dem Gerät (`moneypilot.v1.hinweise`), nicht im Sync, nicht im Backup
+
 ## Dev (7.12.2026) – Proaktive Hinweise im Pilot (Dev-Patch 60, noch nicht live)
 - Pilot meldet sich von selbst, unter „Zu erledigen“ und oben im Pilot („Hinweise für dich“):
   - 📈 Prognose: Monatsbudget wird bei diesem Tempo überschritten (ab dem 5. Tag), Topf wird voraussichtlich gerissen (ab dem 7. Tag), Engpass in den nächsten 30 Tagen, Sparziel in Gefahr (nötige Rate vs. was zuletzt übrig blieb)
