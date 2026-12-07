@@ -12,6 +12,7 @@
 | 07.12.2026 | Masterprompt: KI arbeitet selbstständig, Grenzen wie oben. Projektdateien in `docs/projekt/`. |
 | 07.12.2026 | Proaktive Hinweise freigegeben: Live v0.18.0, Beta 1.12. Merges macht der Eigentümer auf GitHub. |
 | 07.12.2026 | „CentPilot AI & Quantum Platform“: volle Plattform gewählt. Umsetzung als lokales Python-Modul `plattform/` in Etappen, App bleibt unverändert, 0 €. |
+| 07.12.2026 | Quantum Core Cloud-First: Adapter IBM/Braket/Azure hinter gemeinsamer Schnittstelle, standardmäßig gesperrt (Budget 0 €, Freigabe nur am PC). Plan: `docs/quantum-core/`. |
 
 ## Offen (brauchen Freigabe des Eigentümers)
 | Thema | Warum | Wann |
@@ -21,4 +22,5 @@
 | Sprach-KI mit API-Schlüssel | Kosten pro Abfrage | wenn gewünscht |
 | Repo privat oder Lizenzdatei | Code heute öffentlich sichtbar; privat mit Pages kostet Geld | vor Verkauf |
 | Bestandsschutz-Modell für Tarife | Geschäftsmodell | vor Release |
+| Quanten-Cloud live prüfen (IBM Plan „open“ zuerst) | Konto + Zugangsschlüssel beim Anbieter | wenn gewünscht |
 | Server-Sperre und `MP_TOKEN` löschen | Änderung am Produktivserver | wenn alle Geräte aktuell sind |
