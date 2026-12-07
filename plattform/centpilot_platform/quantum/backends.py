@@ -139,6 +139,7 @@ def to_qiskit(circuit: Circuit):
 
 class QiskitAer(Backend):
     name, label, method, external = "qiskit-aer", "Qiskit Aer (Referenz, CPU)", "statevector", True
+    device = "CPU"
 
     def available(self):
         try:
@@ -152,7 +153,7 @@ class QiskitAer(Backend):
         from qiskit_aer import AerSimulator  # type: ignore
         qc = to_qiskit(circuit)
         qc.measure_all()
-        kw = {"method": "statevector", "device": "CPU"}
+        kw = {"method": "statevector", "device": self.device}
         if noise is not None and noise.is_noisy:
             from qiskit_aer.noise import NoiseModel as AerNoise, pauli_error, ReadoutError  # type: ignore
             nm = AerNoise()
@@ -173,7 +174,7 @@ class QiskitAer(Backend):
         sim = AerSimulator(**kw)  # Schaltung wird nicht umgebaut, damit das Rauschmodell 1:1 auf unsere Gatter passt
         res = sim.run(qc, shots=shots, seed_simulator=seed).result()
         counts = {k.replace(" ", ""): int(v) for k, v in res.get_counts().items()}
-        return counts, None, {"aer_method": "statevector"}
+        return counts, None, {"aer_method": "statevector", "geraet": self.device}
 
 
 class Qulacs(Backend):
@@ -232,7 +233,21 @@ class Qulacs(Backend):
         return sample_counts(probs, circuit.num_qubits, shots, rng), top_probabilities(probs, circuit.num_qubits), {}
 
 
-_REGISTRY: Dict[str, Backend] = {b.name: b for b in (OwnStateVector(), OwnDensity(), OwnStabilizer(), QiskitAer(), Qulacs())}
+class QiskitAerGPU(QiskitAer):
+    """Qiskit Aer auf der Grafikkarte (NVIDIA/CUDA). Offizielle GPU-Pakete gibt es nur für Linux x86_64
+    (unter Windows z. B. über WSL2). Wird nur angeboten, wenn Aer selbst eine GPU meldet – nie geraten."""
+    name, label = "qiskit-aer-gpu", "Qiskit Aer (GPU, CUDA)"
+    device = "GPU"
+
+    def available(self):
+        try:
+            from qiskit_aer import AerSimulator  # type: ignore
+            return "GPU" in AerSimulator().available_devices()
+        except Exception:
+            return False
+
+
+_REGISTRY: Dict[str, Backend] = {b.name: b for b in (OwnStateVector(), OwnDensity(), OwnStabilizer(), QiskitAer(), QiskitAerGPU(), Qulacs())}
 
 
 def get_backend(name: str) -> Backend:

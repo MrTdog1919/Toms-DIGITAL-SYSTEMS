@@ -30,11 +30,8 @@ PRIVACY = ("Die Schaltung (Gatter, Qubits, Shots) wird an den Anbieter übertrag
 
 
 def gpu_available() -> bool:
-    try:
-        from qiskit_aer import AerSimulator  # type: ignore
-        return "GPU" in AerSimulator().available_devices()
-    except Exception:  # noqa: BLE001
-        return False
+    from ..quantum.backends import QiskitAerGPU
+    return QiskitAerGPU().available()
 
 
 class QuantumService:
@@ -78,9 +75,12 @@ class QuantumService:
         except ResourceError as e:
             local_ok, local_why = False, str(e)
         if target == "local_gpu":
+            if gpu_available():
+                return {"ziel": "local_gpu", "art": labels.LOCAL_SIMULATION, "backend": "qiskit-aer-gpu",
+                        "begruendung": "Simulation auf der Grafikkarte (Qiskit Aer GPU)"}
             target = "local_simulation"
-            local_why = ("GPU-Simulation ist noch nicht eingebaut" + (" (GPU mit qiskit-aer erkannt)" if gpu_available() else
-                         " und keine GPU-fähige Qiskit-Aer-Installation gefunden") + " → Rechnung auf der CPU. " + local_why)
+            local_why = ("Keine GPU-Simulation verfügbar (Qiskit Aer meldet keine GPU; GPU-Pakete gibt es offiziell nur "
+                         "für Linux, unter Windows über WSL2) → Rechnung auf der CPU. " + local_why)
         if target in ("auto", "local_simulation"):
             if local_ok:
                 return {"ziel": "local_simulation", "art": labels.LOCAL_SIMULATION, "backend": backend, "begruendung": local_why}
@@ -115,7 +115,7 @@ class QuantumService:
                                  device=r.get("backend") or "", device_kind="SIMULATOR", circuit=circuit.to_dict(),
                                  shots=shots, estimated_cost_eur=0.0, cost_basis="lokal, keine Kosten",
                                  reason=r["begruendung"] if target not in ("auto", "local_simulation") else "")
-            return self._run_local(job, circuit, None)
+            return self._run_local(job, circuit, "qiskit-aer-gpu" if r["ziel"] == "local_gpu" else None)
         p = self.providers[r["ziel"]]
         if not device:
             raise ValueError("Für Cloud-Aufträge muss ein Gerät gewählt werden")
@@ -162,7 +162,8 @@ class QuantumService:
             job.provider_job_id = p.submit_job(circuit, job.shots, dev)
             job.status = SUBMITTED
         except Exception as e:  # noqa: BLE001
-            job.status, job.error = FAILED, f"{type(e).__name__}: {str(e)[:200]}"
+            from ..security.secrets import redact
+            job.status, job.error = FAILED, redact(f"{type(e).__name__}: {str(e)[:200]}")
 
     def approve(self, job_id: str, max_eur: float, by: str = "Tom (am PC)") -> QuantumJob:
         """Nur über die Befehlszeile am PC. Prüft die Kostenbremse erneut mit aktuellem Stand."""

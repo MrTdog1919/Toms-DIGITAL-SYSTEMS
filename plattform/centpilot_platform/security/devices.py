@@ -46,8 +46,13 @@ class DeviceRegistry:
         self.path = Path(path) if path else data_dir() / "geraete.json"
         self.devices: Dict[str, Device] = {}
         if self.path.exists():
-            for d in json.loads(self.path.read_text(encoding="utf-8")):
-                self.devices[d["id"]] = Device(**d)
+            try:
+                for d in json.loads(self.path.read_text(encoding="utf-8")):
+                    self.devices[d["id"]] = Device(**d)
+            except (ValueError, KeyError, TypeError):
+                # Beschädigt: beiseitelegen. Folge: alle Geräte-Schlüssel ungültig (sicherer Zustand), neu koppeln.
+                self.devices = {}
+                self.path.replace(self.path.with_name(f"geraete.defekt-{int(time.time())}.json"))
         self._cache: Dict[str, str] = {}  # Token-Prüfungen beschleunigen (nur im Speicher)
 
     def _save(self):

@@ -141,5 +141,18 @@ class TestApiAuth(Tmp):
         self.assertTrue(any(t["von"] not in ("lokal", "lokal (übernommen)") for t in d["teile"]), d["teile"])
 
 
+
+class TestBadRequests(TestApiAuth):
+    def test_negative_content_length(self):
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.putrequest("POST", "/api/ask")
+        c.putheader("Content-Type", "application/json")
+        c.putheader("Content-Length", "-1")
+        c.endheaders()
+        self.assertEqual(c.getresponse().status, 400)
+        c.close()
+
+
 if __name__ == "__main__":
     unittest.main()

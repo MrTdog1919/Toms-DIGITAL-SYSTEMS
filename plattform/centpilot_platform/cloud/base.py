@@ -135,7 +135,8 @@ class QuantumProvider:
                 self.list_devices()
                 st.reachable, st.message = True, "Verbindung ok (nur Geräteliste gelesen, kostenlos)."
             except Exception as e:  # noqa: BLE001
-                st.reachable, st.message = False, f"Nicht erreichbar: {type(e).__name__}: {str(e)[:160]}"
+                from ..security.secrets import redact
+                st.reachable, st.message = False, redact(f"Nicht erreichbar: {type(e).__name__}: {str(e)[:160]}")
         else:
             st.message = "Bereit zur Prüfung (keine Verbindung aufgebaut)."
         return st

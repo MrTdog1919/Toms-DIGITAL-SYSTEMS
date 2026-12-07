@@ -82,7 +82,12 @@ class JobStore:
         self.lock = threading.Lock()
         self.jobs: Dict[str, QuantumJob] = {}
         if self.path.exists():
-            data = migrate(json.loads(self.path.read_text(encoding="utf-8")))
+            try:
+                data = migrate(json.loads(self.path.read_text(encoding="utf-8")))
+            except (ValueError, KeyError, TypeError):
+                # Beschädigte Datei nicht löschen, sondern beiseitelegen und leer weitermachen
+                self.path.replace(self.path.with_name(f"jobs.defekt-{int(time.time())}.json"))
+                data = {"jobs": []}
             known = set(QuantumJob.__dataclass_fields__)
             for j in data.get("jobs", []):
                 self.jobs[j["id"]] = QuantumJob(**{k: v for k, v in j.items() if k in known})

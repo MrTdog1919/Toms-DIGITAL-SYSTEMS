@@ -80,7 +80,7 @@ Migrationen (`MIGRATIONS`). Kein Server-Datenbankschema nötig, solange der Core
 
 1. **Kein Adapter ist live verifiziert** – dafür braucht es Zugangsdaten von Tom und dessen Freigabe.
 2. Laufzeit-Preise (IBM-Bezahlplan, Braket-Simulatoren) sind vorab nicht sicher schätzbar → bleiben blockiert.
-3. GPU-Simulation ist noch nicht eingebaut; Anfragen an `local_gpu` laufen ehrlich gekennzeichnet auf der CPU.
+3. GPU-Simulation: Backend vorhanden, aber unter Windows ohne WSL2 nicht nutzbar (GPU-Pakete von Qiskit Aer nur für Linux). Ohne gemeldete GPU läuft `local_gpu` gekennzeichnet auf der CPU.
 4. Qiskit Aer stürzt ab, wenn es nacheinander in verschiedenen kurzlebigen Threads läuft → die Schnittstelle rechnet
    deshalb in einem einzigen dauerhaften Rechen-Thread.
 5. Quantum Control Center (Oberfläche) zeigt die neuen Cloud-Daten noch nicht an.

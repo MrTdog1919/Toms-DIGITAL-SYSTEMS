@@ -425,7 +425,13 @@ def _handler(api: Api, hosts: set):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 self._send(415, {"ok": False, "fehler": "Nur application/json"})
                 return
-            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = -1
+            if n < 0:
+                self._send(400, {"ok": False, "fehler": "Ungültige Länge"})
+                return
             if n > MAX_BODY:
                 self._send(413, {"ok": False, "fehler": "Anfrage zu groß"})
                 return

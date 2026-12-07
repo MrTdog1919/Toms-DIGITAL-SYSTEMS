@@ -102,11 +102,6 @@ class TestService(Base):
         self.assertEqual(sum(j.result["counts"].values()), 200)
         self.assertEqual(j.estimated_cost_eur, 0.0)
 
-    def test_gpu_request_is_honest(self):
-        j = self.service().create_job(self.bell, 100, "test", target="local_gpu")
-        self.assertEqual(j.target, "local_simulation")
-        self.assertIn("GPU", j.reason)
-
     def test_cloud_blocked_by_default(self):
         j = self.service().create_job(self.bell, 100, "test", target="mock", device="mock-sim")
         self.assertEqual(j.status, "BLOCKED")
@@ -294,6 +289,44 @@ class TestQuantumApi(Base):
         with self.assertRaises(urllib.error.HTTPError) as cm:
             urllib.request.urlopen(r, timeout=10)
         self.assertEqual(cm.exception.code, 415)
+
+
+
+class TestHardening(Base):
+    def test_corrupt_job_file_is_set_aside_not_deleted(self):
+        from centpilot_platform.cloud.settings import quantum_dir
+        f = quantum_dir() / "jobs.json"
+        f.write_text("{kaputt", encoding="utf-8")
+        s = JobStore()
+        self.assertEqual(s.list(), [])
+        self.assertTrue(list(quantum_dir().glob("jobs.defekt-*.json")))
+
+    def test_corrupt_device_file_locks_all_tokens(self):
+        from centpilot_platform.security import DeviceRegistry
+        reg = DeviceRegistry()
+        tok = reg.add("Handy", "steuerung")
+        reg.path.write_text("[{", encoding="utf-8")
+        self.assertIsNone(DeviceRegistry().verify(tok))
+
+    def test_redact(self):
+        from centpilot_platform.security.secrets import redact
+        os.environ["CP_IBM_QUANTUM_TOKEN"] = "geheimer-test-wert-123"
+        txt = redact("Fehler bei token=abc123 mit geheimer-test-wert-123 und cp_1234abcd_" + "x" * 30
+                     + " SharedAccessKey=zzz;")
+        self.assertNotIn("geheimer-test-wert-123", txt)
+        self.assertNotIn("abc123", txt)
+        self.assertNotIn("x" * 30, txt)
+        self.assertNotIn("zzz", txt)
+
+    def test_gpu_never_claimed_without_gpu(self):
+        from centpilot_platform.quantum.backends import QiskitAerGPU
+        svc = self.service()
+        j = svc.create_job(self.bell, 50, "t", target="local_gpu")
+        if QiskitAerGPU().available():
+            self.assertEqual(j.device, "qiskit-aer-gpu")
+        else:
+            self.assertNotEqual(j.device, "qiskit-aer-gpu")
+            self.assertIn("Keine GPU", j.reason)
 
 
 if __name__ == "__main__":

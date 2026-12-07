@@ -35,3 +35,19 @@ def set_secret(name: str, value: str) -> bool:
         return True
     except Exception:
         return False
+
+
+KNOWN_SECRETS = ("IBM_QUANTUM_TOKEN", "AZURE_QUANTUM_CONNECTION")
+
+
+def redact(text: str) -> str:
+    """Entfernt bekannte Geheimnisse und typische Schlüsselmuster aus Texten, bevor sie angezeigt oder protokolliert werden."""
+    out = str(text)
+    for name in KNOWN_SECRETS:
+        v = get_secret(name)
+        if v and len(v) >= 6:
+            out = out.replace(v, "***")
+    import re
+    out = re.sub(r"(?i)(token|apikey|api_key|accountkey|sharedaccesskey|secret|password)=([^;&\s]+)", r"\1=***", out)
+    out = re.sub(r"\bcp_[0-9a-f]{8}_[A-Za-z0-9_-]{20,}", "cp_***", out)
+    return out

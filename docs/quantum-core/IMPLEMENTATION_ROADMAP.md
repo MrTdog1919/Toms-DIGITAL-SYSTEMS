@@ -13,11 +13,11 @@ Zweigen (in dieser Umgebung nicht verfügbar – Aufgaben unten sind so geschnit
 | 5 | Azure-Quantum-Adapter | ✓ implementiert, Namen geprüft, **nicht live verifiziert** | Tom: Azure-Workspace |
 | 6 | Endpunkte `/api/quantum/*`, Freigabe nur am PC | ✓ erledigt | – |
 | 7 | Live-Verifikation, nur kostenlose Wege: IBM Plan „open“ (Geräteliste, dann 1 kleiner Auftrag), Braket nur Geräteliste | offen | **ja**, je Anbieter |
-| 8 | Quantum Control Center im Research Lab: Anbieter-Status, Kostenbremse, Auftragsliste mit Kennzeichnung, Vorschau vor Freigabe | offen | – |
+| 8 | Quantum Control Center im Research Lab: Anbieter-Status, Kostenbremse, Auftragsliste mit Kennzeichnung, Abbrechen (Dev-Patch 85) | ✓ erledigt | – |
 | 9 | Mobile Steuerung: Aufträge anlegen/ansehen/abbrechen über Geräte-Schlüssel (Rolle steuerung); Freigabe weiterhin nur am PC, später optional mit zweitem Faktor | teilweise (Schnittstelle da) | – |
-| 10 | GPU-Simulation (Qiskit Aer GPU) ehrlich messen | offen | – |
+| 10 | GPU-Simulation: Backend `qiskit-aer-gpu` eingebaut, wird nur genutzt, wenn Aer eine GPU meldet. Unter Windows nur über WSL2 + CUDA 12 möglich (offizielle GPU-Pakete nur Linux). Erwarteter Gewinn mit 6 GB Grafikspeicher: ca. +2 Qubits (28 statt ~26), Tempo ungemessen | teilweise | – (Einrichtung auf dem PC) |
 | 11 | Monetarisierung: Tarif-Grenzen (Entwurf in `security/usage.py`) an Produkt-Lizenzen anbinden | offen, erst zum Release | **ja** (Preise) |
-| 12 | Härtung: Sicherheitsprüfung, Last-/Fehlertests, Dokumentation für Nutzer | offen | – |
+| 12 | Härtung: ungültige Längen abgewiesen, beschädigte Dateien werden beiseitegelegt (nie gelöscht), Geheimnisse in Fehlermeldungen geschwärzt; offen: Lasttests, Nutzer-Doku | teilweise | – |
 
 ## Nächster Schritt (genau einer)
 **Phase 7, IBM:** Tom legt ein kostenloses IBM-Quantum-Konto an, speichert den Schlüssel mit
