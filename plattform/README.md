@@ -26,18 +26,21 @@ Dieses Modul läuft lokal auf dem Entwicklungsrechner (Windows 11, CPU als Stand
 
 Qubit-Reihenfolge wie Qiskit: Qubit 0 ist das rechte Bit im Ergebnis (`"001"` = Qubit 0 ist 1).
 
-**GPU (GTX 1080):** wird nur erkannt. Aktiv erst nach `gpu-test` mit Ergebnis „ok“. Keine CUDA-Pflicht.
+**GPU (z. B. GTX 1060/1080):** wird nur erkannt. Aktiv erst nach `gpu-test` mit Ergebnis „ok“. Keine CUDA-Pflicht.
 **Überlastschutz:** Eine Simulation darf höchstens 50 % des freien RAM nutzen. Bei 10 GB frei: Zustandsvektor bis 26 Qubits, Dichtematrix bis 12.
 
 ## Einrichten unter Windows (einmalig, kostenlos)
-1. Python 3.11 oder neuer von python.org installieren (Haken bei „Add to PATH“).
-2. Im Ordner `plattform` eine Eingabeaufforderung öffnen:
-   ```
-   py -m venv .venv
-   .venv\Scripts\activate
-   pip install numpy psutil
-   ```
-3. Optional für Vergleiche: `pip install qiskit qiskit-aer qulacs`
+1. Python 3.11 oder neuer von python.org installieren (Haken bei „Add python.exe to PATH“).
+2. Im Ordner `plattform` **`einrichten.bat` doppelklicken.** Das Skript findet Python, legt `.venv` an,
+   installiert numpy + psutil (nur in `.venv`), zeigt `info` und lässt die Tests laufen. Kein „activate“ nötig,
+   keine Systemeinstellung wird geändert.
+3. Danach starten mit `plattform.bat info`, `plattform.bat demo` oder `plattform.bat optimize-demo`.
+4. Optional für Vergleiche: `.venv\Scripts\python.exe -m pip install qiskit qiskit-aer qulacs`
+
+Häufige Stolpersteine:
+- **ZIP doppelt entpackt:** Der richtige Ordner ist der, in dem `einrichten.bat` und `centpilot_platform` liegen.
+- **PowerShell meldet „Ausführung von Skripts ist deaktiviert“** bei `activate`: Das Skript umgeht das, ohne die Richtlinie zu ändern.
+- **`python` öffnet den Microsoft Store:** Dann `py` verwenden (macht `einrichten.bat` automatisch).
 
 ## Benutzen
 ```
