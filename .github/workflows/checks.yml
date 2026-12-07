@@ -29,6 +29,7 @@ jobs:
         run: |
           node tests/pilot-test.js
           node tests/hinweise-test.js
+          node tests/planer-test.js
       - name: Lizenz Free/Plus/Lifetime (Rechenkern, Stripe nachgebildet)
         run: |
           node tests/billing-test.js
