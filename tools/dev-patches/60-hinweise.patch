@@ -1,0 +1,147 @@
+diff --git a/app.js b/app.js
+index 9384a0e..0fc8005 100644
+--- a/app.js
++++ b/app.js
+@@ -570,8 +570,14 @@ function verdictHtml() {
+   return `<div class="verdict ja"><b>Ja</b>Danach bleiben dir ${fm0(v.dailyAfter)} pro Tag.</div>
+     <div class="acts"><button type="button" class="btn" data-act="bought">Gekauft – eintragen</button></div>`;
+ }
++// Proaktive Hinweise (Pilot): „gesehen“ gilt je Gerät, eigener Speicher-Eintrag, nicht im Sync
++const HW_KEY = KEY + '.hinweise';
++function hwSeen() { try { return new Set(JSON.parse(localStorage.getItem(HW_KEY) || '[]')); } catch (e) { return new Set(); } }
++function hwMark(id) { const s = [...hwSeen(), id].slice(-200); try { localStorage.setItem(HW_KEY, JSON.stringify(s)); } catch (e) { } }
++function hinweise() { try { return MP.insights(S, C, hwSeen()); } catch (e) { console.error(e); return []; } }
+ function todoList() {
+   const out = [];
++  hinweise().forEach(h => out.push({ lvl: h.lvl, t: (h.art === 'Prognose' ? '📈 ' : '🔎 ') + h.t, s: `${h.s} · ${h.art}`, href: h.href, act: 'hwOk', arg: h.id + '|' + h.href }));
+   C.overdue.forEach(i => out.push({ lvl: 'bad', t: `${i.name}: Abbuchung fehlt`, s: `Fällig am ${dDE(i.date)} · ${fm(i.amount)}. Kontoauszug importieren oder prüfen.`, href: '#import' }));
+   C.incomeLate.forEach(i => out.push({ lvl: 'warn', t: `${i.name}: noch nicht da?`, s: `Erwartet am ${dDE(i.date)} · ${fm(i.amount)}. Sobald es auf dem Konto ist, eintragen oder Bankabruf abwarten.`, act: 'incBook', arg: i.name }));
+   if (C.daysSinceTx >= 7) out.push({ lvl: 'warn', t: 'Kontoauszug importieren', s: C.lastTx ? `Letzter Umsatz vor ${C.daysSinceTx} Tagen` : 'Noch keine Umsätze', href: '#import' });
+@@ -1009,7 +1015,7 @@ function wRow(it, big) {
+ // Die Absichten (Ausgaben, Leistbarkeit, Tagesbudget, Abbuchungen, Abos, Schulden, Ziele, Vergleich) stecken in core.js (MP.pilot).
+ // Bankumsätze werden nur zum Rechnen gelesen, nie gespeichert oder verschickt. Gemerkt werden nur die letzten 3 Fragen (auf dem Gerät).
+ const PKEY = KEY + '.pilot';
+-const P_EX = ['Wie viel darf ich heute ausgeben?', 'Was wird diese Woche abgebucht?', 'Kann ich mir 80 € leisten?', 'Welche Abos habe ich?'];
++const P_EX = ['Wie viel darf ich heute ausgeben?', 'Was sollte ich wissen?', 'Was wird diese Woche abgebucht?', 'Kann ich mir 80 € leisten?']; // 4 Beispiele (bewusst wenige); Abos stehen unter Fixkosten
+ function pilotLast() { try { const x = JSON.parse(localStorage.getItem(PKEY) || '{}'); return Array.isArray(x.last) ? x.last.slice(0, 3) : []; } catch (e) { return []; } }
+ function pilotRemember(q) {
+   q = String(q || '').trim().slice(0, 120); if (!q) return;
+@@ -1019,7 +1025,7 @@ const pilotDb = () => (typeof window !== 'undefined' && window.CP_WISSEN && Arra
+ function pilotExtra() {
+   return wItems().filter(it => it.src !== 'Notiz').map(it => ({ src: it.src, icon: it.icon, title: it.title, text: it.text, hay: it.hay, link: it.href ? { href: it.href } : {} }));
+ }
+-function pilotAsk(q) { return MP.pilot.ask(q, { state: S, c: C, notes: W.notes, extra: pilotExtra(), db: pilotDb() }); }
++function pilotAsk(q) { return MP.pilot.ask(q, { state: S, c: C, notes: W.notes, extra: pilotExtra(), db: pilotDb(), seen: hwSeen() }); }
+ const pRowHtml = (icon, label, sub, l) => {
+   const inner = `<span class="pi" aria-hidden="true">${esc(icon || '›')}</span><span class="main"><span class="t">${esc(label)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span><span aria-hidden="true">›</span>`;
+   if (l && l.href) return `<a class="li plink" href="${esc(l.href)}">${inner}</a>`;
+@@ -1031,7 +1037,8 @@ function pilotOut() {
+   if (!q) {
+     const last = pilotLast(), notes = W.notes.slice().sort((a, b) => (b.mt || 0) - (a.mt || 0));
+     const arts = ((pilotDb() || {}).artikel || []).filter(a => a && a.id && a.titel);
+-    return `${last.length ? `<h2>Zuletzt gefragt</h2><div class="pchips">${last.map(x => `<button type="button" class="pchip sec" data-act="pAsk" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
++    const hs = hinweise();
++    return `${hs.length ? `<h2>Hinweise für dich</h2><div class="list" id="pHinweise">${hs.slice(0, 4).map(h => pRowHtml(h.art === 'Prognose' ? '📈' : '🔎', h.t, `${h.s} · ${h.art}`, { act: 'hwOk', arg: h.id + '|' + h.href })).join('')}</div>` : ''}${last.length ? `<h2>Zuletzt gefragt</h2><div class="pchips">${last.map(x => `<button type="button" class="pchip sec" data-act="pAsk" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+     <h2>Deine Notizen</h2><div class="list" id="wissenList">${notes.length ? notes.map(n => wRow({ src: 'Notiz', icon: '📝', title: n.title, text: n.text, act: n.id })).join('') : '<div class="empty">Noch keine Notizen. Leg z. B. „Vermieter-Kontakt“ oder „Kündigungsfristen“ an.</div>'}</div>
+     <div class="acts"><button class="btn" data-act="wNew">+ Notiz</button><label class="btn sec" style="text-align:center">Textdatei laden<input type="file" id="wFile" accept=".txt,.md,text/plain,text/markdown" hidden></label></div>
+     <details class="card pfaq"><summary><b>Häufige Fragen</b></summary><div class="list" style="margin-top:10px">${HELP.map(h => `<details class="faq"><summary>${esc(h[0])}</summary><p>${esc(h[1])}${h[2] ? ` <a href="${h[2]}">Hinführen ›</a>` : ''}</p></details>`).join('')}</div>
+@@ -1740,6 +1747,7 @@ function bind(v, sub) {
+       if (!S.settings.startDate) { const minD = ui.impFresh.reduce((m, t) => t.date < m ? t.date : m, C.now); S.settings.startDate = MP.monthStart(minD); }
+       ui.imp = null; nav('#heute'); refresh(); toast(`${n} Umsätze übernommen ✓`);
+     }
++    if (a === 'hwOk') { const i = arg.lastIndexOf('|'), id = arg.slice(0, i), to = arg.slice(i + 1); if (id.startsWith('ug:')) hwMark(id); if (el.tagName !== 'A') { if (to && location.hash !== to) location.hash = to; else route(); } return; } // ungewöhnliche Ausgabe: einmal angetippt = gesehen
+     if (a === 'pAsk') { ui.pq = arg; pilotRemember(arg); const q = $('#pilotQ'); if (q) q.value = arg; pilotRender(); window.scrollTo(0, 0); return; }
+     if (a === 'pArt') { pilotArt(arg); return; }
+     if (a === 'pKuend') { kuendSheet(+arg); return; }
+diff --git a/core.js b/core.js
+index d428b2b..84c380a 100644
+--- a/core.js
++++ b/core.js
+@@ -727,7 +727,68 @@ const MP = (() => {
+     } catch (e) { throw new Error('Daten lassen sich nicht entschlüsseln. Stimmt das Sync-Passwort?'); }
+   }
+ 
+-  return { kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
++  // ---------- Proaktive Hinweise (Pilot meldet sich von selbst) ----------
++  // Nur aus vorhandenen Daten: Umsätze, Töpfe, Sparziele, Ausblick. Keine erfundenen Werte.
++  // art: 'Prognose' (Hochrechnung, kann sich ändern) oder 'Auffällig' (Berechnung aus deinen Umsätzen).
++  // seen: Set mit IDs, die du schon als „gesehen“ markiert hast (je Gerät).
++  function insights(state, c, seen) {
++    c = c || compute(state); seen = seen || new Set();
++    const out = [], now = c.now, [ny, nm, nd] = parts(now), dim = daysInMonth(ny, nm);
++    const eur = x => Math.round(x).toLocaleString('de-DE') + ' €';
++    const dS = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
++    const add = h => { if (!seen.has(h.id)) out.push(h); };
++    const M = c.M || {};
++    // 1) Monatsbudget: Tempo der Alltagsausgaben hochrechnen (ab dem 5. Tag, sonst zu wenig Daten)
++    if (nd >= 5 && nd < dim && c.rest >= 0 && M.variable > 0) {
++      const free = Math.max(0, c.rest) + M.variable, proj = M.variable / nd * dim, over = proj - free;
++      if (over >= Math.max(20, 0.05 * free)) add({ id: 'tempo:' + c.cur, lvl: 'warn', art: 'Prognose', t: `Monatsbudget: bei diesem Tempo fehlen ca. ${eur(over)}`,
++        s: `Bisher ${eur(M.variable)} in ${nd} Tagen ausgegeben. Hochgerechnet ${eur(proj)}, frei sind ${eur(free)}. Ab heute ${eur(c.daily)} pro Tag passt.`, href: '#heute' });
++    }
++    // 2) Töpfe: wird ein Limit voraussichtlich gerissen? (ab dem 7. Tag, nur noch nicht überzogene)
++    if (nd >= 7 && nd < dim) (c.pots || []).forEach(p => {
++      if (p.share >= 1 || !(p.spent > 0)) return;
++      const proj = p.spent / nd * dim, over = proj - p.limit;
++      if (over >= Math.max(10, 0.1 * p.limit)) add({ id: 'topf:' + c.cur + ':' + p.name, lvl: 'warn', art: 'Prognose', t: `Topf ${p.name}: wird voraussichtlich um ${eur(over)} überschritten`,
++        s: `${eur(p.spent)} von ${eur(p.limit)} nach ${nd} Tagen. Noch ${eur(p.limit - p.spent)} übrig.`, href: '#umsaetze' });
++    });
++    // 3) Ungewöhnliche Ausgabe: letzte 14 Tage, deutlich mehr als sonst beim Händler bzw. in der Kategorie (letzte 180 Tage)
++    const med = a => { const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
++    const from = addDays(now, -14), hist = addDays(now, -180);
++    const exp = (c.tx || []).filter(t => !t.transfer && !t.ref && t.amount < 0 && t.date <= now && t.date >= hist);
++    const odd = [];
++    exp.filter(t => t.date >= from && -t.amount >= 50).forEach(t => {
++      const amt = -t.amount, k = payeeKey(t), before = exp.filter(x => x !== t && x.date < t.date);
++      const same = k ? before.filter(x => payeeKey(x) === k).map(x => -x.amount) : [];
++      if (same.length >= 3) { const m = med(same); if (amt > 2.5 * m && amt - m >= 30) odd.push({ t, why: `sonst bei ${t.payee || 'diesem Händler'} ca. ${eur(m)}` }); return; }
++      if (t.cat && t.cat !== 'Unkategorisiert') {
++        const cat = before.filter(x => x.cat === t.cat).map(x => -x.amount);
++        if (cat.length >= 5) { const m = med(cat); if (amt > 3 * m && amt >= 100) odd.push({ t, why: `sonst in ${t.cat} ca. ${eur(m)} pro Einkauf` }); }
++      }
++    });
++    odd.sort((a, b) => a.t.date < b.t.date ? 1 : -1).slice(0, 3).forEach(({ t, why }) => add({ id: 'ug:' + (t.id || dupKey(t)), lvl: 'warn', art: 'Auffällig',
++      t: `Ungewöhnliche Ausgabe: ${t.payee || t.cat || 'Umsatz'} ${eur(-t.amount)}`, s: `Am ${dS(t.date)}, ${why}. Stimmt das so?`, href: '#umsaetze', ack: true }));
++    // 4) Engpass in den nächsten 30 Tagen (aus dem Ausblick)
++    const f = c.forecast;
++    if (f && f.low && f.low.date > now && f.low.bal < c.buffer) add({ id: 'eng:' + f.low.date, lvl: f.low.bal < 0 ? 'bad' : 'warn', art: 'Prognose',
++      t: f.low.bal < 0 ? `Engpass: am ${dS(f.low.date)} voraussichtlich ${eur(f.low.bal)}` : `Es wird knapp: am ${dS(f.low.date)} nur ca. ${eur(f.low.bal)}`,
++      s: `Aus Ausblick: geplante Abbuchungen, Einnahmen und ${eur(f.perDay)} Alltag pro Tag.`, href: '#ausblick' });
++    // 5) Sparziele: reicht das, was zuletzt übrig blieb? (Schnitt der letzten bis zu 3 abgeschlossenen Monate)
++    const done = (c.months || []).slice(0, -1).slice(-3);
++    if (done.length) {
++      const avg = done.reduce((a, m) => a + m.inc - m.exp, 0) / done.length;
++      (state.goals || []).forEach(g => {
++        const left = Math.max(0, (+g.target || 0) - (+g.saved || 0));
++        if (!g.name || !(left > 0) || !g.due) return;
++        if (g.due < now) { add({ id: 'ziel:' + g.name + ':' + g.due, lvl: 'warn', art: 'Auffällig', t: `Sparziel ${g.name}: Termin vorbei`, s: `Noch ${eur(left)} offen. Neuen Termin oder Betrag festlegen?`, href: '#mehr/goals' }); return; }
++        const months = Math.max(1, (+g.due.slice(0, 4) - ny) * 12 + (+g.due.slice(5, 7) - nm)), per = left / months;
++        if (avg < per) add({ id: 'ziel:' + g.name + ':' + c.cur, lvl: 'warn', art: 'Prognose', t: `Sparziel ${g.name}: in Gefahr`,
++          s: `Nötig ca. ${eur(per)} pro Monat bis ${dS(g.due)}${g.due.slice(0, 4)}. Zuletzt blieben im Schnitt ${eur(avg)} übrig.`, href: '#mehr/goals' });
++      });
++    }
++    return out;
++  }
++
++  return { insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+ })();
+ // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
+ // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
+@@ -980,6 +1041,17 @@ MP.pilot = (() => {
+     const explain = !A && !ent && has(Q, ['was bedeutet', 'was heisst', 'was ist ein', 'was ist eine', 'was ist der', 'was ist die', 'was ist das', 'erklaer', 'wie funktioniert', 'wie geht', 'wie mache', 'wie kann ich', 'wie lege', 'wo finde', 'tipps', 'tipp', 'hilfe bei', 'was tun']);
+     if (explain && know(q, ctx, items).length) return knowledge();
+ 
++    // 1c) Proaktive Hinweise: „Was sollte ich wissen?“, „Gibt es Warnungen?“
++    if (has(Q, ['hinweise', 'hinweis', 'warnung', 'warnungen', 'auffaellig', 'ungewoehnlich', 'prognose', 'was sollte ich wissen', 'worauf achten', 'gibt es probleme', 'engpass'])) {
++      R.intent = 'hinweise';
++      const hs = MP.insights(state, c, ctx.seen);
++      if (!hs.length) { R.title = 'Gerade nichts Auffälliges.'; R.text = 'Budget-Tempo, Töpfe, ungewöhnliche Ausgaben, Ausblick und Sparziele sehen ruhig aus.'; R.tone = 'ok'; return done('budget'); }
++      R.big = String(hs.length); R.bigLabel = hs.length === 1 ? 'Hinweis' : 'Hinweise'; R.tone = hs.some(h => h.lvl === 'bad') ? 'bad' : 'warn';
++      R.title = hs[0].t + '.'; R.text = hs[0].s + ` (${hs[0].art})`;
++      hs.slice(0, 4).forEach(h => L(h.t, { href: h.href, icon: h.art === 'Prognose' ? '📈' : '🔎' }));
++      return done('budget');
++    }
++
+     // 2) Leistbarkeit: „Kann ich mir 80 € leisten?“
+     if (has(Q, ['leisten', 'leistbar', 'bezahlbar', 'kaufen', 'kauf', 'reicht']) || Q.str.includes(' kann ich mir ') || (A && has(Q, ['drin', 'ausgeben']) && !has(Q, SPENDW))) {
+       R.intent = 'leisten';

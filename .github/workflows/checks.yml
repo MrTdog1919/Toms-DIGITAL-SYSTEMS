@@ -26,7 +26,9 @@ jobs:
       - name: Erkennung Abos & Fixkosten (Dev, Rechenkern)
         run: node tests/erkennung-test.js
       - name: Pilot – lokaler Assistent (Rechenkern)
-        run: node tests/pilot-test.js
+        run: |
+          node tests/pilot-test.js
+          node tests/hinweise-test.js
       - name: Lizenz Free/Plus/Lifetime (Rechenkern, Stripe nachgebildet)
         run: |
           node tests/billing-test.js
@@ -71,6 +73,7 @@ jobs:
           node tests/suche-test.js $U centpilot.dev.v1
           node tests/einstellungen-test.js $U centpilot.dev.v1
           node tests/pilot-test.js $U centpilot.dev.v1
+          node tests/hinweise-test.js $U centpilot.dev.v1
           node tests/wisch-test.js $U centpilot.dev.v1
           node tests/tarif-test.js $U centpilot.dev.v1
       - name: App-Widget-Brücke

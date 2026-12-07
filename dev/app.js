@@ -570,8 +570,14 @@ function verdictHtml() {
   return `<div class="verdict ja"><b>Ja</b>Danach bleiben dir ${fm0(v.dailyAfter)} pro Tag.</div>
     <div class="acts"><button type="button" class="btn" data-act="bought">Gekauft – eintragen</button></div>`;
 }
+// Proaktive Hinweise (Pilot): „gesehen“ gilt je Gerät, eigener Speicher-Eintrag, nicht im Sync
+const HW_KEY = KEY + '.hinweise';
+function hwSeen() { try { return new Set(JSON.parse(localStorage.getItem(HW_KEY) || '[]')); } catch (e) { return new Set(); } }
+function hwMark(id) { const s = [...hwSeen(), id].slice(-200); try { localStorage.setItem(HW_KEY, JSON.stringify(s)); } catch (e) { } }
+function hinweise() { try { return MP.insights(S, C, hwSeen()); } catch (e) { console.error(e); return []; } }
 function todoList() {
   const out = [];
+  hinweise().forEach(h => out.push({ lvl: h.lvl, t: (h.art === 'Prognose' ? '📈 ' : '🔎 ') + h.t, s: `${h.s} · ${h.art}`, href: h.href, act: 'hwOk', arg: h.id + '|' + h.href }));
   C.overdue.forEach(i => out.push({ lvl: 'bad', t: `${i.name}: Abbuchung fehlt`, s: `Fällig am ${dDE(i.date)} · ${fm(i.amount)}. Kontoauszug importieren oder prüfen.`, href: '#import' }));
   C.incomeLate.forEach(i => out.push({ lvl: 'warn', t: `${i.name}: noch nicht da?`, s: `Erwartet am ${dDE(i.date)} · ${fm(i.amount)}. Sobald es auf dem Konto ist, eintragen oder Bankabruf abwarten.`, act: 'incBook', arg: i.name }));
   if (C.daysSinceTx >= 7) out.push({ lvl: 'warn', t: 'Kontoauszug importieren', s: C.lastTx ? `Letzter Umsatz vor ${C.daysSinceTx} Tagen` : 'Noch keine Umsätze', href: '#import' });
@@ -1009,7 +1015,7 @@ function wRow(it, big) {
 // Die Absichten (Ausgaben, Leistbarkeit, Tagesbudget, Abbuchungen, Abos, Schulden, Ziele, Vergleich) stecken in core.js (MP.pilot).
 // Bankumsätze werden nur zum Rechnen gelesen, nie gespeichert oder verschickt. Gemerkt werden nur die letzten 3 Fragen (auf dem Gerät).
 const PKEY = KEY + '.pilot';
-const P_EX = ['Wie viel darf ich heute ausgeben?', 'Was wird diese Woche abgebucht?', 'Kann ich mir 80 € leisten?', 'Welche Abos habe ich?'];
+const P_EX = ['Wie viel darf ich heute ausgeben?', 'Was sollte ich wissen?', 'Was wird diese Woche abgebucht?', 'Kann ich mir 80 € leisten?']; // 4 Beispiele (bewusst wenige); Abos stehen unter Fixkosten
 function pilotLast() { try { const x = JSON.parse(localStorage.getItem(PKEY) || '{}'); return Array.isArray(x.last) ? x.last.slice(0, 3) : []; } catch (e) { return []; } }
 function pilotRemember(q) {
   q = String(q || '').trim().slice(0, 120); if (!q) return;
@@ -1019,7 +1025,7 @@ const pilotDb = () => (typeof window !== 'undefined' && window.CP_WISSEN && Arra
 function pilotExtra() {
   return wItems().filter(it => it.src !== 'Notiz').map(it => ({ src: it.src, icon: it.icon, title: it.title, text: it.text, hay: it.hay, link: it.href ? { href: it.href } : {} }));
 }
-function pilotAsk(q) { return MP.pilot.ask(q, { state: S, c: C, notes: W.notes, extra: pilotExtra(), db: pilotDb() }); }
+function pilotAsk(q) { return MP.pilot.ask(q, { state: S, c: C, notes: W.notes, extra: pilotExtra(), db: pilotDb(), seen: hwSeen() }); }
 const pRowHtml = (icon, label, sub, l) => {
   const inner = `<span class="pi" aria-hidden="true">${esc(icon || '›')}</span><span class="main"><span class="t">${esc(label)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span><span aria-hidden="true">›</span>`;
   if (l && l.href) return `<a class="li plink" href="${esc(l.href)}">${inner}</a>`;
@@ -1031,7 +1037,8 @@ function pilotOut() {
   if (!q) {
     const last = pilotLast(), notes = W.notes.slice().sort((a, b) => (b.mt || 0) - (a.mt || 0));
     const arts = ((pilotDb() || {}).artikel || []).filter(a => a && a.id && a.titel);
-    return `${last.length ? `<h2>Zuletzt gefragt</h2><div class="pchips">${last.map(x => `<button type="button" class="pchip sec" data-act="pAsk" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+    const hs = hinweise();
+    return `${hs.length ? `<h2>Hinweise für dich</h2><div class="list" id="pHinweise">${hs.slice(0, 4).map(h => pRowHtml(h.art === 'Prognose' ? '📈' : '🔎', h.t, `${h.s} · ${h.art}`, { act: 'hwOk', arg: h.id + '|' + h.href })).join('')}</div>` : ''}${last.length ? `<h2>Zuletzt gefragt</h2><div class="pchips">${last.map(x => `<button type="button" class="pchip sec" data-act="pAsk" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
     <h2>Deine Notizen</h2><div class="list" id="wissenList">${notes.length ? notes.map(n => wRow({ src: 'Notiz', icon: '📝', title: n.title, text: n.text, act: n.id })).join('') : '<div class="empty">Noch keine Notizen. Leg z. B. „Vermieter-Kontakt“ oder „Kündigungsfristen“ an.</div>'}</div>
     <div class="acts"><button class="btn" data-act="wNew">+ Notiz</button><label class="btn sec" style="text-align:center">Textdatei laden<input type="file" id="wFile" accept=".txt,.md,text/plain,text/markdown" hidden></label></div>
     <details class="card pfaq"><summary><b>Häufige Fragen</b></summary><div class="list" style="margin-top:10px">${HELP.map(h => `<details class="faq"><summary>${esc(h[0])}</summary><p>${esc(h[1])}${h[2] ? ` <a href="${h[2]}">Hinführen ›</a>` : ''}</p></details>`).join('')}</div>
@@ -1740,6 +1747,7 @@ function bind(v, sub) {
       if (!S.settings.startDate) { const minD = ui.impFresh.reduce((m, t) => t.date < m ? t.date : m, C.now); S.settings.startDate = MP.monthStart(minD); }
       ui.imp = null; nav('#heute'); refresh(); toast(`${n} Umsätze übernommen ✓`);
     }
+    if (a === 'hwOk') { const i = arg.lastIndexOf('|'), id = arg.slice(0, i), to = arg.slice(i + 1); if (id.startsWith('ug:')) hwMark(id); if (el.tagName !== 'A') { if (to && location.hash !== to) location.hash = to; else route(); } return; } // ungewöhnliche Ausgabe: einmal angetippt = gesehen
     if (a === 'pAsk') { ui.pq = arg; pilotRemember(arg); const q = $('#pilotQ'); if (q) q.value = arg; pilotRender(); window.scrollTo(0, 0); return; }
     if (a === 'pArt') { pilotArt(arg); return; }
     if (a === 'pKuend') { kuendSheet(+arg); return; }
