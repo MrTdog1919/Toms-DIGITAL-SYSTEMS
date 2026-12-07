@@ -83,6 +83,7 @@ jobs:
           node tests/wisch-test.js $U centpilot.dev.v1
           node tests/tarif-test.js $U centpilot.dev.v1
           node tests/finanzguru-test.js $U centpilot.dev.v1
+          node tests/lab-cloud-test.js $U centpilot.dev.v1
           node tools/betatest-sim.js --n 200 --url $U --bn 15 --key centpilot.dev.v1 --strict
       - name: App-Widget-Brücke
         run: |
@@ -112,3 +113,19 @@ jobs:
           python -m centpilot_platform optimize-demo
           python -m centpilot_platform ask "Schuldenplan mit 50 € extra"
           python -m centpilot_platform ask "QFT mit 4 Qubits"
+          python -m centpilot_platform benchmark
+
+  cloud-sdks:
+    name: Cloud-Adapter gegen echte SDKs (offline, ohne Zugang, 0 €)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Offizielle SDKs installieren (keine Zugangsdaten, keine Aufträge)
+        run: pip install numpy psutil qiskit qiskit-aer qiskit-ibm-runtime amazon-braket-sdk "azure-quantum[qiskit]"
+      - name: Adapter-Prüfung (Braket LocalSimulator, IBM Fake-Backend, Azure-Namen)
+        working-directory: plattform
+        run: python -m unittest tests.test_cloud_sdk_offline tests.test_quantum_cloud -v

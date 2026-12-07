@@ -7,6 +7,15 @@
   gpu-test                  GPU-Funktionstest (aktiviert nichts, meldet nur)
   ask "TEXT" [--daten backup.json]   Aufgabe in Worten an die KI-Steuerung (offline, regelbasiert)
   serve [--port 8765]       Lokale Schnittstelle für das Research Lab der Entwickler-App (nur dieser PC)
+  serve --netz IP --cert C --key K   Heimnetz-Modus (nur mit TLS-Zertifikat und Geräte-Schlüssel)
+  geraet neu NAME ROLLE | liste | sperren ID     Geräte-Schlüssel (Rollen: admin, steuerung, knoten, lesen)
+  node --server URL --schluessel cp_…            Diesen Rechner als Rechenknoten anmelden
+  quantum status|einstellungen|auftraege         Cloud-Anbieter, Kostenbremse, Aufträge anzeigen
+  quantum geraete ANBIETER                        Geräteliste beim Anbieter lesen (kostenlos, braucht Zugang)
+  quantum freigeben ID | abbrechen ID             Cloud-Auftrag am PC freigeben (mit Bestätigung) / abbrechen
+  schluessel NAME                                 Zugangsschlüssel sicher im Schlüsselbund speichern (z. B. IBM_QUANTUM_TOKEN)
+  algo NAME [--n N] [--N ZAHL]   Algorithmus ausführen: grover, qft, shor, qaoa, vqe, qml, annealing
+  benchmark                 Alle Algorithmen gegen klassisch messen (Markdown-Bericht)
   optimize-demo             Optimierungs-Pipeline an Beispielen (MaxCut, Abo-Auswahl mit fiktiven Daten)
 """
 from __future__ import annotations
@@ -77,7 +86,117 @@ def cmd_ask(a):
 
 def cmd_serve(a):
     from .api import serve
-    serve(a.port)
+    if a.netz:
+        serve(a.port, host=a.netz, cert=a.cert, key=a.key, extra_hosts=[a.netz] + (a.hostname or []))
+    else:
+        serve(a.port)
+
+
+def cmd_geraet(a):
+    from .security import DeviceRegistry
+    reg = DeviceRegistry()
+    if a.aktion == "neu":
+        if not a.name or not a.rolle:
+            raise SystemExit("Aufruf: geraet neu NAME ROLLE")
+        tok = reg.add(a.name, a.rolle)
+        print(f"Schlüssel für {a.name} ({a.rolle}) – wird nur JETZT angezeigt, sicher aufbewahren:\n{tok}")
+    elif a.aktion == "liste":
+        for d in reg.list():
+            print(json.dumps(d, ensure_ascii=False))
+    elif a.aktion == "sperren":
+        print("gesperrt" if reg.revoke(a.name or "") else "nicht gefunden")
+
+
+def cmd_node(a):
+    from .nodes.worker import run_worker
+    print(f"Rechenknoten verbunden mit {a.server}. Beenden mit Strg+C.")
+    try:
+        n = run_worker(a.server, a.schluessel, a.name or "")
+        print(f"{n} Teilaufträge gerechnet.")
+    except KeyboardInterrupt:
+        print("Beendet.")
+
+
+def cmd_schluessel(a):
+    import getpass
+    from .security.secrets import set_secret
+    v = getpass.getpass(f"{a.name} eingeben (Eingabe bleibt unsichtbar): ").strip()
+    if not v:
+        raise SystemExit("Nichts gespeichert.")
+    if set_secret(a.name, v):
+        print(f"{a.name} im Schlüsselbund gespeichert (nicht im Projektordner).")
+    else:
+        raise SystemExit("Schlüsselbund nicht verfügbar: pip install keyring – oder Umgebungsvariable CP_" + a.name.upper())
+
+
+def status_table(providers, usage) -> str:
+    e = usage["einstellungen"]
+    jn = lambda v: "AN" if v else "aus"  # noqa: E731
+    lines = [f"Kostenbremse: Cloud {jn(e['QUANTUM_CLOUD_ENABLED'])} · Echte Hardware {jn(e['QUANTUM_QPU_ENABLED'])} · "
+             f"Freigabe nötig {'ja' if e['QUANTUM_REQUIRE_APPROVAL'] else 'NEIN'} · Monatsbudget {usage['monatsbudget_eur']:.2f} € · "
+             f"bisher {usage['monat_ausgegeben_eur_geschaetzt']:.2f} € (geschätzt)", "",
+             f"{'Anbieter':<16}{'Paket':<7}{'Zugang':<8}{'Erreichbar':<12}Prüfstand / Hinweis"]
+    for p in providers:
+        reach = "-" if p["reachable"] is None else ("ja" if p["reachable"] else "NEIN")
+        lines.append(f"{p['titel']:<16}{'✓' if p['sdk_installed'] else '✗':<7}{'✓' if p['credentials'] else '✗':<8}{reach:<12}"
+                     f"{p['verification']} · {p['message']}")
+    return "\n".join(lines)
+
+
+def cmd_quantum(a):
+    from .cloud import QuantumService
+    svc = QuantumService()
+    out = lambda o: print(json.dumps(o, ensure_ascii=False, indent=2))  # noqa: E731
+    if a.aktion == "status":
+        st = svc.providers_status(live=a.live)
+        if a.json:
+            out(st)
+        else:
+            print(status_table(st, svc.usage()))
+    elif a.aktion == "einstellungen":
+        out(svc.usage())
+    elif a.aktion == "auftraege":
+        jobs = [j.public() for j in svc.store.list(20)]
+        if a.json:
+            out(jobs)
+        else:
+            from .cloud.labels import TITEL
+            for j in jobs:
+                print(f"{j['id']}  {j['status']:<17} {TITEL.get(j['label'], '-')[:34]:<34} {j['provider']}/{j['device'] or '-'}  {j['shots']} Shots"
+                      + (f"\n   ↳ {j['reason']}" if j['reason'] else ""))
+            if not jobs:
+                print("Noch keine Aufträge.")
+    elif a.aktion == "geraete":
+        out(svc.devices(a.ziel or ""))
+    elif a.aktion == "abbrechen":
+        out(svc.cancel(a.ziel or "").public())
+    elif a.aktion == "freigeben":
+        j = svc.store.get(a.ziel or "")
+        if not j:
+            raise SystemExit("Auftrag nicht gefunden")
+        print("Vor der Freigabe bitte prüfen:")
+        out(j.preview)
+        if j.preview.get("kosten_eur") is None:
+            raise SystemExit("Kosten unbekannt – Freigabe nicht möglich.")
+        if input("Freigeben? Tippe genau „ja“: ").strip() != "ja":
+            raise SystemExit("Nicht freigegeben.")
+        max_eur = float(input("Höchstbetrag in Euro für diesen Auftrag: ").replace(",", ".") or "0")
+        out(svc.approve(j.id, max_eur).public())
+
+
+def cmd_algo(a):
+    from .algorithms import run_algorithm
+    p = {}
+    if a.n is not None:
+        p["n"] = a.n
+    if a.N is not None:
+        p["N"] = a.N
+    _print(run_algorithm(a.name, **p))
+
+
+def cmd_bench(_):
+    from .algorithms import benchmark_all
+    print(benchmark_all())
 
 
 def cmd_gpu(_):
@@ -91,8 +210,37 @@ def main(argv=None):
     sub.add_parser("demo").set_defaults(fn=cmd_demo)
     sub.add_parser("gpu-test").set_defaults(fn=cmd_gpu)
     sub.add_parser("optimize-demo").set_defaults(fn=cmd_optdemo)
+    al = sub.add_parser("algo")
+    al.add_argument("name")
+    al.add_argument("--n", type=int)
+    al.add_argument("--N", type=int)
+    al.set_defaults(fn=cmd_algo)
+    sub.add_parser("benchmark").set_defaults(fn=cmd_bench)
     sv = sub.add_parser("serve")
     sv.add_argument("--port", type=int, default=8765)
+    sv.add_argument("--netz", help="IP-Adresse im Heimnetz (z. B. 192.168.178.20); nur mit --cert/--key")
+    sv.add_argument("--cert")
+    sv.add_argument("--key")
+    sv.add_argument("--hostname", action="append", help="zusätzlicher erlaubter Hostname")
+    ge = sub.add_parser("geraet")
+    ge.add_argument("aktion", choices=["neu", "liste", "sperren"])
+    ge.add_argument("name", nargs="?")
+    ge.add_argument("rolle", nargs="?")
+    ge.set_defaults(fn=cmd_geraet)
+    no = sub.add_parser("node")
+    no.add_argument("--server", default="http://127.0.0.1:8765")
+    no.add_argument("--schluessel", required=True)
+    no.add_argument("--name")
+    no.set_defaults(fn=cmd_node)
+    qu = sub.add_parser("quantum")
+    qu.add_argument("aktion", choices=["status", "einstellungen", "auftraege", "geraete", "freigeben", "abbrechen"])
+    qu.add_argument("ziel", nargs="?")
+    qu.add_argument("--live", action="store_true", help="Verbindung wirklich prüfen (nur Geräteliste, kostenlos)")
+    qu.add_argument("--json", action="store_true", help="Rohdaten als JSON")
+    qu.set_defaults(fn=cmd_quantum)
+    sk = sub.add_parser("schluessel")
+    sk.add_argument("name")
+    sk.set_defaults(fn=cmd_schluessel)
     sv.set_defaults(fn=cmd_serve)
     k = sub.add_parser("ask")
     k.add_argument("text")

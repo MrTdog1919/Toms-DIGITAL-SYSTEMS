@@ -1,6 +1,6 @@
 [project]
 name = "centpilot-platform"
-version = "0.4.0"
+version = "0.5.0"
 description = "CentPilot AI & Quantum Platform – lokales Rechenmodul (Quantum Core, später Optimierer und Agenten)"
 requires-python = ">=3.9"
 dependencies = ["numpy>=1.22"]
@@ -10,6 +10,10 @@ monitor = ["psutil"]
 aer = ["qiskit>=1.0", "qiskit-aer>=0.14"]
 qulacs = ["qulacs>=0.6"]
 alle = ["psutil", "qiskit>=1.0", "qiskit-aer>=0.14", "qulacs>=0.6"]
+sicher = ["keyring"]
+ibm = ["qiskit>=1.0", "qiskit-ibm-runtime>=0.40"]
+braket = ["amazon-braket-sdk", "boto3"]
+azure = ["azure-quantum[qiskit]"]
 
 [build-system]
 requires = ["setuptools>=64"]
@@ -17,3 +21,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["centpilot_platform*"]
+
+[tool.setuptools.package-data]
+"centpilot_platform.cloud" = ["*.json"]

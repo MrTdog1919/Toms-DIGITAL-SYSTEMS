@@ -1425,6 +1425,40 @@ function labRender(d) {
     return h + '</div>';
   }).join('');
 }
+// Quanten-Cloud (Plattform ab v0.5.0): nur Anzeige + Abbrechen. Freigaben gibt es bewusst nur am PC.
+const LAB_ART = { LOCAL_CLASSICAL: 'Lokal, klassisch', LOCAL_SIMULATION: 'Lokale Simulation', CLOUD_SIMULATION: 'Cloud-Simulation', REAL_QUANTUM_HARDWARE: 'Echte Quantenhardware', QUANTUM_INSPIRED: 'Quanteninspiriert' };
+const LAB_STATUS = { DONE: 'fertig', BLOCKED: 'blockiert', PENDING_APPROVAL: 'wartet auf Freigabe', SUBMITTED: 'gesendet', QUEUED: 'in Warteschlange', RUNNING: 'läuft', FAILED: 'Fehler', CANCELLED: 'abgebrochen', CREATED: 'angelegt' };
+function labCloudLoad() {
+  lab.cloud = { lade: true };
+  Promise.all(['/api/quantum/providers', '/api/quantum/usage', '/api/quantum/jobs'].map(p => labFetch(p)))
+    .then(([p, u, j]) => { lab.cloud = { anbieter: p.anbieter, usage: u, jobs: j.auftraege }; }, e => { lab.cloud = { err: e instanceof TypeError || /Unbekannte Adresse|404/.test(e.message) ? 'alt' : e.message }; })
+    .then(() => { if (location.hash === '#mehr/lab') route(); });
+}
+function labCloud() {
+  const c = lab.cloud;
+  const h = `<h2>Quanten-Cloud</h2>`;
+  if (!c || c.lade) return h + `<div class="card small">Lade Cloud-Status …</div>`;
+  if (c.err) return h + `<div class="card small">${c.err === 'alt' ? 'Deine Plattform ist älter als v0.5.0. Im Startmenü <b>U</b> (Update) wählen, dann neu starten.' : esc(c.err)}</div>`;
+  const e = c.usage.einstellungen || {}, yn = v => v ? '<b>an</b>' : 'aus';
+  const eur = v => v == null ? 'unbekannt' : (+v).toFixed(2).replace('.', ',') + ' €';
+  let out = h + `<div class="card"><b>Kostenbremse</b><p class="small" style="margin:6px 0">Cloud ${yn(e.QUANTUM_CLOUD_ENABLED)} · Echte Hardware ${yn(e.QUANTUM_QPU_ENABLED)} · Freigabe nötig: ${e.QUANTUM_REQUIRE_APPROVAL ? 'ja' : '<b>nein</b>'}</p>
+  <p class="small" style="margin:0">Monatsbudget ${eur(c.usage.monatsbudget_eur)} · bisher ${eur(c.usage.monat_ausgegeben_eur_geschaetzt)} (geschätzt) · je Auftrag max. ${eur(c.usage.auftragslimit_eur)}</p>
+  <p class="note">Ändern geht nur am PC. Die App kann nichts freischalten und kein Geld ausgeben.</p></div>`;
+  out += `<div class="card"><b>Anbieter</b>` + (c.anbieter || []).map(p => `<p class="small" style="margin:8px 0 0"><b>${esc(p.titel)}</b> · Paket ${p.sdk_installed ? '✓' : '✗'} · Zugang ${p.credentials ? '✓' : '✗'}<br><span class="mut">${esc(p.verification)}${p.message ? ' · ' + esc(p.message) : ''}</span></p>`).join('') + `</div>`;
+  const arten = [...new Set((c.jobs || []).map(j => j.label).filter(Boolean))];
+  const jobs = (c.jobs || []).filter(j => !lab.filter || j.label === lab.filter).slice(0, 10);
+  const chip = (v, t) => `<button type="button" class="pill" data-act="labFilter" data-arg="${esc(v)}" aria-pressed="${(lab.filter || '') === v}"${(lab.filter || '') === v ? ' style="background:#00A6E8;color:#151A22"' : ''}>${esc(t)}</button>`;
+  out += `<div class="card"><b>Aufträge</b>` + (arten.length > 1 ? `<div class="acts">${chip('', 'Alle')}${arten.map(a => chip(a, LAB_ART[a] || a)).join('')}</div>` : '') + (jobs.length ? jobs.map(j => {
+    const offen = ['PENDING_APPROVAL', 'SUBMITTED', 'QUEUED', 'RUNNING', 'CREATED'].includes(j.status);
+    let r = `<div class="small" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><b>${esc(LAB_ART[j.label] || 'nicht gerechnet')}</b> · ${esc(LAB_STATUS[j.status] || j.status)} · ${esc(j.provider)}${j.device ? ' / ' + esc(j.device) : ''} · ${esc(j.shots)} Shots · ${eur(j.estimated_cost_eur)}`;
+    if (j.reason) r += `<br><span class="mut">${esc(j.reason)}</span>`;
+    if (j.status === 'PENDING_APPROVAL') r += `<br>Freigabe nur am PC: <code>python -m centpilot_platform quantum freigeben ${esc(j.id)}</code>`;
+    if (j.result && j.result.testanbieter) r += `<br><span class="mut">Testanbieter – keine echte Hardware</span>`;
+    if (offen) r += `<div class="acts"><button class="btn sec" data-act="labCancel" data-arg="${esc(j.id)}">Abbrechen</button></div>`;
+    return r + '</div>';
+  }).join('') : `<p class="small mut">Noch keine Aufträge.</p>`) + `<div class="acts"><button class="btn sec" data-act="labCloudReload">Aktualisieren</button></div></div>`;
+  return out;
+}
 function viewLab() {
   const s = lab.st;
   const head = `<h1>Research Lab</h1><p class="mut small">Quantum Core, Optimierer und KI-Steuerung rechnen auf deinem PC. Die App schickt nur deine Frage oder die Schaltungs-Einstellungen dorthin, nie deine Finanzdaten.</p>`;
@@ -1444,9 +1478,10 @@ function viewLab() {
   <label class="f"><span>Messungen (Shots)</span><input name="shots" type="number" min="1" max="${g.shots}" value="${esc(f.shots)}" inputmode="numeric"></label>
   <label class="f"><span>Rauschen</span><select name="rauschen"><option value="">aus</option><option value="1"${f.rauschen ? ' selected' : ''}>an (leicht)</option></select></label>
   <button class="btn full"${lab.busy ? ' disabled' : ''}>Rechnen</button></form>
-  <div id="labOut" aria-live="polite">${lab.out}</div>`;
+  <div id="labOut" aria-live="polite">${lab.out}</div>${labCloud()}`;
 }
 function bindLab() {
+  if (lab.st && !lab.st.err && !lab.cloud) labCloudLoad();
   if (!lab.st) labFetch('/api/status').then(d => { lab.st = d; }, () => { lab.st = { err: true }; }).then(() => { if (location.hash === '#mehr/lab') route(); });
   const go = (path, body) => {
     if (lab.busy) return; lab.busy = true; lab.out = '<div class="card">Rechnet auf deinem PC …</div>'; route();
@@ -1823,7 +1858,10 @@ function bind(v, sub) {
     if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit', 'todoJump'].includes(a)) e.preventDefault();
     if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
     if (a === 'search') { searchSheet(); return; }
-    if (a === 'labRetry') { lab.st = null; route(); return; }
+    if (a === 'labRetry') { lab.st = null; lab.cloud = null; route(); return; }
+    if (a === 'labFilter') { lab.filter = arg || ''; route(); return; }
+    if (a === 'labCloudReload') { labCloudLoad(); route(); return; }
+    if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
     if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
     if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
     if (a === 'authShow') { MP.authCode(S.sync.token).then(code => { $('#authOut').innerHTML = `<label class="f"><span>Anmelde-Code (nicht weitergeben)</span><input readonly value="${esc(code)}"></label><div class="acts"><button type="button" class="btn sec" data-act="authCopy" data-arg="${esc(code)}">Kopieren</button></div>`; }).catch(e => toast(e.message)); return; }

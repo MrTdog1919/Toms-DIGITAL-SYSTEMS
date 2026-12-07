@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
 
 from . import gates as G
 
@@ -15,11 +17,21 @@ class Instruction:
     name: str
     qubits: Tuple[int, ...]
     params: Tuple[float, ...] = ()
+    matrix: Optional[np.ndarray] = field(default=None, compare=False, hash=False, repr=False)  # nur bei "unitary"
+    label: str = ""
+
+    def unitary_matrix(self) -> np.ndarray:
+        """Matrix des Gatters; erstes Qubit = höchstwertiges Bit."""
+        return self.matrix if self.name == "unitary" else G.matrix(self.name, self.params)
 
     def to_dict(self) -> Dict:
         d = {"gate": self.name, "qubits": list(self.qubits)}
         if self.params:
             d["params"] = list(self.params)
+        if self.name == "unitary":
+            d["matrix"] = [[[float(v.real), float(v.imag)] for v in row] for row in self.matrix]
+            if self.label:
+                d["label"] = self.label
         return d
 
 
@@ -48,6 +60,23 @@ class Circuit:
         if len(ps) != g.num_params:
             raise ValueError(f"{g.name} braucht {g.num_params} Parameter")
         self.instructions.append(Instruction(g.name, qs, ps))
+        return self
+
+    def unitary(self, matrix, qubits: Sequence[int], label: str = "U") -> "Circuit":
+        """Beliebige unitäre Matrix (experimentell, z. B. für Shor). Läuft im eigenen Zustandsvektor- und
+        Dichtematrix-Simulator sowie in Qiskit Aer/Qulacs; nicht im Stabilizer-Simulator."""
+        m = np.asarray(matrix, dtype=np.complex128)
+        qs = tuple(int(q) for q in qubits)
+        k = len(qs)
+        if k < 1 or k > 10 or m.shape != (2 ** k, 2 ** k):
+            raise ValueError("Matrix muss 2^k × 2^k groß sein (1 ≤ k ≤ 10)")
+        if len(set(qs)) != k or any(not 0 <= q < self.num_qubits for q in qs):
+            raise ValueError("Ungültige Qubits für unitary")
+        if not np.allclose(m.conj().T @ m, np.eye(2 ** k), atol=1e-9):
+            raise ValueError("Matrix ist nicht unitär")
+        m = m.copy()
+        m.setflags(write=False)
+        self.instructions.append(Instruction("unitary", qs, (), m, str(label)[:20]))
         return self
 
     def id(self, q): return self.add("id", [q])
@@ -82,7 +111,7 @@ class Circuit:
         return max(level) if level else 0
 
     def is_clifford(self) -> bool:
-        return all(G.spec(i.name).clifford for i in self.instructions)
+        return all(i.name != "unitary" and G.spec(i.name).clifford for i in self.instructions)
 
     def count_ops(self) -> Dict[str, int]:
         out: Dict[str, int] = {}
@@ -108,7 +137,11 @@ class Circuit:
             raise ValueError("Unbekanntes Schaltungsformat")
         c = cls(int(d["num_qubits"]), name=str(d.get("name", "schaltung")))
         for ins in d.get("instructions", []):
-            c.add(ins["gate"], ins["qubits"], ins.get("params", ()))
+            if ins["gate"] == "unitary":
+                m = np.array([[complex(re_, im_) for re_, im_ in row] for row in ins["matrix"]])
+                c.unitary(m, ins["qubits"], ins.get("label", "U"))
+            else:
+                c.add(ins["gate"], ins["qubits"], ins.get("params", ()))
         return c
 
     @classmethod

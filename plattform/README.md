@@ -88,6 +88,25 @@ Zeit-/Speicher-/KI-Budget, Fehler werden aufgefangen. Schnittstelle: Endpunkte, 
 4. **Lokale Schnittstelle + Research Lab** – fertig (nur in `/dev/`, nur auf dem PC, auf dem `serve` läuft).
 5. **Finanz-Planer im Pilot** (Tilgungsplan, Sparziele, Was-wäre-wenn) direkt in `core.js` – offline auf jedem Gerät.
 
+## Quanten-Cloud (v0.5.0) – standardmäßig gesperrt
+Gemeinsame Schnittstelle für **IBM Quantum**, **Amazon Braket** und **Azure Quantum** über deren offizielle SDKs
+(`cloud/`). Jeder Adapter ist **implementiert, aber nicht live verifiziert** – offline gegen die echten SDKs geprüft
+(CI-Job „Cloud-Adapter gegen echte SDKs“). Details: `docs/quantum-core/PROJECT_AUDIT.md`.
+
+- Kostenbremse (Standard): `QUANTUM_CLOUD_ENABLED=false`, `QUANTUM_QPU_ENABLED=false`, `QUANTUM_REQUIRE_APPROVAL=true`,
+  `QUANTUM_MONTHLY_BUDGET=0`, `QUANTUM_MAX_JOB_COST=0`. Unbekannte Kosten → blockiert. Ändern nur am PC
+  (Umgebung oder `~/.centpilot/plattform/quantum/settings.json`).
+- Jedes Ergebnis ist gekennzeichnet: `LOCAL_CLASSICAL`, `LOCAL_SIMULATION`, `CLOUD_SIMULATION`, `REAL_QUANTUM_HARDWARE`, `QUANTUM_INSPIRED`.
+- Ohne SDK/Zugang: Rückfall auf lokale Simulation, mit Begründung.
+- Zugangsschlüssel: `python -m centpilot_platform schluessel IBM_QUANTUM_TOKEN` (Schlüsselbund, nie im Projekt).
+- Anzeigen: `quantum status [--live]`, `quantum einstellungen`, `quantum auftraege`, `quantum geraete ibm`.
+- Freigabe eines Cloud-Auftrags nur am PC: `quantum freigeben ID` (zeigt Anbieter, Gerät, Art, Kosten, Zusatzkosten,
+  Laufzeit, Datenschutz; verlangt „ja“ und einen Höchstbetrag). Über die Schnittstelle gibt es keine Freigabe.
+- Schnittstelle: `GET /api/quantum/health|providers|providers/{p}/status|providers/{p}/devices|jobs|jobs/{id}|metrics|usage|simulations|algorithms`,
+  `POST /api/quantum/jobs`, `POST /api/quantum/jobs/{id}/cancel`.
+- Geräte (Handy, zweiter PC): `geraet neu NAME ROLLE` (admin, steuerung, knoten, lesen); Heimnetz nur mit
+  `serve --netz IP --cert … --key …`; Rechenknoten: `node --server URL --schluessel …`.
+
 ## Datenschutz
 `--daten` liest ein CentPilot-Backup nur lokal. Nichts wird gesendet. Protokolle (`*.jsonl`) und Backups sind per `.gitignore`
 vom Repo ausgeschlossen – bitte trotzdem nie echte Daten in diesen Ordner committen.
