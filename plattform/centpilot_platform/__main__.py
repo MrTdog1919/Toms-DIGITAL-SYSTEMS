@@ -1,0 +1,78 @@
+"""Kommandozeile: python -m centpilot_platform <befehl>
+
+  info                      Hardware, Speichergrenzen und installierte Backends anzeigen
+  demo                      Bell- und GHZ-Schaltung rechnen (mit und ohne Rauschen)
+  run DATEI.json [--shots N] [--seed S] [--backend NAME] [--p1 P] [--p2 P] [--readout R] [--max-seconds T]
+                            Schaltung im Format centpilot.circuit.v1 rechnen, Ergebnis als JSON
+  gpu-test                  GPU-Funktionstest (aktiviert nichts, meldet nur)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from . import __version__
+from .infrastructure.resources import ResourceGuard, detect_hardware, gpu_selftest, human_bytes
+from .quantum import Circuit, NoiseModel, list_backends, run
+
+
+def _print(obj):
+    print(json.dumps(obj, ensure_ascii=False, indent=2))
+
+
+def cmd_info(_):
+    hw = detect_hardware().to_dict()
+    g = ResourceGuard()
+    _print({"version": __version__, "hardware": hw, "simulation_erlaubt_bis": human_bytes(g.allowed_bytes()),
+            "backends": list_backends(g)})
+
+
+def cmd_demo(_):
+    out = {}
+    for c in (Circuit.bell(), Circuit.ghz(3)):
+        out[c.name] = run(c, shots=1000, seed=7).to_dict()
+        out[c.name + "_rauschen"] = run(c, shots=1000, seed=7, noise=NoiseModel(0.01, 0.03, 0.02)).to_dict()
+    _print(out)
+
+
+def cmd_run(a):
+    with open(a.datei, encoding="utf-8") as f:
+        c = Circuit.from_json(f.read())
+    noise = NoiseModel(a.p1, a.p2, a.readout)
+    r = run(c, shots=a.shots, seed=a.seed, noise=noise if noise.is_noisy else None, backend=a.backend,
+            max_seconds=a.max_seconds)
+    _print({"schaltung": c.summary(), "ergebnis": r.to_dict()})
+
+
+def cmd_gpu(_):
+    _print(gpu_selftest())
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="python -m centpilot_platform", description="CentPilot AI & Quantum Platform")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("info").set_defaults(fn=cmd_info)
+    sub.add_parser("demo").set_defaults(fn=cmd_demo)
+    sub.add_parser("gpu-test").set_defaults(fn=cmd_gpu)
+    r = sub.add_parser("run")
+    r.add_argument("datei")
+    r.add_argument("--shots", type=int, default=1024)
+    r.add_argument("--seed", type=int)
+    r.add_argument("--backend")
+    r.add_argument("--p1", type=float, default=0.0)
+    r.add_argument("--p2", type=float, default=0.0)
+    r.add_argument("--readout", type=float, default=0.0)
+    r.add_argument("--max-seconds", type=float, default=60.0)
+    r.set_defaults(fn=cmd_run)
+    a = ap.parse_args(argv)
+    try:
+        a.fn(a)
+    except Exception as e:
+        print(f"Fehler: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

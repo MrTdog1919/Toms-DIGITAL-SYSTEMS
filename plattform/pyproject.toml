@@ -1,0 +1,19 @@
+[project]
+name = "centpilot-platform"
+version = "0.1.0"
+description = "CentPilot AI & Quantum Platform – lokales Rechenmodul (Quantum Core, später Optimierer und Agenten)"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.22"]
+
+[project.optional-dependencies]
+monitor = ["psutil"]
+aer = ["qiskit>=1.0", "qiskit-aer>=0.14"]
+qulacs = ["qulacs>=0.6"]
+alle = ["psutil", "qiskit>=1.0", "qiskit-aer>=0.14", "qulacs>=0.6"]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["centpilot_platform*"]

@@ -84,3 +84,21 @@ jobs:
           sleep 1
           node tests/widget-test.js http://localhost:8000/native/www/
           node tests/update-test.js http://localhost:8000/native/www/
+
+  plattform:
+    name: Plattform (Quantum Core, Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pakete (kostenlos, nur CPU)
+        run: pip install numpy psutil qiskit qiskit-aer qulacs
+      - name: Quantum Core + Abgleich mit Qiskit Aer und Qulacs
+        working-directory: plattform
+        run: |
+          python -m unittest discover -s tests -t . -v
+          python -m centpilot_platform info
+          python -m centpilot_platform run beispiel.json --shots 500 --seed 1 > /dev/null
