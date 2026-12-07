@@ -5,6 +5,7 @@
   run DATEI.json [--shots N] [--seed S] [--backend NAME] [--p1 P] [--p2 P] [--readout R] [--max-seconds T]
                             Schaltung im Format centpilot.circuit.v1 rechnen, Ergebnis als JSON
   gpu-test                  GPU-Funktionstest (aktiviert nichts, meldet nur)
+  optimize-demo             Optimierungs-Pipeline an Beispielen (MaxCut, Abo-Auswahl mit fiktiven Daten)
 """
 from __future__ import annotations
 
@@ -45,6 +46,18 @@ def cmd_run(a):
     _print({"schaltung": c.summary(), "ergebnis": r.to_dict()})
 
 
+def cmd_optdemo(_):
+    from .optimization import knapsack, maxcut, optimize
+    probleme = [
+        maxcut([(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 0, 1), (0, 2, 1)], name="MaxCut (5 Kanten)"),
+        knapsack([12, 8, 15, 5], [13, 9, 11, 6], 20, labels=["Streaming", "Musik", "Fitness", "Cloud"],
+                 name="Abos behalten bis 20 € (fiktiv)"),
+    ]
+    for q in probleme:
+        print(optimize(q).markdown())
+        print()
+
+
 def cmd_gpu(_):
     _print(gpu_selftest())
 
@@ -55,6 +68,7 @@ def main(argv=None):
     sub.add_parser("info").set_defaults(fn=cmd_info)
     sub.add_parser("demo").set_defaults(fn=cmd_demo)
     sub.add_parser("gpu-test").set_defaults(fn=cmd_gpu)
+    sub.add_parser("optimize-demo").set_defaults(fn=cmd_optdemo)
     r = sub.add_parser("run")
     r.add_argument("datei")
     r.add_argument("--shots", type=int, default=1024)

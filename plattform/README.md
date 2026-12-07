@@ -3,7 +3,7 @@
 Teil der CentPilot-Codebasis, **kein eigenes Produkt**. Die App (PWA, `app.js`/`core.js`) bleibt unverändert.
 Dieses Modul läuft lokal auf dem Entwicklungsrechner (Windows 11, CPU als Standard). 0 €: nur freie Pakete, keine Cloud.
 
-## Stand: Etappe 1 – Quantum Core (v0.1.0)
+## Stand: Etappe 1 + 2 – Quantum Core und Optimierer (v0.2.0)
 
 | Baustein | Datei | Inhalt |
 |---|---|---|
@@ -14,6 +14,10 @@ Dieses Modul läuft lokal auf dem Entwicklungsrechner (Windows 11, CPU als Stand
 | Stabilizer | `quantum/stabilizer.py` | Clifford-Schaltungen mit sehr vielen Qubits (z. B. GHZ mit 60) |
 | Rauschen | `quantum/noise.py` | Depolarisierung (p1, p2) und Auslesefehler |
 | Backends | `quantum/backends.py` | eine Schnittstelle für eigene Simulatoren, **Qiskit Aer** (Referenz) und **Qulacs**; automatische Auswahl mit Begründung |
+| Optimierer | `optimization/` | gemeinsame QUBO-Form, Beispiele MaxCut, Auswahl unter Budget (z. B. Abos), Zahlenaufteilung |
+| Klassisch | `optimization/classical.py` | vollständige Suche (bis 22 Variablen), Simulated Annealing, lokale Suche – immer zuerst gerechnet |
+| Quanten | `optimization/quantum.py` | QAOA (p Schichten) und VQE (RY+CNOT-Ansatz), Parameter per Nelder-Mead, Ergebnis per Sampling |
+| Pipeline | `optimization/pipeline.py` | 9 Schritte: beschreiben, klassisch, Eignung, Schaltung, Simulation, Auswertung, Laufzeit, Qualität, Bericht |
 | Hardware | `infrastructure/resources.py` | CPU/Generation, RAM, CPU-Last, GPU-Erkennung; Speicherbedarf **vor** jeder Simulation prüfen; Zeitbudget |
 
 Qubit-Reihenfolge wie Qiskit: Qubit 0 ist das rechte Bit im Ergebnis (`"001"` = Qubit 0 ist 1).
@@ -37,6 +41,7 @@ python -m centpilot_platform info        # Hardware, Grenzen, Backends
 python -m centpilot_platform demo        # Bell + GHZ mit und ohne Rauschen
 python -m centpilot_platform run beispiel.json --shots 2000 --p2 0.02
 python -m centpilot_platform gpu-test    # meldet nur, aktiviert nichts
+python -m centpilot_platform optimize-demo   # Optimierungsbericht klassisch vs. QAOA/VQE
 ```
 
 In Python:
@@ -51,14 +56,18 @@ print(r.backend, r.reason, r.counts)
 ```
 python -m unittest discover -s tests -t . -v
 ```
-28 Tests: Gatter unitär, Konventionen, Verschränkung, Toffoli-Wahrheitstabelle, Statistik, Zeitbudget,
+39 Tests. Quantum Core: Gatter unitär, Konventionen, Verschränkung, Toffoli-Wahrheitstabelle, Statistik, Zeitbudget,
 Dichtematrix = Zustandsvektor ohne Rauschen, Trajektorien = Dichtematrix mit Rauschen, Stabilizer = Zustandsvektor,
 Speicher-Wächter, Backend-Auswahl, JSON. Mit installiertem Qiskit/Qulacs zusätzlich exakter Abgleich mit beiden.
-Läuft in der GitHub-Prüfung als eigener Schritt.
+Optimierer: Ising-Umrechnung exakt, QAOA-Schaltung = exp(−iγH), Heuristiken finden das Optimum, QAOA/VQE lösen MaxCut,
+große Probleme bleiben klassisch. Läuft in der GitHub-Prüfung als eigener Schritt.
+
+**Ehrliches Ergebnis der Vergleiche:** Im Simulator finden QAOA/VQE bei kleinen Problemen dieselbe Lösung, brauchen aber
+100- bis 1000-mal so lange wie die klassische Rechnung. Der Bericht empfiehlt dann offen die klassische Lösung.
 
 ## Etappen (Plan)
-1. **Quantum Core** – dieser Stand.
-2. **Optimierer**: gemeinsame Schnittstelle, klassische Referenzlösung zuerst, dann QAOA/VQE im Simulator, Vergleich von Qualität und Laufzeit, Bericht. Tensor-Netz-Verfahren (MPS).
+1. **Quantum Core** – fertig.
+2. **Optimierer** – fertig (Tensor-Netz-Verfahren/MPS folgt bei Bedarf).
 3. **KI-Orchestrator und Agenten** (Finanz, Quantum Research, Optimizer, Quality) mit festen Schnittstellen und Budget je Aufgabe, ohne Agenten-Schleifen.
 4. **Lokale Schnittstelle + Research Lab** in der Entwickler-Version `/dev/` (nur `localhost`, nichts im Netz).
 5. **Finanz-Planer im Pilot** (Tilgungsplan, Sparziele, Was-wäre-wenn) direkt in `core.js` – offline auf jedem Gerät.
