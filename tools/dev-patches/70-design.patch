@@ -1,0 +1,233 @@
+diff --git a/app.css b/app.css
+index 8bbb963..9eb2a7a 100644
+--- a/app.css
++++ b/app.css
+@@ -443,3 +443,135 @@ details.pfaq>summary,details.pmore>summary{cursor:pointer;min-height:44px;displa
+ .tarif .btn{margin-top:6px}
+ .tarif .btn[disabled]{opacity:.55;cursor:not-allowed}
+ .tarif-vorschau{display:flex;gap:10px;align-items:center;min-height:44px}
++
++/* ==========================================================================
++   CentPilot Design 2.0 „Ruhige Klarheit“ (Dev, 7.12.2026)
++   Vorbilder: YNAB (eine Hauptzahl), Copilot (Ebenen statt Linien), Monefy (schnelles Eintragen),
++   Revolut (klare Hierarchie), Material 3 (aktiver Tab mit Markierung).
++   ADHS-Regeln: eine Hauptaussage je Bildschirm, wenige Linien, Text ≥ 14 px, Tippflächen ≥ 48 px,
++   Farbe nie allein, Rot nur bei Handlungsbedarf, ruhige Bewegung, sichtbarer Fokus.
++   Nur Aussehen: alle Funktionen, Daten und Abläufe bleiben gleich.
++   ========================================================================== */
++:root{--bg:#F1F4F7;--card:#fff;--card2:#F7F9FB;--ink:#151A22;--mut:#536173;--line:#E2E7ED;--accInk:#00739F;--soft:#E3F4FC;
++  --greenInk:#13753A;--r:18px;--r2:14px;--sh:0 1px 2px #151A220a,0 4px 14px #151A220a;--sh2:0 8px 28px #151A2224}
++@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--card:#1C2430;--card2:#222C39;--ink:#E9EDF2;--mut:#A6B3C2;--line:#2B3747;--accInk:#4CC6F5;--soft:#173244;--greenInk:#4FD18B;--sh:0 1px 0 #ffffff08 inset;--sh2:0 10px 30px #0008}}
++:root[data-theme=dark]{--card:#1C2430;--card2:#222C39;--ink:#E9EDF2;--mut:#A6B3C2;--line:#2B3747;--accInk:#4CC6F5;--soft:#173244;--greenInk:#4FD18B;--sh:0 1px 0 #ffffff08 inset;--sh2:0 10px 30px #0008}
++body{font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
++/* Kopfzeile: ruhig, Logo größer, keine Kante */
++.top{padding-top:calc(env(safe-area-inset-top,0px) + 8px);padding-bottom:8px}
++.top-in{min-height:40px;font-size:18px}
++.top-in b{font-weight:700;letter-spacing:-.01em}
++.logo{width:28px;height:28px;border-radius:8px}
++/* Seitenraster: 8er-Abstände, mehr Luft zwischen Abschnitten */
++main{padding-top:14px;padding-bottom:calc(100px + var(--safeB))}
++h1{font-size:28px;font-weight:750;letter-spacing:-.025em;line-height:1.15;margin:4px 0 14px}
++h2{font-size:17px;font-weight:700;letter-spacing:-.01em;margin:26px 2px 10px}
++.mut,.note{color:var(--mut)}
++/* Flächen: Ebenen statt Rahmen (weniger Linien = weniger Unruhe) */
++.card,.list,.tile,.sumrow div,.incnext,.achrow,details.more,.badge,.pcard{border-color:transparent;box-shadow:var(--sh)}
++.card{border-radius:var(--r);padding:16px}
++.list{border-radius:var(--r)}
++.li{min-height:56px;padding:12px 16px;gap:12px;border-top-color:var(--line)}
++.li .t{font-weight:600}
++.li>span[aria-hidden]:last-child{color:var(--mut);font-size:20px;line-height:1}
++.li:active,.tile:active{background:var(--card2)}
++/* Hero: eine große Zahl, Status als Wort-Pille statt Ampel-Kreis */
++.hero{border-radius:24px;padding:20px 20px 18px;gap:8px 12px;box-shadow:var(--sh2);background:linear-gradient(160deg,#1B2230 0%,#151A22 60%)}
++@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .hero{background:linear-gradient(160deg,#2B3B4F 0%,#263445 70%)}}
++:root[data-theme=dark] .hero{background:linear-gradient(160deg,#2B3B4F 0%,#263445 70%)}
++.hero .lbl{font-size:15px;opacity:.78;font-weight:500}
++.hero .big{font-size:clamp(48px,15vw,68px);font-weight:750;letter-spacing:-.035em;margin-top:2px}
++.lamp{align-self:start;width:auto;height:auto;min-height:34px;padding:7px 14px 7px 12px;border-radius:99px;font-size:15px;font-weight:700;line-height:1.2;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;box-shadow:none!important}
++.lamp br{display:none}
++.lamp::before{content:'';width:9px;height:9px;border-radius:50%;background:currentColor;opacity:.9;flex:none}
++.lamp.green{background:#1FA85529;color:#7BE3A6}
++.lamp.yellow{background:#F2B70529;color:#FFD566}
++.lamp.red{background:#E5684F33;color:#FFB4A4}
++html.kein-rot .lamp.red{background:#E8873A33;color:#FFC48F}
++.meter{height:8px;background:#ffffff1a;margin-top:10px}
++.meter b{width:3px;border-radius:2px;top:-3px;bottom:-3px}
++.hero .sub{font-size:15px;opacity:.9;gap:4px 18px}
++.say{font-size:16px;margin:12px 4px 0;color:var(--ink)}
++/* Kaufcheck */
++.buy{background:var(--card);box-shadow:var(--sh);border-radius:var(--r)}
++.buy label{font-size:17px}
++.money-in{min-height:56px;font-size:24px;border-radius:var(--r2);border-width:2px;background:var(--card2)}
++.verdict{border-radius:var(--r2);background:var(--card2)}
++/* Kacheln (Mehr, Startseite): Symbol in ruhiger Fläche, einheitliche Linien-Icons */
++.tiles{gap:10px}
++.tile{border-radius:var(--r);padding:14px;min-height:112px;gap:3px;border:0}
++.tile:first-child,.hb .tile:first-child,.tiles.three .tile:first-child{background:var(--card);border-color:transparent}
++.tile .ti{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--soft);color:var(--accInk);font-size:20px;margin-bottom:8px}
++.tile .ti svg,.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
++.tile b{font-size:16px}
++.tile small{font-size:14px}
++.tiles.three .tile,.hb.s .tile{min-height:104px;padding:12px}
++.tiles.three .tile .ti,.hb.s .tile .ti{width:34px;height:34px;border-radius:10px;margin-bottom:6px}
++.tile.wide{min-height:72px;padding:14px 16px}
++.tile.wide .ti{margin:0}
++.hb-budget{border-left:0!important;position:relative;overflow:hidden}
++.hb-budget::after{content:'';position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:var(--green)}
++.hb-budget.yellow::after{background:#F2B705}.hb-budget.red::after{background:var(--red)}
++/* Umsätze: Zusammenfassung, Filter als eine Chip-Zeile, ruhige Liste */
++.monthbar{margin:4px 0 12px}
++.monthbar b{font-size:19px;font-weight:700}
++.iconbtn{width:48px;height:48px;border:0;border-radius:var(--r2);box-shadow:var(--sh);color:var(--ink)}
++.sumrow{gap:10px}
++.sumrow div{border-radius:var(--r2);padding:12px}
++.sumrow span{font-size:14px}
++.sumrow b{font-size:17px;font-weight:700}
++.filters{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 14px;padding:2px 16px 4px;scroll-padding:16px}
++.filters::-webkit-scrollbar{display:none}
++.filters button,.filters button:nth-child(n+4){flex:none;grid-column:auto;min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:15px;font-weight:600;overflow:visible}
++.filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
++.day{font-size:14px;font-weight:650;color:var(--mut);margin:18px 6px 6px;letter-spacing:.01em}
++.li.tx{min-height:64px;padding:12px 16px;gap:12px;align-items:center}
++.li.tx .t{font-size:16px}
++.li.tx .s{font-size:14px}
++.li.tx .amt{font-size:16px;font-weight:650;padding:0}
++.amt .dir{font-size:12px;opacity:.5}
++.av{width:40px;height:40px;font-size:19px}
++.chip{font-size:14px;font-weight:600;padding:3px 10px}
++.li.tx .chip{font-size:14px;padding:2px 9px}
++/* Tasten und Felder: ≥ 48 px, klare Zustände */
++.btn{min-height:48px;border-radius:var(--r2);padding:12px 18px;font-size:16px;letter-spacing:.005em}
++.btn.sec{border:1px solid var(--line);box-shadow:none}
++.btn:hover{filter:brightness(1.04)}
++.pill{min-height:44px;padding:8px 14px;border-radius:99px;font-weight:600;box-shadow:var(--sh);border-color:transparent}
++.seg{background:var(--card2);border:1px solid var(--line);border-radius:var(--r2);padding:4px}
++.seg button{min-height:44px;border-radius:11px}
++.seg button[aria-pressed=true]{box-shadow:var(--sh)}
++.f span{font-size:15px}
++.f input,.f select,.f textarea,.search,.quick input{min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--card)}
++.f input:focus,.f select:focus,.f textarea:focus,.search:focus,.quick input:focus,.money-in:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 4px #00A6E833}
++.gsearch{min-height:52px;border:0;border-radius:99px;padding:12px 18px;box-shadow:var(--sh);margin-bottom:14px}
++details.more{border:0;border-radius:var(--r2)}
++/* Tab-Leiste: Glas-Fläche, aktiver Tab mit Markierung (Orientierung auf einen Blick) */
++.tabs{background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px);border-top:1px solid var(--line);padding-top:6px;padding-bottom:calc(8px + var(--safeB))}
++.tabs a{min-height:52px;justify-content:center;gap:3px;font-size:13px;font-weight:600}
++.tabs a svg{width:52px;height:30px;padding:3px 14px;border-radius:99px;transition:background .15s}
++.tabs a.on{color:var(--accInk)}
++.tabs a.on svg{background:var(--soft)}
++.tabs .add{width:58px;height:58px;border-radius:20px;margin-top:-20px;box-shadow:0 6px 18px #00A6E85c,0 0 0 4px var(--bg)}
++/* Fenster von unten: Griff, große Ecken */
++.sheet-bg{background:#0b0f15a6;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
++.sheet-card{border-radius:26px 26px 0 0;padding-top:26px}
++.sheet-card::before{content:'';position:absolute;top:9px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:99px;background:var(--line)}
++.toast{border-radius:var(--r2);box-shadow:var(--sh2);padding:12px 18px}
++/* Einstellungen & Pilot an das neue System angleichen */
++.setgrp{border:0}
++.setgrp,.setcard{padding-top:8px;padding-bottom:8px}
++.setseg span{border-radius:12px}
++.pcard{border-radius:var(--r);border-top:0;border-right:0;border-bottom:0}
++.pilot-q{border-radius:var(--r2);min-height:56px}
++/* Sichtbarer Tastatur-Fokus überall */
++:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
++.li:focus-visible{outline-offset:-3px}
++@media (prefers-reduced-motion:reduce){.tabs a svg{transition:none}}
++/* Breite Bildschirme (PC): mehr Luft, Kacheln dreispaltig */
++@media (min-width:700px){main{max-width:720px}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.top-in{max-width:720px}}
++/* Aufklapp-Karten: ruhiger Pfeil statt Dreieck, ganze Zeile tippbar */
++details.card:not(.setgrp)>summary{list-style:none;display:block;position:relative;padding:10px 0 10px 24px;margin:-6px 0}
++details.card:not(.setgrp)>summary::-webkit-details-marker{display:none}
++details.card:not(.setgrp)>summary::before{content:'›';position:absolute;left:2px;top:10px;width:14px;text-align:center;color:var(--accInk);font-weight:700;font-size:22px;line-height:1;transition:transform .15s}
++details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
+diff --git a/app.js b/app.js
+index e907c34..cdd2616 100644
+--- a/app.js
++++ b/app.js
+@@ -222,6 +222,25 @@ function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.
+ // ---------- HEUTE ----------
+ const MOODS = [['freude', '😊', 'Freude'], ['impuls', '⚡', 'Impuls'], ['reue', '😕', 'Reue']];
+ const moodLabel = m => { const x = MOODS.find(y => y[0] === m); return x ? `${x[1]} ${x[2]}` : ''; };
++// Design 2.0: einheitliche Linien-Symbole statt Emojis in Kacheln (eigene Zeichnungen, lizenzfrei; sehen auf iPhone, Android und PC gleich aus)
++const ICO = {
++  '📋': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 11h7M8.5 15h5"/>',
++  '💶': '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
++  '💰': '<path d="M12 21c-4.4 0-7-2.3-7-5.8 0-3.3 2.6-6.2 5-7.7L8.5 4h7L14 7.5c2.4 1.5 5 4.4 5 7.7 0 3.5-2.6 5.8-7 5.8z"/><path d="M13.8 11.6a2.3 2.3 0 1 0 0 4.3M9.8 13h3.4M9.8 14.6h3.4"/>',
++  '🎯': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/>',
++  '🏦': '<path d="M3.5 9.5 12 4.5l8.5 5M5 20h14M6.5 10.5v7M10 10.5v7M14 10.5v7M17.5 10.5v7"/>',
++  '🏅': '<circle cx="12" cy="15" r="5"/><path d="M8.5 11 6 3.5h4l2 5 2-5h4L15.5 11"/><path d="m12 13 .8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z"/>',
++  '⬇️': '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
++  '🧭': '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
++  '📅': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>',
++  '🔭': '<path d="M4 17c2.5-4 6-7 12-9.5M8 21l4-7 4 7M4 13l12-5 2 5-12 5z"/>',
++  '📌': '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8"/>',
++  '✅': '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
++  '🍯': '<path d="M6 9h12l-1 10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM7 9V7a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2M10 13h4"/>',
++};
++const ico = e => ICO[e] ? `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[e]}</svg>` : e;
++// Händlernamen aus der Bank oft in GROSSBUCHSTABEN („KAUFLAND“) – ruhiger lesbar als „Kaufland“. Kurze Kürzel (REWE, ARAL, DM) bleiben.
++const nice = v => String(v ?? '').replace(/\p{Lu}{5,}[\p{Lu}.\-]*/gu, w => w[0] + w.slice(1).toLowerCase());
+ const searchBar = () => `<button type="button" class="gsearch" data-act="search" aria-label="Suchen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>${ui.gq ? esc(ui.gq) : 'Suchen: Buchung, Abo, Notiz, Frage …'}</span></button>`;
+ // ---------- Neu von der Bank (nur auf diesem Gerät gemerkt) ----------
+ const SEEN_KEY = KEY + '.gesehen';
+@@ -280,7 +299,7 @@ function viewCalm() {
+ function viewToday() {
+   if (S.settings.calm && !ui.showAll && !ui.homeEdit) return viewCalm();
+   const noFix = !(S.recurring || []).some(r => r.active !== false && !r.cancelled);
+-  const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles<br>gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
++  const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
+   const say = noFix ? 'Noch ohne Fixkosten gerechnet. Trag Miete, Handy und Abos ein, sonst ist der Betrag pro Tag zu hoch. <a href="#mehr/recurring">Fixkosten eintragen</a>' : {
+     green: 'Du liegst im Plan. Mehr musst du heute nicht tun.',
+     yellow: C.rest < C.buffer ? `Es wird eng: weniger als ${fm0(C.buffer)} Puffer bis Monatsende.` : 'Du gibst gerade schneller aus, als der Monat vergeht.',
+@@ -352,7 +371,7 @@ function homeSave(L) {
+   ui.home = homeNorm(L);
+   try { localStorage.setItem(HOME_KEY, JSON.stringify({ v: 1, ...ui.home })); } catch (e) { toast('Anordnung konnte nicht gespeichert werden.'); }
+ }
+-const tileHtml = (href, act, icon, label, value, extra = '') => `<a class="tile" href="${href}" ${act ? `data-act="${act}"` : ''} ${extra}><span class="ti" aria-hidden="true">${icon}</span><small>${label}</small><b>${esc(value)}</b></a>`;
++const tileHtml = (href, act, icon, label, value, extra = '') => `<a class="tile" href="${href}" ${act ? `data-act="${act}"` : ''} ${extra}><span class="ti" aria-hidden="true">${ico(icon)}</span><small>${label}</small><b>${esc(value)}</b></a>`;
+ function homeBlock(id, size, x) {
+   const F = C.forecast, todos = x.todos, big = size === 'l';
+   const todoRow = t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`;
+@@ -546,7 +565,7 @@ function viewErfolge() {
+   <div class="sumrow">${['freude', 'impuls', 'reue'].map(moodLine).join('')}</div>
+   <p class="say" style="margin-top:0">${tip}</p>
+   <h2>Letzte Ausgaben bewerten</h2>
+-  <div class="list">${recent.length ? recent.map(t => `<div class="li"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${dShort(t.date)} · ${fm(t.amount)}</span></span><span class="moods">${MOODS.map(([k, i, l]) => `<button class="moodbtn" data-act="mood" data-arg="${esc(t.id)}|${k}" aria-label="${l}" title="${l}">${i}</button>`).join('')}</span></div>`).join('') : '<div class="empty">Alles bewertet. 👍</div>'}</div>
++  <div class="list">${recent.length ? recent.map(t => `<div class="li"><span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${dShort(t.date)} · ${fm(t.amount)}</span></span><span class="moods">${MOODS.map(([k, i, l]) => `<button class="moodbtn" data-act="mood" data-arg="${esc(t.id)}|${k}" aria-label="${l}" title="${l}">${i}</button>`).join('')}</span></div>`).join('') : '<div class="empty">Alles bewertet. 👍</div>'}</div>
+   <h2>Abzeichen</h2>
+   <div class="badges">${A.badges.map(b => `<div class="badge${b.got ? ' got' : ''}"><span class="bi">${b.icon}</span><b>${esc(b.name)}</b><span class="small mut">${b.got ? 'Geschafft' : esc(b.hint)}</span></div>`).join('')}</div>`;
+ }
+@@ -676,7 +695,7 @@ function txRows(list) {
+   list.forEach(t => {
+     if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
+     const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
+-    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}${isNew.has(t.id) ? '<span class="chip new">neu</span>' : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
++    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}${isNew.has(t.id) ? '<span class="chip new">neu</span>' : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
+   });
+   if (rows) rows += '</div>';
+   if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
+@@ -805,7 +824,7 @@ function viewOutlook() {
+   <div class="sumrow two"><div><span>Wird abgebucht (${F.days} Tage)</span><b>${fm0(F.sumOut)}</b></div><div><span>Kommt rein (${F.days} Tage)</span><b>${fm0(F.sumIn)}</b></div></div>
+   ${rows || '<div class="list"><div class="empty">In den nächsten 30 Tagen ist nichts geplant. Lege Fixkosten & Abos unter Mehr an.</div></div>'}
+   <h2>Abos & Fixkosten</h2>
+-  <a class="tile wide" href="#mehr/recurring"><span class="ti">📋</span><span class="main"><b>Fixkosten & Abos verwalten</b><small>${fm0(F.monthlyFixed)} pro Monat · Abos ${fm0(F.yearlyAbos)} pro Jahr · Kündigen mit einem Tipp</small></span><span aria-hidden="true">›</span></a>`;
++  <a class="tile wide" href="#mehr/recurring"><span class="ti" aria-hidden="true">${ico('📋')}</span><span class="main"><b>Fixkosten & Abos verwalten</b><small>${fm0(F.monthlyFixed)} pro Monat · Abos ${fm0(F.yearlyAbos)} pro Jahr · Kündigen mit einem Tipp</small></span><span aria-hidden="true">›</span></a>`;
+ }
+ 
+ // ---------- KÜNDIGEN ----------
+@@ -926,7 +945,7 @@ function gResults(q) {
+   let P = null; try { P = pilotAsk(q); } catch (e) { console.error(e); }
+   const pRow = `<div class="list"><a class="li pask" href="#mehr/pilot" data-pq="${esc(q)}"><span class="pi" aria-hidden="true">🧭</span><span class="main"><span class="t">Pilot fragen: „${esc(q)}“</span>${P && P.intent !== 'wissen' ? `<span class="s">${esc(P.title)}</span>` : ''}</span><span aria-hidden="true">›</span></a></div>`;
+   if (!info.length && !tx.length && !pages.length) return pRow + '<div class="empty">Nichts gefunden. Probier ein anderes Wort.</div>';
+-  const txRow = t => `<button class="li" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${dDE(t.date)} · ${esc(t.cat)}</span></span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
++  const txRow = t => `<button class="li" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${dDE(t.date)} · ${esc(t.cat)}</span></span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
+   let h = pRow;
+   if (info[0]) h += `<h2>Beste Antwort</h2><div class="list">${wRow(info[0], true)}</div>`;
+   if (tx.length) h += `<h2>Buchungen <span class="chip">${tx.length}</span></h2><div class="list">${tx.slice(0, 4).map(txRow).join('')}</div>
+@@ -1436,7 +1455,7 @@ function viewMore(sub) {
+   ];
+   const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
+   return `<h1>Mehr</h1>
+-  <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
++  <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${ico(i)}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
+   <h2>Einstellungen & Daten</h2>
+   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
+   <p class="note">CentPilot v0.18.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
