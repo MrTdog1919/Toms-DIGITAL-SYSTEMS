@@ -80,6 +80,11 @@ const CPL_PUB = {"kty":"EC","crv":"P-256","x":"VLr6YN_R0p-TmPlSktV-154eRW3AUgvOr
 let LIC = null;
 if (window.CPL && CPL_PUB) CPL.verifyToken(localStorage.getItem(KEY + '.lizenz'), CPL_PUB).then(l => { LIC = l; }).catch(() => { LIC = null; });
 const darf = (f, n) => !window.CPL || CPL.can(f, LIC, n);
+// ---------- Konto (nur für Tarif/Lizenz, keine Finanzdaten), vorbereitet, standardmäßig AUS ----------
+const KONTO = window.CPK ? CPK.create({ prefix: KEY }) : null;
+const kontoAn = () => !!(KONTO && KONTO.enabled());
+let kontoBusy = false, kontoMsg = null;
+function lizenzNeu() { if (window.CPL && CPL_PUB) CPL.verifyToken(localStorage.getItem(KEY + '.lizenz'), CPL_PUB).then(l => { LIC = l; if (/^#mehr/.test(location.hash)) route(); }).catch(() => { LIC = null; }); }
 function plusHinweis(f) { const n = (window.CPL && CPL.FEATURES[f] || {}).name || 'Diese Funktion'; toast(`${n} gehört zu CentPilot Plus. Deine Daten bleiben erhalten.`); nav('#mehr/tarif'); }
 
 function toast(msg, undo) {
@@ -1472,6 +1477,7 @@ function viewMore(sub) {
   if (sub === 'statistik') return viewStats();
   if (sub === 'lab') return viewLab();
   if (sub === 'tarif') return viewTarif();
+  if (sub === 'konto') return viewKonto();
   if (sub === 'pilot') return viewPilot();
   if (sub === 'einstellungen') return viewSettings();
   if (sub === 'bank') {
@@ -1516,7 +1522,7 @@ function viewMore(sub) {
       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
   }
   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
-    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['lab', 'Research Lab', 'Quantum & KI auf deinem PC (Entwickler)'], ['daten', 'Daten', 'Backup, neu starten']];
+    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['konto', 'Konto', kontoAn() ? (KONTO.current() ? 'Angemeldet: ' + KONTO.current().email : 'Anmelden für Plus auf allen Geräten') : 'Vorbereitet, noch aus'], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['lab', 'Research Lab', 'Quantum & KI auf deinem PC (Entwickler)'], ['daten', 'Daten', 'Backup, neu starten']];
   const F = C.forecast;
   const tiles = [
     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
@@ -1560,6 +1566,42 @@ function viewStats() {
       <span class="bar" style="display:block"><i style="width:${Math.round(100 * m.in / maxM)}%;background:var(--green)"></i></span><span class="bar" style="display:block"><i style="width:${Math.round(100 * m.out / maxM)}%"></i></span></div>`).join('')}
   </details>
   <p class="note">Alles wird auf deinem Gerät berechnet. Umbuchungen zählen nicht mit.</p>`;
+}
+
+function viewKonto() {
+  const msg = kontoMsg ? `<p class="note ${kontoMsg.bad ? 'warn' : ''}" role="status">${esc(kontoMsg.t)}</p>` : '';
+  const datenschutz = '<p class="note">Das Konto dient nur dazu, deinen Tarif zuzuordnen (z. B. Plus auf iPhone und PC). Deine Umsätze, Budgets und Ziele werden dafür <b>nicht</b> übertragen.</p>';
+  if (!kontoAn()) return `<h1>Konto</h1><div class="card"><b>Konten sind vorbereitet, aber noch ausgeschaltet.</b><p class="small" style="margin:6px 0 0">Du brauchst kein Konto. Alle Funktionen laufen wie bisher auf deinem Gerät.</p></div>${datenschutz}`;
+  const me = KONTO.current();
+  if (me) return `<h1>Konto</h1>
+  <div class="card"><small class="mut">Angemeldet als</small><b style="display:block;font-size:18px;word-break:break-all">${esc(me.email)}</b>
+  <p class="small" style="margin:6px 0 0">Tarif: ${esc(window.CPL ? CPL.label(LIC).title : 'Beta')}</p></div>${msg}
+  <div class="acts"><button class="btn" data-act="kontoLizenz" ${kontoBusy ? 'disabled' : ''}>Tarif aktualisieren</button><button class="btn sec" data-act="kontoLogout" ${kontoBusy ? 'disabled' : ''}>Abmelden</button></div>
+  ${datenschutz}<p class="note">Abmelden löscht nur die Anmeldung auf diesem Gerät. Deine Finanzdaten bleiben.</p>`;
+  return `<h1>Konto</h1>${msg}
+  <div class="card"><form id="kontoForm" novalidate>
+    <label class="f"><span>E-Mail-Adresse</span><input id="kMail" name="email" type="email" autocomplete="username" inputmode="email" required></label>
+    <label class="f"><span>Passwort</span><input id="kPw" name="pw" type="password" autocomplete="current-password" minlength="${CPK.MIN_PW}" required><small>Mindestens ${CPK.MIN_PW} Zeichen.</small></label>
+    <div class="acts"><button class="btn" type="button" data-act="kontoLogin" ${kontoBusy ? 'disabled' : ''}>Anmelden</button><button class="btn sec" type="button" data-act="kontoReg" ${kontoBusy ? 'disabled' : ''}>Konto erstellen</button></div>
+    <button class="btn ghost" type="button" data-act="kontoPw" ${kontoBusy ? 'disabled' : ''}>Passwort vergessen?</button>
+  </form></div>${datenschutz}`;
+}
+async function kontoTun(art) {
+  if (!kontoAn() || kontoBusy) return;
+  const mail = ($('#kMail') || {}).value || '', pw = ($('#kPw') || {}).value || '';
+  kontoBusy = true; kontoMsg = null; route();
+  let r;
+  try {
+    if (art === 'login') r = await KONTO.login(mail, pw);
+    if (art === 'reg') r = await KONTO.register(mail, pw);
+    if (art === 'pw') r = await KONTO.passwortVergessen(mail);
+    if (art === 'lizenz') r = await KONTO.lizenz();
+    if (art === 'logout') { r = await KONTO.logout(); LIC = null; }
+    if (r && r.ok && r.angemeldet) { const l = await KONTO.lizenz(); if (!l.ok) r = { ok: true, info: 'Angemeldet. Tarif konnte noch nicht geladen werden.' }; }
+  } catch (e) { r = { ok: false, error: 'Das hat nicht geklappt. Bitte später noch einmal.' }; }
+  kontoBusy = false;
+  kontoMsg = r && !r.ok ? { bad: true, t: r.error } : r && r.info ? { t: r.info } : art === 'logout' ? { t: 'Abgemeldet.' } : art === 'lizenz' || (r && r.angemeldet) ? { t: 'Tarif aktualisiert.' } : null;
+  lizenzNeu(); route();
 }
 
 function viewTarif() {
@@ -1880,6 +1922,11 @@ function bind(v, sub) {
     if (a === 'wEdit') wSheet(arg);
     if (a === 'wExport') wExport();
     if (a === 'tarifVorschau') { localStorage.setItem(KEY + '.tarifvorschau', e.target.checked ? 'an' : 'aus'); route(); return; }
+    if (a === 'kontoLogin') { kontoTun('login'); return; }
+    if (a === 'kontoReg') { kontoTun('reg'); return; }
+    if (a === 'kontoPw') { kontoTun('pw'); return; }
+    if (a === 'kontoLizenz') { kontoTun('lizenz'); return; }
+    if (a === 'kontoLogout') { kontoTun('logout'); return; }
     if (a === 'tarifKauf') { toast('Kaufen ist noch nicht eingerichtet. Es wurde nichts berechnet.'); return; }
     if (a === 'csvExport' && !darf('csv_export')) { plusHinweis('csv_export'); return; }
     if (a === 'csvExport') {

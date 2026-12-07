@@ -252,3 +252,10 @@ Bewusst noch nicht gebaut (braucht Konten/Freigabe): Anmeldung in der App, Strip
 | Anmeldung (Auth) in der App | ⏳ nächster Bau-Schritt |
 
 `moneypilot-sync` wurde nicht verändert.
+
+## Benutzerkonten (Entwurf, 7.12.2026)
+- `billing/konto.js` (CPK): Anmelden, Konto erstellen, Passwort vergessen, Token erneuern, Abmelden über Supabase Auth (GoTrue-REST) im Produkt-Projekt. Holt danach die Lizenz über `license/me` und legt den signierten Token lokal ab.
+- Dev-Patch `tools/dev-patches/97-konto.patch`: Mehr → Konto. Standardmäßig **aus** (kein Server eingetragen). Ohne Konto läuft alles wie bisher.
+- Datenschutz: Das Konto überträgt nur E-Mail, Passwort und Token. Keine Finanzdaten. Test: `tests/konto-test.js` (Server nachgebildet).
+- Einschalten (nur mit Freigabe): URL + öffentlichen Schlüssel in `CONFIG` eintragen; in Supabase Auth: E-Mail-Bestätigung an, Weiterleitungs-Adressen der App eintragen, eigener Mailversand (SMTP) vor echtem Start.
+- Fehlt noch vor Start: Konto löschen (Pflicht nach DSGVO, braucht Server-Funktion), Datenschutzerklärung um Konten ergänzen.
