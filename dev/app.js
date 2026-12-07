@@ -1445,8 +1445,10 @@ function labCloud() {
   <p class="small" style="margin:0">Monatsbudget ${eur(c.usage.monatsbudget_eur)} · bisher ${eur(c.usage.monat_ausgegeben_eur_geschaetzt)} (geschätzt) · je Auftrag max. ${eur(c.usage.auftragslimit_eur)}</p>
   <p class="note">Ändern geht nur am PC. Die App kann nichts freischalten und kein Geld ausgeben.</p></div>`;
   out += `<div class="card"><b>Anbieter</b>` + (c.anbieter || []).map(p => `<p class="small" style="margin:8px 0 0"><b>${esc(p.titel)}</b> · Paket ${p.sdk_installed ? '✓' : '✗'} · Zugang ${p.credentials ? '✓' : '✗'}<br><span class="mut">${esc(p.verification)}${p.message ? ' · ' + esc(p.message) : ''}</span></p>`).join('') + `</div>`;
-  const jobs = (c.jobs || []).slice(0, 10);
-  out += `<div class="card"><b>Aufträge</b>` + (jobs.length ? jobs.map(j => {
+  const arten = [...new Set((c.jobs || []).map(j => j.label).filter(Boolean))];
+  const jobs = (c.jobs || []).filter(j => !lab.filter || j.label === lab.filter).slice(0, 10);
+  const chip = (v, t) => `<button type="button" class="pill" data-act="labFilter" data-arg="${esc(v)}" aria-pressed="${(lab.filter || '') === v}"${(lab.filter || '') === v ? ' style="background:#00A6E8;color:#151A22"' : ''}>${esc(t)}</button>`;
+  out += `<div class="card"><b>Aufträge</b>` + (arten.length > 1 ? `<div class="acts">${chip('', 'Alle')}${arten.map(a => chip(a, LAB_ART[a] || a)).join('')}</div>` : '') + (jobs.length ? jobs.map(j => {
     const offen = ['PENDING_APPROVAL', 'SUBMITTED', 'QUEUED', 'RUNNING', 'CREATED'].includes(j.status);
     let r = `<div class="small" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><b>${esc(LAB_ART[j.label] || 'nicht gerechnet')}</b> · ${esc(LAB_STATUS[j.status] || j.status)} · ${esc(j.provider)}${j.device ? ' / ' + esc(j.device) : ''} · ${esc(j.shots)} Shots · ${eur(j.estimated_cost_eur)}`;
     if (j.reason) r += `<br><span class="mut">${esc(j.reason)}</span>`;
@@ -1857,6 +1859,7 @@ function bind(v, sub) {
     if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
     if (a === 'search') { searchSheet(); return; }
     if (a === 'labRetry') { lab.st = null; lab.cloud = null; route(); return; }
+    if (a === 'labFilter') { lab.filter = arg || ''; route(); return; }
     if (a === 'labCloudReload') { labCloudLoad(); route(); return; }
     if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
     if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }

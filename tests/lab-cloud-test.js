@@ -50,6 +50,10 @@ async function run(oldPlatform) {
     ok(/quantum freigeben qbbb/.test(txt), 'Freigabe nur als PC-Befehl');
     ok(await p.locator('button:has-text("Freigeben")').count() === 0, 'Kein Freigabe-Knopf in der App');
     ok(/Kosten unbekannt/.test(txt), 'Blockier-Grund sichtbar');
+    await p.locator('[data-act="labFilter"][data-arg="CLOUD_SIMULATION"]').click(); await p.waitForTimeout(300);
+    const t2 = await p.evaluate(() => document.querySelector('#view').innerText);
+    ok(/Cloud-Simulation/.test(t2) && !/Lokale Simulation · fertig/.test(t2), 'Filter nach Kennzeichnung zeigt nur passende Aufträge');
+    await p.locator('[data-act="labFilter"][data-arg=""]').click(); await p.waitForTimeout(300);
     await p.locator('[data-act="labCancel"]').first().click(); await p.waitForTimeout(500);
     ok(posts.includes('/api/quantum/jobs/qbbb/cancel'), 'Abbrechen sendet POST an die Plattform');
   }
