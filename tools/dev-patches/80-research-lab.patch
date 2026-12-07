@@ -1,0 +1,106 @@
+diff --git a/app.js b/app.js
+index cdd2616..aa16ad2 100644
+--- a/app.js
++++ b/app.js
+@@ -1388,6 +1388,67 @@ function bindSettings() {
+     S.corrections.push({ id: MP.uid(), month: C.now, amount: diff, note: 'Abgleich Kontostand' }); refresh(); toast(`Korrektur ${fm(diff)} gebucht`);
+   };
+ }
++// ---------- Research Lab (nur Entwickler-Version): spricht nur mit der Plattform auf diesem PC (127.0.0.1) ----------
++// Sendet nur die Frage bzw. Schaltungs-Einstellungen, nie Finanzdaten. Ohne laufende Plattform: kurze Anleitung.
++const LAB_URL = 'http://127.0.0.1:8765';
++const lab = { st: null, busy: false, out: '', q: '', f: { vorlage: 'ghz', qubits: 3, shots: 2000, rauschen: '' } };
++async function labFetch(path, body) {
++  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), body ? 45000 : 2500);
++  try {
++    const r = await fetch(LAB_URL + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal } : { signal: ctl.signal });
++    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.fehler || ('Fehler ' + r.status)); return d;
++  } finally { clearTimeout(t); }
++}
++const labBar = p => `<span style="flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${p.toFixed(1)}%;background:#00A6E8"></i></span>`;
++function labRender(d) {
++  return d.ergebnisse.map(r => {
++    let h = `<div class="card"><b>${r.bestanden ? '✓' : r.status === 'budget' ? '⏱' : '✗'} ${esc(r.agent)}</b><p class="small" style="margin:4px 0">${esc(r.zusammenfassung)}</p>`;
++    (r.laeufe || []).forEach(l => {
++      if (!l.counts) { h += `<p class="small mut">${esc(l.backend)}: übersprungen (${esc(l.uebersprungen)})</p>`; return; }
++      const tot = Object.values(l.counts).reduce((a, b) => a + b, 0) || 1;
++      const top = Object.entries(l.counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
++      h += `<p class="small" style="margin:10px 0 4px"><b>${esc(l.backend)}</b> · ${esc(l.sekunden)} s</p>` + top.map(([k, v]) => `<div class="small" style="display:flex;gap:8px;align-items:center;min-height:24px"><code style="min-width:7ch">${esc(k)}</code>${labBar(v / tot * 100)}<span style="min-width:6ch;text-align:right">${(v / tot * 100).toFixed(1)} %</span></div>`).join('');
++    });
++    if (r.bericht) h += `<details><summary class="small">Bericht anzeigen</summary><pre class="small" style="white-space:pre-wrap;overflow-x:auto">${esc(r.bericht)}</pre></details>`;
++    (r.pruefungen || []).filter(c => !c.ok).forEach(c => { h += `<p class="small">⚠️ Prüfung: ${esc(c.pruefung)}</p>`; });
++    return h + '</div>';
++  }).join('');
++}
++function viewLab() {
++  const s = lab.st;
++  const head = `<h1>Research Lab</h1><p class="mut small">Quantum Core, Optimierer und KI-Steuerung rechnen auf deinem PC. Die App schickt nur deine Frage oder die Schaltungs-Einstellungen dorthin, nie deine Finanzdaten.</p>`;
++  if (!s) return head + `<div class="card"><b>Verbinde mit deinem PC …</b></div>`;
++  if (s.err) return head + `<div class="card"><b>Plattform nicht erreichbar.</b><p class="small">Starte auf deinem PC im Ordner <code>plattform</code>: <code>plattform.bat serve</code>. Lass das Fenster offen und tippe dann auf „Erneut prüfen“.</p><p class="small mut">Geht nur auf dem PC, auf dem die Plattform läuft.</p><div class="acts"><button class="btn" data-act="labRetry">Erneut prüfen</button></div></div>`;
++  const hw = s.hardware || {}, g = s.grenzen || { qubits: 20, shots: 100000 }, f = lab.f;
++  const opt = (v, t) => `<option value="${v}"${f.vorlage === v ? ' selected' : ''}>${t}</option>`;
++  return head + `<div class="card"><b>✓ Verbunden · Plattform v${esc(s.version)}</b><p class="small mut" style="margin:4px 0 0">${esc(hw.cpu || '')} · ${esc(hw.cores || '?')} Threads · RAM frei ${esc(hw.ram_available_gb ?? '?')} GB · für Simulationen erlaubt ${esc(s.erlaubt)}${hw.gpu && hw.gpu.gefunden ? ' · GPU ' + esc(hw.gpu.name) + ' (nicht aktiv)' : ''}</p></div>
++  <h2>Frage an die KI-Steuerung</h2>
++  <form id="labAsk" class="card"><label class="f"><span>Aufgabe in Worten</span><input name="q" maxlength="300" value="${esc(lab.q)}" placeholder="z. B. Schuldenplan mit 50 € extra" autocomplete="off"></label>
++  <div class="acts">${['Schuldenplan mit 50 € extra', 'MaxCut mit QAOA', 'QFT mit 4 Qubits'].map(x => `<button type="button" class="pill" data-act="labQ" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>
++  <p class="note">Finanzfragen rechnen hier mit Beispieldaten.</p><button class="btn full"${lab.busy ? ' disabled' : ''}>Fragen</button></form>
++  <h2>Quantenschaltung</h2>
++  <form id="labRun" class="card">
++  <label class="f"><span>Vorlage</span><select name="vorlage">${opt('ghz', 'GHZ (Verschränkung)')}${opt('bell', 'Bell-Paar')}${opt('superposition', 'Superposition')}${opt('qft', 'Quanten-Fourier-Transformation')}</select></label>
++  <label class="f"><span>Qubits (1–${g.qubits})</span><input name="qubits" type="number" min="1" max="${g.qubits}" value="${esc(f.qubits)}" inputmode="numeric"></label>
++  <label class="f"><span>Messungen (Shots)</span><input name="shots" type="number" min="1" max="${g.shots}" value="${esc(f.shots)}" inputmode="numeric"></label>
++  <label class="f"><span>Rauschen</span><select name="rauschen"><option value="">aus</option><option value="1"${f.rauschen ? ' selected' : ''}>an (leicht)</option></select></label>
++  <button class="btn full"${lab.busy ? ' disabled' : ''}>Rechnen</button></form>
++  <div id="labOut" aria-live="polite">${lab.out}</div>`;
++}
++function bindLab() {
++  if (!lab.st) labFetch('/api/status').then(d => { lab.st = d; }, () => { lab.st = { err: true }; }).then(() => { if (location.hash === '#mehr/lab') route(); });
++  const go = (path, body) => {
++    if (lab.busy) return; lab.busy = true; lab.out = '<div class="card">Rechnet auf deinem PC …</div>'; route();
++    labFetch(path, body).then(d => { lab.out = labRender(d); }, e => { lab.out = `<div class="card"><b>Das hat nicht geklappt.</b><p class="small">${esc(e.name === 'AbortError' ? 'Zeitüberschreitung: Die Plattform antwortet nicht.' : e.message)}</p></div>`; if (e instanceof TypeError) lab.st = { err: true }; })
++      .then(() => { lab.busy = false; if (location.hash === '#mehr/lab') route(); });
++  };
++  const fa = $('#labAsk'); if (fa) fa.onsubmit = e => { e.preventDefault(); const q = String(new FormData(fa).get('q') || '').trim(); lab.q = q; if (q) go('/api/ask', { text: q }); };
++  const fr = $('#labRun'); if (fr) fr.onsubmit = e => {
++    e.preventDefault(); const d = new FormData(fr);
++    lab.f = { vorlage: d.get('vorlage'), qubits: +d.get('qubits') || 3, shots: +d.get('shots') || 2000, rauschen: d.get('rauschen') || '' };
++    go('/api/research', { vorlage: lab.f.vorlage, qubits: lab.f.qubits, shots: lab.f.shots, rauschen: !!lab.f.rauschen });
++  };
++}
+ function viewMore(sub) {
+   if (sub && ENT[sub]) {
+     const E = ENT[sub], arr = S[sub];
+@@ -1397,6 +1458,7 @@ function viewMore(sub) {
+     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
+   }
+   if (sub === 'erfolge') return viewErfolge();
++  if (sub === 'lab') return viewLab();
+   if (sub === 'tarif') return viewTarif();
+   if (sub === 'pilot') return viewPilot();
+   if (sub === 'einstellungen') return viewSettings();
+@@ -1442,7 +1504,7 @@ function viewMore(sub) {
+       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
+   }
+   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
+-    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
++    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['lab', 'Research Lab', 'Quantum & KI auf deinem PC (Entwickler)'], ['daten', 'Daten', 'Backup, neu starten']];
+   const F = C.forecast;
+   const tiles = [
+     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
+@@ -1708,6 +1770,7 @@ function wishSheet(id) {
+ // ---------- Ereignisse ----------
+ function bind(v, sub) {
+   const view = $('#view');
++  if (v === 'mehr' && sub === 'lab') bindLab();
+   const deck = $('#calmDeck');
+   if (deck) {
+     const w = () => deck.clientWidth || 1;
+@@ -1720,6 +1783,8 @@ function bind(v, sub) {
+     if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit', 'todoJump'].includes(a)) e.preventDefault();
+     if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
+     if (a === 'search') { searchSheet(); return; }
++    if (a === 'labRetry') { lab.st = null; route(); return; }
++    if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
+     if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
+     if (a === 'authShow') { MP.authCode(S.sync.token).then(code => { $('#authOut').innerHTML = `<label class="f"><span>Anmelde-Code (nicht weitergeben)</span><input readonly value="${esc(code)}"></label><div class="acts"><button type="button" class="btn sec" data-act="authCopy" data-arg="${esc(code)}">Kopieren</button></div>`; }).catch(e => toast(e.message)); return; }
+     if (a === 'authCopy') { navigator.clipboard.writeText(arg).then(() => toast('Kopiert ✓'), () => toast('Bitte den Code markieren und kopieren.')); return; }
