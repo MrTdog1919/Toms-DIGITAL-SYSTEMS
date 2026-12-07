@@ -112,3 +112,4 @@ jobs:
           python -m centpilot_platform optimize-demo
           python -m centpilot_platform ask "Schuldenplan mit 50 € extra"
           python -m centpilot_platform ask "QFT mit 4 Qubits"
+          python -m centpilot_platform benchmark

@@ -129,7 +129,11 @@ def to_qiskit(circuit: Circuit):
     from qiskit import QuantumCircuit  # type: ignore
     qc = QuantumCircuit(circuit.num_qubits, name=circuit.name)
     for ins in circuit.instructions:
-        getattr(qc, _QISKIT_NAMES[ins.name])(*ins.params, *ins.qubits)
+        if ins.name == "unitary":
+            from qiskit.circuit.library import UnitaryGate  # type: ignore
+            qc.append(UnitaryGate(ins.matrix, label=ins.label or None), list(reversed(ins.qubits)))  # Qiskit: erstes Qubit = niedrigstes Bit
+        else:
+            getattr(qc, _QISKIT_NAMES[ins.name])(*ins.params, *ins.qubits)
     return qc
 
 
@@ -214,6 +218,7 @@ class Qulacs(Backend):
             elif n == "cz": qc.add_gate(QG.CZ(q[0], q[1]))
             elif n == "swap": qc.add_gate(QG.SWAP(q[0], q[1]))
             elif n == "ccx": qc.add_gate(QG.TOFFOLI(q[0], q[1], q[2]))
+            elif n == "unitary": qc.add_gate(QG.DenseMatrix(list(reversed(q)), ins.matrix))
             else:
                 raise ValueError(f"Gatter {n} im Qulacs-Adapter nicht abgebildet")
         qc.update_quantum_state(st)

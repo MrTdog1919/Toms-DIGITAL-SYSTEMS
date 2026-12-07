@@ -222,6 +222,21 @@ class QualityAgent(Agent):
             if task.payload.get("aktion") == "schulden" and d.get("monate"):
                 ohne = d.get("monate_ohne_aenderung")
                 c.append({"pruefung": "Plan nicht langsamer als ohne Änderung", "ok": ohne is None or d["monate"] <= ohne})
+        elif task.kind == "algorithmus":
+            if d.get("algorithmus") == "Grover":
+                c.append({"pruefung": "Grover-Trefferquote plausibel", "ok": d["trefferquote"] >= 0.6 * d["trefferquote_theorie"],
+                          "wert": d["trefferquote"]})
+            if str(d.get("algorithmus", "")).startswith("Shor") and d.get("faktoren"):
+                prod = 1
+                for f in d["faktoren"]:
+                    prod *= f
+                c.append({"pruefung": "Shor: Faktoren ergeben N", "ok": prod == d["N"]})
+            if "korrekt" in d:
+                c.append({"pruefung": "QFT = diskrete Fourier-Transformation", "ok": bool(d["korrekt"])})
+            c.append({"pruefung": "Art der Berechnung angegeben", "ok": d.get("art") in ("klassisch", "quantensimulation", "quanteninspiriert", "quantenhardware") or "markdown" in d})
+        elif task.kind == "route":
+            c.append({"pruefung": "Route besucht jeden Stopp genau einmal", "ok": sorted(d["route"]) == list(range(d["stopps"]))})
+            c.append({"pruefung": "2-opt nicht schlechter als Startlösung", "ok": d["laenge"] <= d["laenge_naechster_nachbar"] + 1e-9})
         if not c:
             c.append({"pruefung": "Ergebnis vorhanden", "ok": bool(d)})
         return c
@@ -238,4 +253,29 @@ def _numbers(d, prefix=""):
         yield prefix.rstrip("."), d
 
 
-ALL_AGENTS = (FinanceAgent(), QuantumResearchAgent(), QuantumOptimizerAgent(), ClassicalOptimizerAgent())
+class AlgorithmAgent(Agent):
+    """Führt Algorithmen der Bibliothek aus (Grover, QFT, Shor, QAOA, VQE, QML, Annealing) inkl. Vergleich mit klassisch."""
+    name, handles = "Quantum Research Agent", ("algorithmus",)
+
+    def run(self, task, guard, deadline):
+        from ..algorithms import run_algorithm, benchmark_all
+        p = dict(task.payload)
+        name = p.pop("name", "grover")
+        if name == "benchmark":
+            md = benchmark_all(p.get("namen"))
+            return AgentOutput({"markdown": md}, "Benchmark aller Algorithmen erstellt (kein Quantenvorteil behauptet).")
+        guard.check("statevector", min(20, int(p.get("n", 4)) * 2))
+        r = run_algorithm(name, **p)
+        return AgentOutput(r, r["urteil"])
+
+
+class RouteAgent(Agent):
+    name, handles = "Classical Optimizer", ("route",)
+
+    def run(self, task, guard, deadline):
+        from .route import plan_route
+        r = plan_route(task.payload.get("punkte"), int(task.payload.get("stopps", 12)))
+        return AgentOutput(r, r["text"])
+
+
+ALL_AGENTS = (FinanceAgent(), QuantumResearchAgent(), QuantumOptimizerAgent(), ClassicalOptimizerAgent(), AlgorithmAgent(), RouteAgent())

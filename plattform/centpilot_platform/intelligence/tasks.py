@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 _ids = itertools.count(1)
 
-KINDS = ("finanzen", "quantum_research", "quantum_optimierung", "klassische_optimierung", "qualitaet")
+KINDS = ("finanzen", "quantum_research", "quantum_optimierung", "klassische_optimierung", "algorithmus", "route", "qualitaet")
 
 
 @dataclass(frozen=True)

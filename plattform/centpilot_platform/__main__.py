@@ -7,6 +7,8 @@
   gpu-test                  GPU-Funktionstest (aktiviert nichts, meldet nur)
   ask "TEXT" [--daten backup.json]   Aufgabe in Worten an die KI-Steuerung (offline, regelbasiert)
   serve [--port 8765]       Lokale Schnittstelle für das Research Lab der Entwickler-App (nur dieser PC)
+  algo NAME [--n N] [--N ZAHL]   Algorithmus ausführen: grover, qft, shor, qaoa, vqe, qml, annealing
+  benchmark                 Alle Algorithmen gegen klassisch messen (Markdown-Bericht)
   optimize-demo             Optimierungs-Pipeline an Beispielen (MaxCut, Abo-Auswahl mit fiktiven Daten)
 """
 from __future__ import annotations
@@ -80,6 +82,21 @@ def cmd_serve(a):
     serve(a.port)
 
 
+def cmd_algo(a):
+    from .algorithms import run_algorithm
+    p = {}
+    if a.n is not None:
+        p["n"] = a.n
+    if a.N is not None:
+        p["N"] = a.N
+    _print(run_algorithm(a.name, **p))
+
+
+def cmd_bench(_):
+    from .algorithms import benchmark_all
+    print(benchmark_all())
+
+
 def cmd_gpu(_):
     _print(gpu_selftest())
 
@@ -91,6 +108,12 @@ def main(argv=None):
     sub.add_parser("demo").set_defaults(fn=cmd_demo)
     sub.add_parser("gpu-test").set_defaults(fn=cmd_gpu)
     sub.add_parser("optimize-demo").set_defaults(fn=cmd_optdemo)
+    al = sub.add_parser("algo")
+    al.add_argument("name")
+    al.add_argument("--n", type=int)
+    al.add_argument("--N", type=int)
+    al.set_defaults(fn=cmd_algo)
+    sub.add_parser("benchmark").set_defaults(fn=cmd_bench)
     sv = sub.add_parser("serve")
     sv.add_argument("--port", type=int, default=8765)
     sv.set_defaults(fn=cmd_serve)
