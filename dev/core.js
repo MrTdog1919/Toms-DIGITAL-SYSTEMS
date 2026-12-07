@@ -788,7 +788,50 @@ const MP = (() => {
     return out;
   }
 
-  return { insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  // ---- Finanz-Planer (Dev): Tilgungsplan Schneeball/Lawine, Sparziele verteilen. Rechnet nur, ändert keine Daten. ----
+  // schneeball = kleinste Restschuld zuerst (schnelle Erfolge), lawine = höchster Zins zuerst (optional d.zins in % p. a.).
+  // Frei werdende Raten wandern auf die nächste Schuld. Vergleich: ohne Änderung (jede Schuld nur mit ihrer Rate).
+  function debtPlan(debts, extra, method, maxMonths) {
+    extra = Math.max(0, +extra || 0); method = method === 'lawine' ? 'lawine' : 'schneeball'; maxMonths = maxMonths || 600;
+    const items = (debts || []).map((d, i) => ({ name: d.name || 'Schuld ' + (i + 1), rest: +(d.rest ?? d.principal) || 0, rate: +d.rate || 0, zins: +d.zins || 0 })).filter(d => d.rest > 0.005);
+    if (!items.length) return { months: 0, base: 0, order: [], interest: 0, baseInterest: 0, done: {} };
+    const sim = (ex, roll) => {
+      const rest = {}; items.forEach(d => { rest[d.name] = d.rest; });
+      const budget = items.reduce((a, d) => a + d.rate, 0) + ex, done = {};
+      let m = 0, interest = 0;
+      while (items.some(d => rest[d.name] > 0.005)) {
+        if (m >= maxMonths) return { months: null, interest, done };
+        items.forEach(d => { if (rest[d.name] > 0) { const z = rest[d.name] * d.zins / 1200; rest[d.name] += z; interest += z; } });
+        let left = budget;
+        items.forEach(d => { const r = rest[d.name]; if (r <= 0) return; const p = Math.min(d.rate, r); rest[d.name] -= p; left -= p; });
+        if (roll && left > 0) {
+          const order = items.filter(d => rest[d.name] > 0.005).sort(method === 'schneeball' ? (a, b) => rest[a.name] - rest[b.name] : (a, b) => (b.zins - a.zins) || (rest[a.name] - rest[b.name]));
+          for (const d of order) { const p = Math.min(left, rest[d.name]); rest[d.name] -= p; left -= p; if (left <= 0) break; }
+        }
+        m++;
+        items.forEach(d => { if (!(d.name in done) && rest[d.name] <= 0.005) done[d.name] = m; });
+      }
+      return { months: m, interest, done };
+    };
+    const b = sim(0, false), p = sim(extra, true);
+    return { months: p.months, base: b.months, interest: round2(p.interest), baseInterest: round2(b.interest), done: p.done,
+      order: Object.keys(p.done).sort((x, y) => p.done[x] - p.done[y]), method, extra };
+  }
+  // Monatsbetrag auf Sparziele verteilen: Ziele mit Termin zuerst (nötiger Betrag pro Monat, frühester Termin vorn), Rest gleichmäßig auf Ziele ohne Termin.
+  function goalPlan(goals, monthly, now) {
+    monthly = Math.max(0, +monthly || 0);
+    const open = (goals || []).map(g => ({ name: g.name, left: Math.max(0, (+g.target || 0) - (+g.saved || 0)), due: g.due || '' })).filter(g => g.left > 0.005);
+    const months = d => Math.max(1, (+d.slice(0, 4) - +now.slice(0, 4)) * 12 + (+d.slice(5, 7) - +now.slice(5, 7)));
+    let left = monthly; const out = open.map(g => ({ ...g, need: g.due ? round2(g.left / months(g.due)) : 0, give: 0 }));
+    out.filter(g => g.due).sort((a, b) => a.due < b.due ? -1 : 1).forEach(g => { const x = Math.min(left, g.need); g.give = round2(x); left -= x; });
+    const openRest = out.filter(g => g.left - g.give > 0.005), noDue = openRest.filter(g => !g.due);
+    const free = noDue.length ? noDue : openRest; // Rest zuerst an Ziele ohne Termin (die sonst leer ausgehen)
+    if (left > 0.005 && free.length) { const per = left / free.length; free.forEach(g => { const x = Math.min(per, g.left - g.give); g.give = round2(g.give + x); left -= x; }); }
+    out.forEach(g => { g.ok = !g.due || g.give >= g.need - 0.005; g.months = g.give > 0 ? Math.ceil(g.left / g.give) : null; });
+    const need = round2(out.reduce((a, g) => a + g.need, 0));
+    return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
+  }
+  return { debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
@@ -1219,6 +1262,37 @@ MP.pilot = (() => {
       }
       L('Fixkosten & Abos', { href: '#mehr/recurring', icon: '📋' });
       return done('abo kündigen');
+    }
+
+    // 10b) Finanz-Planer (Dev): „Was wäre, wenn ich 50 € mehr tilge?“, „Tilgungsplan“, „Lawine“, „100 € auf Sparziele verteilen“
+    const PLANW = ['extra', 'zusaetzlich', 'mehr', 'schneller', 'was waere', 'tilgungsplan', 'reihenfolge', 'zuerst', 'lawine', 'schneeball', 'plan'];
+    if (((ent && ent.kind === 'debt') || has(Q, ['schuld', 'schulden', 'kredit', 'darlehen', 'raten', 'tilgung', 'tilgen', 'abzahlen', 'schuldenfrei', 'tilgungsplan'])) && has(Q, PLANW)) {
+      R.intent = 'planer';
+      const ds = (c.debts || []).filter(d => d.rest > 0).map(d => ({ ...d, zins: (state.debts || []).find(x => x.id === d.id || x.name === d.name)?.zins }));
+      if (!ds.length) { R.title = 'Keine offenen Schulden.'; R.text = 'Trag Raten unter Schulden ein, dann rechne ich einen Tilgungsplan.'; L('Schulden', { href: '#mehr/debts', icon: '🏦' }); return done('schulden'); }
+      const method = has(Q, ['lawine', 'zins', 'zinsen']) ? 'lawine' : 'schneeball';
+      const P = MP.debtPlan(ds, A || 0, method);
+      if (P.months == null) { R.title = 'So wirst du nicht schuldenfrei.'; R.text = 'Die Raten decken die Zinsen nicht. Rate erhöhen oder Beratung holen (z. B. kostenlose Schuldnerberatung).'; R.tone = 'bad'; L('Schulden', { href: '#mehr/debts', icon: '🏦' }); return done('schulden'); }
+      const end = mLabel(MP.addMonths(c.cur, P.months)), gain = P.base ? P.base - P.months : 0;
+      R.value = P.months; R.big = end; R.bigLabel = `schuldenfrei · ${P.months} ${P.months === 1 ? 'Monat' : 'Monate'}`;
+      R.title = gain > 0 ? `${gain} ${gain === 1 ? 'Monat' : 'Monate'} früher schuldenfrei.` : `Schuldenfrei im ${end}.`;
+      R.text = `${A ? `Mit ${fm(A)} extra pro Monat` : 'Wenn frei werdende Raten weiterlaufen'} (${method === 'lawine' ? 'Lawine: höchster Zins zuerst' : 'Schneeball: kleinste Schuld zuerst'}): fertig im ${end}${P.base ? ` statt ${mLabel(MP.addMonths(c.cur, P.base))}` : ''}.`
+        + (P.baseInterest - P.interest >= 0.5 ? ` Spart ca. ${fm0(P.baseInterest - P.interest)} Zinsen.` : '')
+        + (P.order.length > 1 ? ` Reihenfolge: ${P.order.join(', ')}.` : '') + ' Nur eine Rechnung, es wird nichts geändert.';
+      R.tone = 'ok';
+      L('Schulden', { href: '#mehr/debts', icon: '🏦' });
+      return done('schulden');
+    }
+    if (((ent && ent.kind === 'goal') || has(Q, ['sparziel', 'sparziele', 'ziele', 'sparen'])) && A && has(Q, ['verteil', 'verteilen', 'aufteil', 'aufteilen', 'pro monat', 'monatlich', 'jeden monat'])) {
+      R.intent = 'planer';
+      const G = MP.goalPlan(state.goals || [], A, now);
+      if (!G.goals.length) { R.title = 'Kein offenes Sparziel.'; R.text = 'Leg ein Sparziel an, dann verteile ich den Betrag.'; L('Sparziel anlegen', { href: '#mehr/goals', icon: '🎯' }); return done('sparen'); }
+      R.value = A; R.big = fm0(A); R.bigLabel = 'pro Monat verteilt';
+      R.title = G.enough ? 'Das reicht für alle Termine.' : `Für alle Termine fehlen ca. ${fm0(G.need - A)} pro Monat.`;
+      R.text = G.goals.slice(0, 4).map(g => `${g.name}: ${fm0(g.give)}${g.months ? ` (fertig in ca. ${g.months} Mon.)` : ''}${g.due && !g.ok ? ' – Termin wackelt' : ''}`).join(' · ') + (G.rest > 0 ? ` · Übrig: ${fm0(G.rest)}.` : '.');
+      R.tone = G.enough ? 'ok' : 'warn';
+      L('Sparziele', { href: '#mehr/goals', icon: '🎯' });
+      return done('sparen');
     }
 
     // 11) Schulden
