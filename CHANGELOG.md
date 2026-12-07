@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (7.12.2026) – Design 2.0 „Ruhige Klarheit“ (Dev-Patch 70, noch nicht live)
+- Neues Aussehen für alle Seiten, nur Anzeige: Funktionen, Daten, Abläufe und Speicher bleiben gleich
+- Vorbilder (nur Prinzipien): YNAB (eine Hauptzahl), Copilot (Ebenen statt Linien), Monefy (schnelles Eintragen), Revolut (klare Hierarchie), Material 3 (markierter Tab)
+- Karten ohne Rahmenlinien, größeres Tagesbudget, Status als Wort-Pille, Filter als Chip-Zeile, aktiver Tab markiert, Fenster mit Griff
+- Eigene Linien-Symbole statt Emojis in Kacheln (lizenzfrei), Händlernamen in GROSSBUCHSTABEN ruhiger („NETFLIX.COM“ → „Netflix.com“)
+- Tasten und Felder ≥ 48 px, sichtbarer Tastatur-Fokus, Text ≥ 14 px, keine Web-Schriften (kein Netzwerkzugriff)
+
 ## v0.18.0 (7.12.2026) – Proaktive Hinweise
 - Pilot meldet sich von selbst (aus Dev-Patch 60, in /dev/ seit 7.12.): Budget-Tempo, Topf-Prognose, Engpass in 30 Tagen, Sparziel in Gefahr (📈 Prognose) sowie ungewöhnliche Ausgabe und abgelaufener Sparziel-Termin (🔎 Auffällig)
 - Anzeige unter „Zu erledigen“ und im Pilot („Hinweise für dich“), neue Beispielfrage „Was sollte ich wissen?“

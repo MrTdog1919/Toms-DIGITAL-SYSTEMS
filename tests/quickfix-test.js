@@ -15,7 +15,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.evaluate(k => { const s = MP.emptyState(); s.welcome = false; s.betaOk = true; s.settings.viewChosen = true; s.settings.startBalance = 900; s.settings.startDate = MP.localToday(); localStorage.setItem(k, JSON.stringify(s)); }, KEY);
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
   const v = await p.innerText('#view');
-  ok(v.includes('Noch ohne Fixkosten') && !v.includes('Alles\ngut') && await p.isVisible('.say a[href="#mehr/recurring"]'), 'Ohne Fixkosten: Hinweis statt „Alles gut“');
+  ok(v.includes('Noch ohne Fixkosten') && !/Alles\s+gut/.test(v) && await p.isVisible('.say a[href="#mehr/recurring"]'), 'Ohne Fixkosten: Hinweis statt „Alles gut“');
 
   // Kaufcheck 1.200
   ok(await p.evaluate(() => MP.parseAmount('1.200') === 1200), 'Betrag „1.200“ = 1.200 €');

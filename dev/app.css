@@ -444,6 +444,138 @@ details.pfaq>summary,details.pmore>summary{cursor:pointer;min-height:44px;displa
 .tarif .btn[disabled]{opacity:.55;cursor:not-allowed}
 .tarif-vorschau{display:flex;gap:10px;align-items:center;min-height:44px}
 
+/* ==========================================================================
+   CentPilot Design 2.0 „Ruhige Klarheit“ (Dev, 7.12.2026)
+   Vorbilder: YNAB (eine Hauptzahl), Copilot (Ebenen statt Linien), Monefy (schnelles Eintragen),
+   Revolut (klare Hierarchie), Material 3 (aktiver Tab mit Markierung).
+   ADHS-Regeln: eine Hauptaussage je Bildschirm, wenige Linien, Text ≥ 14 px, Tippflächen ≥ 48 px,
+   Farbe nie allein, Rot nur bei Handlungsbedarf, ruhige Bewegung, sichtbarer Fokus.
+   Nur Aussehen: alle Funktionen, Daten und Abläufe bleiben gleich.
+   ========================================================================== */
+:root{--bg:#F1F4F7;--card:#fff;--card2:#F7F9FB;--ink:#151A22;--mut:#536173;--line:#E2E7ED;--accInk:#00739F;--soft:#E3F4FC;
+  --greenInk:#13753A;--r:18px;--r2:14px;--sh:0 1px 2px #151A220a,0 4px 14px #151A220a;--sh2:0 8px 28px #151A2224}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--card:#1C2430;--card2:#222C39;--ink:#E9EDF2;--mut:#A6B3C2;--line:#2B3747;--accInk:#4CC6F5;--soft:#173244;--greenInk:#4FD18B;--sh:0 1px 0 #ffffff08 inset;--sh2:0 10px 30px #0008}}
+:root[data-theme=dark]{--card:#1C2430;--card2:#222C39;--ink:#E9EDF2;--mut:#A6B3C2;--line:#2B3747;--accInk:#4CC6F5;--soft:#173244;--greenInk:#4FD18B;--sh:0 1px 0 #ffffff08 inset;--sh2:0 10px 30px #0008}
+body{font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+/* Kopfzeile: ruhig, Logo größer, keine Kante */
+.top{padding-top:calc(env(safe-area-inset-top,0px) + 8px);padding-bottom:8px}
+.top-in{min-height:40px;font-size:18px}
+.top-in b{font-weight:700;letter-spacing:-.01em}
+.logo{width:28px;height:28px;border-radius:8px}
+/* Seitenraster: 8er-Abstände, mehr Luft zwischen Abschnitten */
+main{padding-top:14px;padding-bottom:calc(100px + var(--safeB))}
+h1{font-size:28px;font-weight:750;letter-spacing:-.025em;line-height:1.15;margin:4px 0 14px}
+h2{font-size:17px;font-weight:700;letter-spacing:-.01em;margin:26px 2px 10px}
+.mut,.note{color:var(--mut)}
+/* Flächen: Ebenen statt Rahmen (weniger Linien = weniger Unruhe) */
+.card,.list,.tile,.sumrow div,.incnext,.achrow,details.more,.badge,.pcard{border-color:transparent;box-shadow:var(--sh)}
+.card{border-radius:var(--r);padding:16px}
+.list{border-radius:var(--r)}
+.li{min-height:56px;padding:12px 16px;gap:12px;border-top-color:var(--line)}
+.li .t{font-weight:600}
+.li>span[aria-hidden]:last-child{color:var(--mut);font-size:20px;line-height:1}
+.li:active,.tile:active{background:var(--card2)}
+/* Hero: eine große Zahl, Status als Wort-Pille statt Ampel-Kreis */
+.hero{border-radius:24px;padding:20px 20px 18px;gap:8px 12px;box-shadow:var(--sh2);background:linear-gradient(160deg,#1B2230 0%,#151A22 60%)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .hero{background:linear-gradient(160deg,#2B3B4F 0%,#263445 70%)}}
+:root[data-theme=dark] .hero{background:linear-gradient(160deg,#2B3B4F 0%,#263445 70%)}
+.hero .lbl{font-size:15px;opacity:.78;font-weight:500}
+.hero .big{font-size:clamp(48px,15vw,68px);font-weight:750;letter-spacing:-.035em;margin-top:2px}
+.lamp{align-self:start;width:auto;height:auto;min-height:34px;padding:7px 14px 7px 12px;border-radius:99px;font-size:15px;font-weight:700;line-height:1.2;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;box-shadow:none!important}
+.lamp br{display:none}
+.lamp::before{content:'';width:9px;height:9px;border-radius:50%;background:currentColor;opacity:.9;flex:none}
+.lamp.green{background:#1FA85529;color:#7BE3A6}
+.lamp.yellow{background:#F2B70529;color:#FFD566}
+.lamp.red{background:#E5684F33;color:#FFB4A4}
+html.kein-rot .lamp.red{background:#E8873A33;color:#FFC48F}
+.meter{height:8px;background:#ffffff1a;margin-top:10px}
+.meter b{width:3px;border-radius:2px;top:-3px;bottom:-3px}
+.hero .sub{font-size:15px;opacity:.9;gap:4px 18px}
+.say{font-size:16px;margin:12px 4px 0;color:var(--ink)}
+/* Kaufcheck */
+.buy{background:var(--card);box-shadow:var(--sh);border-radius:var(--r)}
+.buy label{font-size:17px}
+.money-in{min-height:56px;font-size:24px;border-radius:var(--r2);border-width:2px;background:var(--card2)}
+.verdict{border-radius:var(--r2);background:var(--card2)}
+/* Kacheln (Mehr, Startseite): Symbol in ruhiger Fläche, einheitliche Linien-Icons */
+.tiles{gap:10px}
+.tile{border-radius:var(--r);padding:14px;min-height:112px;gap:3px;border:0}
+.tile:first-child,.hb .tile:first-child,.tiles.three .tile:first-child{background:var(--card);border-color:transparent}
+.tile .ti{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--soft);color:var(--accInk);font-size:20px;margin-bottom:8px}
+.tile .ti svg,.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tile b{font-size:16px}
+.tile small{font-size:14px}
+.tiles.three .tile,.hb.s .tile{min-height:104px;padding:12px}
+.tiles.three .tile .ti,.hb.s .tile .ti{width:34px;height:34px;border-radius:10px;margin-bottom:6px}
+.tile.wide{min-height:72px;padding:14px 16px}
+.tile.wide .ti{margin:0}
+.hb-budget{border-left:0!important;position:relative;overflow:hidden}
+.hb-budget::after{content:'';position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:var(--green)}
+.hb-budget.yellow::after{background:#F2B705}.hb-budget.red::after{background:var(--red)}
+/* Umsätze: Zusammenfassung, Filter als eine Chip-Zeile, ruhige Liste */
+.monthbar{margin:4px 0 12px}
+.monthbar b{font-size:19px;font-weight:700}
+.iconbtn{width:48px;height:48px;border:0;border-radius:var(--r2);box-shadow:var(--sh);color:var(--ink)}
+.sumrow{gap:10px}
+.sumrow div{border-radius:var(--r2);padding:12px}
+.sumrow span{font-size:14px}
+.sumrow b{font-size:17px;font-weight:700}
+.filters{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 14px;padding:2px 16px 4px;scroll-padding:16px}
+.filters::-webkit-scrollbar{display:none}
+.filters button,.filters button:nth-child(n+4){flex:none;grid-column:auto;min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:15px;font-weight:600;overflow:visible}
+.filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.day{font-size:14px;font-weight:650;color:var(--mut);margin:18px 6px 6px;letter-spacing:.01em}
+.li.tx{min-height:64px;padding:12px 16px;gap:12px;align-items:center}
+.li.tx .t{font-size:16px}
+.li.tx .s{font-size:14px}
+.li.tx .amt{font-size:16px;font-weight:650;padding:0}
+.amt .dir{font-size:12px;opacity:.5}
+.av{width:40px;height:40px;font-size:19px}
+.chip{font-size:14px;font-weight:600;padding:3px 10px}
+.li.tx .chip{font-size:14px;padding:2px 9px}
+/* Tasten und Felder: ≥ 48 px, klare Zustände */
+.btn{min-height:48px;border-radius:var(--r2);padding:12px 18px;font-size:16px;letter-spacing:.005em}
+.btn.sec{border:1px solid var(--line);box-shadow:none}
+.btn:hover{filter:brightness(1.04)}
+.pill{min-height:44px;padding:8px 14px;border-radius:99px;font-weight:600;box-shadow:var(--sh);border-color:transparent}
+.seg{background:var(--card2);border:1px solid var(--line);border-radius:var(--r2);padding:4px}
+.seg button{min-height:44px;border-radius:11px}
+.seg button[aria-pressed=true]{box-shadow:var(--sh)}
+.f span{font-size:15px}
+.f input,.f select,.f textarea,.search,.quick input{min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--card)}
+.f input:focus,.f select:focus,.f textarea:focus,.search:focus,.quick input:focus,.money-in:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 4px #00A6E833}
+.gsearch{min-height:52px;border:0;border-radius:99px;padding:12px 18px;box-shadow:var(--sh);margin-bottom:14px}
+details.more{border:0;border-radius:var(--r2)}
+/* Tab-Leiste: Glas-Fläche, aktiver Tab mit Markierung (Orientierung auf einen Blick) */
+.tabs{background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px);border-top:1px solid var(--line);padding-top:6px;padding-bottom:calc(8px + var(--safeB))}
+.tabs a{min-height:52px;justify-content:center;gap:3px;font-size:13px;font-weight:600}
+.tabs a svg{width:52px;height:30px;padding:3px 14px;border-radius:99px;transition:background .15s}
+.tabs a.on{color:var(--accInk)}
+.tabs a.on svg{background:var(--soft)}
+.tabs .add{width:58px;height:58px;border-radius:20px;margin-top:-20px;box-shadow:0 6px 18px #00A6E85c,0 0 0 4px var(--bg)}
+/* Fenster von unten: Griff, große Ecken */
+.sheet-bg{background:#0b0f15a6;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+.sheet-card{border-radius:26px 26px 0 0;padding-top:26px}
+.sheet-card::before{content:'';position:absolute;top:9px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:99px;background:var(--line)}
+.toast{border-radius:var(--r2);box-shadow:var(--sh2);padding:12px 18px}
+/* Einstellungen & Pilot an das neue System angleichen */
+.setgrp{border:0}
+.setgrp,.setcard{padding-top:8px;padding-bottom:8px}
+.setseg span{border-radius:12px}
+.pcard{border-radius:var(--r);border-top:0;border-right:0;border-bottom:0}
+.pilot-q{border-radius:var(--r2);min-height:56px}
+/* Sichtbarer Tastatur-Fokus überall */
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.li:focus-visible{outline-offset:-3px}
+@media (prefers-reduced-motion:reduce){.tabs a svg{transition:none}}
+/* Breite Bildschirme (PC): mehr Luft, Kacheln dreispaltig */
+@media (min-width:700px){main{max-width:720px}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.top-in{max-width:720px}}
+/* Aufklapp-Karten: ruhiger Pfeil statt Dreieck, ganze Zeile tippbar */
+details.card:not(.setgrp)>summary{list-style:none;display:block;position:relative;padding:10px 0 10px 24px;margin:-6px 0}
+details.card:not(.setgrp)>summary::-webkit-details-marker{display:none}
+details.card:not(.setgrp)>summary::before{content:'›';position:absolute;left:2px;top:10px;width:14px;text-align:center;color:var(--accInk);font-weight:700;font-size:22px;line-height:1;transition:transform .15s}
+details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
