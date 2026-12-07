@@ -10,6 +10,7 @@
 | 04.12.2026 | Tab-Wischen zwischen Tabs: nein. |
 | 06.12.2026 | Tarife Free/Plus/Lifetime vorbereitet, alles aus. Eigener Produkt-Server getrennt vom privaten Sync-Server. |
 | 07.12.2026 | Masterprompt: KI arbeitet selbstständig, Grenzen wie oben. Projektdateien in `docs/projekt/`. |
+| 07.12.2026 | Proaktive Hinweise freigegeben: Live v0.18.0, Beta 1.12. Merges macht der Eigentümer auf GitHub. |
 
 ## Offen (brauchen Freigabe des Eigentümers)
 | Thema | Warum | Wann |
