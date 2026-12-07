@@ -43,6 +43,7 @@ Häufige Stolpersteine:
 - **`python` öffnet den Microsoft Store:** Dann `py` verwenden (macht `einrichten.bat` automatisch).
 
 ## Benutzen
+Unter Windows statt `python -m centpilot_platform` einfach `plattform.bat` schreiben, z. B. `plattform.bat ask "Schuldenplan mit 50 € extra"`.
 ```
 python -m centpilot_platform info        # Hardware, Grenzen, Backends
 python -m centpilot_platform demo        # Bell + GHZ mit und ohne Rauschen
