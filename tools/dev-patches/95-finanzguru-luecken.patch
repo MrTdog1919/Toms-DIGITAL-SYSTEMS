@@ -8,7 +8,18 @@
    '🍯': '<path d="M6 9h12l-1 10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM7 9V7a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2M10 13h4"/>',
  };
  const ico = e => ICO[e] ? `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[e]}</svg>` : e;
-@@ -603,6 +604,12 @@
+@@ -596,13 +597,22 @@
+ function hinweise() { try { return MP.insights(S, C, hwSeen()); } catch (e) { console.error(e); return []; } }
+ function todoList() {
+   const out = [];
+-  hinweise().forEach(h => out.push({ lvl: h.lvl, t: (h.art === 'Prognose' ? '📈 ' : '🔎 ') + h.t, s: `${h.s} · ${h.art}`, href: h.href, act: 'hwOk', arg: h.id + '|' + h.href }));
++  // ADHS: höchstens 3 Hinweise gleichzeitig (wichtigste zuerst), der Rest gesammelt im Pilot
++  const HW = hinweise(), hwRank = { bad: 0, warn: 1 }, hwTop = HW.map((h, i) => [h, i]).sort((x, y) => ((hwRank[x[0].lvl] ?? 2) - (hwRank[y[0].lvl] ?? 2)) || x[1] - y[1]).slice(0, 3).map(x => x[0]);
++  hwTop.forEach(h => out.push({ lvl: h.lvl, t: (h.art === 'Prognose' ? '📈 ' : '🔎 ') + h.t, s: `${h.s} · ${h.art}`, href: h.href, act: 'hwOk', arg: h.id + '|' + h.href }));
++  if (HW.length > 3) out.push({ lvl: '', t: `🔎 ${HW.length - 3} weitere ${HW.length - 3 === 1 ? 'Hinweis' : 'Hinweise'}`, s: 'Gesammelt im Pilot: „Was sollte ich wissen?“', href: '#mehr/pilot' });
+   C.overdue.forEach(i => out.push({ lvl: 'bad', t: `${i.name}: Abbuchung fehlt`, s: `Fällig am ${dDE(i.date)} · ${fm(i.amount)}. Kontoauszug importieren oder prüfen.`, href: '#import' }));
+   C.incomeLate.forEach(i => out.push({ lvl: 'warn', t: `${i.name}: noch nicht da?`, s: `Erwartet am ${dDE(i.date)} · ${fm(i.amount)}. Sobald es auf dem Konto ist, eintragen oder Bankabruf abwarten.`, act: 'incBook', arg: i.name }));
+   if (C.daysSinceTx >= 7) out.push({ lvl: 'warn', t: 'Kontoauszug importieren', s: C.lastTx ? `Letzter Umsatz vor ${C.daysSinceTx} Tagen` : 'Noch keine Umsätze', href: '#import' });
    if (C.uncategorized) out.push({ lvl: 'warn', t: `${C.uncategorized} ${C.uncategorized === 1 ? 'Umsatz' : 'Umsätze'} ohne Kategorie`, s: 'Antippen und einsortieren', href: '#umsaetze/hinweis' });
    if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} ${C.duplicates === 1 ? 'mögliche Doppelbuchung' : 'mögliche Doppelbuchungen'}`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
    S.recurring.forEach((r, i) => { if (r.cancelAsked && !r.cancelled && MP.dayNum(C.now) - MP.dayNum(r.cancelAsked) >= 7) out.push({ lvl: 'warn', t: `${r.name}: Kündigung bestätigt?`, s: 'Bestätigung da? Dann Enddatum eintragen. Sonst nachhaken.', act: 'entEdit', arg: 'recurring|' + i }); });
@@ -21,7 +32,7 @@
    if (SUG.length) out.push({ lvl: 'warn', t: `🤖 ${SUG.length} ${SUG.length === 1 ? 'Vorschlag' : 'Vorschläge'}: Abos & Fixkosten erkannt`, s: 'Prüfen und mit einem Tipp übernehmen', href: '#mehr/recurring' });
    C.pots.filter(p => p.share > 1).forEach(p => out.push({ lvl: 'bad', t: `Topf ${p.name} überzogen`, s: `${fm0(p.spent - p.limit)} über Limit`, href: '#umsaetze' }));
    (S.syncStatus || []).forEach(b => {
-@@ -1156,8 +1163,9 @@
+@@ -1156,8 +1166,9 @@
      title: 'Fixkosten & Abos', hint: 'Alles, was regelmäßig abgebucht wird. Wird es gebucht, zählt es nicht doppelt.',
      fields: () => [['name', 'Name', 'text'], ['type', 'Typ', 'select', ['Fixkosten', 'Abo']], ['cat', 'Kategorie', 'select', outCats().filter(c => !trCats().includes(c))], ['amount', 'Betrag (€)', 'money'],
        ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Erste Abbuchung', 'date'], ['cancelled', 'Gekündigt zum (optional)', 'date'],
@@ -32,15 +43,15 @@
      blank: () => ({ name: '', type: 'Fixkosten', cat: 'Wohnen', amount: 0, interval: 1, first: C.now, cancelled: '' }),
    },
    incomes: {
-@@ -1397,6 +1405,7 @@
+@@ -1458,6 +1469,7 @@
      <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
    }
    if (sub === 'erfolge') return viewErfolge();
 +  if (sub === 'statistik') return viewStats();
+   if (sub === 'lab') return viewLab();
    if (sub === 'tarif') return viewTarif();
    if (sub === 'pilot') return viewPilot();
-   if (sub === 'einstellungen') return viewSettings();
-@@ -1449,6 +1458,7 @@
+@@ -1511,6 +1523,7 @@
      ['#mehr/incomes', '💶', 'Einnahmen', (S.incomes || []).length ? `${S.incomes.length} geplant` : 'Gehalt planen'],
      ['#mehr/goals', '🎯', 'Sparziele', `${(S.goals || []).length} ${(S.goals || []).length === 1 ? 'Ziel' : 'Ziele'}`],
      ['#mehr/debts', '🏦', 'Schulden', `${S.debts.length} · Rest ${fm0(C.debts.reduce((a, d) => a + d.rest, 0))}`],
@@ -48,7 +59,7 @@
      ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
      ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
      ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
-@@ -1461,6 +1471,32 @@
+@@ -1523,6 +1536,32 @@
    <p class="note">CentPilot v0.18.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
  }
  
@@ -81,7 +92,7 @@
  function viewTarif() {
    if (!window.CPL) return '<h1>Mein Tarif</h1><div class="card">Beta: alle Funktionen frei.</div>';
    const L = CPL.label(LIC), F = CPL.getFlags();
-@@ -1664,6 +1700,7 @@
+@@ -1726,6 +1765,7 @@
          let v = f[k];
          if (type === 'money') v = v === '' ? (k === 'limit' ? null : 0) : MP.round2(Math.abs(num(v)));
          if (k === 'interval') v = +v;
@@ -257,12 +268,12 @@
      });
      return { ok, bad };
    }
-@@ -788,7 +889,7 @@
-     return out;
+@@ -831,7 +932,7 @@
+     const need = round2(out.reduce((a, g) => a + g.need, 0));
+     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
    }
- 
--  return { insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
-+  return { contractAlerts, stats, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+-  return { debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
++  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
  })();
  // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
  // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.

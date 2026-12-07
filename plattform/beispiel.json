@@ -1,0 +1,2 @@
+{"format": "centpilot.circuit.v1", "name": "ghz3", "num_qubits": 3,
+ "instructions": [{"gate": "h", "qubits": [0]}, {"gate": "cx", "qubits": [0, 1]}, {"gate": "cx", "qubits": [1, 2]}]}

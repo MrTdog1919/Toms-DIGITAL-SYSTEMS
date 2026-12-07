@@ -15,6 +15,7 @@ Eine gemeinsame Codebasis in **Vanilla JavaScript** (kein Framework, kein Build-
 | Android / iOS | Capacitor 7 um `dev/`, Widgets, CI-Build (`.github/workflows/apps.yml`) | `native/` |
 | Lizenz | `billing/license.js`, `billing/stripe.js` | Live-Repo |
 | Hosting | GitHub Pages (kostenlos) | beide Repos |
+| AI & Quantum Platform | Python-Modul (NumPy; optional Qiskit Aer, Qulacs), lokal auf dem Entwicklungsrechner | `plattform/` |
 
 ## Daten
 - Gerät: `localStorage` (`moneypilot.v1`, Dev `centpilot.dev.v1`, Beta `moneypilot.public-beta.v1`). Backup als JSON.

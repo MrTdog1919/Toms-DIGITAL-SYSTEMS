@@ -49,7 +49,7 @@ Maklermandat beim Versicherungsservice, keine Windows-Version. Quellen: reisetop
 mit kleinen Läden wird die Quote niedriger sein. Unbekanntes bleibt „Unkategorisiert“ und lässt sich wie bisher per Regel lernen.
 
 ## 4. Offene Punkte aus der Simulation
-1. Mehr Hinweise: Ø 1,5 → 3,1 je Persona, „Zu erledigen“ bei ADHS-Typen Ø 1,7 → 2,3 (weil Kategorien/Töpfe jetzt greifen). Vorschlag: höchstens 3 Hinweise gleichzeitig, Rest gesammelt.
+1. Mehr Hinweise: Ø 1,5 → 3,1 je Persona. **Erledigt:** „Zu erledigen“ zeigt höchstens 3 Hinweise gleichzeitig, der Rest steht gesammelt im Pilot.
 2. Ausblick-Grafik: Beschriftungen 11–12 px (unter 13 px).
 3. Sammlungen (Buchungen gruppieren, z. B. „Urlaub“) fehlen noch.
 
