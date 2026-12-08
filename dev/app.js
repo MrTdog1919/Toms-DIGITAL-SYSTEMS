@@ -1412,6 +1412,12 @@ async function labFetch(path, body) {
 }
 const labBar = p => `<span style="flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${p.toFixed(1)}%;background:#00A6E8"></i></span>`;
 function labRender(d) {
+  if (d.ergebnis && d.ergebnis.aufgabe === 'abo') {
+    const r = d.ergebnis;
+    return `<div class="card"><b>Behalten: ${esc(r.behalten.join(', ') || 'nichts')}</b><p class="small" style="margin:4px 0">Kündigen: ${esc(r.kuendigen.join(', ') || 'nichts')} · Kosten ${esc(r.kosten_behalten)} € von ${esc(r.budget)} € · Nutzen ${esc(r.nutzen_behalten)}</p>`
+      + r.verfahren.map(v => `<p class="small" style="margin:8px 0 0"><b>${esc(v.verfahren)}</b> · ${esc(LAB_ART[v.art] || v.art)} · Nutzen ${esc(v.wert)} · ${esc(v.sekunden)} s${v.zulaessig ? '' : ' · ⚠️ über Budget'}</p>`).join('')
+      + `<p class="note">${esc(r.hinweis)} Empfehlung: ${esc(r.empfehlung)}.</p></div>`;
+  }
   return d.ergebnisse.map(r => {
     let h = `<div class="card"><b>${r.bestanden ? '✓' : r.status === 'budget' ? '⏱' : '✗'} ${esc(r.agent)}</b><p class="small" style="margin:4px 0">${esc(r.zusammenfassung)}</p>`;
     (r.laeufe || []).forEach(l => {
@@ -1442,7 +1448,10 @@ function labCloud() {
   const algos = (c.algos || []).length ? `<h2>Algorithmen</h2><div class="card"><p class="small mut" style="margin:0 0 6px">Jeder Lauf wird mit klassischen Verfahren verglichen. Alles läuft auf deinem PC.</p>` + c.algos.map(a => `<div class="small" style="display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:44px"><span><b>${esc(a.titel)}</b><br><span class="mut">${esc(LAB_ART[a.art] || a.art)}</span></span><button class="btn sec" data-act="labAlgo" data-arg="${esc(a.name)}"${lab.busy ? ' disabled' : ''}>Starten</button></div>`).join('') + `</div>` : '';
   const e = c.usage.einstellungen || {}, yn = v => v ? '<b>an</b>' : 'aus';
   const eur = v => v == null ? 'unbekannt' : (+v).toFixed(2).replace('.', ',') + ' €';
-  let out = algos + h + `<div class="card"><b>Kostenbremse</b><p class="small" style="margin:6px 0">Cloud ${yn(e.QUANTUM_CLOUD_ENABLED)} · Echte Hardware ${yn(e.QUANTUM_QPU_ENABLED)} · Freigabe nötig: ${e.QUANTUM_REQUIRE_APPROVAL ? 'ja' : '<b>nein</b>'}</p>
+  const opt = `<h2>Optimierung: Abo-Auswahl</h2><form id="labOpt" class="card"><p class="small mut" style="margin:0 0 6px">Fiktive Beispiel-Abos. Welche behalten, damit das Monatsbudget reicht? Klassisch, QAOA und Quanten-Annealing im Vergleich.</p>
+  <label class="f"><span>Monatsbudget in €</span><input name="budget" type="number" min="0" max="2000" value="${esc(lab.budget ?? 30)}" inputmode="numeric"></label>
+  <button class="btn full"${lab.busy ? ' disabled' : ''}>Vergleichen</button></form>`;
+  let out = algos + opt + h + `<div class="card"><b>Kostenbremse</b><p class="small" style="margin:6px 0">Cloud ${yn(e.QUANTUM_CLOUD_ENABLED)} · Echte Hardware ${yn(e.QUANTUM_QPU_ENABLED)} · Freigabe nötig: ${e.QUANTUM_REQUIRE_APPROVAL ? 'ja' : '<b>nein</b>'}</p>
   <p class="small" style="margin:0">Monatsbudget ${eur(c.usage.monatsbudget_eur)} · bisher ${eur(c.usage.monat_ausgegeben_eur_geschaetzt)} (geschätzt) · je Auftrag max. ${eur(c.usage.auftragslimit_eur)}</p>
   <p class="note">Ändern geht nur am PC. Die App kann nichts freischalten und kein Geld ausgeben.</p></div>`;
   out += `<div class="card"><b>Anbieter</b>` + (c.anbieter || []).map(p => `<p class="small" style="margin:8px 0 0"><b>${esc(p.titel)}</b> · Paket ${p.sdk_installed ? '✓' : '✗'} · Zugang ${p.credentials ? '✓' : '✗'}<br><span class="mut">${esc(p.verification)}${p.message ? ' · ' + esc(p.message) : ''}</span></p>`).join('') + `</div>`;
@@ -1490,6 +1499,7 @@ function bindLab() {
       .then(() => { lab.busy = false; if (location.hash === '#mehr/lab') route(); });
   };
   const fa = $('#labAsk'); if (fa) fa.onsubmit = e => { e.preventDefault(); const q = String(new FormData(fa).get('q') || '').trim(); lab.q = q; if (q) go('/api/ask', { text: q }); };
+  const fo = $('#labOpt'); if (fo) fo.onsubmit = e => { e.preventDefault(); lab.budget = +new FormData(fo).get('budget') || 0; go('/api/quantum/optimize', { aufgabe: 'abo', budget: lab.budget }); setTimeout(() => { const o = $('#labOut'); if (o) o.scrollIntoView({ behavior: scrollArt(), block: 'start' }); }, 50); };
   const fr = $('#labRun'); if (fr) fr.onsubmit = e => {
     e.preventDefault(); const d = new FormData(fr);
     lab.f = { vorlage: d.get('vorlage'), qubits: +d.get('qubits') || 3, shots: +d.get('shots') || 2000, rauschen: d.get('rauschen') || '' };

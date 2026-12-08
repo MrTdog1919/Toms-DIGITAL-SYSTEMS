@@ -16,6 +16,7 @@ Zweigen (in dieser Umgebung nicht verfügbar – Aufgaben unten sind so geschnit
 | 8 | Quantum Control Center im Research Lab: Anbieter-Status, Kostenbremse, Auftragsliste mit Kennzeichnung, Abbrechen (Dev-Patch 85) | ✓ erledigt | – |
 | 9 | Mobile Steuerung: Aufträge anlegen/ansehen/abbrechen über Geräte-Schlüssel (Rolle steuerung); Freigabe weiterhin nur am PC, später optional mit zweitem Faktor | teilweise (Schnittstelle da) | – |
 | 10 | GPU-Simulation: Backend `qiskit-aer-gpu` eingebaut, wird nur genutzt, wenn Aer eine GPU meldet. Unter Windows nur über WSL2 + CUDA 12 möglich (offizielle GPU-Pakete nur Linux). Erwarteter Gewinn mit 6 GB Grafikspeicher: ca. +2 Qubits (28 statt ~26), Tempo ungemessen | teilweise | – (Einrichtung auf dem PC) |
+| 10b | Entwickler-API v1 (OpenAPI) + Optimierungsdienst Abo-Auswahl (Masterprompt 4) | ✓ erledigt | – |
 | 11 | Monetarisierung: Tarif-Grenzen (Entwurf in `security/usage.py`) an Produkt-Lizenzen anbinden | offen, erst zum Release | **ja** (Preise) |
 | 12 | Härtung: ungültige Längen abgewiesen, beschädigte Dateien werden beiseitegelegt (nie gelöscht), Geheimnisse in Fehlermeldungen geschwärzt; offen: Lasttests, Nutzer-Doku | teilweise | – |
 
