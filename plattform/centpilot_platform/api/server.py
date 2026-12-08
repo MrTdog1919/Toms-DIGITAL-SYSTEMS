@@ -305,6 +305,18 @@ class Api:
                 self.authorize(token, origin, "status")
                 return 200, {"ok": True, "backends": list_backends(self.guard), "vorlagen": list(TEMPLATES),
                              "art": labels.LOCAL_SIMULATION}
+            if method == "POST" and parts == ["optimize"]:
+                dev = self.authorize(token, origin, "run")
+                b = body or {}
+                if b.get("aufgabe", "abo") != "abo":
+                    raise HttpError(400, "aufgabe: abo")
+                from ..optimization.service import abo_auswahl
+                abos, budget = b.get("abos"), b.get("budget", 30)
+
+                def work():
+                    r = abo_auswahl(abos, budget, guard=self.guard)
+                    return {"ok": True, "ergebnis": r}, ["klassisch", "quantensimulation", "quanteninspiriert"], r["hinweis"][:80]
+                return 200, self._compute(dev, "run", "Optimierung Abo-Auswahl", work)
             if method == "GET" and parts == ["algorithms"]:
                 self.authorize(token, origin, "status")
                 return 200, {"ok": True, "algorithmen": [{"name": k, "titel": v["titel"],
@@ -321,7 +333,13 @@ class Api:
         from urllib.parse import parse_qs, urlsplit
         sp = urlsplit(path)
         path, query = sp.path, {k: v[0] for k, v in parse_qs(sp.query).items()}
+        if path.startswith("/api/v1/"):   # Entwickler-API v1 = gleiche Endpunkte, feste Version
+            path = "/api/" + path[len("/api/v1/"):]
         try:
+            if (method, path) == ("GET", "/api/openapi.json"):
+                self.authorize(token, origin, "status")
+                from .openapi import spec
+                return 200, spec()
             if path.startswith("/api/quantum/"):
                 return self.quantum_route(method, path, query, body, token, origin)
             route = (method, path)

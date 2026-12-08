@@ -366,5 +366,33 @@ class TestIbmSetup(Base):
         self.assertIn("Kostenbremse unverändert", txt)
 
 
+class TestApiV1AndOptimize(TestQuantumApi):
+    def test_openapi_lists_only_existing_routes(self):
+        code, spec = self.req("/api/v1/openapi.json")
+        self.assertEqual(code, 200)
+        self.assertEqual(spec["openapi"], "3.1.0")
+        for path, ops in spec["paths"].items():
+            concrete = path.replace("{p}", "ibm").replace("{id}", "gibtsnicht")
+            for op in ops:
+                if op == "get":
+                    c, d = self.req(concrete)
+                    self.assertNotEqual(d.get("fehler"), "Unbekannte Adresse", path)
+
+    def test_optimize_abo_compares_and_labels(self):
+        code, d = self.req("/api/v1/quantum/optimize", {"aufgabe": "abo", "budget": 30})
+        self.assertEqual(code, 200, d)
+        r = d["ergebnis"]
+        arten = [v["art"] for v in r["verfahren"]]
+        self.assertEqual(arten[0], labels.LOCAL_CLASSICAL)
+        self.assertIn(labels.QUANTUM_INSPIRED, arten)
+        self.assertNotIn(labels.REAL_QUANTUM_HARDWARE, arten)
+        self.assertLessEqual(r["kosten_behalten"], 30)
+        self.assertEqual(r["empfehlung"], "klassisch")
+        ref = r["verfahren"][0]
+        self.assertTrue(all(v["wert"] <= ref["wert"] for v in r["verfahren"] if v["zulaessig"]))
+        self.assertEqual(self.req("/api/quantum/optimize", {"abos": [{"name": "x", "preis": -1, "nutzen": 5}]})[0], 400)
+        self.assertEqual(self.req("/api/quantum/optimize", {"abos": [{"name": "x", "preis": 1, "nutzen": 5}] * 9})[0], 400)
+
+
 if __name__ == "__main__":
     unittest.main()

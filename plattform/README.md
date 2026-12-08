@@ -107,6 +107,11 @@ Gemeinsame Schnittstelle für **IBM Quantum**, **Amazon Braket** und **Azure Qua
 - Geräte (Handy, zweiter PC): `geraet neu NAME ROLLE` (admin, steuerung, knoten, lesen); Heimnetz nur mit
   `serve --netz IP --cert … --key …`; Rechenknoten: `node --server URL --schluessel …`.
 
+## Entwickler-API v1 und Optimierungsdienst
+Alle Endpunkte gibt es auch unter `/api/v1/…`; Beschreibung: `GET /api/v1/openapi.json` (OpenAPI 3.1).
+`POST /api/v1/quantum/optimize` mit `{"aufgabe": "abo", "budget": 30}` vergleicht klassisch, QAOA (Simulation) und
+Quanten-Annealing (simuliert) bei der Frage, welche Abos ins Budget passen. Ehrlich: klassisch ist schneller und mindestens gleich gut.
+
 ## Datenschutz
 `--daten` liest ein CentPilot-Backup nur lokal. Nichts wird gesendet. Protokolle (`*.jsonl`) und Backups sind per `.gitignore`
 vom Repo ausgeschlossen – bitte trotzdem nie echte Daten in diesen Ordner committen.
