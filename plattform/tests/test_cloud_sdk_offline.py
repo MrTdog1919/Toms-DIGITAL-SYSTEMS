@@ -40,7 +40,7 @@ class TestBraketSdk(unittest.TestCase):
             self.assertTrue(hasattr(o, n), n)
 
 
-@unittest.skipUnless(has("qiskit_ibm_runtime"), "qiskit-ibm-runtime nicht installiert")
+@unittest.skipUnless(has("qiskit_ibm_runtime") and has("qiskit_aer"), "qiskit-ibm-runtime oder qiskit-aer (für das Fake-Backend) nicht installiert")
 class TestIbmSdk(unittest.TestCase):
     def test_submit_and_result_with_fake_backend(self):
         from qiskit_ibm_runtime.fake_provider import FakeManilaV2

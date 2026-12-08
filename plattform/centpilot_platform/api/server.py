@@ -440,13 +440,15 @@ def _handler(api: Api, hosts: set):
         def do_POST(self):
             if not self._guard():
                 return
-            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
-                self._send(415, {"ok": False, "fehler": "Nur application/json"})
-                return
             try:
                 n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 n = -1
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                if 0 < n <= MAX_BODY:
+                    self.rfile.read(n)  # Rest lesen, sonst bricht Windows die Verbindung vor der Antwort ab (WinError 10053)
+                self._send(415, {"ok": False, "fehler": "Nur application/json"})
+                return
             if n < 0:
                 self._send(400, {"ok": False, "fehler": "Ungültige Länge"})
                 return
