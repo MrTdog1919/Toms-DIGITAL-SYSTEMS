@@ -1,5 +1,9 @@
 # Änderungen
 
+## v0.19.0 (7.12.2026) – Design 2.0 „Ruhige Klarheit“
+- Neues Aussehen aus Dev-Patch 70 (in /dev/ seit 7.12., von Tom getestet): Karten ohne Rahmen, größeres Tagesbudget mit Status-Pille, Filter als Chip-Zeile, markierter Tab, Linien-Symbole statt Emojis, Händlernamen ruhiger, Tippflächen ≥ 48 px, Fokus-Ring
+- Nur Anzeige: Funktionen, Daten, Speicher und Sync unverändert
+
 ## Dev (7.12.2026) – Lücken zu Finanzguru (Dev-Patch 95, noch nicht live)
 - CSV-Import: Revolut, N26, Volksbank (Soll/Haben), comdirect (Empfänger im Buchungstext), DKB (Absender bei Geldeingang); abgelehnte Revolut-Zahlungen werden übersprungen.
 - Auto-Kategorien: eingebauter Händler-Katalog (offline) nach deinen eigenen Regeln.

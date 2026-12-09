@@ -214,6 +214,25 @@ function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.
 // ---------- HEUTE ----------
 const MOODS = [['freude', '😊', 'Freude'], ['impuls', '⚡', 'Impuls'], ['reue', '😕', 'Reue']];
 const moodLabel = m => { const x = MOODS.find(y => y[0] === m); return x ? `${x[1]} ${x[2]}` : ''; };
+// Design 2.0: einheitliche Linien-Symbole statt Emojis in Kacheln (eigene Zeichnungen, lizenzfrei; sehen auf iPhone, Android und PC gleich aus)
+const ICO = {
+  '📋': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 11h7M8.5 15h5"/>',
+  '💶': '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+  '💰': '<path d="M12 21c-4.4 0-7-2.3-7-5.8 0-3.3 2.6-6.2 5-7.7L8.5 4h7L14 7.5c2.4 1.5 5 4.4 5 7.7 0 3.5-2.6 5.8-7 5.8z"/><path d="M13.8 11.6a2.3 2.3 0 1 0 0 4.3M9.8 13h3.4M9.8 14.6h3.4"/>',
+  '🎯': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/>',
+  '🏦': '<path d="M3.5 9.5 12 4.5l8.5 5M5 20h14M6.5 10.5v7M10 10.5v7M14 10.5v7M17.5 10.5v7"/>',
+  '🏅': '<circle cx="12" cy="15" r="5"/><path d="M8.5 11 6 3.5h4l2 5 2-5h4L15.5 11"/><path d="m12 13 .8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z"/>',
+  '⬇️': '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+  '🧭': '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  '📅': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>',
+  '🔭': '<path d="M4 17c2.5-4 6-7 12-9.5M8 21l4-7 4 7M4 13l12-5 2 5-12 5z"/>',
+  '📌': '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8"/>',
+  '✅': '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
+  '🍯': '<path d="M6 9h12l-1 10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM7 9V7a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2M10 13h4"/>',
+};
+const ico = e => ICO[e] ? `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[e]}</svg>` : e;
+// Händlernamen aus der Bank oft in GROSSBUCHSTABEN („KAUFLAND“) – ruhiger lesbar als „Kaufland“. Kurze Kürzel (REWE, ARAL, DM) bleiben.
+const nice = v => String(v ?? '').replace(/\p{Lu}{5,}[\p{Lu}.\-]*/gu, w => w[0] + w.slice(1).toLowerCase());
 const searchBar = () => `<button type="button" class="gsearch" data-act="search" aria-label="Suchen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>${ui.gq ? esc(ui.gq) : 'Suchen: Buchung, Abo, Notiz, Frage …'}</span></button>`;
 // ---------- Neu von der Bank (nur auf diesem Gerät gemerkt) ----------
 const SEEN_KEY = KEY + '.gesehen';
@@ -272,7 +291,7 @@ function viewCalm() {
 function viewToday() {
   if (S.settings.calm && !ui.showAll && !ui.homeEdit) return viewCalm();
   const noFix = !(S.recurring || []).some(r => r.active !== false && !r.cancelled);
-  const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles<br>gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
+  const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
   const say = noFix ? 'Noch ohne Fixkosten gerechnet. Trag Miete, Handy und Abos ein, sonst ist der Betrag pro Tag zu hoch. <a href="#mehr/recurring">Fixkosten eintragen</a>' : {
     green: 'Du liegst im Plan. Mehr musst du heute nicht tun.',
     yellow: C.rest < C.buffer ? `Es wird eng: weniger als ${fm0(C.buffer)} Puffer bis Monatsende.` : 'Du gibst gerade schneller aus, als der Monat vergeht.',
@@ -344,7 +363,7 @@ function homeSave(L) {
   ui.home = homeNorm(L);
   try { localStorage.setItem(HOME_KEY, JSON.stringify({ v: 1, ...ui.home })); } catch (e) { toast('Anordnung konnte nicht gespeichert werden.'); }
 }
-const tileHtml = (href, act, icon, label, value, extra = '') => `<a class="tile" href="${href}" ${act ? `data-act="${act}"` : ''} ${extra}><span class="ti" aria-hidden="true">${icon}</span><small>${label}</small><b>${esc(value)}</b></a>`;
+const tileHtml = (href, act, icon, label, value, extra = '') => `<a class="tile" href="${href}" ${act ? `data-act="${act}"` : ''} ${extra}><span class="ti" aria-hidden="true">${ico(icon)}</span><small>${label}</small><b>${esc(value)}</b></a>`;
 function homeBlock(id, size, x) {
   const F = C.forecast, todos = x.todos, big = size === 'l';
   const todoRow = t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`;
@@ -538,7 +557,7 @@ function viewErfolge() {
   <div class="sumrow">${['freude', 'impuls', 'reue'].map(moodLine).join('')}</div>
   <p class="say" style="margin-top:0">${tip}</p>
   <h2>Letzte Ausgaben bewerten</h2>
-  <div class="list">${recent.length ? recent.map(t => `<div class="li"><span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${dShort(t.date)} · ${fm(t.amount)}</span></span><span class="moods">${MOODS.map(([k, i, l]) => `<button class="moodbtn" data-act="mood" data-arg="${esc(t.id)}|${k}" aria-label="${l}" title="${l}">${i}</button>`).join('')}</span></div>`).join('') : '<div class="empty">Alles bewertet. 👍</div>'}</div>
+  <div class="list">${recent.length ? recent.map(t => `<div class="li"><span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${dShort(t.date)} · ${fm(t.amount)}</span></span><span class="moods">${MOODS.map(([k, i, l]) => `<button class="moodbtn" data-act="mood" data-arg="${esc(t.id)}|${k}" aria-label="${l}" title="${l}">${i}</button>`).join('')}</span></div>`).join('') : '<div class="empty">Alles bewertet. 👍</div>'}</div>
   <h2>Abzeichen</h2>
   <div class="badges">${A.badges.map(b => `<div class="badge${b.got ? ' got' : ''}"><span class="bi">${b.icon}</span><b>${esc(b.name)}</b><span class="small mut">${b.got ? 'Geschafft' : esc(b.hint)}</span></div>`).join('')}</div>`;
 }
@@ -668,7 +687,7 @@ function txRows(list) {
   list.forEach(t => {
     if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
     const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
-    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}${isNew.has(t.id) ? '<span class="chip new">neu</span>' : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
+    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}${isNew.has(t.id) ? '<span class="chip new">neu</span>' : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
   });
   if (rows) rows += '</div>';
   if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
@@ -797,7 +816,7 @@ function viewOutlook() {
   <div class="sumrow two"><div><span>Wird abgebucht (${F.days} Tage)</span><b>${fm0(F.sumOut)}</b></div><div><span>Kommt rein (${F.days} Tage)</span><b>${fm0(F.sumIn)}</b></div></div>
   ${rows || '<div class="list"><div class="empty">In den nächsten 30 Tagen ist nichts geplant. Lege Fixkosten & Abos unter Mehr an.</div></div>'}
   <h2>Abos & Fixkosten</h2>
-  <a class="tile wide" href="#mehr/recurring"><span class="ti">📋</span><span class="main"><b>Fixkosten & Abos verwalten</b><small>${fm0(F.monthlyFixed)} pro Monat · Abos ${fm0(F.yearlyAbos)} pro Jahr · Kündigen mit einem Tipp</small></span><span aria-hidden="true">›</span></a>`;
+  <a class="tile wide" href="#mehr/recurring"><span class="ti" aria-hidden="true">${ico('📋')}</span><span class="main"><b>Fixkosten & Abos verwalten</b><small>${fm0(F.monthlyFixed)} pro Monat · Abos ${fm0(F.yearlyAbos)} pro Jahr · Kündigen mit einem Tipp</small></span><span aria-hidden="true">›</span></a>`;
 }
 
 // ---------- KÜNDIGEN ----------
@@ -918,7 +937,7 @@ function gResults(q) {
   let P = null; try { P = pilotAsk(q); } catch (e) { console.error(e); }
   const pRow = `<div class="list"><a class="li pask" href="#mehr/pilot" data-pq="${esc(q)}"><span class="pi" aria-hidden="true">🧭</span><span class="main"><span class="t">Pilot fragen: „${esc(q)}“</span>${P && P.intent !== 'wissen' ? `<span class="s">${esc(P.title)}</span>` : ''}</span><span aria-hidden="true">›</span></a></div>`;
   if (!info.length && !tx.length && !pages.length) return pRow + '<div class="empty">Nichts gefunden. Probier ein anderes Wort.</div>';
-  const txRow = t => `<button class="li" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(t.payee || t.purpose || 'Ohne Namen')}</span><span class="s">${dDE(t.date)} · ${esc(t.cat)}</span></span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
+  const txRow = t => `<button class="li" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${dDE(t.date)} · ${esc(t.cat)}</span></span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
   let h = pRow;
   if (info[0]) h += `<h2>Beste Antwort</h2><div class="list">${wRow(info[0], true)}</div>`;
   if (tx.length) h += `<h2>Buchungen <span class="chip">${tx.length}</span></h2><div class="list">${tx.slice(0, 4).map(txRow).join('')}</div>
@@ -1427,10 +1446,10 @@ function viewMore(sub) {
   ];
   const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
   return `<h1>Mehr</h1>
-  <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${i}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
+  <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${ico(i)}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
-  <p class="note">CentPilot v0.18.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.19.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- Sheets (Formulare) ----------

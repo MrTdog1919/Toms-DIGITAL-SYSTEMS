@@ -1579,7 +1579,7 @@ function viewMore(sub) {
   <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${ico(i)}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
   <h2>Einstellungen & Daten</h2>
   <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
-  <p class="note">CentPilot Entwickler-Version (Stand v0.18.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.19.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 
 // ---------- STATISTIK (Mehr → Statistik): eine Hauptaussage, dann wenige, große Zeilen ----------

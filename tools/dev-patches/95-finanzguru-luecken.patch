@@ -60,7 +60,7 @@
      ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
      ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
 @@ -1523,6 +1536,32 @@
-   <p class="note">CentPilot v0.18.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+   <p class="note">CentPilot v0.19.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
  }
  
 +// ---------- STATISTIK (Mehr → Statistik): eine Hauptaussage, dann wenige, große Zeilen ----------

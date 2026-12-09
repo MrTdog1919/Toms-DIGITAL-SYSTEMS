@@ -4,7 +4,7 @@ Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf 
 
 **Für Entwickler:** Aufbau, Versionen, Builds, Tests und Freigabe-Ablauf stehen in [`docs/ENTWICKLUNG.md`](docs/ENTWICKLUNG.md).
 
-## Funktionen (v0.18.0)
+## Funktionen (v0.19.0)
 
 - **Proaktive Hinweise:** Pilot warnt von selbst bei Budget-Tempo, Töpfen, Engpass, Sparzielen und ungewöhnlichen Ausgaben, mit Zahlen und Kennzeichnung Prognose/Auffällig
 - **Suche für alles:** Suchfeld oben auf Heute und 🔍 auf jeder Seite (Buchungen, Abos, Notizen, Hilfe, Seiten), offline

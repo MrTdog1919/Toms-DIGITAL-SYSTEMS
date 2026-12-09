@@ -1,5 +1,5 @@
 diff --git a/app.css b/app.css
-index fd57c61..8bbb963 100644
+index 9e01642..9eb2a7a 100644
 --- a/app.css
 +++ b/app.css
 @@ -232,7 +232,7 @@ details.how>summary{cursor:pointer;font-size:14px;min-height:44px;display:flex;a
@@ -11,11 +11,10 @@ index fd57c61..8bbb963 100644
  .maint{max-width:420px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;gap:6px}
  .maint .logo{width:72px;height:72px;margin-bottom:8px}
  .maint .btn{margin-top:14px}
-@@ -427,3 +427,19 @@ details.pfaq>summary,details.pmore>summary{cursor:pointer;min-height:44px;displa
- .ptr.go{background:#00A6E8;color:#fff}
+@@ -428,6 +428,22 @@ details.pfaq>summary,details.pmore>summary{cursor:pointer;min-height:44px;displa
  /* v0.17.4: Tippfläche für Textlinks in Hinweisen (Trefferfläche größer, Layout bleibt) */
  .note a{display:inline-block;padding:12px 4px;margin:-12px -4px;}
-+
+ 
 +/* Tarif-Seite (Free / Plus / Lifetime) */
 +.tarif-jetzt b{display:block;font-size:20px;margin-top:2px}
 +.tarife{display:grid;gap:12px;margin:12px 0}
@@ -31,8 +30,12 @@ index fd57c61..8bbb963 100644
 +.tarif .btn{margin-top:6px}
 +.tarif .btn[disabled]{opacity:.55;cursor:not-allowed}
 +.tarif-vorschau{display:flex;gap:10px;align-items:center;min-height:44px}
++
+ /* ==========================================================================
+    CentPilot Design 2.0 „Ruhige Klarheit“ (Dev, 7.12.2026)
+    Vorbilder: YNAB (eine Hauptzahl), Copilot (Ebenen statt Linien), Monefy (schnelles Eintragen),
 diff --git a/app.js b/app.js
-index eef7e99..9384a0e 100644
+index 008ba3f..236e124 100644
 --- a/app.js
 +++ b/app.js
 @@ -73,6 +73,14 @@ function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) ||
@@ -50,7 +53,7 @@ index eef7e99..9384a0e 100644
  
  function toast(msg, undo) {
    const t = $('#toast'); t.textContent = msg; t.hidden = false;
-@@ -1363,6 +1371,7 @@ function viewMore(sub) {
+@@ -1389,6 +1397,7 @@ function viewMore(sub) {
      <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
    }
    if (sub === 'erfolge') return viewErfolge();
@@ -58,7 +61,7 @@ index eef7e99..9384a0e 100644
    if (sub === 'pilot') return viewPilot();
    if (sub === 'einstellungen') return viewSettings();
    if (sub === 'bank') {
-@@ -1407,7 +1416,7 @@ function viewMore(sub) {
+@@ -1433,7 +1442,7 @@ function viewMore(sub) {
        <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
    }
    const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
@@ -67,8 +70,8 @@ index eef7e99..9384a0e 100644
    const F = C.forecast;
    const tiles = [
      ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
-@@ -1426,6 +1435,33 @@ function viewMore(sub) {
-   <p class="note">CentPilot v0.18.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+@@ -1452,6 +1461,33 @@ function viewMore(sub) {
+   <p class="note">CentPilot v0.19.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
  }
  
 +function viewTarif() {
@@ -101,7 +104,7 @@ index eef7e99..9384a0e 100644
  // ---------- Sheets (Formulare) ----------
  function openSheet(html, onBind) {
    $('#sheetBody').innerHTML = html; $('#sheet').hidden = false;
-@@ -1669,6 +1705,7 @@ function bind(v, sub) {
+@@ -1695,6 +1731,7 @@ function bind(v, sub) {
      if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
      if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
      if (a === 'entEdit') { const [k, i] = arg.split('|'); entSheet(k, +i); }
@@ -109,7 +112,7 @@ index eef7e99..9384a0e 100644
      if (a === 'entNew') entSheet(arg, -1);
      if (a === 'incBook') { const inc = (S.incomes || []).find(x => x.name === arg); if (inc) txSheet({ id: '', date: C.now, payee: inc.name, purpose: '', amount: +inc.amount || '', ownCat: inc.cat, ownRef: inc.name, note: '' }); }
      if (a === 'aboNew') { const [p, amt] = arg.split('|'); nav('#mehr/recurring'); setTimeout(() => entSheet('recurring', -1, { name: p, type: 'Abo', cat: 'Streaming & Abos', amount: +amt }), 50); }
-@@ -1710,6 +1747,9 @@ function bind(v, sub) {
+@@ -1737,6 +1774,9 @@ function bind(v, sub) {
      if (a === 'wNew') wSheet('');
      if (a === 'wEdit') wSheet(arg);
      if (a === 'wExport') wExport();
@@ -120,24 +123,24 @@ index eef7e99..9384a0e 100644
        // Umsätze als CSV für Excel: Semikolon, Dezimalkomma, Datum TT.MM.JJJJ, mit BOM für Umlaute. Die Datei bleibt auf dem Gerät.
        const q = v => { const t = String(v ?? '').replace(/"/g, '""'); return /[;"\n\r]/.test(t) ? `"${t}"` : t; };
 diff --git a/index.html b/index.html
-index 220dd6c..02928f1 100644
+index d01ebce..1d0c388 100644
 --- a/index.html
 +++ b/index.html
 @@ -37,6 +37,7 @@ window.addEventListener('error', function (e) {
  </script>
- <script src="wissen-db.js?v=0.18.0"></script>
- <script src="core.js?v=0.18.0"></script>
-+<script src="license.js?v=0.18.0"></script>
- <script src="app.js?v=0.18.0"></script>
+ <script src="wissen-db.js?v=0.19.0"></script>
+ <script src="core.js?v=0.19.0"></script>
++<script src="license.js?v=0.19.0"></script>
+ <script src="app.js?v=0.19.0"></script>
  </body>
  </html>
 diff --git a/sw.js b/sw.js
-index ff2fcf5..fbb7ca8 100644
+index 1978cf1..c1d1edf 100644
 --- a/sw.js
 +++ b/sw.js
 @@ -1,6 +1,6 @@
  // CentPilot Service Worker: App läuft offline. Version erhöhen, wenn sich Dateien ändern.
- const V = 'mp-v0.18.0';
+ const V = 'mp-v0.19.0';
 -const FILES = ['./', 'index.html', 'app.css', 'wissen-db.js', 'core.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg', 'wartung.html'];
 +const FILES = ['./', 'index.html', 'app.css', 'wissen-db.js', 'core.js', 'license.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg', 'wartung.html'];
  self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
