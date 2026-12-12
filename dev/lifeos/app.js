@@ -180,8 +180,15 @@
   // ---------- Kopf ----------
   function hero(tab) {
     const el = document.getElementById('hero');
-    el.className = 'hero' + (state.headerImage && tab === 'heute' ? ' img' : '');
-    el.style.backgroundImage = state.headerImage && tab === 'heute' ? `url("${state.headerImage}")` : '';
+    // Titelbild = Hintergrund der ganzen Heute-Seite (füllt die Seite, passt sich an). Kein Schleier über Bild oder Text:
+    // lesbar bleibt alles über deckende Flächen hinter dem Text (Karten, Überschriften), nicht über Transparenz.
+    const img = tab === 'heute' && state.headerImage;
+    el.className = 'hero';
+    el.style.backgroundImage = '';
+    let bg = document.getElementById('bgimg');
+    if (img && !bg) { bg = h('div', { id: 'bgimg', 'aria-hidden': 'true' }); document.body.prepend(bg); }
+    if (bg) bg.style.backgroundImage = img ? `url("${img}")` : '';
+    document.documentElement.classList.toggle('bgimg', !!img);
     if (tab !== 'heute') { el.replaceChildren(h('div', { class: 'top' }, h('h1', {}, { aufgaben: '✅ Aufgaben', ziele: '🎯 Ziele', mehr: '⚙️ Mehr' }[tab]))); return; }
     const v = LP.todayView(state, today(), new Date().getHours());
     const pr = LP.dayProgress(state, day);
@@ -262,6 +269,7 @@
         h('form', { class: 'row', onsubmit: e => { e.preventDefault(); act(() => { state.name = String(new FormData(e.target).get('name') || '').trim().slice(0, 60); }); toast('Gespeichert 👍'); } },
           h('input', { type: 'text', name: 'name', value: state.name, maxlength: 60, 'aria-label': 'Name', style: { flex: '1 1 180px', width: 'auto' } }), h('button', { class: 'btn', type: 'submit' }, 'Speichern')),
         h('h2', {}, '🖼️ Titelbild für „Heute“'),
+        h('p', { class: 'muted' }, 'Das Bild füllt die ganze Heute-Seite als Hintergrund und passt sich automatisch an. Texte bleiben gut lesbar.'),
         state.headerImage && h('div', { class: 'thumb', style: { backgroundImage: `url("${state.headerImage}")` } }),
         h('div', { class: 'row', style: { marginTop: '8px' } }, picker(state.headerImage ? 'Bild ändern' : 'Bild wählen', url => act(() => LP.setHeaderImage(state, url))),
           state.headerImage && h('button', { class: 'btn', onclick: () => act(() => LP.setHeaderImage(state, null)) }, 'Entfernen')),

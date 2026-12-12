@@ -9,7 +9,7 @@
      state:  { schema, name, headerImage|null, tasks, events, goals, focus: { 'YYYY-MM-DD': Fokus-Minuten } }
    repeat: 'none'|'daily'|'weekdays' (Mo–Fr)|'weekly'|'biweekly' (alle 2 Wochen)|'monthly'   */
 const LP = (() => {
-  const VERSION = '0.11.0';
+  const VERSION = '0.12.0';
   const SCHEMA = 2;
   const COLORS = ['cyan', 'violet', 'pink', 'orange', 'lime', 'sky'];
   const MAX_IMAGE = 600 * 1024; // Zeichen der data:-URL
