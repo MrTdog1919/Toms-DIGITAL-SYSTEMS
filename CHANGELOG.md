@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (13.12.2026) – Titelbild als Hintergrund der Startseite „Heute“ (Dev-Patch 99m, Live unverändert)
+- Mehr → Einstellungen → „Aussehen & Titelbild“: Bild wählen, ändern, entfernen. Auch über „Startseite anpassen“ erreichbar
+- Das Bild liegt hinter der ganzen Heute-Seite, füllt den Bildschirm (cover, Mitte), passt sich jeder Größe an und steht beim Scrollen
+- Kein Schleier über Bild oder Text: Überschriften, Datum, Wetter-Zeile und Hinweise stehen auf deckenden Flächen (hell und dunkel, auch Ruhig-Modus)
+- Bild wird im Gerät verkleinert (max. 1600 px, JPEG) und bleibt nur auf diesem Gerät (nicht im Sync, nicht im Backup). Ein Bild aus Planen → Optionen wird einmalig übernommen
+- Test `tests/heute-titelbild-test.js` (im Workflow „Prüfungen“)
+
 ## Dev (13.12.2026) – Zurück, Wischgesten, mehr Bewegung, Einstellungen anpassbar (Dev-Patch 99l, Live unverändert)
 - **Zurück = eine Seite zurück:** Zurück-Taste oben, Android-Zurück und Browser-Zurück führen jetzt genau dorthin, wo du vorher warst (vorher immer zur Startseite). Die Taste zeigt das Ziel, z. B. „‹ Umsätze“. Direkt geöffnet ohne Verlauf: übergeordnete Seite
 - **Wischgesten:** nach links/rechts wischen wechselt Heute · Planen · KI · Umsätze · Mehr (auch in Planen). Auf Unterseiten: nach rechts wischen = zurück. Beim Wischen erscheint unten, wohin es geht. Fenster nach unten ziehen schließt sie. Nicht auf Karten-Stapeln, wegwischbaren Zeilen, Eingaben und Leisten
