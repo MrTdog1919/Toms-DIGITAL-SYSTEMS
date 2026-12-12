@@ -1,5 +1,13 @@
 # Änderungen
 
+## Dev (13.12.2026) – Zurück, Wischgesten, mehr Bewegung, Einstellungen anpassbar (Dev-Patch 99l, Live unverändert)
+- **Zurück = eine Seite zurück:** Zurück-Taste oben, Android-Zurück und Browser-Zurück führen jetzt genau dorthin, wo du vorher warst (vorher immer zur Startseite). Die Taste zeigt das Ziel, z. B. „‹ Umsätze“. Direkt geöffnet ohne Verlauf: übergeordnete Seite
+- **Wischgesten:** nach links/rechts wischen wechselt Heute · Planen · KI · Umsätze · Mehr (auch in Planen). Auf Unterseiten: nach rechts wischen = zurück. Beim Wischen erscheint unten, wohin es geht. Fenster nach unten ziehen schließt sie. Nicht auf Karten-Stapeln, wegwischbaren Zeilen, Eingaben und Leisten
+- **Bewegung:** Seiten gleiten in Wischrichtung herein, Karten erscheinen nacheinander, aktiver Tab hüpft kurz, Fenster und Hinweise gleiten weich herein, Tasten geben beim Antippen nach. Stufen Voll/Dezent, „Bewegung reduzieren“ schaltet alles ab (auch System-Einstellung)
+- **Bedienung:** Zahnrad oben = Einstellungen mit einem Tipp; Seitenname erscheint oben, sobald die Überschrift wegscrollt; aktiven Tab nochmal tippen = nach oben; kurzes Vibrieren bei Gesten (Android)
+- **Einstellungen:** neue Gruppe „Bedienung & Gesten“ (Animationen, Wischen, Zurückwischen, Zurück-Taste, Vibration, Leisten-Beschriftung, Seitenname, Zahnrad, Links zu Startseite/Mehr anpassen); „Aussehen“ mit Akzentfarbe (Blau, Türkis, Violett, Orange, Rosa), Abständen (Kompakt/Normal/Luftig) und Ecken. Ruhig-Modus + Schriftgröße in einer Karte, Zusammenfassungen einzeilig. Alles nur auf dem Gerät (`<KEY>.geraet`), nicht im Sync
+- Tests: neu `tests/bedienung-test.js`, `wisch-test.js` angepasst (Wischen wechselt jetzt den Bereich)
+
 ## Dev (12.12.2026) – KI steuert alles, Spracheingabe, App lernt mit (Dev-Patch 99c, Life OS 0.11.0, Live unverändert)
 - KI kann Termine und Aufgaben **ändern, verschieben, löschen und abhaken** – in Google Kalender und Planen. Vorher fehlte das Werkzeug ganz (Ursache für „Löschen geht nicht“). Jede Änderung erst nach Tippen; die Karte zeigt neu und vorher
 - Überblick für die KI enthält Kürzel ([g1], [p1], [a1]) für vorhandene Einträge, ist jetzt standardmäßig an (Wahl je Gerät)
