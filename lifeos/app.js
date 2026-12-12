@@ -144,9 +144,8 @@
 
   // ---------- Bausteine ----------
   function taskItem(t, i = 0, { focusBtn = false } = {}) {
-    const goal = t.goalId && state.goals.find(g => g.id === t.goalId);
     const late = !t.done && t.due && t.due < today();
-    const meta = [t.due && (late ? `⚠️ seit ${short(t.due)}` : short(t.due)), t.time && `${t.time} · ${t.dur} Min.`, t.repeat !== 'none' && '🔁 ' + REPEAT[t.repeat], goal && `${goal.emoji} ${goal.title}`, t.src && '📥 importiert'].filter(Boolean).join(' · ');
+    const meta = [t.due && (late ? `⚠️ seit ${short(t.due)}` : short(t.due)), t.time && `${t.time} · ${t.dur} Min.`, t.repeat !== 'none' && '🔁 ' + REPEAT[t.repeat], t.src && '📥 importiert'].filter(Boolean).join(' · ');
     const check = h('button', { class: 'check', role: 'checkbox', 'aria-checked': String(t.done), 'aria-label': `${t.title} erledigt`, onclick: e => toggle(t, e.currentTarget) });
     return enter(h('div', { class: `item c-${t.color}${t.done ? ' done' : ''}${t.prio === 1 ? ' p1' : ''}`, 'data-id': t.id },
       check, h('span', { class: 'emo', 'aria-hidden': 'true' }, t.emoji),
@@ -189,7 +188,7 @@
     if (img && !bg) { bg = h('div', { id: 'bgimg', 'aria-hidden': 'true' }); document.body.prepend(bg); }
     if (bg) bg.style.backgroundImage = img ? `url("${img}")` : '';
     document.documentElement.classList.toggle('bgimg', !!img);
-    if (tab !== 'heute') { el.replaceChildren(h('div', { class: 'top' }, h('h1', {}, { aufgaben: '✅ Aufgaben', ziele: '🎯 Ziele', mehr: '⚙️ Mehr' }[tab]))); return; }
+    if (tab !== 'heute') { el.replaceChildren(h('div', { class: 'top' }, h('h1', {}, { aufgaben: '✅ Aufgaben', mehr: '⚙️ Mehr' }[tab]))); return; }
     const v = LP.todayView(state, today(), new Date().getHours());
     const pr = LP.dayProgress(state, day);
     const wk = LP.week(state, day);
@@ -211,7 +210,7 @@
       const allDay = LP.eventsOn(state, day).filter(e => !e.start);
       const focus = isToday ? v.top : state.tasks.filter(t => !t.done && t.due === day && !t.time).slice(0, LP.TOP_N);
       const out = [];
-      if (!state.tasks.length && !state.events.length && !state.goals.length)
+      if (!state.tasks.length && !state.events.length)
         out.push(empty('🌱', 'Noch leer. Tippe auf ＋, um deine erste Aufgabe anzulegen – oder probier es mit Beispieldaten.', h('button', { class: 'btn primary', onclick: loadDemo }, '✨ Beispieldaten laden')));
       if (isToday && v.hints.length) out.push(h('div', { class: 'chips' }, v.hints.map(x => h('span', { class: 'chip' + (x.kind === 'tomorrow' ? ' info' : '') }, (x.kind === 'overdue' ? '⚠️ ' : '🔜 ') + x.text))));
       out.unshift(quickBar());
@@ -237,8 +236,6 @@
       const gx = ext.filter(e => e.date === day);
       if (gx.length) out.push(h('h2', {}, '📆 Google Kalender', h('span', { class: 'n' }, gx.length)),
         h('div', { class: 'gcal' }, gx.map(e => h('div', { class: 'gcal-i' }, h('span', { class: 'time' }, e.allDay || !e.start ? 'ganztägig' : e.start + (e.end ? '–' + e.end : '')), h('b', {}, e.title)))));
-      const goals = state.goals.filter(g => g.active);
-      if (goals.length) out.push(h('h2', {}, '🏆 Ziele'), h('div', { class: 'goals' }, goals.map(goalCard)));
       return out;
     },
     aufgaben() {
@@ -256,11 +253,6 @@
       for (const [title, list] of groups) if (list.length) out.push(h('h2', {}, title, h('span', { class: 'n' }, list.length)), sortT(list).map(t => taskItem(t, i++)));
       if (done.length) out.push(h('h2', {}, '✔️ Zuletzt erledigt'), done.map(t => taskItem(t)));
       return out;
-    },
-    ziele() {
-      const gs = state.goals;
-      return [weekCard(), ...(gs.length ? [h('div', { class: 'goals grid' }, gs.map(goalCard)), h('p', { class: 'muted' }, 'Tipp: Ordne Aufgaben einem Ziel zu, dann wächst der Fortschritt mit jedem Haken.')]
-        : [empty('🏔️', 'Noch keine Ziele. Ein Ziel mit eigenem Bild motiviert.', h('button', { class: 'btn primary', onclick: () => sheet('goal') }, '＋ Ziel anlegen'))])];
     },
     mehr() {
       const picker = (label, onfile) => h('label', { class: 'btn file' }, label, h('input', { type: 'file', accept: 'image/*', 'aria-label': label, onchange: async e => { try { onfile(await shrink(e.target.files[0], 1400)); } catch (err) { toast(err.message); } e.target.value = ''; } }));
@@ -312,7 +304,7 @@
       if (!pickedEmoji) emoji = LP.suggestEmoji(title, k);
       const f = [];
       f.push(h('div', { class: 'grab', 'aria-hidden': 'true' }));
-      if (!edit) f.push(h('div', { class: 'seg', role: 'group', 'aria-label': 'Art' }, [['task', '✅ Aufgabe'], ['event', '📅 Termin'], ['goal', '🎯 Ziel']].map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(k === v), onclick: () => { keep(); k = v; pickedEmoji = false; draw(); } }, l))));
+      if (!edit) f.push(h('div', { class: 'seg', role: 'group', 'aria-label': 'Art' }, [['task', '✅ Aufgabe'], ['event', '📅 Termin']].map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(k === v), onclick: () => { keep(); k = v; pickedEmoji = false; draw(); } }, l))));
       else f.push(h('h3', {}, { task: 'Aufgabe bearbeiten', event: 'Termin bearbeiten', goal: 'Ziel bearbeiten' }[k]));
       f.push(h('label', { class: 'f', for: 'f-title' }, 'Titel'),
         h('div', { class: 'titlebar' }, h('button', { type: 'button', class: `emo c-${color}`, 'aria-label': 'Emoji wählen', 'aria-expanded': String(pickerOpen), onclick: () => { keep(); pickerOpen = !pickerOpen; draw(); } }, emoji),
@@ -328,7 +320,7 @@
         f.push(h('label', { class: 'f' }, 'Wichtigkeit'), h('div', { class: 'seg', role: 'group', 'aria-label': 'Wichtigkeit' }, [1, 2, 3].map(p => h('button', { type: 'button', 'aria-pressed': String(p === prio), onclick: () => { prio = p; keep(); draw(); } }, PRIO[p]))));
         f.push(h('div', { class: 'grid2' },
           h('div', {}, h('label', { class: 'f', for: 'f-rep' }, 'Wiederholen'), h('select', { id: 'f-rep', name: 'repeat' }, Object.entries(REPEAT).map(([v, l]) => h('option', { value: v, selected: v === (item?.repeat || 'none') }, l)))),
-          state.goals.length > 0 && h('div', {}, h('label', { class: 'f', for: 'f-goal' }, 'Ziel'), h('select', { id: 'f-goal', name: 'goal' }, h('option', { value: '' }, '–'), state.goals.map(g => h('option', { value: g.id, selected: g.id === item?.goalId }, `${g.emoji} ${g.title}`))))));
+          ));
       }
       if (k === 'event') {
         f.push(h('label', { class: 'f', for: 'f-date' }, 'Datum'), h('input', { id: 'f-date', type: 'date', name: 'date', value: item?.date || day, required: true }),
@@ -358,7 +350,7 @@
       e.preventDefault();
       const d = { title: val('title'), emoji };
       const ok = act(() => {
-        if (k === 'task') { Object.assign(d, { color, due: val('due') || null, time: val('time') || null, dur: +val('dur') || 30, prio, repeat: val('repeat') || 'none', goalId: val('goal') || null }); return edit ? LP.updateTask(state, item.id, d) : LP.addTask(state, d); }
+        if (k === 'task') { Object.assign(d, { color, due: val('due') || null, time: val('time') || null, dur: +val('dur') || 30, prio, repeat: val('repeat') || 'none', goalId: item?.goalId || null }); return edit ? LP.updateTask(state, item.id, d) : LP.addTask(state, d); }
         if (k === 'event') { Object.assign(d, { color, date: val('date'), start: val('start') || null, end: val('end') || null, repeat: val('repeat') || 'none' }); return edit ? LP.updateEvent(state, item.id, d) : LP.addEvent(state, d); }
         Object.assign(d, { target: val('target') ? +val('target') : null, image }); return edit ? LP.updateGoal(state, item.id, d) : LP.addGoal(state, d);
       });
@@ -483,20 +475,18 @@
     // Mit id, damit die KI gezielt ändern/löschen/abhaken kann (Kürzel vergibt CentPilot). Aufgaben: offen; Termine: 14 Tage.
     const open = state.tasks.filter(t => !t.done).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')).slice(0, 25).map(t => ({ id: t.id, title: t.title, due: t.due, time: t.time }));
     const ev = Array.from({ length: 14 }, (_, i) => LP.addDays(d0, i)).flatMap(day => LP.eventsOn(state, day).map(x => ({ id: x.id, title: x.title, date: day, start: x.start || null, end: x.end || null, repeat: x.repeat && x.repeat !== 'none' })));
-    return { today: d0, tomorrow: d1, tasks: open, events: ev.slice(0, 25), goals: state.goals.slice(0, 10).map(g => g.title) };
+    return { today: d0, tomorrow: d1, tasks: open, events: ev.slice(0, 25) };
   }
 
   function loadDemo() {
     const s = LP.empty(), d = today();
-    const g = LP.addGoal(s, { title: '3× pro Woche Sport', target: 3, emoji: '🏃' });
-    LP.addGoal(s, { title: 'Roadtrip planen', emoji: '🚗' });
     LP.addTask(s, { title: 'Wochenplan für die Fahrer prüfen', due: d, prio: 1, color: 'orange' });
     LP.addTask(s, { title: 'Rezept fürs Wochenende aussuchen', due: d, color: 'lime', dur: 15 });
     LP.addTask(s, { title: 'Unterlagen sortieren', due: LP.addDays(d, -2), color: 'violet', dur: 45 });
     LP.addTask(s, { title: 'Müll rausbringen', due: LP.addDays(d, 1), repeat: 'weekly', prio: 3, color: 'sky' });
     LP.addTask(s, { title: 'Einkaufen', due: d, time: '16:30', color: 'lime' });
-    const t = LP.addTask(s, { title: 'Laufen 5 km', goalId: g.id, due: LP.addDays(d, -1), color: 'pink' }); LP.completeTask(s, t.id, d);
-    LP.addTask(s, { title: 'Schwimmen', goalId: g.id, due: d, time: '19:00', color: 'sky' });
+    const t = LP.addTask(s, { title: 'Laufen 5 km', due: LP.addDays(d, -1), color: 'pink' }); LP.completeTask(s, t.id, d);
+    LP.addTask(s, { title: 'Schwimmen', due: d, time: '19:00', color: 'sky' });
     LP.addEvent(s, { title: 'Frühschicht', date: d, start: '07:00', end: '15:30', color: 'violet' });
     LP.addEvent(s, { title: 'Geburtstag Sam', date: d, color: 'pink', emoji: '🎂' });
     LP.addEvent(s, { title: 'Friseur', date: LP.addDays(d, 1), start: '17:00', color: 'orange' });
@@ -513,7 +503,7 @@
     document.getElementById('fab').hidden = view === 'mehr';
     animate = false;
   }
-  document.getElementById('fab').addEventListener('click', () => sheet(location.hash === '#ziele' ? 'goal' : 'task'));
+  document.getElementById('fab').addEventListener('click', () => sheet('task'));
   addEventListener('hashchange', () => { animate = true; if (location.hash.slice(1) === 'heute') day = today(); render(); scrollTo(0, 0); });
   LifeFeatures.init({ h, toast, act, undoable, save, render, confetti, nowHM, short, nice, REPEAT, state: () => state, day: () => day, setDay: d => { day = d; render(); } });
   render();

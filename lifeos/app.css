@@ -184,7 +184,7 @@ html.embed.lt{color-scheme:light;--bg:#F1F4F7;--bg2:#F7F9FB;--card:#fff;--line:#
 html.embed,html.embed body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
 html.embed body{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 html.embed .fab{display:none}
-html.embed .tabs{position:sticky;top:10px;bottom:auto;left:auto;right:auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:calc(100% - 32px);max-width:680px;margin:10px auto 0;padding:4px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;-webkit-backdrop-filter:none;backdrop-filter:none;z-index:6}
+html.embed .tabs{position:sticky;top:10px;bottom:auto;left:auto;right:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:calc(100% - 32px);max-width:680px;margin:10px auto 0;padding:4px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;-webkit-backdrop-filter:none;backdrop-filter:none;z-index:6}
 html.embed .tabs a{flex-direction:row;justify-content:center;gap:6px;min-height:44px;padding:6px 4px;border-radius:11px;font-size:.85rem;font-weight:600;color:var(--muted);white-space:nowrap}
 html.embed .tabs a svg{width:20px;height:20px;flex:none}
 html.embed .tabs a[aria-current=page]{background:var(--card);color:var(--accInk);box-shadow:var(--sh)}

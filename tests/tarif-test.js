@@ -34,7 +34,7 @@ const seed = k => {
   ok(flags && flags.MONETIZATION_ENABLED === false && flags.PREMIUM_ENABLED === false && flags.BETA_MODE === true, 'license.js geladen, Flags standardmäßig aus');
   await go('#mehr');
   ok((await txt()).includes('Mein Tarif'), 'Mehr zeigt „Mein Tarif“');
-  ok((await txt()).includes('Beta'), 'Tarif-Zeile: Beta, alle Funktionen frei');
+  if (await p.$('.mk-weitere a[href="#mehr/tarif"]')) { await go('#mehr/tarif'); ok((await txt()).includes('Beta'), 'Tarif-Seite: Beta, alle Funktionen frei (Mehr: unter „Weitere“)'); await go('#mehr'); } else ok((await txt()).includes('Beta'), 'Tarif-Zeile: Beta, alle Funktionen frei');
   await go('#mehr/tarif');
   let t = await txt();
   ok(t.includes('Mein Tarif') && t.includes('Alle Funktionen frei'), 'Tarif-Seite lädt, zeigt Beta-Status');

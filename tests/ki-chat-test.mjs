@@ -26,7 +26,7 @@ ok(cleanContext('IBAN DE89 3704 0044 0532 0130 00 und 123456789012') === 'IBAN #
 ok(cleanContext('x'.repeat(9000)).length === 6000, 'Kontext auf 6.000 Zeichen begrenzt (Termine mit Kürzel + Ausgaben je Kategorie)');
 ok(maxCostMicro('claude-haiku-5-5') <= 2000, 'Haiku: teuerste Antwort ≤ 0,002 $ (' + maxCostMicro('claude-haiku-5-5') + ' Mikro-$), Budget 1,10 $ reicht für ≥ 550 Antworten');
 ok(MAX_OUT_TOKENS >= 1000 && EFFORT === 'low', 'Antwortgrenze lässt Platz fürs Mitdenken, effort low');
-ok(TOOLS.length === 9 && TOOLS.every(t => t.strict && t.input_schema.additionalProperties === false && Object.keys(t.input_schema.properties).every(k => t.input_schema.required.includes(k))), 'Werkzeuge: 9, strict, alle Felder Pflicht (null erlaubt)');
+ok(TOOLS.length === 8 && !TOOLS.some(t => t.name === 'ziel_anlegen') && TOOLS.every(t => t.strict && t.input_schema.additionalProperties === false && Object.keys(t.input_schema.properties).every(k => t.input_schema.required.includes(k))), 'Werkzeuge: 8 (ohne Ziele, Tom 12.12.), strict, alle Felder Pflicht (null erlaubt)');
 let a = sanitizeActions([
   { name: 'aufgabe_anlegen', input: { titel: ' Müll  rausbringen ', datum: '2026-12-12', uhrzeit: '18:30', wichtig: true } },
   { name: 'termin_anlegen', input: { titel: 'Zahnarzt', datum: '2026-12-15', beginn: '25:00', ende: '10:00', google: true } },
@@ -38,7 +38,7 @@ ok(a.length === 3 && a[0].titel === 'Müll rausbringen' && a[0].uhrzeit === '18:
 ok(a[1].art === 'termin' && a[1].beginn === null && a[1].ende === null && a[1].google, 'Ungültige Uhrzeit fällt weg, Termin bleibt ganztägig');
 ok(a[2].betrag === 12.35 && a[2].einnahme === false, 'Betrag auf Cent gerundet');
 ok(!a.some(x => x.art === 'ueberweisen' || x.seite === 'bank-trennen'), 'Unbekannte Werkzeuge/Seiten werden verworfen (kein Überweisen)');
-ok(sanitizeActions([{ name: 'aufgabe_anlegen', input: { titel: 'x', datum: '2026-13-45', uhrzeit: '10:00', wichtig: false } }])[0].datum === null && sanitizeActions(Array(9).fill({ name: 'ziel_anlegen', input: { titel: 'z', anzahl: 3 } })).length === 5, 'Falsches Datum → null, höchstens 5 Vorschläge');
+ok(sanitizeActions([{ name: 'aufgabe_anlegen', input: { titel: 'x', datum: '2026-13-45', uhrzeit: '10:00', wichtig: false } }])[0].datum === null && sanitizeActions(Array(9).fill({ name: 'aufgabe_anlegen', input: { titel: 'z', datum: null, uhrzeit: null, wichtig: false } })).length === 5 && sanitizeActions([{ name: 'ziel_anlegen', input: { titel: 'z', anzahl: 3 } }]).length === 0, 'Falsches Datum → null, höchstens 5 Vorschläge');
 ok(berlinDay(new Date('2026-12-11T23:30:00Z')) === '2026-12-12', 'Datum in Berliner Zeit');
 
 // Ändern, Löschen, Abhaken (12.12.): nur mit gültigem Kürzel, Abhaken nur für Aufgaben
