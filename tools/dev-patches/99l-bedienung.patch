@@ -1,0 +1,437 @@
+diff --git a/app.css b/app.css
+index d12cc51..8b5706d 100644
+--- a/app.css
++++ b/app.css
+@@ -798,3 +798,80 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
+ .h1row h1{font-size:clamp(24px,7vw,34px);line-height:1.15}
+ .sumrow span,.incnext small,.li.tx .s,.li.tx .chip,.choice .acts .btn small,details.more>summary small,.hb-size,.tg-sep,.wo-z{font-size:13px}
+ .bk-copy{font-size:13px;min-height:44px}
++
++/* ---------- Dev-Patch 99l: Bewegung, Gesten, Anpassen ---------- */
++/* Akzentfarben (je Gerät) */
++:root[data-akzent=tuerkis]{--acc:#14B8A6;--accInk:#0F766E;--soft:#DDF6F2}
++:root[data-akzent=violett]{--acc:#8B7CF6;--accInk:#5B47D6;--soft:#ECE9FE}
++:root[data-akzent=orange]{--acc:#F08A24;--accInk:#A8530A;--soft:#FDEEDD}
++:root[data-akzent=rosa]{--acc:#EC6AA6;--accInk:#B0296A;--soft:#FCE6F0}
++@media (prefers-color-scheme:dark){
++  :root[data-akzent=tuerkis]:not([data-theme=light]){--accInk:#5EEAD4;--soft:#123A37}
++  :root[data-akzent=violett]:not([data-theme=light]){--accInk:#B9AEFF;--soft:#2A2550}
++  :root[data-akzent=orange]:not([data-theme=light]){--accInk:#FDBA74;--soft:#3D2A16}
++  :root[data-akzent=rosa]:not([data-theme=light]){--accInk:#F9A8D4;--soft:#3F1F31}}
++:root[data-theme=dark][data-akzent=tuerkis]{--accInk:#5EEAD4;--soft:#123A37}
++:root[data-theme=dark][data-akzent=violett]{--accInk:#B9AEFF;--soft:#2A2550}
++:root[data-theme=dark][data-akzent=orange]{--accInk:#FDBA74;--soft:#3D2A16}
++:root[data-theme=dark][data-akzent=rosa]{--accInk:#F9A8D4;--soft:#3F1F31}
++:root[data-akzent] .tabs a.ki .kib{background:linear-gradient(135deg,var(--acc),color-mix(in srgb,var(--acc) 55%,#6B7CFF))}
++:root[data-akzent] .tabs .add,:root[data-akzent] .add.fab{box-shadow:0 6px 18px color-mix(in srgb,var(--acc) 40%,transparent),0 0 0 4px var(--bg)}
++.akzseg{display:flex;flex-wrap:wrap;gap:6px}
++.akzseg label{position:relative;flex:1 1 30%;min-width:0}
++.akzseg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
++.akzseg span{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px;font-weight:600}
++.akzseg i{width:16px;height:16px;border-radius:50%;flex:none}
++.akz-blau i{background:#00A6E8}.akz-tuerkis i{background:#14B8A6}.akz-violett i{background:#8B7CF6}.akz-orange i{background:#F08A24}.akz-rosa i{background:#EC6AA6}
++.akzseg input:checked+span{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:var(--soft);color:var(--accInk)}
++.akzseg input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
++.setlinks{display:grid;gap:8px}
++/* Abstände und Ecken */
++html.dichte-kompakt .card{padding:11px 13px;margin-bottom:8px}
++html.dichte-kompakt .li{padding-top:8px;padding-bottom:8px;min-height:48px}
++html.dichte-kompakt #view h1{margin-bottom:8px}
++html.dichte-luftig .card{padding:20px;margin-bottom:16px}
++html.dichte-luftig .li{padding-top:15px;padding-bottom:15px}
++html.ecken-eckig{--r:8px;--r2:8px}
++html.ecken-eckig .card,html.ecken-eckig .list,html.ecken-eckig .btn,html.ecken-eckig .tile{border-radius:8px}
++html.ecken-sehrrund{--r:26px;--r2:20px}
++html.ecken-sehrrund .card,html.ecken-sehrrund .list{border-radius:26px}
++html.ecken-sehrrund .btn{border-radius:99px}
++/* Leiste ohne Beschriftung */
++html.tab-ohne-text .tabs a{font-size:0;gap:0}
++html.tab-ohne-text .tabs a svg{height:34px}
++/* Kopf: Zahnrad und Seitenname */
++.hset{margin-left:4px}
++.hsearch+.hset{margin-left:0}
++#searchBtn{margin-right:-2px}
++.top-in>b{transition:opacity .2s;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
++.top-in>b.seite{animation:kopfIn .25s ease}
++@keyframes kopfIn{from{opacity:0;transform:translateY(6px)}}
++.hsearch[hidden]{display:none}
++/* Fühlbares Antippen */
++.btn,.tile,.mkt,.li,.hb>a,.tabs a,.hsearch,.back,.chip,.pchip,.setseg span,.akzseg span{transition:transform .12s ease,background-color .15s,box-shadow .15s}
++.btn:active,.tile:active,.mkt:active,.hb>a:active,.chip:active,.pchip:active{transform:scale(.97)}
++a.li:active,button.li:active{background:var(--soft)}
++.tabs a:active svg{transform:scale(.9)}
++/* Leiste: aktiver Bereich hüpft kurz */
++.tabs a.on svg{animation:tabPop .35s cubic-bezier(.3,1.6,.5,1)}
++.tabs a.ki.on .kib{animation:tabPop .35s cubic-bezier(.3,1.6,.5,1)}
++@keyframes tabPop{0%{transform:scale(.82)}100%{transform:scale(1)}}
++/* Hinweise und Fenster */
++.toast:not([hidden]){animation:toastIn .28s cubic-bezier(.2,.8,.2,1)}
++@keyframes toastIn{from{opacity:0;transform:translate(-50%,14px) scale(.96)}to{opacity:1;transform:translate(-50%,0)}}
++.sheet:not([hidden]) .sheet-bg{animation:fadeIn .2s ease}
++.sheet-card{animation:sheetUp .32s cubic-bezier(.2,.9,.25,1.05)}
++@keyframes sheetUp{from{transform:translateY(60%);opacity:.4}}
++@keyframes fadeIn{from{opacity:0}}
++/* Wisch-Anzeige: zeigt beim Wischen, wohin es geht */
++.wisch-hint{position:fixed;bottom:calc(92px + var(--safeB));right:16px;z-index:40;padding:8px 14px;border-radius:99px;background:var(--steel);color:#F1F4F7;font-size:15px;font-weight:650;box-shadow:0 6px 18px #0003;opacity:0;transform:translateX(12px);pointer-events:none;transition:opacity .15s,transform .15s,background-color .15s}
++.wisch-hint.links{right:auto;left:16px;transform:translateX(-12px)}
++.wisch-hint.on{opacity:1;transform:none}
++.wisch-hint.bereit{background:var(--acc);color:#04202d}
++/* Dezent: kürzer und ohne Hüpfen */
++html.anim-dezent .tabs a.on svg,html.anim-dezent .tabs a.ki.on .kib{animation:none}
++html.anim-dezent .sheet-card{animation-duration:.18s}
++html.wenig-bewegung .btn:active,html.wenig-bewegung .tile:active{transform:none}
++.swr .li,.swr.zieht .li{transition:none}
++.setduo>.setrow+.setrow{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
++.setgrp>summary .gt{min-width:0}.setgrp>summary .gt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+diff --git a/app.js b/app.js
+index 838716e..dbf1b93 100644
+--- a/app.js
++++ b/app.js
+@@ -92,13 +92,22 @@ function toast(msg, undo) {
+ }
+ // ---------- Anzeige je Gerät (Schrift, Farben, Kontrast, Bewegung): eigener Speicher-Eintrag, wird nicht synchronisiert ----------
+ const GER_KEY = KEY + '.geraet';
+-const GER_STD = { fs: 'normal', theme: 'auto', kontrast: false, bewegung: false, keinRot: false };
++const GER_STD = { fs: 'normal', theme: 'auto', kontrast: false, bewegung: false, keinRot: false,
++  // Dev-Patch 99l: mehr anpassbar (alles nur auf diesem Gerät)
++  akzent: 'blau', dichte: 'normal', ecken: 'rund', anim: 'voll', wischen: true, zurueckWischen: true, zurueckTaste: true, vibration: true, tabText: true, kopfTitel: true, einstellKnopf: true };
++const AKZENT_TXT = { blau: 'Blau', tuerkis: 'Türkis', violett: 'Violett', orange: 'Orange', rosa: 'Rosa' };
++const DICHTE_TXT = { kompakt: 'Kompakt', normal: 'Normal', luftig: 'Luftig' };
++const ECKEN_TXT = { eckig: 'Eckig', rund: 'Rund', sehrrund: 'Sehr rund' };
++const ANIM_TXT = { voll: 'Voll', dezent: 'Dezent', aus: 'Aus' };
+ const FS_TXT = { normal: 'Normal', gross: 'Groß', sehrgross: 'Sehr groß' };
+ const THEME_TXT = { auto: 'Auto', hell: 'Hell', dunkel: 'Dunkel' };
+ function gerLoad() {
+   let x = {}; try { x = JSON.parse(localStorage.getItem(GER_KEY) || '{}') || {}; } catch (e) { }
+   const g = { ...GER_STD, ...(typeof x === 'object' ? x : {}) };
+   if (!FS_TXT[g.fs]) g.fs = 'normal'; if (!THEME_TXT[g.theme]) g.theme = 'auto';
++  if (!AKZENT_TXT[g.akzent]) g.akzent = 'blau'; if (!DICHTE_TXT[g.dichte]) g.dichte = 'normal'; if (!ECKEN_TXT[g.ecken]) g.ecken = 'rund';
++  if (!ANIM_TXT[g.anim]) g.anim = 'voll';
++  if (g.bewegung) g.anim = 'aus'; else if (g.anim === 'aus') g.bewegung = true; // „Bewegung reduzieren“ (alt) = Animationen aus
+   return g;
+ }
+ let GER = gerLoad();
+@@ -108,6 +117,11 @@ function gerApply() {
+   h.classList.toggle('fs-gross', GER.fs === 'gross'); h.classList.toggle('fs-sehrgross', GER.fs === 'sehrgross');
+   h.classList.toggle('kontrast', !!GER.kontrast); h.classList.toggle('wenig-bewegung', !!GER.bewegung); h.classList.toggle('kein-rot', !!GER.keinRot);
+   if (GER.theme === 'auto') delete h.dataset.theme; else h.dataset.theme = GER.theme === 'hell' ? 'light' : 'dark';
++  if (GER.akzent === 'blau') delete h.dataset.akzent; else h.dataset.akzent = GER.akzent;
++  h.classList.toggle('dichte-kompakt', GER.dichte === 'kompakt'); h.classList.toggle('dichte-luftig', GER.dichte === 'luftig');
++  h.classList.toggle('ecken-eckig', GER.ecken === 'eckig'); h.classList.toggle('ecken-sehrrund', GER.ecken === 'sehrrund');
++  h.classList.toggle('anim-dezent', GER.anim === 'dezent'); h.classList.toggle('tab-ohne-text', GER.tabText === false);
++  const sb = document.getElementById('setBtn'); if (sb) sb.hidden = GER.einstellKnopf === false;
+ }
+ gerApply();
+ // Weiches Scrollen nur, wenn Bewegung erwünscht ist (Einstellung oder Systemeinstellung „Bewegung reduzieren“)
+@@ -157,45 +171,60 @@ function route() {
+   updateBack();
+   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
+   catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
++  kopfTitel();
+ }
+ 
+-// ---------- Navigation: Zurück-Taste, Zurückwischen (iPhone), Zurück-Geste (Android) ----------
+-// Verlauf bleibt flach: Heute → Tab → Unterseite. Zurück führt aus jedem Tab wieder zur Startseite.
++// ---------- Navigation: Zurück-Taste, Zurückwischen, Zurück-Geste (Android), Browser-Zurück ----------
++// Echter Verlauf (Dev-Patch 99l): Zurück führt immer genau eine Seite zurück – dorthin, wo du vorher warst.
++// Ohne Verlauf (direkt geöffnet) führt Zurück zur übergeordneten Seite (Unterseite → Mehr → Heute).
+ const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
+ const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
+-const BACK_LABEL = { '#heute': 'Heute', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten' };
++const BACK_LABEL = { '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche' };
++const TAB_ORDER = ['heute', 'planen', 'ki', 'umsaetze', 'mehr'];
++const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub] = h.slice(1).split('/'); if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
++// Richtung für die Seiten-Animation: +1 = tiefer/nach rechts, -1 = zurück/nach links
++const tabIdx = h => TAB_ORDER.indexOf(hashOf(h).slice(1));
++function richtung(von, nach) {
++  const a = tabIdx(von), b = tabIdx(nach);
++  if (a >= 0 && b >= 0) return b > a ? 1 : -1;
++  if (hashOf(nach) === parentOf(von)) return -1;
++  return 1;
++}
+ let navIdx = (history.state && history.state.mp) || 0; // Position im eigenen Verlauf (0 = Einstieg)
+-let navPending = null;
++let navDir = 0;
+ const scrollMem = {};
+ function afterNav(keepScroll) {
+   ui.showAll = false; route();
+   window.scrollTo(0, keepScroll && scrollMem[navIdx + location.hash] || 0);
++  const d = navDir; navDir = 0; if (d) seitenAnim(d);
+ }
+ function nav(h, replace) {
+   h = hashOf(h);
+   if (!$('#sheet').hidden && !S.welcome) closeSheet();
+-  if (h === hashOf(location.hash)) { afterNav(false); return; }
+-  if (h === parentOf(location.hash)) { goBack(); return; } // ‹ Mehr usw. = echtes Zurück
++  if (h === hashOf(location.hash)) { // gleiche Seite: aktiver Tab = nach oben
++    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: scrollArt() }); else afterNav(false);
++    return;
++  }
++  const st = history.state || {};
++  if (!replace && navIdx > 0 && st.from === h) { goBack(); return; } // Link zur vorigen Seite = echtes Zurück (keine Schleifen)
+   scrollMem[navIdx + location.hash] = window.scrollY;
+-  const isTab = !h.includes('/');
+-  if (isTab && h === '#heute' && navIdx > 0) { history.go(-navIdx); return; } // zurück an den Anfang
+-  if (isTab && navIdx > 1) { navPending = h; history.go(-(navIdx - 1)); return; } // Unterseiten aufräumen, dann Tab setzen
+-  const fromTop = !location.hash.includes('/'), fromHome = hashOf(location.hash) === '#heute';
+-  if (replace || (isTab && fromTop && !fromHome) || (isTab && navIdx === 1)) history.replaceState({ mp: navIdx }, '', h);
+-  else history.pushState({ mp: ++navIdx }, '', h);
++  navDir = richtung(location.hash, h);
++  if (replace) history.replaceState({ mp: navIdx, from: st.from || '' }, '', h);
++  else history.pushState({ mp: ++navIdx, from: hashOf(location.hash) }, '', h);
+   afterNav(false);
+ }
+ function goBack() {
+   if (!$('#sheet').hidden) { if (S.welcome) return false; closeSheet(); return true; }
++  if (navIdx > 0) { navDir = -1; history.back(); return true; }
+   const p = parentOf(location.hash);
+   if (!p) return false;
+-  if (navIdx > 0) history.back(); else { history.replaceState({ mp: 0 }, '', p); afterNav(false); }
++  navDir = -1; history.replaceState({ mp: 0 }, '', p); afterNav(false);
+   return true;
+ }
+ window.addEventListener('popstate', () => {
+-  navIdx = (history.state && history.state.mp) || 0;
++  const alt = navIdx; navIdx = (history.state && history.state.mp) || 0;
++  if (!navDir) navDir = navIdx < alt ? -1 : 1; // Browser-Zurück/-Vor, Android-Zurück
+   if (!$('#sheet').hidden && !S.welcome) closeSheet(); // Android-Zurück schließt zuerst das Fenster
+-  if (navPending) { const h = navPending; navPending = null; history.replaceState({ mp: navIdx }, '', h); afterNav(false); return; }
+   afterNav(true);
+ });
+ // Alle internen Links (#…) über nav(), damit der Verlauf sauber bleibt
+@@ -206,12 +235,29 @@ document.addEventListener('click', e => {
+ });
+ $('#backBtn').addEventListener('click', () => goBack());
+ $('#searchBtn').addEventListener('click', () => searchSheet());
++$('#setBtn').addEventListener('click', () => nav('#mehr/einstellungen'));
++// Seitenname oben im Kopf, sobald die Überschrift aus dem Bild scrollt (Orientierung: wo bin ich?)
++let kopfObs = null;
++function kopfTitel() {
++  const kb = document.querySelector('.top-in > b'); if (!kb) return;
++  if (kopfObs) { kopfObs.disconnect(); kopfObs = null; }
++  kb.textContent = 'CentPilot'; kb.classList.remove('seite');
++  const h1 = $('#view h1'); if (GER.kopfTitel === false || !h1 || !('IntersectionObserver' in window)) return;
++  const name = h1.textContent.replace(/\s+/g, ' ').trim().slice(0, 26);
++  kopfObs = new IntersectionObserver(([en]) => {
++    const weg = !en.isIntersecting && en.boundingClientRect.top < 100;
++    if (kb.classList.contains('seite') === weg) return;
++    kb.textContent = weg ? name : 'CentPilot'; kb.classList.toggle('seite', weg);
++  }, { rootMargin: '-64px 0px 0px 0px' });
++  kopfObs.observe(h1);
++}
+ // „Mehr anzeigen“ auf Heute bleibt offen, solange die App läuft
+ document.addEventListener('toggle', e => { if (e.target.id === 'todayMore') ui.todayMore = e.target.open; }, true);
+ function updateBack() {
+-  const p = parentOf(location.hash), b = $('#backBtn');
+-  b.hidden = !p; $('.logo').hidden = !!p;
+-  if (p) { b.querySelector('span').textContent = BACK_LABEL[p] || 'Zurück'; b.setAttribute('aria-label', 'Zurück zu ' + (BACK_LABEL[p] || 'vorher')); }
++  const st = history.state || {}, p = navIdx > 0 && st.from ? st.from : parentOf(location.hash), b = $('#backBtn');
++  const zeig = !!p && GER.zurueckTaste !== false;
++  b.hidden = !zeig; $('.logo').hidden = zeig;
++  if (p) { const n = seiteName(p); b.querySelector('span').textContent = n; b.setAttribute('aria-label', 'Zurück zu ' + n); }
+ }
+ // Zurückwischen vom linken Rand: nur als installierte App (iPhone-Homescreen). Safari/Chrome im Browser haben eigene Geste.
+ const standalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+@@ -222,7 +268,8 @@ window.addEventListener('touchstart', e => {
+   if (!standalone() || e.touches.length !== 1) return;
+   const t = e.touches[0];
+   if (t.clientX > 30) return;
+-  if (!parentOf(location.hash) && ($('#sheet').hidden || S.welcome)) return;
++  if (GER.zurueckWischen === false) return;
++  if (!parentOf(location.hash) && !navIdx && ($('#sheet').hidden || S.welcome)) return;
+   sw = { x: t.clientX, y: t.clientY, h: location.hash, dx: 0, on: false };
+ }, { passive: true });
+ window.addEventListener('touchmove', e => {
+@@ -236,6 +283,113 @@ function swEnd() {
+   sw = null; edge.style.opacity = 0; edge.style.transform = '';
+ }
+ window.addEventListener('touchend', swEnd); window.addEventListener('touchcancel', () => { sw = null; edge.style.opacity = 0; });
++
++// ---------- Bewegung: Seitenwechsel, Karten, Fühlbares (Dev-Patch 99l) ----------
++// Stufe je Gerät: voll · dezent · aus. Systemeinstellung „Bewegung reduzieren“ gilt immer.
++const animStufe = () => (GER.bewegung || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) ? 'aus' : (GER.anim === 'dezent' ? 'dezent' : 'voll');
++const EASE = 'cubic-bezier(.2,.8,.2,1)';
++function seitenAnim(dir) {
++  const st = animStufe(), v = $('#view'); if (st === 'aus' || !v || !v.animate) return;
++  // Feste Ebenen (Planen-Rahmen, Titelbild) dürfen nicht mitrutschen: dort nur einblenden
++  const fest = v.querySelector('.lo-frame');
++  const dx = fest ? 0 : dir * (st === 'dezent' ? 14 : 42);
++  try { v.animate([{ transform: `translateX(${dx}px)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: st === 'dezent' ? 170 : 260, easing: EASE }); } catch (e) { }
++  if (st !== 'voll' || fest) return;
++  // Karten nacheinander sanft herein (höchstens 8, danach sofort da)
++  const els = [...v.querySelectorAll(':scope > .card, :scope > section, :scope > .hb-grid > .hb, :scope > .mk-grid > *, :scope > .list, :scope > details')].slice(0, 8);
++  els.forEach((el, i) => { try { el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 280, delay: 60 + i * 40, easing: EASE, fill: 'backwards' }); } catch (e) { } });
++}
++const fuehlen = () => { if (GER.vibration !== false && navigator.vibrate) try { navigator.vibrate(8); } catch (e) { } };
++
++// ---------- Wischgesten (Dev-Patch 99l) ----------
++// Hauptbereiche (Heute · Planen · KI · Umsätze · Mehr): nach links = nächster Bereich, nach rechts = voriger.
++// Unterseiten (z. B. Einstellungen): nach rechts wischen = eine Seite zurück.
++// Nicht auf Karten-Stapeln, wegwischbaren Zeilen, Eingaben, waagerecht scrollbaren Leisten oder im Fenster.
++const WISCH_NICHT = 'input,textarea,select,label.f,.deck,.swr,.filters,.gchips,.hb.edit,.mk-grid.edit,[data-noswipe],pre,code,.ochart,.wk-days,.wbdays';
++const wischHint = document.createElement('div'); wischHint.className = 'wisch-hint'; wischHint.setAttribute('aria-hidden', 'true'); document.body.appendChild(wischHint);
++function wischZiel(dx) {
++  const h = hashOf(location.hash), i = tabIdx(h);
++  if (i < 0) return dx > 0 && GER.zurueckWischen !== false && (navIdx > 0 || parentOf(h)) ? { zurueck: true, name: seiteName((history.state || {}).from && navIdx > 0 ? history.state.from : parentOf(h)) } : null;
++  if (GER.wischen === false) return null;
++  const j = i + (dx < 0 ? 1 : -1);
++  return j >= 0 && j < TAB_ORDER.length ? { tab: '#' + TAB_ORDER[j], name: BACK_LABEL['#' + TAB_ORDER[j]] } : null;
++}
++function scrolltQuer(el, stop) {
++  for (; el && el !== stop && el.nodeType === 1; el = el.parentElement) {
++    if (el.scrollWidth > el.clientWidth + 2) { const o = getComputedStyle(el).overflowX; if (o === 'auto' || o === 'scroll') return true; }
++  }
++  return false;
++}
++let ws = null;
++function wischStart(e, im) {
++  ws = null;
++  if (e.touches.length !== 1 || !$('#sheet').hidden || S.welcome || ui.homeEdit || (typeof mk === 'object' && mk.edit)) return;
++  const t = e.touches[0], W = window.innerWidth;
++  if (t.clientX < 30 || t.clientX > W - 24) return; // Ränder gehören dem Zurückwischen bzw. dem System
++  const el = e.target;
++  if (!im && (!el.closest || !el.closest('#view'))) return;
++  if (el.closest && el.closest(WISCH_NICHT)) return;
++  if (scrolltQuer(el, im ? null : $('#view'))) return;
++  ws = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, on: false, h: location.hash };
++}
++function wischZug(e) {
++  if (!ws) return;
++  const t = e.touches[0], dx = t.clientX - ws.x, dy = t.clientY - ws.y;
++  if (!ws.on) {
++    if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) { ws = null; return; } // senkrecht = scrollen
++    if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
++    ws.on = true;
++  }
++  ws.dx = dx; ws.ziel = wischZiel(dx);
++  const v = $('#view'), fest = v.querySelector('.lo-frame');
++  const weg = ws.ziel ? dx * 0.35 : dx * 0.12; // ohne Ziel: nur leichtes Gummiband
++  if (animStufe() !== 'aus' && !fest) v.style.transform = `translateX(${Math.max(-90, Math.min(90, weg))}px)`;
++  const bereit = ws.ziel && Math.abs(dx) > 70;
++  wischHint.textContent = ws.ziel ? (dx > 0 ? '‹ ' + ws.ziel.name : ws.ziel.name + ' ›') : '';
++  wischHint.classList.toggle('on', !!ws.ziel && Math.abs(dx) > 30); wischHint.classList.toggle('bereit', !!bereit);
++  wischHint.classList.toggle('links', dx > 0);
++}
++function wischEnde() {
++  if (!ws) return; const w = ws; ws = null;
++  const v = $('#view'); wischHint.classList.remove('on', 'bereit');
++  if (v.style.transform) { v.style.transition = 'transform .2s ' + EASE; v.style.transform = ''; setTimeout(() => { v.style.transition = ''; }, 220); }
++  if (!w.on || !w.ziel || location.hash !== w.h) return;
++  const schnell = Math.abs(w.dx) / Math.max(1, Date.now() - w.t) > 0.5;
++  if (Math.abs(w.dx) < 70 && !(schnell && Math.abs(w.dx) > 36)) return;
++  v.style.transition = ''; v.style.transform = '';
++  ui.wischKlick = Date.now(); fuehlen();
++  if (w.ziel.zurueck) goBack(); else nav(w.ziel.tab);
++}
++function wischAn(win, im) {
++  win.addEventListener('touchstart', e => wischStart(e, im), { passive: true });
++  win.addEventListener('touchmove', wischZug, { passive: true });
++  win.addEventListener('touchend', wischEnde); win.addEventListener('touchcancel', () => { ws = null; wischEnde(); });
++}
++wischAn(window, false);
++document.addEventListener('click', e => { if (ui.wischKlick && Date.now() - ui.wischKlick < 350) { ui.wischKlick = 0; e.preventDefault(); e.stopPropagation(); } }, true);
++// Planen läuft in einem eingebetteten Rahmen (gleicher Ursprung): Gesten dort mithören
++function wischRahmen() {
++  const fr = $('#view .lo-frame'); if (!fr) return;
++  const an = () => { try { const w = fr.contentWindow; if (w && !w.__cpWisch) { w.__cpWisch = 1; wischAn(w, true); } } catch (e) { } };
++  fr.addEventListener('load', an); an();
++}
++// Fenster nach unten ziehen = schließen (Griff oben oder ganz oben im Fenster)
++let sz = null;
++$('#sheet').addEventListener('touchstart', e => {
++  sz = null; const c = $('#sheet .sheet-card'); if (!c || S.welcome || e.touches.length !== 1) return;
++  if (c.scrollTop > 0 || (e.target.closest && e.target.closest('input,textarea,select,.deck,.swr'))) return;
++  sz = { y: e.touches[0].clientY, x: e.touches[0].clientX, dy: 0, c };
++}, { passive: true });
++$('#sheet').addEventListener('touchmove', e => {
++  if (!sz) return; const t = e.touches[0]; sz.dy = t.clientY - sz.y;
++  if (sz.dy < 0 || Math.abs(t.clientX - sz.x) > Math.abs(sz.dy) || sz.c.scrollTop > 0) { sz.c.style.transform = ''; sz = null; return; }
++  if (sz.dy > 8) sz.c.style.transform = `translateY(${sz.dy * 0.9}px)`;
++}, { passive: true });
++$('#sheet').addEventListener('touchend', () => {
++  if (!sz) return; const z = sz; sz = null;
++  z.c.style.transform = '';
++  if (z.dy > 110 && $('#sheet').hidden === false) closeSheet();
++});
+ function refresh() { save(); route(); checkBadges(); }
+ function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.now(); } }
+ 
+@@ -2339,12 +2493,24 @@ function viewSettings() {
+       <button class="btn full">Speichern</button>
+     </form>
+   </details>
+-  <div class="card setcard">${setSwitch('calm', st.calm, '🌙 Ruhig-Modus', '„Heute“ zeigt nur einen Satz.', 'ruhig modus ruhe einfach weniger fokus')}</div>
+-  <div class="card setcard">${setSeg('fs', g.fs, FS_TXT, '🔠 Schriftgröße', 'schrift schriftgröße text größer lesen groß anzeige')}</div>
+-  ${setGroup('anzeige', '👀', 'Anzeige', `${THEME_TXT[g.theme]} · Kontrast ${g.kontrast ? 'hoch' : 'normal'}`, 'anzeige farben aussehen',
++  <div class="card setcard setduo">${setSwitch('calm', st.calm, '🌙 Ruhig-Modus', '„Heute“ zeigt nur einen Satz.', 'ruhig modus ruhe einfach weniger fokus')}${setSeg('fs', g.fs, FS_TXT, '🔠 Schriftgröße', 'schrift schriftgröße text größer lesen groß anzeige')}</div>
++  ${setGroup('anzeige', '🎨', 'Aussehen', `${THEME_TXT[g.theme]} · ${AKZENT_TXT[g.akzent]} · ${DICHTE_TXT[g.dichte]}${g.kontrast ? ' · Kontrast hoch' : ''}`, 'anzeige farben aussehen design',
+     setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben')
++    + `<fieldset class="setrow segrow akzrow" data-k="akzentfarbe farbe akzent blau türkis violett orange rosa design"><legend>Akzentfarbe</legend><div class="akzseg">${Object.entries(AKZENT_TXT).map(([k, t]) => `<label class="akz akz-${k}"><input type="radio" name="akzent" value="${k}" data-set="akzent" ${g.akzent === k ? 'checked' : ''}><span><i aria-hidden="true"></i>${t}</span></label>`).join('')}</div></fieldset>`
++    + setSeg('dichte', g.dichte, DICHTE_TXT, 'Abstände', 'dichte abstände kompakt luftig platz übersicht mehr auf einen blick')
++    + setSeg('ecken', g.ecken, ECKEN_TXT, 'Ecken', 'ecken rund eckig form karten')
+     + setSwitch('kontrast', g.kontrast, 'Hoher Kontrast', 'Dunklere Schrift, klarere Ränder.', 'kontrast hoher sehen lesen')
+-    + `<div data-k="zurücksetzen standard reset anzeige schrift farben"><button type="button" class="btn sec full" data-act="gerReset">Anzeige auf Standard zurücksetzen</button><p class="note">Schrift, Farben, Kontrast, Bewegung und Rot. Gilt für dieses Gerät.</p></div>`)}
++    + `<div data-k="zurücksetzen standard reset anzeige schrift farben"><button type="button" class="btn sec full" data-act="gerReset">Anzeige auf Standard zurücksetzen</button><p class="note">Schrift, Farben, Abstände, Bewegung, Gesten und Leiste. Gilt für dieses Gerät.</p></div>`)}
++  ${setGroup('bedienung', '👆', 'Bedienung & Gesten', `Wischen ${g.wischen === false ? 'aus' : 'an'} · ${g.bewegung ? 'ohne Animation' : 'Animation ' + ANIM_TXT[g.anim].toLowerCase()}`, 'bedienung gesten navigation leiste wischen',
++    (g.bewegung ? `<p class="note setrow" data-k="animation animationen bewegung">Animationen sind aus, weil unter „Fokus & Ruhe“ <b>Bewegung reduzieren</b> an ist.</p>` : setSeg('anim', g.anim === 'dezent' ? 'dezent' : 'voll', { voll: 'Voll', dezent: 'Dezent' }, 'Animationen', 'animation animationen bewegung übergang sanft dezent voll'))
++    + setSwitch('wischen', g.wischen !== false, 'Zwischen Bereichen wischen', 'Nach links oder rechts wischen wechselt Heute · Planen · KI · Umsätze · Mehr.', 'wischen wischgeste geste tabs bereiche links rechts swipe')
++    + setSwitch('zurueckWischen', g.zurueckWischen !== false, 'Nach rechts wischen = zurück', 'Auf Unterseiten (z. B. hier) und vom linken Rand als App.', 'zurück wischen geste rand swipe')
++    + setSwitch('zurueckTaste', g.zurueckTaste !== false, 'Zurück-Taste oben', 'Zeigt, wohin es zurückgeht, z. B. „‹ Mehr“.', 'zurück taste knopf navigation oben pfeil')
++    + setSwitch('vibration', g.vibration !== false, 'Kurz vibrieren bei Gesten', 'Nur auf Android-Geräten, die das können.', 'vibration vibrieren haptik rütteln')
++    + setSwitch('tabText', g.tabText !== false, 'Beschriftung in der Leiste unten', 'Aus = nur Symbole, mehr Ruhe.', 'leiste unten beschriftung text symbole tabs menü')
++    + setSwitch('kopfTitel', g.kopfTitel !== false, 'Seitenname oben beim Scrollen', 'Damit du immer weißt, wo du bist.', 'titel seitenname kopf oben scrollen orientierung')
++    + setSwitch('einstellKnopf', g.einstellKnopf !== false, 'Zahnrad oben für Einstellungen', 'Ein Tipp von überall hierher.', 'zahnrad einstellungen knopf oben schnell')
++    + `<div class="setlinks" data-k="startseite anpassen kacheln mehr anpassen reihenfolge"><button type="button" class="btn sec full" data-act="setHome">Startseite anpassen ›</button><button type="button" class="btn sec full" data-act="setMehr">Mehr-Kacheln anpassen ›</button></div>`)}
+   ${setGroup('fokus', '🧠', 'Fokus & Ruhe', `Start: ${START_TABS[st.startTab] || 'Heute'} · ${g.bewegung ? 'wenig Bewegung' : 'mit Bewegung'}${g.keinRot ? ' · ohne Rot' : ''}`, 'fokus ruhe adhs konzentration',
+     setSeg('startTab', START_TABS[st.startTab] ? st.startTab : 'heute', START_TABS, 'Beim Öffnen starten mit', 'startseite start öffnen tab beginnen heute umsätze ausblick')
+     + setSwitch('bewegung', g.bewegung, 'Bewegung reduzieren', 'Keine Animationen. Gilt für dieses Gerät.', 'bewegung animation reduzieren wackeln übergang')
+@@ -2384,7 +2550,7 @@ function setFilter() {
+ }
+ function setChange(inp) {
+   const k = inp.dataset.set, v = inp.type === 'checkbox' ? inp.checked : inp.value;
+-  if (k in GER_STD) { GER[k] = typeof GER_STD[k] === 'boolean' ? !!v : v; gerSave(); gerApply(); }
++  if (k in GER_STD) { GER[k] = typeof GER_STD[k] === 'boolean' ? !!v : v; if (k === 'anim') GER.bewegung = v === 'aus'; if (k === 'bewegung') GER.anim = v ? 'aus' : 'voll'; gerSave(); gerApply(); }
+   else if (k === 'logos') { try { localStorage.setItem(LOGO_KEY, v ? 'an' : 'aus'); } catch (e) { } }
+   else {
+     S.settings[k] = k === 'undoSec' ? +v : v;
+@@ -2941,6 +3107,7 @@ function bind(v, sub) {
+   const view = $('#view');
+   if (v === 'mehr' && sub === 'verbindungen') bindDienste();
+   if (v === 'baukasten') bindBaukasten();
++  if (v === 'planen') wischRahmen();
+   const deck = $('#calmDeck');
+   if (deck) {
+     const w = () => deck.clientWidth || 1;
+@@ -2960,6 +3127,8 @@ function bind(v, sub) {
+     if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
+     if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
+     if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
++    if (a === 'setHome') { ui.homeEdit = true; ui.homeSel = null; ui.homeOpen = {}; nav('#heute'); return; }
++    if (a === 'setMehr') { mk.edit = true; nav('#mehr'); return; }
+     if (a === 'authShow') { MP.authCode(S.sync.token).then(code => { $('#authOut').innerHTML = `<label class="f"><span>Anmelde-Code (nicht weitergeben)</span><input readonly value="${esc(code)}"></label><div class="acts"><button type="button" class="btn sec" data-act="authCopy" data-arg="${esc(code)}">Kopieren</button></div>`; }).catch(e => toast(e.message)); return; }
+     if (a === 'authCopy') { navigator.clipboard.writeText(arg).then(() => toast('Kopiert ✓'), () => toast('Bitte den Code markieren und kopieren.')); return; }
+     if (a === 'logos') { try { localStorage.setItem(LOGO_KEY, logosOn() ? 'aus' : 'an'); } catch (e) { } route(); toast(logosOn() ? 'Logos an' : 'Logos aus'); return; }
+diff --git a/index.html b/index.html
+index 8eca8dd..68daaa9 100644
+--- a/index.html
++++ b/index.html
+@@ -17,14 +17,14 @@
+ <link rel="stylesheet" href="app.css?v=0.19.0">
+ </head>
+ <body>
+-<header class="top"><div class="top-in"><button id="backBtn" class="back" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span>Zurück</span></button><span class="logo" aria-hidden="true"></span><b>CentPilot</b><span id="demoTag" class="tag" hidden>Beispieldaten</span><button id="searchBtn" class="hsearch" type="button" aria-label="Suchen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></button></div></header>
++<header class="top"><div class="top-in"><button id="backBtn" class="back" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span>Zurück</span></button><span class="logo" aria-hidden="true"></span><b>CentPilot</b><span id="demoTag" class="tag" hidden>Beispieldaten</span><button id="searchBtn" class="hsearch" type="button" aria-label="Suchen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></button><button id="setBtn" class="hsearch hset" type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /><circle cx="12" cy="12" r="6.2" /></svg></button></div></header>
+ <main id="view" tabindex="-1"></main>
+ <nav class="tabs" aria-label="Hauptmenü">
+-  <a href="#heute" data-v="heute"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" /><path d="M12 12l6-6" /><circle cx="12" cy="12" r="1.6" /></svg>Heute</a>
+-  <a href="#planen" data-v="planen"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /><path d="m9 15 2 2 4-4" /></svg>Planen</a>
++  <a href="#heute" data-v="heute" aria-label="Heute"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" /><path d="M12 12l6-6" /><circle cx="12" cy="12" r="1.6" /></svg>Heute</a>
++  <a href="#planen" data-v="planen" aria-label="Planen"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /><path d="m9 15 2 2 4-4" /></svg>Planen</a>
+   <a href="#ki" data-v="ki" class="ki" aria-label="KI"><span class="kib"><svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z" /><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" /></svg></span>KI</a>
+-  <a href="#umsaetze" data-v="umsaetze"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9" /></svg>Umsätze</a>
+-  <a href="#mehr" data-v="mehr"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>Mehr</a>
++  <a href="#umsaetze" data-v="umsaetze" aria-label="Umsätze"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9" /></svg>Umsätze</a>
++  <a href="#mehr" data-v="mehr" aria-label="Mehr"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>Mehr</a>
+ </nav>
+ <button id="addBtn" class="add fab" aria-label="Ausgabe eintragen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></button>
+ <div id="sheet" class="sheet" hidden><div class="sheet-bg" data-close></div><div class="sheet-card" role="dialog" aria-modal="true"><div id="sheetBody"></div></div></div>

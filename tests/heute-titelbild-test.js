@@ -1,4 +1,4 @@
-// Titelbild als Hintergrund der CentPilot-Startseite „Heute“ (Dev-Patch 99l): node tests/heute-titelbild-test.js http://localhost:8000/dev/ [localStorage-Key] [Screenshot-Ordner]
+// Titelbild als Hintergrund der CentPilot-Startseite „Heute“ (Dev-Patch 99m): node tests/heute-titelbild-test.js http://localhost:8000/dev/ [localStorage-Key] [Screenshot-Ordner]
 // Prüft: Bild unter Mehr → Einstellungen wählen → liegt hinter der ganzen Heute-Seite (cover, fest, Mitte), kein Schleier,
 // jeder sichtbare Text auf Heute steht auf einer deckenden Fläche (hell + dunkel), andere Seiten ohne Bild, Entfernen geht,
 // Übernahme aus Planen → Optionen, keine JS-Fehler, keine fremden Server. Nur fiktive Beispieldaten.

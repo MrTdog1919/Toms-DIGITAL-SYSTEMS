@@ -16,7 +16,7 @@ const seed = k => {
 const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' });
+  const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block', timezoneId: 'Europe/Berlin' });
   const fremd = [], gcal = [], ki = []; let configured = false, connected = false;
   const T = heute();
   await ctx.route(/^https?:\/\/(?!localhost)/, r => {

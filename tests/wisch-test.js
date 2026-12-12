@@ -62,10 +62,10 @@ const swipe = (p, x1, y1, x2, y2) => p.evaluate(([x1, y1, x2, y2]) => {
   // Tabs wischen
   await p.evaluate(() => { location.hash = '#heute'; window.scrollTo(0, 0); }); await p.waitForTimeout(300);
   await swipe(p, 330, 500, 120, 505); await p.waitForTimeout(300);
-  ok(await p.evaluate(() => location.hash === '#heute'), 'Nach links wischen: kein Tab-Wechsel (Mitte-Wischen bleibt ohne Wirkung, siehe nav-test)');
+  ok(await p.evaluate(() => location.hash === '#planen'), 'Nach links wischen: Heute → Planen (Dev-Patch 99l)');
   await p.evaluate(() => window.scrollTo(0, 0));
   await swipe(p, 120, 300, 340, 305); await p.waitForTimeout(300);
-  ok(await p.evaluate(() => location.hash === '#heute'), 'Nach rechts wischen: Umsätze → Heute');
+  ok(await p.evaluate(() => location.hash === '#heute'), 'Nach rechts wischen: Planen → Heute');
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(200);
   const deckBox = await p.$eval('#calmDeck', d => { const r = d.getBoundingClientRect(); return [r.left + r.width * 0.8, r.top + r.height / 2]; });
   await swipe(p, deckBox[0], deckBox[1], deckBox[0] - 220, deckBox[1] + 2); await p.waitForTimeout(300);
