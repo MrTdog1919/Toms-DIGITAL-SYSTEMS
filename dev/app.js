@@ -1800,30 +1800,50 @@ function viewMore(sub) {
   const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', lab: '🔬', daten: '💾' };
   const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
     .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) })));
+  const KURZ = { recurring: 'Fixkosten', erfolge: 'Erfolge', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Einstellungen', lab: 'Lab' };
+  all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
   const cfg = mkCfg(), ids = all.map(x => x.id);
   const order = cfg.order.filter(id => ids.includes(id)).concat(ids.filter(id => !cfg.order.includes(id)));
   const list = order.map(id => all.find(x => x.id === id)).filter(x => mk.edit || !cfg.hidden.includes(x.id));
-  const farbe = x => cfg.color[x.id] != null ? cfg.color[x.id] : ids.indexOf(x.id) % MK_FARBEN;
   const tile = (x, n) => {
-    const hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true"><i></i><i></i><span class="mk-ico">${ico(x.i)}</span></span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
-    if (!mk.edit) return `<a class="tile mkt f${farbe(x)}" style="--i:${n}" href="${x.h}">${inner}</a>`;
-    return `<div class="tile mkt f${farbe(x)} wackel${hid ? ' aus' : ''}" style="--i:${n}" data-id="${x.id}" data-f="${farbe(x)}">${inner}<span class="mk-ctl">`
+    const hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
+    if (!mk.edit) return `<a class="tile mkt" style="--i:${n}" href="${x.h}"${x.lang ? ` aria-label="${esc(x.lang)}: ${esc(x.s)}" title="${esc(x.lang)}"` : ''}>${inner}</a>`;
+    return `<div class="tile mkt${hid ? ' aus' : ''}" style="--i:${n}" data-id="${x.id}">${inner}<span class="mk-ctl">`
       + `<button type="button" data-act="mkMove" data-arg="${x.id}:-1" aria-label="${esc(x.t)} nach vorne">◀</button>`
-      + `<button type="button" data-act="mkColor" data-arg="${x.id}" aria-label="${esc(x.t)}: Farbe ändern">🎨</button>`
       + `<button type="button" data-act="mkHide" data-arg="${x.id}" aria-label="${esc(x.t)} ${hid ? 'einblenden' : 'ausblenden'}">${hid ? '🙈' : '👁️'}</button>`
       + `<button type="button" data-act="mkMove" data-arg="${x.id}:1" aria-label="${esc(x.t)} nach hinten">▶</button></span></div>`;
   };
   return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
-  ${mk.edit ? '<p class="mut small">Mit ◀ ▶ verschieben, 🎨 Farbe wechseln, 👁️ aus- oder einblenden.</p>' : ''}
+  ${mk.edit ? '<p class="mut small">Mit ◀ ▶ verschieben, mit 👁️ aus- oder einblenden.</p>' : ''}
   <div class="tiles mk${mk.edit ? ' edit' : ''}">${list.map(tile).join('')}</div>
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
   <p class="note">CentPilot Entwickler-Version (Stand v0.19.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
+// Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
+// Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
+const MK_BILD = {
+  recurring: '<rect class="w" x="14" y="8" width="30" height="28" rx="4"/><rect class="a" x="14" y="8" width="30" height="8" rx="4"/><rect class="d" x="20" y="21" width="6" height="5" rx="1"/><rect class="l" x="29" y="21" width="6" height="5" rx="1"/><rect class="l" x="20" y="28" width="6" height="5" rx="1"/><g class="mk-f"><circle class="a" cx="47" cy="31" r="8"/><path class="ws" d="M43.5 31a3.5 3.5 0 0 1 6-2.5M50.5 31a3.5 3.5 0 0 1-6 2.5M49.5 26v2.5H47M44.5 36v-2.5H47"/></g>',
+  incomes: '<ellipse class="d" cx="24" cy="35" rx="10" ry="3"/><rect class="d" x="14" y="27" width="20" height="8"/><ellipse class="t" cx="24" cy="27" rx="10" ry="3"/><rect class="a" x="14" y="19" width="20" height="8"/><ellipse class="t" cx="24" cy="19" rx="10" ry="3"/><g class="mk-f"><path class="as" d="M44 34V12M37 19l7-7 7 7"/></g>',
+  goals: '<circle class="l" cx="28" cy="24" r="15"/><circle class="w" cx="28" cy="24" r="10"/><circle class="a" cx="28" cy="24" r="5"/><g class="mk-f"><path class="ds" d="M28 24l17-12"/><path class="a" d="M45 12l2-6 4 4z"/></g>',
+  debts: '<rect class="l" x="12" y="10" width="7" height="26" rx="2"/><rect class="l" x="22" y="16" width="7" height="20" rx="2"/><rect class="t" x="32" y="22" width="7" height="14" rx="2"/><rect class="a" x="42" y="28" width="7" height="8" rx="2"/><g class="mk-f"><path class="ds" d="M14 7l32 18M42 25h4v-4"/></g>',
+  statistik: '<rect class="l" x="10" y="8" width="44" height="30" rx="4"/><rect class="t" x="16" y="24" width="5" height="9" rx="1"/><rect class="a" x="24" y="18" width="5" height="15" rx="1"/><rect class="t" x="32" y="21" width="5" height="12" rx="1"/><rect class="d" x="40" y="14" width="5" height="19" rx="1"/><g class="mk-f"><path class="as" d="M16 20l9-6 8 4 11-8"/></g>',
+  erfolge: '<path class="a" d="M22 9h20v8a10 10 0 0 1-20 0z"/><path class="ts" d="M22 12h-5a5 5 0 0 0 5 7M42 12h5a5 5 0 0 1-5 7"/><rect class="d" x="29" y="26" width="6" height="6"/><rect class="d" x="23" y="32" width="18" height="4" rx="1"/><g class="mk-f"><path class="t" d="M12 8l1.3 2.7 3 .4-2.2 2 .6 3L12 14.7 9.3 16l.6-3-2.2-2 3-.4zM52 18l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/></g>',
+  import: '<path class="w" d="M18 6h18l8 8v24H18z"/><path class="l" d="M36 6v8h8"/><path class="ls" d="M23 19h14M23 24h10"/><g class="mk-f"><circle class="a" cx="44" cy="32" r="8"/><path class="ws" d="M44 27.5v8M40.5 32.5l3.5 3.5 3.5-3.5"/></g>',
+  ausblick: '<circle class="t mk-f" cx="46" cy="13" r="5"/><path class="l" d="M6 36l14-16 9 9 7-6 22 13z"/><path class="a" d="M6 36l14-16 6 6-8 10z"/><path class="ds" d="M30 36c2-4 8-5 10-9" stroke-dasharray="2 3"/>',
+  pilot: '<path class="ls" d="M8 34c8 0 12-6 20-8" stroke-dasharray="2 3"/><g class="mk-f"><path class="a" d="M54 8L26 20l9 4z"/><path class="d" d="M54 8L35 24l3 10z"/><path class="t" d="M35 24l2 10 3-7z"/></g>',
+  categories: '<path class="l" d="M10 12h16l12 12-12 12-16-16z" transform="translate(14 -2)"/><g class="mk-f"><path class="a" d="M10 14h16l12 12-12 12-16-16z"/><circle class="w" cx="17" cy="20" r="2.5"/></g>',
+  rules: '<rect class="w" x="10" y="8" width="30" height="28" rx="3"/><path class="ls" d="M15 15h20M15 21h16M15 27h12"/><g class="mk-f"><circle class="as" cx="42" cy="26" r="7"/><path class="ds" d="M47 31l6 6"/></g>',
+  tarif: '<rect class="l" x="10" y="10" width="44" height="26" rx="5"/><path class="ws" d="M40 10v26" stroke-dasharray="2 3"/><g class="mk-f"><path class="a" d="M25 14l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></g><circle class="d" cx="47" cy="23" r="3"/>',
+  einstellungen: '<g class="mk-f"><circle class="as" cx="25" cy="22" r="9" stroke-width="5" stroke-dasharray="4 3.1"/><circle class="w" cx="25" cy="22" r="4"/></g><circle class="ds" cx="44" cy="30" r="6" stroke-width="4" stroke-dasharray="3 2.3"/><circle class="l" cx="44" cy="30" r="2.5"/>',
+  bank: '<rect class="d" x="8" y="12" width="24" height="17" rx="2"/><rect class="l" x="10" y="14" width="20" height="13" rx="1"/><rect class="d" x="5" y="29" width="30" height="3" rx="1"/><rect class="d" x="42" y="12" width="13" height="22" rx="2.5"/><rect class="l" x="44" y="15" width="9" height="15" rx="1"/><g class="mk-f"><path class="as" d="M33 17c3-3 6-3 8 0M41 25c-2 3-5 3-8 0"/><path class="a" d="M41 14l1 4-4 0zM33 28l-1-4 4 0z"/></g>',
+  lab: '<path class="l" d="M24 6h12v10l9 16a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4l9-16z"/><path class="a" d="M18 26h24l3 6a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4z"/><rect class="d" x="22" y="4" width="16" height="4" rx="2"/><g class="mk-f"><circle class="t" cx="48" cy="12" r="3"/><circle class="t" cx="53" cy="20" r="2"/><circle class="w" cx="26" cy="31" r="2"/><circle class="w" cx="33" cy="29" r="1.5"/></g>',
+  daten: '<ellipse class="d" cx="26" cy="12" rx="12" ry="4"/><path class="d" d="M14 12v20c0 2.2 5.4 4 12 4s12-1.8 12-4V12c0 2.2-5.4 4-12 4s-12-1.8-12-4z"/><path class="ts" d="M14 19c0 2.2 5.4 4 12 4s12-1.8 12-4M14 26c0 2.2 5.4 4 12 4s12-1.8 12-4"/><g class="mk-f"><path class="a" d="M47 14l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10v-6z"/><path class="ws" d="M43.5 23l2.5 2.5 4.5-4.5"/></g>',
+};
 // Mehr-Kacheln anpassen (nur dieses Gerät, nichts wird synchronisiert)
-const MK_KEY = KEY + '.mehr', MK_FARBEN = 8, mk = { edit: false };
+const MK_KEY = KEY + '.mehr', mk = { edit: false };
 function mkCfg() {
   let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
-  return { order: Array.isArray(c.order) ? c.order : [], hidden: Array.isArray(c.hidden) ? c.hidden : [], color: c.color && typeof c.color === 'object' ? c.color : {} };
+  return { order: Array.isArray(c.order) ? c.order : [], hidden: Array.isArray(c.hidden) ? c.hidden : [] };
 }
 function mkSave(c) { try { localStorage.setItem(MK_KEY, JSON.stringify(c)); } catch (e) { } }
 function mkAct(a, arg) {
@@ -1833,7 +1853,6 @@ function mkAct(a, arg) {
   const [id, d] = String(arg).split(':');
   if (a === 'mkMove') { const i = cur.indexOf(id), j = i + Number(d); if (i < 0 || j < 0 || j >= cur.length) return; cur.splice(j, 0, cur.splice(i, 1)[0]); c.order = cur; }
   if (a === 'mkHide') c.hidden = c.hidden.includes(id) ? c.hidden.filter(x => x !== id) : c.hidden.concat(id);
-  if (a === 'mkColor') { const n = document.querySelector(`#view .mkt[data-id="${id}"]`); c.color[id] = ((n ? Number(n.dataset.f) : 0) + 1) % MK_FARBEN; }
   mkSave(c); route();
   const b = document.querySelector(`#view [data-act="${a}"][data-arg="${arg}"]`); if (b) b.focus();
 }

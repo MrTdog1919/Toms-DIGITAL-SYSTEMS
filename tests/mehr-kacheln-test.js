@@ -21,7 +21,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const bx = await (await p.$('#view .mkt')).boundingBox();
   ok(Math.abs(bx.width - bx.height) < 2, 'Kacheln sind quadratisch');
   ok(await p.$eval('#view .mkt', n => getComputedStyle(n).animationName.includes('mkIn')), 'Kacheln sind animiert');
-  ok(await p.$eval('#view .mkt .mk-ico svg', n => !!n), 'Kachel hat ein Bild (Symbol)');
+  ok((await p.$$('#view .mkt .mk-bild svg')).length === n0, 'Jede Kachel hat ein Bild');
+  ok(bx.width < 130, `Kacheln sind klein (${Math.round(bx.width)} px, 3 pro Reihe)`);
   for (const h of ['#mehr/einstellungen', '#mehr/bank', '#mehr/daten', '#mehr/categories', '#mehr/rules', '#import']) ok(!!(await p.$(`#view a.mkt[href="${h}"]`)), `Kachel ${h}`);
   // Anpassen
   await p.click('[data-act=mkEdit]'); await p.waitForTimeout(200);
@@ -29,9 +30,6 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(e0.length === n0 && await p.isVisible('[data-act=mkReset]'), 'Anpassen-Modus mit Steuerung');
   await p.click(`[data-act=mkMove][data-arg="${e0[1]}:-1"]`); await p.waitForTimeout(150);
   const e1 = await ids(); ok(e1[0] === e0[1] && e1[1] === e0[0], 'Verschieben ◀ tauscht die Reihenfolge');
-  const f0 = await p.$eval(`.mkt[data-id="${e0[2]}"]`, n => n.dataset.f);
-  await p.click(`[data-act=mkColor][data-arg="${e0[2]}"]`); await p.waitForTimeout(150);
-  ok(await p.$eval(`.mkt[data-id="${e0[2]}"]`, n => n.dataset.f) !== f0, 'Farbe wechselt');
   await p.click(`[data-act=mkHide][data-arg="${e0[3]}"]`); await p.waitForTimeout(150);
   ok(await p.$eval(`.mkt[data-id="${e0[3]}"]`, n => n.classList.contains('aus')), 'Ausblenden markiert die Kachel');
   await p.click('[data-act=mkEdit]'); await p.waitForTimeout(150);
