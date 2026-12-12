@@ -161,9 +161,9 @@ const { chromium, devices } = require('playwright');
   await go('#mehr/wissen');
   ok(await p.evaluate(() => location.hash) === '#mehr/pilot' && await p.isVisible('#pilotQ'), '#mehr/wissen → #mehr/pilot');
   await go('#mehr');
-  ok(await p.isVisible('.tile[href="#mehr/pilot"]') && !(await p.$('.tile[href="#mehr/hilfe"]')) && !(await p.$('.tile[href="#mehr/wissen"]')), 'Mehr: eine Kachel „Pilot“ statt Hilfe + Wissen');
-  ok((await p.innerText('.tile[href="#mehr/pilot"]')).includes('Fragen, Hilfe'), 'Kachel: „Pilot – Fragen, Hilfe, Notizen“');
-  await p.click('.tile[href="#mehr/pilot"]'); await p.waitForTimeout(300);
+  ok(await p.isVisible(':is(.tile,.mk-weitere a)[href="#mehr/pilot"]') && !(await p.$('.tile[href="#mehr/hilfe"]')) && !(await p.$('.tile[href="#mehr/wissen"]')), 'Mehr: eine Kachel „Pilot“ statt Hilfe + Wissen');
+  if (await p.$('.tile[href="#mehr/pilot"]')) ok((await p.innerText('.tile[href="#mehr/pilot"]')).includes('Fragen, Hilfe'), 'Kachel: „Pilot – Fragen, Hilfe, Notizen“'); else ok(await p.isVisible('.mk-weitere a[href="#mehr/pilot"]'), 'Pilot unter „Weitere“ (Dev-Patch 99h)');
+  await p.click(':is(.tile,.mk-weitere a)[href="#mehr/pilot"]'); await p.waitForTimeout(300);
   await p.click('#backBtn'); await p.waitForTimeout(300);
   ok(await p.evaluate(() => location.hash) === '#mehr', 'Zurück aus Pilot = Mehr');
 

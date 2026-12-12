@@ -43,7 +43,7 @@ const WETTER = () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); const time
   ok(!/frei verfügbar/.test(await p.locator('h1').first().innerText()), 'Überschrift ist der Tag, nicht nur das Geld');
   ok(await p.locator('[data-hb=budget]').count() === 1, 'Tagesbudget bleibt auf Heute');
   ok(await p.locator('[data-hb=vbb]').count() === 0, 'Abfahrten (VBB) standardmäßig aus');
-  ok(/Ort wählen/.test(await p.locator('[data-hb=wetter]').innerText()), 'Wetter ohne Ort: Hinweis „Ort wählen“');
+  ok(/Ort wählen/.test(await p.locator('[data-hb=tag] .tg-wetter').innerText()), 'Wetter ohne Ort: Hinweis „Ort wählen“');
   // Verbindungen: Ort suchen und wählen
   await p.goto(url + '#mehr/verbindungen'); await p.waitForTimeout(400);
   await p.click('[data-act=dvSuch][data-arg=wetter]'); await p.fill('.dv-such input', 'Bernau'); await p.click('.dv-such button.btn:not(.sec)'); await p.waitForTimeout(400);
@@ -52,15 +52,15 @@ const WETTER = () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); const time
   ok(d.wetter && d.wetter.lat === 52.68 && d.wetter.lon === 13.59, 'Ort gespeichert, Koordinaten auf 2 Stellen gerundet');
   ok(!(await p.evaluate(k => localStorage.getItem(k), KEY)).includes('Bernau'), 'Ort liegt nicht in den Finanzdaten (wird nicht synchronisiert)');
   await p.goto(url + '#heute'); await p.waitForTimeout(800);
-  const w = await p.locator('[data-hb=wetter]').innerText();
-  ok(/4°/.test(w) && /Bernau/.test(w), 'Wetter-Kachel zeigt Temperatur und Ort');
+  const w = await p.locator('[data-hb=tag] .tg-wetter').innerText();
+  ok(/4°/.test(w), 'Wetter in „Mein Tag“ zeigt Temperatur (Dev-Patch 99h: eine Zeile statt eigener Kachel)');
   ok(/Regen ab \d\d Uhr/.test(w), 'Regen-Hinweis für die nächsten Stunden');
   await p.waitForTimeout(1500);
   ok(zahl.wetter === 1, `Wetter nur einmal abgerufen (${zahl.wetter})`);
   // Fehlerfall: keine Endlos-Abrufe
   wetterKaputt = true; zahl.wetter = 0;
   await p.evaluate(k => { localStorage.removeItem(k + '.dienste.wcache'); }, KEY); await p.reload(); await p.waitForTimeout(2500);
-  ok(zahl.wetter === 1 && /nicht erreichbar/.test(await p.locator('[data-hb=wetter]').innerText()), `Fehler: „nicht erreichbar“, kein erneuter Abruf in Schleife (${zahl.wetter})`);
+  ok(zahl.wetter === 1 && /nicht erreichbar/.test(await p.locator('[data-hb=tag] .tg-wetter').innerText()), `Fehler: „nicht erreichbar“, kein erneuter Abruf in Schleife (${zahl.wetter})`);
   // VBB einschalten
   await p.goto(url + '#mehr/verbindungen'); await p.waitForTimeout(400);
   await p.click('[data-act=dvSuch][data-arg=vbb]'); await p.fill('.dv-such input', 'Bernau'); await p.click('.dv-such button.btn:not(.sec)'); await p.waitForTimeout(400);

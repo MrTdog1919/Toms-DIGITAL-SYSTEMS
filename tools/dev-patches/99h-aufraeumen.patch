@@ -1,0 +1,140 @@
+diff --git a/app.css b/app.css
+index c8b9fef..53ae2e8 100644
+--- a/app.css
++++ b/app.css
+@@ -759,3 +759,9 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
+ @keyframes kwPuls{50%{box-shadow:0 0 0 8px #00a6e833}}
+ @media (prefers-reduced-motion:reduce){.kc-cursor,.kc-dots i,.kw-pill{animation:none!important}}
+ .kw-pill .kw-t{display:none}.kw-pill.hoert .kw-t,.kw-pill.bestaetigen .kw-t,.kw-pill.denkt .kw-t{display:inline}
++/* Aufräumen (99h) */
++.tg-wetter{display:block;margin:-4px 0 8px;font-size:14px;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.tg-wetter.mut{color:var(--mut)}
++.mk-weitere{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:14px 2px 4px;font-size:14px}
++.mk-weitere a{padding:6px 12px;min-height:36px;display:inline-flex;align-items:center;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
++.hero-aus{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+diff --git a/app.js b/app.js
+index ae1b789..d9f7a59 100644
+--- a/app.js
++++ b/app.js
+@@ -151,7 +151,7 @@ function route() {
+   $('#demoTag').hidden = !S.demo;
+   const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
+-  $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Ziel' : 'Ausgabe eintragen');
++  $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Termin' : 'Ausgabe eintragen');
+   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
+   kiBridgeSet(v === 'ki' || v === 'baukasten');
+   updateBack();
+@@ -341,7 +341,7 @@ function viewToday() {
+     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
+     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
+     <div class="meter" title="Anteil ausgegeben vs. Monat vergangen"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${(C.monthGone * 100).toFixed(1)}%"></b></div>
+-    <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig</span></div>
++    <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig · <a class="hero-aus" href="#ausblick">Ausblick ›</a></span></div>
+   </section>
+   <p class="say">${say}</p>`;
+   return `${ui.homeEdit ? '' : searchBar()}
+@@ -396,7 +396,7 @@ function tagHtml(size) {
+   const aufgaben = T.aufgaben.map(a => zeile(a.e, a.t, a.s)).join('');
+   const leer = !T.termine.length && !T.aufgaben.length;
+   return `<h2>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</h2>
+-  <div class="list tg">${leer ? '<div class="empty">Heute steht nichts an. Mit „+“ unter Planen oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
++  ${tagWetter()}<div class="list tg">${leer ? '<div class="empty">Heute steht nichts an. Mit „+“ unter Planen oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
+ }
+ // --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
+ const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+@@ -445,7 +445,7 @@ function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der
+ }
+ function wocheLaden() { // Google-Termine und Wetter einmal nachladen, dann neu zeichnen
+   if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(wocheNeu); }
+-  if (dienste().wetter && !dn.w && !dn.wLoad && Date.now() - (dn.wTry || 0) > 5 * 60000) { dn.wLoad = true; dn.wTry = Date.now(); wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; wocheNeu(); }); }
++  wetterHolen();
+ }
+ function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) $('#view').innerHTML = viewWoche(); }
+ function wocheHtml(size) {
+@@ -503,10 +503,24 @@ function wetterHinweis(w) { // nächste 12 Stunden: Regen?
+   }
+   return out.length && Math.min(...out) <= 0 ? 'Frost möglich – Scheibe freikratzen einplanen' : 'Trocken in den nächsten 12 Stunden';
+ }
++// Aufräumen (99h): Wetter einmal laden und alle Stellen neu zeichnen, die es zeigen (Mein Tag, Wetter-Kachel, Wochenblick)
++function wetterHolen() {
++  if (!dienste().wetter || dn.w || dn.wLoad || Date.now() - (dn.wTry || 0) <= 5 * 60000) return;
++  dn.wLoad = true; dn.wTry = Date.now();
++  wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; hbNeu('tag'); hbNeu('wetter'); wocheNeu(); });
++}
++function tagWetter() { // eine Zeile Wetter direkt in „Mein Tag“ statt eigener Kachel
++  const o = dienste().wetter;
++  if (!o) return '<a class="tg-wetter mut" href="#mehr/verbindungen">🌤️ Wetter: Ort wählen</a>';
++  wetterHolen(); const w = dn.w;
++  if (!w) return `<span class="tg-wetter mut">🌤️ ${esc(o.name)} · ${dn.wErr ? 'Wetter nicht erreichbar' : 'lädt …'}</span>`;
++  const [ic, txt] = WCODE(w.current.weather_code), d = w.daily;
++  return `<a class="tg-wetter" href="#woche"><span aria-hidden="true">${ic}</span> <b>${Math.round(w.current.temperature_2m)}°</b> ${esc(txt)} · ${Math.round(d.temperature_2m_min[0])}°/${Math.round(d.temperature_2m_max[0])}° · ${esc(wetterHinweis(w))}</a>`;
++}
+ function wetterHtml(size) {
+   const o = dienste().wetter;
+   if (!o) return size === 'l' ? `<div class="card wt-leer"><b>🌤️ Wetter</b><p class="small mut">Ort wählen, dann siehst du hier Wetter und Regen-Hinweise.</p><a class="btn sec" href="#mehr/verbindungen">Ort wählen</a></div>` : tileHtml('#mehr/verbindungen', '', '🌤️', 'Wetter', 'Ort wählen');
+-  if (!dn.w && !dn.wLoad && Date.now() - (dn.wTry || 0) > 5 * 60000) { dn.wLoad = true; dn.wTry = Date.now(); wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; hbNeu('wetter'); hbNeu('woche'); }); }
++  wetterHolen();
+   const w = dn.w;
+   if (!w) return tileHtml('#mehr/verbindungen', '', '🌤️', esc(o.name), dn.wErr ? 'nicht erreichbar' : 'lädt …');
+   const [ic, txt] = WCODE(w.current.weather_code), d = w.daily, temp = Math.round(w.current.temperature_2m) + '°';
+@@ -612,11 +626,12 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
+   goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
+   ach: ['Erfolge', '🏅', ['s', 'm', 'l']],
+ };
+-const HOME_DEFAULT = { items: [['tag', 'l'], ['wetter', 'm'], ['woche', 'l'], ['vbb', 'l'], ['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: [] };
++// Aufräumen (Tom 12.12. „mehr zusammenfassen, wenig überladen“): oben nur Tag, Woche, Geld, Zu erledigen; Wetter steckt in „Mein Tag“, „Nächste 7 Tage“ im Wochenblick
++const HOME_DEFAULT = { items: [['tag', 'l'], ['vbb', 'l'], ['woche', 'l'], ['budget', 'l'], ['todo', 'l'], ['fold'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: ['wetter', 'soon'] };
+ function homeNorm(L) {
+   const out = { items: [], hidden: [] }, seen = new Set();
+   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
+-  const hidden = L && Array.isArray(L.hidden) ? L.hidden : [];
++  const hidden = L && Array.isArray(L.hidden) ? L.hidden : HOME_DEFAULT.hidden;
+   for (const it of items) {
+     const [id, size] = Array.isArray(it) ? it : [];
+     if (seen.has(id) || (id !== 'fold' && !HB[id])) continue;
+@@ -631,7 +646,7 @@ function homeNorm(L) {
+   for (const id of Object.keys(HB)) {
+     if (hidden.includes(id)) { if (!out.hidden.includes(id)) out.hidden.push(id); continue; }
+     if (seen.has(id)) continue;
+-    if (['tag', 'wetter', 'woche', 'vbb'].includes(id)) { vorne.push([id, HOME_DEFAULT.items[defIdx(id)][1]]); continue; }
++    if (['tag', 'vbb', 'woche'].includes(id)) { vorne.push([id, HOME_DEFAULT.items[defIdx(id)][1]]); continue; }
+     // fehlende/neue Kacheln: an ihren Standard-Bereich (vor oder nach „Mehr anzeigen“) anfügen
+     const d = HOME_DEFAULT.items[defIdx(id)], fi = out.items.findIndex(x => x[0] === 'fold');
+     out.items.splice(defIdx(id) < defFold ? fi : out.items.length, 0, [id, d ? d[1] : 'l']);
+@@ -642,11 +657,12 @@ function homeNorm(L) {
+ function homeLoad() {
+   if (ui.home) return ui.home;
+   let L = null; try { L = JSON.parse(localStorage.getItem(HOME_KEY) || 'null'); } catch (e) { }
++  if (L && !L.v2) { L.items = Array.isArray(L.items) ? L.items.filter(i => !Array.isArray(i) || !HOME_DEFAULT.hidden.includes(i[0])) : L.items; L.hidden = [...new Set((Array.isArray(L.hidden) ? L.hidden : []).concat(HOME_DEFAULT.hidden))]; } // einmalig: Wetter-Kachel und „Nächste 7 Tage“ zusammengefasst
+   return (ui.home = homeNorm(L));
+ }
+ function homeSave(L) {
+   ui.home = homeNorm(L);
+-  try { localStorage.setItem(HOME_KEY, JSON.stringify({ v: 1, ...ui.home })); } catch (e) { toast('Anordnung konnte nicht gespeichert werden.'); }
++  try { localStorage.setItem(HOME_KEY, JSON.stringify({ v: 1, v2: true, ...ui.home })); } catch (e) { toast('Anordnung konnte nicht gespeichert werden.'); }
+ }
+ const tileHtml = (href, act, icon, label, value, extra = '') => `<a class="tile" href="${href}" ${act ? `data-act="${act}"` : ''} ${extra}><span class="ti" aria-hidden="true">${ico(icon)}</span><small>${label}</small><b>${esc(value)}</b></a>`;
+ function homeBlock(id, size, x) {
+@@ -2518,6 +2534,7 @@ function viewMore(sub) {
+   ${mk.edit ? '<p class="mut small">Mit ◀ ▶ verschieben, mit 👁️ aus- oder einblenden.</p>' : ''}
+   ${!mk.edit && nie.length ? `<div class="card mk-tipp"><b>💡 Das hast du seit ${nu.tage} Tagen nie geöffnet</b><p class="small mut">${nie.map(id => esc((all.find(x => x.id === id) || {}).t || id)).join(', ')}. Ausblenden? Du kannst es jederzeit über „Anpassen“ zurückholen.</p><div class="acts"><button type="button" class="btn" data-act="mkNieAus" data-arg="${nie.join(',')}">Ausblenden</button><button type="button" class="btn sec" data-act="mkNieWeg">Behalten</button></div></div>` : ''}
+   <div class="tiles mk${mk.edit ? ' edit' : ''}">${list.map(tile).join('')}</div>
++  ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
+   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
+   <p class="note">CentPilot v0.19.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+ }
+@@ -2545,9 +2562,12 @@ const MK_BILD = {
+ };
+ // Mehr-Kacheln anpassen (nur dieses Gerät, nichts wird synchronisiert)
+ const MK_KEY = KEY + '.mehr', mk = { edit: false };
++// Aufräumen (99h): Selten Gebrauchtes ist standardmäßig ausgeblendet und steht klein unter „Weitere“ (zurückholen über „Anpassen“)
++const MK_STD_AUS = ['pilot', 'import', 'categories', 'rules', 'tarif', 'erfolge', 'bank'];
+ function mkCfg() {
+   let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
+-  return { order: Array.isArray(c.order) ? c.order : [], hidden: Array.isArray(c.hidden) ? c.hidden : [], vorschlagWeg: !!c.vorschlagWeg };
++  const hidden = Array.isArray(c.hidden) ? c.hidden : [];
++  return { order: Array.isArray(c.order) ? c.order : [], hidden: c.v2 ? hidden : [...new Set(hidden.concat(MK_STD_AUS))], vorschlagWeg: !!c.vorschlagWeg, v2: true };
+ }
+ function mkSave(c) { try { localStorage.setItem(MK_KEY, JSON.stringify(c)); } catch (e) { } }
+ function mkAct(a, arg) {
