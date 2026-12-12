@@ -1,0 +1,200 @@
+diff --git a/app.css b/app.css
+index 71b7f21..5d98e55 100644
+--- a/app.css
++++ b/app.css
+@@ -719,3 +719,23 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
+ .bk-copy{border:0;background:transparent;color:var(--mut);font-size:12px;cursor:pointer;padding:4px 2px;min-height:32px;align-self:flex-start}
+ .kc-msg.ai:has(.bk-md){flex-direction:column}
+ .bk-leer{text-align:center;margin:24px 0}
++/* Wochenblick (99f) */
++.wo-kachel{display:block;color:inherit;text-decoration:none}
++.wo-kopf{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
++.wo-leiste{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
++.wo-z{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border-radius:12px;background:var(--bg);font-size:12px;position:relative;min-width:0}
++.wo-z.heute{background:var(--soft);box-shadow:inset 0 0 0 2px var(--acc,#00A6E8)}
++.wo-wt{font-weight:600;font-size:11px;white-space:nowrap}
++.wo-w{font-size:18px;min-height:22px}
++.wo-tmp{color:var(--mut);min-height:15px}
++.wo-n{font-weight:700;font-size:15px}.wo-n.leer{color:var(--mut);font-weight:400}
++.wo-geld{position:absolute;top:2px;right:4px;font-size:10px;font-weight:700;color:var(--accInk,#00A6E8)}
++.wo-satz{margin:10px 0 0}
++.wo-rueck{margin-bottom:14px}
++.wo-ks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
++.wo-k{background:var(--bg);border-radius:12px;padding:10px;display:flex;flex-direction:column;align-items:center;text-align:center}
++.wo-k b{font-size:20px}.wo-k small{color:var(--mut);font-size:12px}
++.wo-tag h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
++.wo-wt2{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
++.wo-tag.heute h2{color:var(--accInk,#00A6E8)}
++.wo-ki{text-align:center;margin:18px 0}
+diff --git a/app.js b/app.js
+index 13f6fae..c94f859 100644
+--- a/app.js
++++ b/app.js
+@@ -115,7 +115,7 @@ const scrollArt = () => GER.bewegung || (window.matchMedia && matchMedia('(prefe
+ function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
+ 
+ // ---------- Router ----------
+-const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id) };
++const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id), woche: viewWoche };
+ // App lernt deine Nutzung (nur auf diesem Gerät, wird nicht synchronisiert): welche Seiten du wie oft öffnest
+ const NUTZ_KEY = KEY + '.nutzung';
+ function nutzLesen() { try { const o = JSON.parse(localStorage.getItem(NUTZ_KEY) || '{}'); return o && typeof o === 'object' && o.seiten ? o : { seit: C ? C.now : '', seiten: {} }; } catch (e) { return { seit: '', seiten: {} }; } }
+@@ -149,7 +149,7 @@ function route() {
+     SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
+   } catch (e) { console.error(e); SUG = []; }
+   $('#demoTag').hidden = !S.demo;
+-  const tabOf = { import: 'mehr', baukasten: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
++  const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
+   $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Ziel' : 'Ausgabe eintragen');
+   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
+@@ -387,7 +387,7 @@ function meinTag() {
+ }
+ function nowHHMM() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+ function tagHtml(size) {
+-  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => hbNeu('tag')); }
++  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => { hbNeu('tag'); hbNeu('woche'); }); }
+   const T = meinTag(), jetzt = nowHHMM();
+   const naechster = T.termine.find(t => t.von && (t.bis || t.von) >= jetzt);
+   if (size !== 'l') return tileHtml('#planen', '', '📆', 'Mein Tag', T.termine.length || T.aufgaben.length ? `${T.termine.length} Termin${T.termine.length === 1 ? '' : 'e'} · ${T.aufgaben.length} Aufgabe${T.aufgaben.length === 1 ? '' : 'n'}` : 'Frei');
+@@ -398,13 +398,95 @@ function tagHtml(size) {
+   return `<h2>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</h2>
+   <div class="list tg">${leer ? '<div class="empty">Heute steht nichts an. Mit „+“ unter Planen oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
+ }
++// --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
++const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
++const wtag = d => new Date(d + 'T12:00:00').getDay();
++function wocheDaten() {
++  const st = planenLesen(), w = dn.w && dn.w.daily, tage = [];
++  for (let i = 0; i < 7; i++) {
++    const d = MP.addDays(C.now, i), t = { d, termine: [], aufgaben: [], geld: [], wetter: null };
++    if (st) {
++      for (const e of LP.eventsOn(st, d)) t.termine.push({ t: e.title, von: e.start || '', e: e.emoji || '📅' });
++      for (const x of st.tasks.filter(x => !x.done && x.due === d)) (x.time ? t.termine : t.aufgaben).push({ t: x.title, von: x.time || '', e: x.emoji || '✅' });
++    }
++    for (const e of (gc.ev || []).filter(e => e.date === d)) t.termine.push({ t: e.title, von: e.allDay ? '' : e.start || '', e: '📆' });
++    t.termine.sort((a, b) => (a.von || '00:00').localeCompare(b.von || '00:00'));
++    t.geld = ((C.forecast && C.forecast.list) || []).filter(f => f.date === d).map(f => ({ name: f.name, betrag: f.amount }));
++    const wi = w && Array.isArray(w.time) ? w.time.indexOf(d) : -1;
++    if (wi >= 0) t.wetter = { code: w.weather_code[wi], min: Math.round(w.temperature_2m_min[wi]), max: Math.round(w.temperature_2m_max[wi]), regen: w.precipitation_probability_max[wi] ?? 0 };
++    tage.push(t);
++  }
++  return { tage, rueck: wocheRueck(st) };
++}
++function wocheRueck(st) { // letzte 7 Tage inkl. heute, verglichen mit den 4 Wochen davor
++  const von = MP.addDays(C.now, -6), vorVon = MP.addDays(C.now, -34), vorBis = MP.addDays(C.now, -7);
++  const aus = (C.tx || []).filter(t => t.amount < 0 && !t.transfer && t.date);
++  const summe = l => Math.round(-l.reduce((a, t) => a + t.amount, 0));
++  const woche = aus.filter(t => t.date >= von && t.date <= C.now), vor = aus.filter(t => t.date >= vorVon && t.date <= vorBis);
++  const ersteBuchung = aus.reduce((a, t) => t.date < a ? t.date : a, C.now);
++  const r = { ausgaben: summe(woche), schnitt: ersteBuchung <= vorVon ? Math.round(summe(vor) / 4) : null, topKat: null, erledigt: 0, besterTag: null, serie: 0 };
++  const kat = {}; for (const t of woche) kat[t.cat || 'Sonstiges'] = (kat[t.cat || 'Sonstiges'] || 0) - t.amount;
++  const top = Object.entries(kat).sort((a, b) => b[1] - a[1])[0]; if (top) r.topKat = { name: top[0], summe: Math.round(top[1]) };
++  if (st) {
++    const proTag = {}; for (const x of st.tasks.filter(x => x.done && x.doneAt && x.doneAt >= von && x.doneAt <= C.now)) proTag[x.doneAt] = (proTag[x.doneAt] || 0) + 1;
++    r.erledigt = Object.values(proTag).reduce((a, n) => a + n, 0);
++    const b = Object.entries(proTag).sort((a, b) => b[1] - a[1])[0]; if (b) r.besterTag = { d: b[0], n: b[1] };
++    for (let d = C.now; r.serie < 366 && st.tasks.some(x => x.done && x.doneAt === d); d = MP.addDays(d, -1)) r.serie++;
++  }
++  return r;
++}
++function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der Person
++  const s = [];
++  if (r.schnitt) { const p = Math.round((r.ausgaben - r.schnitt) / r.schnitt * 100); s.push(Math.abs(p) < 10 ? `Ausgaben wie in einer normalen Woche (${fm0(r.ausgaben)}).` : p < 0 ? `${-p} % weniger ausgegeben als in einer üblichen Woche.` : `${p} % mehr ausgegeben als in einer üblichen Woche${r.topKat ? `, vor allem ${r.topKat.name}` : ''}.`); }
++  else if (r.ausgaben) s.push(`${fm0(r.ausgaben)} ausgegeben in 7 Tagen.`);
++  if (r.besterTag) s.push(`Stärkster Tag: ${WT_LANG[wtag(r.besterTag.d)]} mit ${r.besterTag.n} erledigt.`);
++  return s.join(' ');
++}
++function wocheLaden() { // Google-Termine und Wetter einmal nachladen, dann neu zeichnen
++  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(wocheNeu); }
++  if (dienste().wetter && !dn.w && !dn.wLoad && Date.now() - (dn.wTry || 0) > 5 * 60000) { dn.wLoad = true; dn.wTry = Date.now(); wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; wocheNeu(); }); }
++}
++function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) $('#view').innerHTML = viewWoche(); }
++function wocheHtml(size) {
++  wocheLaden();
++  const { tage, rueck } = wocheDaten();
++  const nT = tage.reduce((a, t) => a + t.termine.length, 0), nA = tage.reduce((a, t) => a + t.aufgaben.length, 0);
++  const fix = -tage.reduce((a, t) => a + t.geld.filter(g => g.betrag < 0).reduce((x, g) => x + g.betrag, 0), 0);
++  if (size !== 'l') return tileHtml('#woche', '', '🗓️', 'Wochenblick', nT || nA ? `${nT} Termin${nT === 1 ? '' : 'e'} · ${nA} Aufgabe${nA === 1 ? '' : 'n'}` : 'Ruhige Woche');
++  const zelle = t => {
++    const n = t.termine.length + t.aufgaben.length, heute = t.d === C.now;
++    return `<li class="wo-z${heute ? ' heute' : ''}"><span class="wo-wt">${heute ? 'Heute' : WT_KURZ[wtag(t.d)]}</span><span class="wo-w" aria-hidden="true">${t.wetter ? WCODE(t.wetter.code)[0] : ''}</span><span class="wo-tmp">${t.wetter ? t.wetter.max + '°' : ''}</span><span class="wo-n${n ? '' : ' leer'}" aria-label="${n} Einträge">${n || '–'}</span>${t.geld.some(g => g.betrag < 0) ? '<span class="wo-geld" aria-label="Zahlung fällig">€</span>' : ''}</li>`;
++  };
++  return `<a class="card wo-kachel" href="#woche"><div class="wo-kopf"><b>🗓️ Wochenblick</b><span class="small mut">${nT} Termine · ${nA} Aufgaben${fix ? ` · ${fm0(fix)} fällig` : ''}</span></div>
++  <ul class="wo-leiste">${tage.map(zelle).join('')}</ul>${wocheSatz(rueck) ? `<p class="small mut wo-satz">${esc(wocheSatz(rueck))}</p>` : ''}</a>`;
++}
++function viewWoche() {
++  wocheLaden();
++  const { tage, rueck } = wocheDaten(), satz = wocheSatz(rueck);
++  const zeile = (ic, t, s) => `<div class="li"><span class="tg-ic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span></div>`;
++  const tag = t => {
++    const kopf = t.d === C.now ? 'Heute' : t.d === MP.addDays(C.now, 1) ? 'Morgen' : WT_LANG[wtag(t.d)];
++    const datum = new Date(t.d + 'T12:00:00'), wt = t.wetter ? `${WCODE(t.wetter.code)[0]} ${t.wetter.min}° / ${t.wetter.max}°${t.wetter.regen >= 50 ? ` · Regen ${t.wetter.regen} %` : ''}` : '';
++    const inhalt = t.termine.map(x => zeile(x.e, x.t, x.von || 'ganztägig')).join('') + t.aufgaben.map(x => zeile(x.e, x.t, 'Aufgabe')).join('')
++      + t.geld.map(g => zeile(g.betrag < 0 ? '💸' : '💰', g.name, (g.betrag < 0 ? 'fällig ' : 'erwartet ') + fm0(Math.abs(g.betrag)))).join('');
++    return `<section class="wo-tag${t.d === C.now ? ' heute' : ''}"><h2>${kopf} <span class="small mut">${datum.getDate()}. ${MON_LANG[datum.getMonth()]}</span>${wt ? `<span class="wo-wt2">${esc(wt)}</span>` : ''}</h2>
++      <div class="list tg">${inhalt || '<div class="empty">Nichts geplant.</div>'}</div></section>`;
++  };
++  const kennz = (v, l) => `<div class="wo-k"><b>${v}</b><small>${l}</small></div>`;
++  return `<div class="wo-seite"><h1>Wochenblick</h1><p class="small mut">Die nächsten 7 Tage aus Planen${gc.ev ? ', Google Kalender' : ''}, Fixkosten${dn.w ? ' und Wetter' : ''}.</p>
++  <div class="card wo-rueck"><b>Deine letzten 7 Tage</b><div class="wo-ks">${kennz(fm0(rueck.ausgaben), 'ausgegeben')}${kennz(rueck.erledigt, 'erledigt')}${kennz(rueck.serie, rueck.serie === 1 ? 'Tag in Folge' : 'Tage in Folge')}</div>
++  ${satz ? `<p class="small">${esc(satz)}</p>` : ''}${rueck.topKat ? `<p class="small mut">Größte Kategorie: ${esc(rueck.topKat.name)} (${fm0(rueck.topKat.summe)})</p>` : ''}</div>
++  ${tage.map(tag).join('')}
++  <p class="wo-ki"><a class="btn" href="#ki?frage=${encodeURIComponent('Hilf mir, meine nächsten 7 Tage zu planen. Was sollte ich zuerst erledigen?')}">✨ Woche mit KI planen</a></p>
++  ${dienste().wetter ? '' : '<p class="small mut">Tipp: Unter Mehr → Verbindungen einen Ort wählen, dann siehst du hier auch das Wetter.</p>'}</div>`;
++}
+ // --- Wetter (Open-Meteo) ---
+ const WCODE = c => c === 0 ? ['☀️', 'Klar'] : c <= 2 ? ['🌤️', 'Leicht bewölkt'] : c === 3 ? ['☁️', 'Bewölkt'] : c <= 48 ? ['🌫️', 'Nebel'] : c <= 57 ? ['🌦️', 'Nieselregen'] : c <= 67 ? ['🌧️', 'Regen'] : c <= 77 ? ['🌨️', 'Schnee'] : c <= 82 ? ['🌧️', 'Schauer'] : c <= 86 ? ['🌨️', 'Schneeschauer'] : ['⛈️', 'Gewitter'];
+ async function wetterLaden(force) {
+   const o = dienste().wetter; if (!o) return null;
+   if (dn.w && !force && Date.now() - dn.wAt < 30 * 60000) return dn.w;
+-  try { const c = JSON.parse(localStorage.getItem(DIENST_KEY + '.wcache') || 'null'); if (!force && c && c.ort === o.name && Date.now() - c.at < 30 * 60000) { dn.w = c.d; dn.wAt = c.at; return dn.w; } } catch (e) { }
+-  const q = new URLSearchParams({ latitude: o.lat.toFixed(2), longitude: o.lon.toFixed(2), current: 'temperature_2m,weather_code,precipitation', hourly: 'temperature_2m,precipitation_probability,weather_code', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'Europe/Berlin', forecast_days: '2' });
++  try { const c = JSON.parse(localStorage.getItem(DIENST_KEY + '.wcache') || 'null'); if (!force && c && c.ort === o.name && Date.now() - c.at < 30 * 60000 && c.d && c.d.daily && (c.d.daily.time || []).length >= 7) { dn.w = c.d; dn.wAt = c.at; return dn.w; } } catch (e) { }
++  const q = new URLSearchParams({ latitude: o.lat.toFixed(2), longitude: o.lon.toFixed(2), current: 'temperature_2m,weather_code,precipitation', hourly: 'temperature_2m,precipitation_probability,weather_code', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'Europe/Berlin', forecast_days: '7' });
+   const r = await fetch('https://api.open-meteo.com/v1/forecast?' + q, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+   if (!r.ok) throw new Error('Wetter gerade nicht erreichbar.');
+   dn.w = await r.json(); dn.wAt = Date.now(); dn.wErr = '';
+@@ -423,7 +505,7 @@ function wetterHinweis(w) { // nächste 12 Stunden: Regen?
+ function wetterHtml(size) {
+   const o = dienste().wetter;
+   if (!o) return size === 'l' ? `<div class="card wt-leer"><b>🌤️ Wetter</b><p class="small mut">Ort wählen, dann siehst du hier Wetter und Regen-Hinweise.</p><a class="btn sec" href="#mehr/verbindungen">Ort wählen</a></div>` : tileHtml('#mehr/verbindungen', '', '🌤️', 'Wetter', 'Ort wählen');
+-  if (!dn.w && !dn.wLoad && Date.now() - (dn.wTry || 0) > 5 * 60000) { dn.wLoad = true; dn.wTry = Date.now(); wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; hbNeu('wetter'); }); }
++  if (!dn.w && !dn.wLoad && Date.now() - (dn.wTry || 0) > 5 * 60000) { dn.wLoad = true; dn.wTry = Date.now(); wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; hbNeu('wetter'); hbNeu('woche'); }); }
+   const w = dn.w;
+   if (!w) return tileHtml('#mehr/verbindungen', '', '🌤️', esc(o.name), dn.wErr ? 'nicht erreichbar' : 'lädt …');
+   const [ic, txt] = WCODE(w.current.weather_code), d = w.daily, temp = Math.round(w.current.temperature_2m) + '°';
+@@ -516,6 +598,7 @@ const HSIZE = { s: 'Klein', m: 'Mittel', l: 'Groß' };
+ const HB = { // id: [Name, Symbol, erlaubte Größen]
+   tag: ['Mein Tag', '📆', ['s', 'm', 'l']],
+   wetter: ['Wetter', '🌤️', ['s', 'm', 'l']],
++  woche: ['Wochenblick', '🗓️', ['m', 'l']],
+   vbb: ['Abfahrten (VBB)', '🚆', ['m', 'l']],
+   budget: ['Tagesbudget', '💶', ['s', 'm', 'l']],
+   income: ['Nächste Einnahme', '💰', ['m', 'l']],
+@@ -528,7 +611,7 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
+   goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
+   ach: ['Erfolge', '🏅', ['s', 'm', 'l']],
+ };
+-const HOME_DEFAULT = { items: [['tag', 'l'], ['wetter', 'm'], ['vbb', 'l'], ['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: [] };
++const HOME_DEFAULT = { items: [['tag', 'l'], ['wetter', 'm'], ['woche', 'l'], ['vbb', 'l'], ['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: [] };
+ function homeNorm(L) {
+   const out = { items: [], hidden: [] }, seen = new Set();
+   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
+@@ -547,7 +630,7 @@ function homeNorm(L) {
+   for (const id of Object.keys(HB)) {
+     if (hidden.includes(id)) { if (!out.hidden.includes(id)) out.hidden.push(id); continue; }
+     if (seen.has(id)) continue;
+-    if (['tag', 'wetter', 'vbb'].includes(id)) { vorne.push([id, HOME_DEFAULT.items[defIdx(id)][1]]); continue; }
++    if (['tag', 'wetter', 'woche', 'vbb'].includes(id)) { vorne.push([id, HOME_DEFAULT.items[defIdx(id)][1]]); continue; }
+     // fehlende/neue Kacheln: an ihren Standard-Bereich (vor oder nach „Mehr anzeigen“) anfügen
+     const d = HOME_DEFAULT.items[defIdx(id)], fi = out.items.findIndex(x => x[0] === 'fold');
+     out.items.splice(defIdx(id) < defFold ? fi : out.items.length, 0, [id, d ? d[1] : 'l']);
+@@ -570,6 +653,7 @@ function homeBlock(id, size, x) {
+   const todoRow = t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`;
+   switch (id) {
+     case 'tag': return tagHtml(size);
++    case 'woche': return wocheHtml(size);
+     case 'wetter': return wetterHtml(size);
+     case 'vbb': return vbbHtml(size);
+     case 'budget':

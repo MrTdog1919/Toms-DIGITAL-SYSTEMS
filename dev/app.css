@@ -719,6 +719,26 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
 .bk-copy{border:0;background:transparent;color:var(--mut);font-size:12px;cursor:pointer;padding:4px 2px;min-height:32px;align-self:flex-start}
 .kc-msg.ai:has(.bk-md){flex-direction:column}
 .bk-leer{text-align:center;margin:24px 0}
+/* Wochenblick (99f) */
+.wo-kachel{display:block;color:inherit;text-decoration:none}
+.wo-kopf{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.wo-leiste{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.wo-z{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border-radius:12px;background:var(--bg);font-size:12px;position:relative;min-width:0}
+.wo-z.heute{background:var(--soft);box-shadow:inset 0 0 0 2px var(--acc,#00A6E8)}
+.wo-wt{font-weight:600;font-size:11px;white-space:nowrap}
+.wo-w{font-size:18px;min-height:22px}
+.wo-tmp{color:var(--mut);min-height:15px}
+.wo-n{font-weight:700;font-size:15px}.wo-n.leer{color:var(--mut);font-weight:400}
+.wo-geld{position:absolute;top:2px;right:4px;font-size:10px;font-weight:700;color:var(--accInk,#00A6E8)}
+.wo-satz{margin:10px 0 0}
+.wo-rueck{margin-bottom:14px}
+.wo-ks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.wo-k{background:var(--bg);border-radius:12px;padding:10px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.wo-k b{font-size:20px}.wo-k small{color:var(--mut);font-size:12px}
+.wo-tag h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.wo-wt2{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
+.wo-tag.heute h2{color:var(--accInk,#00A6E8)}
+.wo-ki{text-align:center;margin:18px 0}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
