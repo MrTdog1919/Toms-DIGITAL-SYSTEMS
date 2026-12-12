@@ -257,7 +257,7 @@ async function browserRound(url, key, bn, personas) {
       await pg.evaluate(x => { location.hash = x; }, h); await pg.waitForTimeout(250);
       const m = await pg.evaluate(() => {
         const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-        const small = [...document.querySelectorAll('#view button, #view a, #view summary, #view input, #view select, nav a, nav button')].filter(vis).filter(e => { const r = e.getBoundingClientRect(); return r.height < 40 && !e.closest('p, li.small, .small, small'); }).map(e => (e.innerText || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 25));
+        const small = [...document.querySelectorAll('#view button, #view a, #view summary, #view input, #view select, nav a, nav button')].filter(vis).filter(e => { const r = e.getBoundingClientRect(); const lab = e.closest('label'); return r.height < 40 && !e.closest('p, li.small, .small, small') && !(lab && lab.getBoundingClientRect().height >= 40); }).map(e => (e.innerText || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 25));
         const tiny = [...document.querySelectorAll('#view *')].filter(e => e.childNodes.length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && vis(e) && parseFloat(getComputedStyle(e).fontSize) < 13).length;
         return { h: document.documentElement.scrollHeight, small, tiny };
       });
