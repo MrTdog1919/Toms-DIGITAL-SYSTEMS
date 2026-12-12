@@ -1,8 +1,8 @@
 diff --git a/app.css b/app.css
-index 5d98e55..ec8df29 100644
+index 5d98e55..c8b9fef 100644
 --- a/app.css
 +++ b/app.css
-@@ -739,3 +739,22 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
+@@ -739,3 +739,23 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
  .wo-wt2{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
  .wo-tag.heute h2{color:var(--accInk,#00A6E8)}
  .wo-ki{text-align:center;margin:18px 0}
@@ -20,16 +20,27 @@ index 5d98e55..ec8df29 100644
 +@keyframes kcDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 +.kc-stop{background:var(--ink);color:var(--bg);font-size:16px}
 +.kc-kw{color:var(--accInk,#00A6E8);margin-top:6px}
-+.kw-pill{position:fixed;z-index:30;top:calc(64px + env(safe-area-inset-top,0px));right:10px;display:flex;align-items:center;gap:6px;padding:6px 12px;min-height:36px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;box-shadow:0 4px 14px #0000002a;cursor:pointer}
++.kw-pill{position:fixed;z-index:30;top:calc(8px + env(safe-area-inset-top,0px));right:58px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;min-width:40px;height:40px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;box-shadow:0 4px 14px #0000002a;cursor:pointer}
 +.kw-pill.hoert,.kw-pill.bestaetigen{background:var(--acc,#00A6E8);color:#04202d;animation:kwPuls 1.2s infinite}
 +.kw-pill.pause,.kw-pill.aus{opacity:.8}
 +@keyframes kwPuls{50%{box-shadow:0 0 0 8px #00a6e833}}
 +@media (prefers-reduced-motion:reduce){.kc-cursor,.kc-dots i,.kw-pill{animation:none!important}}
++.kw-pill .kw-t{display:none}.kw-pill.hoert .kw-t,.kw-pill.bestaetigen .kw-t,.kw-pill.denkt .kw-t{display:inline}
 diff --git a/app.js b/app.js
-index c94f859..4ebcb60 100644
+index c94f859..ae1b789 100644
 --- a/app.js
 +++ b/app.js
-@@ -1483,6 +1483,113 @@ async function kiChatPost(body) {
+@@ -437,7 +437,8 @@ function wocheRueck(st) { // letzte 7 Tage inkl. heute, verglichen mit den 4 Woc
+ }
+ function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der Person
+   const s = [];
+-  if (r.schnitt) { const p = Math.round((r.ausgaben - r.schnitt) / r.schnitt * 100); s.push(Math.abs(p) < 10 ? `Ausgaben wie in einer normalen Woche (${fm0(r.ausgaben)}).` : p < 0 ? `${-p} % weniger ausgegeben als in einer üblichen Woche.` : `${p} % mehr ausgegeben als in einer üblichen Woche${r.topKat ? `, vor allem ${r.topKat.name}` : ''}.`); }
++  if (r.schnitt && !r.ausgaben) s.push('Keine Ausgaben in den letzten 7 Tagen.');
++  else if (r.schnitt) { const p = Math.round((r.ausgaben - r.schnitt) / r.schnitt * 100); s.push(Math.abs(p) < 10 ? `Ausgaben wie in einer normalen Woche (${fm0(r.ausgaben)}).` : p < 0 ? `${-p} % weniger ausgegeben als in einer üblichen Woche.` : `${p} % mehr ausgegeben als in einer üblichen Woche${r.topKat ? `, vor allem ${r.topKat.name}` : ''}.`); }
+   else if (r.ausgaben) s.push(`${fm0(r.ausgaben)} ausgegeben in 7 Tagen.`);
+   if (r.besterTag) s.push(`Stärkster Tag: ${WT_LANG[wtag(r.besterTag.d)]} mit ${r.besterTag.n} erledigt.`);
+   return s.join(' ');
+@@ -1483,6 +1484,113 @@ async function kiChatPost(body) {
    if (!r.ok || !d.ok) { const er = new Error(d.error || 'KI-Fehler (' + r.status + ')'); er.d = d; throw er; }
    return d;
  }
@@ -90,7 +101,7 @@ index c94f859..4ebcb60 100644
 +  if (!kw.an) { if (p) p.remove(); return; }
 +  if (!p) { p = document.createElement('button'); p.id = 'kwPill'; p.type = 'button'; p.className = 'kw-pill'; p.addEventListener('click', () => { if (kw.phase === 'aus' || kw.phase === 'pause') kwStart(true); else kwPause(); }); document.body.appendChild(p); }
 +  const t = { warte: ['👂', 'Hey CentPilot'], hoert: ['🎙️', 'Ich höre …'], denkt: ['✨', 'Denkt nach …'], spricht: ['🔊', 'Antwortet …'], pause: ['⏸', 'Pausiert – tippen'], aus: ['👂', 'Tippen zum Starten'] }[kw.phase] || ['👂', ''];
-+  p.className = 'kw-pill ' + kw.phase; p.innerHTML = `<span aria-hidden="true">${t[0]}</span><span>${t[1]}</span>`;
++  p.className = 'kw-pill ' + kw.phase; p.innerHTML = `<span aria-hidden="true">${t[0]}</span><span class="kw-t">${t[1]}</span>`;
 +  p.setAttribute('aria-label', kw.phase === 'warte' ? 'Aktivierungswort aktiv: Hey CentPilot. Tippen zum Pausieren.' : t[1]);
 +}
 +function kwSetze(ph) { kw.phase = ph; kwPill(); }
@@ -143,7 +154,7 @@ index c94f859..4ebcb60 100644
  function kiMsgHtml(m, mi) {
    const acts = (m.actions || []).map((a, ai) => {
      const [ic, t, sub] = kiActLabel(a);
-@@ -1490,7 +1597,10 @@ function kiMsgHtml(m, mi) {
+@@ -1490,7 +1598,10 @@ function kiMsgHtml(m, mi) {
        : `<div class="kc-btns"><button type="button" class="btn" data-act="kiDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : a.art === 'loeschen' ? 'Löschen' : a.art === 'erledigen' ? 'Abhaken' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="kiNo" data-arg="${mi}.${ai}">Nein</button></div>`;
      return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${a.err ? `<small class="kc-err">${esc(a.err)}</small>` : ''}${st}</div></div>`;
    }).join('');
@@ -155,7 +166,7 @@ index c94f859..4ebcb60 100644
  }
  function viewKiChat() {
    const st = kc.status, ready = !!(st && st.ready);
-@@ -1502,21 +1612,26 @@ function viewKiChat() {
+@@ -1502,21 +1613,26 @@ function viewKiChat() {
    const msgs = kc.msgs.map(kiMsgHtml).join('');
    const off = ready && !kc.busy ? '' : 'disabled';
    // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
@@ -188,7 +199,7 @@ index c94f859..4ebcb60 100644
  // Unsichtbarer Planen-Rahmen nur, solange die KI-Zentrale offen ist (außerhalb von #view, damit er beim Neuzeichnen nicht neu lädt)
  function kiBridgeSet(on) {
    const fr = $('#kiBridge');
-@@ -1531,16 +1646,23 @@ async function kiChatCheck() {
+@@ -1531,16 +1647,23 @@ async function kiChatCheck() {
  }
  async function kiSend(q) {
    q = String(q || '').trim(); if (!q || kc.busy) return;
@@ -217,7 +228,7 @@ index c94f859..4ebcb60 100644
  }
  // Termine gehen in den Google Kalender, sobald er verbunden ist (oder wenn die KI es ausdrücklich vorschlägt).
  function kiZuGoogle(a) { return a.art === 'termin' && (a.google || !!(typeof gc !== 'undefined' && gc.st && gc.st.connected)); }
-@@ -1585,11 +1707,11 @@ function kiMicStop() { if (kiRec) { try { kiRec.stop(); } catch (e) { } } }
+@@ -1585,11 +1708,11 @@ function kiMicStop() { if (kiRec) { try { kiRec.stop(); } catch (e) { } } }
  function kiMic() {
    if (kc.hoert) return kiMicStop();
    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('Spracheingabe geht in diesem Browser nicht. Nutze das Mikrofon der Tastatur.');
@@ -231,7 +242,7 @@ index c94f859..4ebcb60 100644
    try { rec.start(); kc.hoert = true; const t = q ? q.value : ''; kiChatRender(); const f = $('#kcQ'); if (f) f.value = t; } catch (e) { toast('Spracheingabe gerade nicht möglich.'); }
  }
  function kiChatBind() {
-@@ -1598,7 +1720,11 @@ function kiChatBind() {
+@@ -1598,7 +1721,11 @@ function kiChatBind() {
    const f = $('#kcForm'); if (!f) return;
    const box = $('#kcCtx'); if (box) box.onchange = () => { kc.ctx = box.checked; try { localStorage.setItem(KI_CTX_KEY, kc.ctx ? 'an' : 'aus'); } catch (e) { } };
    const list = $('#kcList'); if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
@@ -244,7 +255,7 @@ index c94f859..4ebcb60 100644
    if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
    f.onsubmit = e => { e.preventDefault(); kiSend($('#kcQ').value); };
  }
-@@ -2748,7 +2874,13 @@ function bind(v, sub) {
+@@ -2748,7 +2875,13 @@ function bind(v, sub) {
      if (/^bk[A-Z]/.test(a)) { bkAct(a, arg); return; }
      if (a === 'gcOff') { gcalDisconnect(); return; }
      if (a === 'gcRetry') { gc.st = null; kiChatRender(); return; }
