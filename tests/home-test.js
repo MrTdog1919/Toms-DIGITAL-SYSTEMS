@@ -18,7 +18,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const order = () => p.evaluate(() => [...document.querySelectorAll('#homeGrid [data-hb]')].map(n => n.dataset.hb + ':' + (n.classList.contains('s') ? 's' : n.classList.contains('m') ? 'm' : 'l')));
   const stored = () => p.evaluate(hk => JSON.parse(localStorage.getItem(hk) || 'null'), HK);
   const before = await (await p.$('#view')).innerText();
-  const DEF = 'budget:l,income:l,buy:l,soon:s,low:s,fixed:s,todo:l', noInc = x => x.filter(y => y !== 'income:l').join();
+  const ALLTAG = KEY === 'centpilot.dev.v1' ? 'tag:l,wetter:m,' : ''; // Dev-Patch 99d: „Mein Tag“ + Wetter stehen oben (VBB nur, wenn eingeschaltet)
+  const DEF = ALLTAG + 'budget:l,income:l,buy:l,soon:s,low:s,fixed:s,todo:l', noInc = x => x.filter(y => y !== 'income:l').join();
   ok(noInc(await order()) === noInc(DEF.split(',')), 'Standard-Anordnung wie bisher (Hero, Einnahme, Kaufcheck, 3 Kacheln, To-dos): ' + (await order()).join());
   ok(before.includes('Pro Tag bis Monatsende') && before.includes('Kann ich mir das leisten?'), 'Wichtigste Inhalte sichtbar');
   ok(await p.isVisible('#todayMore') && !(await p.isVisible('#todayMore h2')), 'Rest eingeklappt unter „Mehr anzeigen“');
@@ -79,7 +80,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.evaluate(([k, hk]) => { const s = JSON.parse(localStorage.getItem(k)); s.settings.calm = false; localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(hk, '{"items":[["gibtsnicht","x"],["budget","riesig"]],"hidden":"kaputt"}'); }, [KEY, HK]);
   await p.reload(); await p.waitForTimeout(600);
   o = await order();
-  ok(o[0] === 'budget:l' && noInc(o) === noInc(DEF.split(',')), 'Kaputte Anordnung wird repariert, App startet');
+  ok(o[0] === (ALLTAG ? 'tag:l' : 'budget:l') && noInc(o) === noInc(DEF.split(',')), 'Kaputte Anordnung wird repariert, App startet');
   // Breiter Bildschirm (PC)
   await p.setViewportSize({ width: 1100, height: 900 }); await p.waitForTimeout(300);
   const w = await p.evaluate(() => [...document.querySelectorAll('#homeGrid .hb.s')].map(n => Math.round(n.getBoundingClientRect().width)));

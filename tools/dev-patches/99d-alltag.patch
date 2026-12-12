@@ -1,0 +1,329 @@
+diff --git a/app.css b/app.css
+index 7cd044c..9d82911 100644
+--- a/app.css
++++ b/app.css
+@@ -679,3 +679,24 @@ details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
+ 
+ .mk-tipp{margin:0 0 10px}
+ .mk-tipp .acts{margin-top:8px}
++/* Alltag (Dev-Patch 99d): Mein Tag, Wetter, Abfahrten, Verbindungen */
++.tg .tg-ic{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;background:var(--bg);font-size:18px}
++.tg .tg-next{box-shadow:inset 3px 0 0 var(--acc,#00A6E8)}
++.tg .tg-next .s::after{content:" · als Nächstes";color:var(--acc,#00A6E8);font-weight:600}
++.tg .tg-jetzt .s::after{content:" · läuft gerade"}
++.tg .tg-vorbei .t{color:var(--mut)}
++.tg-sep{font-size:12px;font-weight:600;color:var(--mut);padding:10px 14px 4px;text-transform:uppercase;letter-spacing:.04em}
++h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
++.wt .wt-h{display:block;margin-top:4px;white-space:normal}
++.wt-gross .wt-top{display:flex;gap:12px;align-items:center}
++.wt-gross .wt-ic{font-size:40px;line-height:1}
++.wt-gross .wt-t{display:block;font-size:28px;line-height:1.1}
++.wt-gross .wt-h{margin:10px 0 4px;font-weight:600}
++.wt-q{margin:6px 0 0;font-size:11px}.wt-q a{color:var(--mut)}
++.vb-l{min-width:44px;text-align:center;font-weight:700;font-size:13px;padding:3px 6px;border-radius:6px;background:var(--bg)}
++.dv{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
++.dv .dv-ic{font-size:24px;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:var(--bg);flex:none}
++.dv .dv-txt{flex:1 1 150px;min-width:0}
++.dv .dv-k{display:flex;gap:8px;margin-left:auto}.dv .dv-txt b,.dv .dv-txt small{display:block}
++.dv .btn{flex:none}
++.dv a.btn{text-decoration:none}
+diff --git a/app.js b/app.js
+index aba0956..19922c4 100644
+--- a/app.js
++++ b/app.js
+@@ -345,18 +345,178 @@ function viewToday() {
+   </section>
+   <p class="say">${say}</p>`;
+   return `${ui.homeEdit ? '' : searchBar()}
+-  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : 'Heute frei verfügbar'}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig-Modus: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig-Modus: aus</button>'}</div>
++  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig-Modus: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig-Modus: aus</button>'}</div>
+   ${ui.homeEdit ? '' : viewChoice()}
+   ${homeGrid({ hero, todos, lightTxt })}
+   ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
+ }
+ 
++// ---------- Alltag (Dev-Patch 99d, 12.12.2026): Mein Tag, Wetter, Abfahrten, Verbindungen ----------
++// Mein Tag liest Planen (Life OS, Speicher lifeos.v1 auf diesem Gerät) und die Google-Termine (nur im Speicher dieser Seite).
++// Wetter: Open-Meteo (ohne Konto, nur Koordinaten des gewählten Orts, auf 2 Nachkommastellen gerundet). Abfahrten: VBB (nur wenn eingeschaltet).
++// Ort und Haltestelle liegen nur auf diesem Gerät (<KEY>.dienste), nichts davon wird synchronisiert.
++var DIENST_KEY = KEY + '.dienste';
++var dn = { w: null, wAt: 0, wErr: '', wLoad: false, v: null, vAt: 0, vErr: '', vLoad: false, gLoad: false, such: null, suchArt: '' };
++function dienste() { try { return JSON.parse(localStorage.getItem(DIENST_KEY) || '{}') || {}; } catch (e) { return {}; } }
++function diensteSave(d) { try { localStorage.setItem(DIENST_KEY, JSON.stringify(d)); } catch (e) { toast('Konnte nicht gespeichert werden.'); } }
++const WT_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
++const MON_LANG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
++function tagTitel() { const d = new Date(C.now + 'T12:00:00'); return `${WT_LANG[d.getDay()]}, ${d.getDate()}. ${MON_LANG[d.getMonth()]}`; }
++function hbNeu(id) { // nur diese Kachel neu zeichnen (Eingaben woanders bleiben erhalten)
++  const el = document.querySelector(`#view .hb[data-hb="${id}"]:not(.edit)`); if (!el) return;
++  const sz = el.classList.contains('s') ? 's' : el.classList.contains('m') ? 'm' : 'l';
++  el.innerHTML = homeBlock(id, sz, {});
++}
++function planenLesen() {
++  if (typeof LP === 'undefined') return null;
++  try { const raw = localStorage.getItem('lifeos.v1'); return raw ? LP.parse(raw) : LP.empty(); } catch (e) { return null; }
++}
++function meinTag() {
++  const st = planenLesen(), out = { termine: [], aufgaben: [], ueber: 0, erledigt: 0, gesamt: 0 };
++  if (st) {
++    const v = LP.todayView(st, C.now, new Date().getHours());
++    for (const e of v.events) out.termine.push({ t: e.title, e: e.emoji || '📅', von: e.start || '', bis: e.end || '', q: 'p' });
++    for (const t of st.tasks.filter(t => !t.done && t.due === C.now && t.time)) out.termine.push({ t: t.title, e: t.emoji || '✅', von: t.time, bis: '', q: 'a' });
++    out.aufgaben = v.top.map(t => ({ t: t.title, e: t.emoji || '✅', s: t.due && t.due < C.now ? 'überfällig' : t.due === C.now ? 'heute' : '' }));
++    out.ueber = v.overdue.length;
++    const pr = LP.dayProgress(st, C.now); out.erledigt = pr.done; out.gesamt = pr.total;
++  }
++  for (const e of (gc.ev || []).filter(e => e.date === C.now)) out.termine.push({ t: e.title, e: '📆', von: e.allDay ? '' : e.start || '', bis: e.end || '', q: 'g' });
++  out.termine.sort((a, b) => (a.von || '00:00').localeCompare(b.von || '00:00'));
++  return out;
++}
++function nowHHMM() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
++function tagHtml(size) {
++  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => hbNeu('tag')); }
++  const T = meinTag(), jetzt = nowHHMM();
++  const naechster = T.termine.find(t => t.von && (t.bis || t.von) >= jetzt);
++  if (size !== 'l') return tileHtml('#planen', '', '📆', 'Mein Tag', T.termine.length || T.aufgaben.length ? `${T.termine.length} Termin${T.termine.length === 1 ? '' : 'e'} · ${T.aufgaben.length} Aufgabe${T.aufgaben.length === 1 ? '' : 'n'}` : 'Frei');
++  const zeile = (ic, t, s, cls = '') => `<a class="li${cls}" href="#planen"><span class="tg-ic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span><span aria-hidden="true">›</span></a>`;
++  const termine = T.termine.map(t => zeile(t.e, t.t, (t.von ? t.von + (t.bis ? '–' + t.bis : '') : 'ganztägig') + (t.q === 'g' ? ' · Google' : ''), t === naechster ? (t.von <= jetzt ? ' tg-next tg-jetzt' : ' tg-next') : (t.von && (t.bis || t.von) < jetzt ? ' tg-vorbei' : ''))).join('');
++  const aufgaben = T.aufgaben.map(a => zeile(a.e, a.t, a.s)).join('');
++  const leer = !T.termine.length && !T.aufgaben.length;
++  return `<h2>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</h2>
++  <div class="list tg">${leer ? '<div class="empty">Heute steht nichts an. Mit „+“ unter Planen oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
++}
++// --- Wetter (Open-Meteo) ---
++const WCODE = c => c === 0 ? ['☀️', 'Klar'] : c <= 2 ? ['🌤️', 'Leicht bewölkt'] : c === 3 ? ['☁️', 'Bewölkt'] : c <= 48 ? ['🌫️', 'Nebel'] : c <= 57 ? ['🌦️', 'Nieselregen'] : c <= 67 ? ['🌧️', 'Regen'] : c <= 77 ? ['🌨️', 'Schnee'] : c <= 82 ? ['🌧️', 'Schauer'] : c <= 86 ? ['🌨️', 'Schneeschauer'] : ['⛈️', 'Gewitter'];
++async function wetterLaden(force) {
++  const o = dienste().wetter; if (!o) return null;
++  if (dn.w && !force && Date.now() - dn.wAt < 30 * 60000) return dn.w;
++  try { const c = JSON.parse(localStorage.getItem(DIENST_KEY + '.wcache') || 'null'); if (!force && c && c.ort === o.name && Date.now() - c.at < 30 * 60000) { dn.w = c.d; dn.wAt = c.at; return dn.w; } } catch (e) { }
++  const q = new URLSearchParams({ latitude: o.lat.toFixed(2), longitude: o.lon.toFixed(2), current: 'temperature_2m,weather_code,precipitation', hourly: 'temperature_2m,precipitation_probability,weather_code', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'Europe/Berlin', forecast_days: '2' });
++  const r = await fetch('https://api.open-meteo.com/v1/forecast?' + q, { referrerPolicy: 'no-referrer', credentials: 'omit' });
++  if (!r.ok) throw new Error('Wetter gerade nicht erreichbar.');
++  dn.w = await r.json(); dn.wAt = Date.now(); dn.wErr = '';
++  try { localStorage.setItem(DIENST_KEY + '.wcache', JSON.stringify({ ort: o.name, at: dn.wAt, d: dn.w })); } catch (e) { }
++  return dn.w;
++}
++function wetterHinweis(w) { // nächste 12 Stunden: Regen?
++  const h = w.hourly || {}, jetzt = new Date(), out = [];
++  for (let i = 0; i < (h.time || []).length; i++) {
++    const t = new Date(h.time[i]); if (t < jetzt - 36e5 || t > +jetzt + 12 * 36e5) continue;
++    if ((h.precipitation_probability[i] || 0) >= 50) return `Regen ab ${String(t.getHours()).padStart(2, '0')} Uhr (${h.precipitation_probability[i]} %) – Schirm mit`;
++    out.push(h.temperature_2m[i]);
++  }
++  return out.length && Math.min(...out) <= 0 ? 'Frost möglich – Scheibe freikratzen einplanen' : 'Trocken in den nächsten 12 Stunden';
++}
++function wetterHtml(size) {
++  const o = dienste().wetter;
++  if (!o) return size === 'l' ? `<div class="card wt-leer"><b>🌤️ Wetter</b><p class="small mut">Ort wählen, dann siehst du hier Wetter und Regen-Hinweise.</p><a class="btn sec" href="#mehr/verbindungen">Ort wählen</a></div>` : tileHtml('#mehr/verbindungen', '', '🌤️', 'Wetter', 'Ort wählen');
++  if (!dn.w && !dn.wLoad && Date.now() - (dn.wTry || 0) > 5 * 60000) { dn.wLoad = true; dn.wTry = Date.now(); wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; hbNeu('wetter'); }); }
++  const w = dn.w;
++  if (!w) return tileHtml('#mehr/verbindungen', '', '🌤️', esc(o.name), dn.wErr ? 'nicht erreichbar' : 'lädt …');
++  const [ic, txt] = WCODE(w.current.weather_code), d = w.daily, temp = Math.round(w.current.temperature_2m) + '°';
++  const mm = `${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°`;
++  if (size === 's') return `<a class="tile wt" href="#mehr/verbindungen"><span class="ti" aria-hidden="true">${ic}</span><small>${esc(o.name)}</small><b>${temp}</b></a>`;
++  const hinweis = wetterHinweis(w);
++  if (size === 'm') return `<a class="tile wt" href="#mehr/verbindungen"><span class="ti" aria-hidden="true">${ic}</span><small>${esc(o.name)} · ${mm}</small><b>${temp} ${esc(txt)}</b><small class="wt-h">${esc(hinweis)}</small></a>`;
++  const [ic2, txt2] = WCODE(d.weather_code[1]);
++  return `<div class="card wt-gross"><div class="wt-top"><span class="wt-ic" aria-hidden="true">${ic}</span><div><b class="wt-t">${temp}</b><span class="small mut">${esc(txt)} · ${mm} · ${esc(o.name)}</span></div></div>
++  <p class="small wt-h">${esc(hinweis)}</p><p class="small mut">Morgen: ${ic2} ${esc(txt2)}, ${Math.round(d.temperature_2m_min[1])}° / ${Math.round(d.temperature_2m_max[1])}°, Regen ${d.precipitation_probability_max[1] ?? 0} %</p>
++  <p class="wt-q"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Wetterdaten: Open-Meteo.com</a></p></div>`;
++}
++// --- Abfahrten (VBB, optional) ---
++async function vbbLaden(force) {
++  const o = dienste().vbb; if (!o) return null;
++  if (dn.v && !force && Date.now() - dn.vAt < 60000) return dn.v;
++  const r = await fetch(`https://v6.vbb.transport.rest/stops/${encodeURIComponent(o.id)}/departures?duration=90&results=6&remarks=false`, { referrerPolicy: 'no-referrer', credentials: 'omit' });
++  if (!r.ok) throw new Error('Fahrplan gerade nicht erreichbar.');
++  const j = await r.json(); dn.v = (j.departures || j || []); dn.vAt = Date.now(); dn.vErr = ''; return dn.v;
++}
++function vbbHtml(size) {
++  const o = dienste().vbb; if (!o) return ''; // nur wenn unter Verbindungen eingeschaltet
++  if (!dn.v && !dn.vLoad && Date.now() - (dn.vTry || 0) > 60000) { dn.vLoad = true; dn.vTry = Date.now(); vbbLaden().catch(e => { dn.vErr = e.message; }).finally(() => { dn.vLoad = false; hbNeu('vbb'); }); }
++  const zeit = x => { const t = new Date(x.when || x.plannedWhen); return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); };
++  const rows = (dn.v || []).slice(0, size === 'l' ? 5 : 2).map(x => `<div class="li"><span class="vb-l">${esc((x.line && x.line.name) || '')}</span><span class="main"><span class="t">${esc(x.direction || '')}</span><span class="s">${zeit(x)}${x.delay ? ` · <b class="neg">+${Math.round(x.delay / 60)} Min</b>` : ''}${x.cancelled ? ' · <b class="neg">fällt aus</b>' : ''}</span></span></div>`).join('');
++  return `<h2>🚆 ${esc(o.name)}</h2><div class="list">${rows || `<div class="empty">${dn.vErr ? esc(dn.vErr) : dn.v ? 'Keine Abfahrten in den nächsten 90 Minuten.' : 'Abfahrten laden …'}</div>`}</div>`;
++}
++// --- Mehr → Verbindungen: alle Dienste an einem Ort ---
++function dienstSub() { const d = dienste(), n = [S.sync && S.sync.token, gc.st && gc.st.connected, d.wetter, d.vbb].filter(Boolean).length; return n ? `${n} verbunden` : 'Bank, Google, Wetter …'; }
++function viewDienste() {
++  const d = dienste(), tok = S.sync && S.sync.token;
++  if (tok && !gc.st && !dn.gs) { dn.gs = true; gcalStatus().finally(() => { dn.gs = false; if (location.hash === '#mehr/verbindungen') route(); }); }
++  const g = gc.st || {};
++  const reihe = (ic, name, status, an, knopf) => `<div class="card dv"><span class="dv-ic" aria-hidden="true">${ic}</span><div class="dv-txt"><b>${name}</b><small class="${an ? 'pos' : 'mut'}">${status}</small></div>${knopf ? `<div class="dv-k">${knopf}</div>` : ''}</div>`;
++  const such = (art, ph) => dn.suchArt === art ? `<form class="card dv-such" data-art="${art}"><label class="f"><span>${art === 'wetter' ? 'Ort suchen' : 'Haltestelle suchen'}</span><input name="q" placeholder="${ph}" autocomplete="off" required></label>
++    <div class="acts"><button class="btn">Suchen</button>${art === 'wetter' ? '<button type="button" class="btn sec" data-act="dvGps">📍 Meinen Standort</button>' : ''}<button type="button" class="btn sec" data-act="dvZu">Abbrechen</button></div>
++    <div class="list">${(dn.such || []).map((x, i) => `<button type="button" class="li" data-act="dvWahl" data-arg="${i}"><span class="main"><span class="t">${esc(x.name)}</span><span class="s">${esc(x.info || '')}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div></form>` : '';
++  return `<h1>Verbindungen</h1><p class="mut small">Alle Dienste, mit denen CentPilot spricht. Du kannst jeden jederzeit trennen. Ort und Haltestelle bleiben nur auf diesem Gerät.</p>
++  ${reihe('🏦', 'Bank & Gerätesync', tok ? `verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'nicht eingerichtet', tok, '<a class="btn sec" href="#mehr/bank">Öffnen</a>')}
++  ${reihe('📆', 'Google Kalender', !tok ? 'braucht zuerst das Sync-Passwort' : g.connected ? 'verbunden · Termine lesen und eintragen' : g.err ? esc(g.err) : gc.st ? 'nicht verbunden' : 'wird geprüft …', g.connected, !tok ? '' : g.connected ? '<button class="btn sec" data-act="gcOff">Trennen</button>' : g.configured ? '<button class="btn" data-act="gcConnect">Verbinden</button>' : '')}
++  ${reihe('🌤️', 'Wetter', d.wetter ? esc(d.wetter.name) + ' · Open-Meteo' : 'aus · Ort wählen', !!d.wetter, d.wetter ? '<button class="btn sec" data-act="dvAus" data-arg="wetter">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="wetter">Ändern</button>' : '<button class="btn" data-act="dvSuch" data-arg="wetter">Ort wählen</button>')}
++  ${such('wetter', 'z. B. Bernau bei Berlin')}
++  ${reihe('🚆', 'Abfahrten (VBB, optional)', d.vbb ? esc(d.vbb.name) : 'aus · nur für Bus & Bahn in Berlin/Brandenburg', !!d.vbb, d.vbb ? '<button class="btn sec" data-act="dvAus" data-arg="vbb">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="vbb">Ändern</button>' : '<button class="btn sec" data-act="dvSuch" data-arg="vbb">Einschalten</button>')}
++  ${such('vbb', 'z. B. S Bernau')}
++  <h2>Demnächst möglich</h2>
++  <div class="list"><div class="li"><span class="main"><span class="t">✅ Google Aufgaben</span><span class="s">mit deinem Google-Konto</span></span></div><div class="li"><span class="main"><span class="t">❤️ Apple Health</span><span class="s">Schritte und Schlaf über einen Kurzbefehl</span></span></div><div class="li"><span class="main"><span class="t">💳 PayPal</span><span class="s">über den Bankabruf</span></span></div></div>
++  <p class="note">Wetter: Open-Meteo.com (Koordinaten auf ca. 1 km gerundet, kein Konto). Abfahrten: v6.vbb.transport.rest. Keine Daten aus deinen Finanzen gehen an diese Dienste.</p>`;
++}
++function bindDienste() {
++  const f = $('#view .dv-such'); if (!f) return;
++  f.onsubmit = async e => {
++    e.preventDefault(); const q = new FormData(f).get('q').trim(); if (!q) return;
++    try {
++      if (f.dataset.art === 'wetter') {
++        const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: '6', language: 'de' }), { referrerPolicy: 'no-referrer', credentials: 'omit' });
++        const j = await r.json(); dn.such = (j.results || []).map(x => ({ name: x.name, info: [x.admin1, x.country].filter(Boolean).join(', '), lat: x.latitude, lon: x.longitude }));
++      } else {
++        const r = await fetch('https://v6.vbb.transport.rest/locations?' + new URLSearchParams({ query: q, results: '6', poi: 'false', addresses: 'false' }), { referrerPolicy: 'no-referrer', credentials: 'omit' });
++        const j = await r.json(); dn.such = (j || []).filter(x => x.type === 'stop' || x.type === 'station').map(x => ({ name: x.name, info: 'Haltestelle', id: x.id }));
++      }
++      if (!dn.such.length) toast('Nichts gefunden.');
++    } catch (err) { toast('Suche gerade nicht möglich.'); }
++    route(); const i = $('#view .dv-such input'); if (i) i.value = q;
++  };
++  const i = f.querySelector('input'); if (i && !dn.such) i.focus();
++}
++function dienstAct(a, arg) {
++  const d = dienste();
++  if (a === 'dvSuch') { dn.suchArt = arg; dn.such = null; return route(); }
++  if (a === 'dvZu') { dn.suchArt = ''; dn.such = null; return route(); }
++  if (a === 'dvAus') { delete d[arg]; diensteSave(d); if (arg === 'wetter') { dn.w = null; try { localStorage.removeItem(DIENST_KEY + '.wcache'); } catch (e) { } } else dn.v = null; toast('Ausgeschaltet'); return route(); }
++  if (a === 'dvWahl') {
++    const x = (dn.such || [])[+arg]; if (!x) return;
++    if (dn.suchArt === 'wetter') { d.wetter = { name: x.name, lat: Math.round(x.lat * 100) / 100, lon: Math.round(x.lon * 100) / 100 }; dn.w = null; dn.wTry = 0; }
++    else { d.vbb = { name: x.name, id: x.id }; dn.v = null; dn.vTry = 0; }
++    diensteSave(d); dn.suchArt = ''; dn.such = null; toast('Gespeichert ✓ – siehst du auf Heute'); return route();
++  }
++  if (a === 'dvGps') {
++    if (!navigator.geolocation) return toast('Standort geht auf diesem Gerät nicht.');
++    navigator.geolocation.getCurrentPosition(p => { d.wetter = { name: 'Mein Standort', lat: Math.round(p.coords.latitude * 100) / 100, lon: Math.round(p.coords.longitude * 100) / 100 }; diensteSave(d); dn.w = null; dn.suchArt = ''; toast('Gespeichert ✓'); route(); },
++      () => toast('Standort nicht freigegeben. Gib den Ort einfach ein.'), { maximumAge: 36e5, timeout: 10000 });
++  }
++}
++
+ // ---------- Startseite anpassen (Kacheln verschieben, größer/kleiner, ausblenden – wie am iPhone) ----------
+ // Die Anordnung gilt je Gerät (Handy und PC dürfen verschieden aussehen) und liegt in einem eigenen Speicher-Eintrag.
+ // Bestehende Speicher-Schlüssel bleiben unverändert. Keine Beträge im Layout, nur Namen und Größen.
+ const HOME_KEY = KEY + '.home';
+ const HSIZE = { s: 'Klein', m: 'Mittel', l: 'Groß' };
+ const HB = { // id: [Name, Symbol, erlaubte Größen]
++  tag: ['Mein Tag', '📆', ['s', 'm', 'l']],
++  wetter: ['Wetter', '🌤️', ['s', 'm', 'l']],
++  vbb: ['Abfahrten (VBB)', '🚆', ['m', 'l']],
+   budget: ['Tagesbudget', '💶', ['s', 'm', 'l']],
+   income: ['Nächste Einnahme', '💰', ['m', 'l']],
+   buy: ['Kann ich mir das leisten?', '🛒', ['m', 'l']],
+@@ -368,7 +528,7 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
+   goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
+   ach: ['Erfolge', '🏅', ['s', 'm', 'l']],
+ };
+-const HOME_DEFAULT = { items: [['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: [] };
++const HOME_DEFAULT = { items: [['tag', 'l'], ['wetter', 'm'], ['vbb', 'l'], ['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: [] };
+ function homeNorm(L) {
+   const out = { items: [], hidden: [] }, seen = new Set();
+   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
+@@ -383,13 +543,16 @@ function homeNorm(L) {
+   }
+   const defIdx = id => HOME_DEFAULT.items.findIndex(x => x[0] === id), defFold = defIdx('fold');
+   if (!seen.has('fold')) { const at = out.items.findIndex(([id]) => defIdx(id) > defFold); out.items.splice(at < 0 ? out.items.length : at, 0, ['fold']); }
++  const vorne = []; // Alltag zuerst (12.12.): neue Kacheln „Mein Tag“, „Wetter“, „Abfahrten“ kommen bei bestehenden Anordnungen nach oben
+   for (const id of Object.keys(HB)) {
+     if (hidden.includes(id)) { if (!out.hidden.includes(id)) out.hidden.push(id); continue; }
+     if (seen.has(id)) continue;
++    if (['tag', 'wetter', 'vbb'].includes(id)) { vorne.push([id, HOME_DEFAULT.items[defIdx(id)][1]]); continue; }
+     // fehlende/neue Kacheln: an ihren Standard-Bereich (vor oder nach „Mehr anzeigen“) anfügen
+     const d = HOME_DEFAULT.items[defIdx(id)], fi = out.items.findIndex(x => x[0] === 'fold');
+     out.items.splice(defIdx(id) < defFold ? fi : out.items.length, 0, [id, d ? d[1] : 'l']);
+   }
++  out.items.unshift(...vorne);
+   return out;
+ }
+ function homeLoad() {
+@@ -406,6 +569,9 @@ function homeBlock(id, size, x) {
+   const F = C.forecast, todos = x.todos, big = size === 'l';
+   const todoRow = t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`;
+   switch (id) {
++    case 'tag': return tagHtml(size);
++    case 'wetter': return wetterHtml(size);
++    case 'vbb': return vbbHtml(size);
+     case 'budget':
+       if (big) return x.hero;
+       return `<a class="tile hb-budget ${C.light}" href="#ausblick"><span class="ti" aria-hidden="true">${{ green: '🟢', yellow: '🟡', red: '🔴' }[C.light]}</span><small>Pro Tag bis Monatsende</small><b>${fm0(C.daily)}</b>${size === 'm' ? `<small>Rest: ${fm0(C.rest)} · ${C.daysLeft} ${C.daysLeft === 1 ? 'Tag' : 'Tage'}</small>` : ''}</a>`;
+@@ -1199,8 +1365,8 @@ function kiNutzKontext() {
+   const cfg = mkCfg(); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
+   return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
+ }
+-const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', erfolge: 'Erfolge', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', lab: 'Lab', daten: 'Daten' };
+-const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'erfolge', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'bank', 'lab', 'daten'];
++const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', erfolge: 'Erfolge', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', daten: 'Daten' };
++const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'erfolge', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'bank', 'daten'];
+ const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
+ function kiAnpassen(a) {
+   const z = a.ziel;
+@@ -1850,7 +2016,8 @@ function viewMore(sub) {
+   }
+   if (sub === 'erfolge') return viewErfolge();
+   if (sub === 'statistik') return viewStats();
+-  if (sub === 'lab') return viewLab();
++  if (sub === 'lab') { history.replaceState(history.state, '', '#mehr'); return viewMore(); } // Lab entfernt (Tom 12.12.)
++  if (sub === 'verbindungen') return viewDienste();
+   if (sub === 'tarif') return viewTarif();
+   if (sub === 'pilot') return viewPilot();
+   if (sub === 'einstellungen') return viewSettings();
+@@ -1896,7 +2063,7 @@ function viewMore(sub) {
+       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
+   }
+   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
+-    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['lab', 'Research Lab', 'Quantum & KI auf deinem PC (Entwickler)'], ['daten', 'Daten', 'Backup, neu starten']];
++    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
+   const F = C.forecast;
+   const tiles = [
+     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
+@@ -1910,10 +2077,10 @@ function viewMore(sub) {
+     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
+   ];
+   // Mehr = nur quadratische Bild-Kacheln (keine Unterkategorien). Reihenfolge, Farbe und Ausblenden je Gerät in <KEY>.mehr
+-  const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', lab: '🔬', daten: '💾' };
++  const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', verbindungen: '🔌', daten: '💾' };
+   const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
+     .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) })));
+-  const KURZ = { recurring: 'Fixkosten', erfolge: 'Erfolge', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Einstellungen', lab: 'Lab' };
++  const KURZ = { recurring: 'Fixkosten', erfolge: 'Erfolge', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Einstellungen' };
+   all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
+   const cfg = mkCfg(), ids = all.map(x => x.id);
+   const nu = mkNutzung();
+@@ -1954,6 +2121,7 @@ const MK_BILD = {
+   einstellungen: '<g class="mk-f"><circle class="as" cx="25" cy="22" r="9" stroke-width="5" stroke-dasharray="4 3.1"/><circle class="w" cx="25" cy="22" r="4"/></g><circle class="ds" cx="44" cy="30" r="6" stroke-width="4" stroke-dasharray="3 2.3"/><circle class="l" cx="44" cy="30" r="2.5"/>',
+   bank: '<rect class="d" x="8" y="12" width="24" height="17" rx="2"/><rect class="l" x="10" y="14" width="20" height="13" rx="1"/><rect class="d" x="5" y="29" width="30" height="3" rx="1"/><rect class="d" x="42" y="12" width="13" height="22" rx="2.5"/><rect class="l" x="44" y="15" width="9" height="15" rx="1"/><g class="mk-f"><path class="as" d="M33 17c3-3 6-3 8 0M41 25c-2 3-5 3-8 0"/><path class="a" d="M41 14l1 4-4 0zM33 28l-1-4 4 0z"/></g>',
+   lab: '<path class="l" d="M24 6h12v10l9 16a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4l9-16z"/><path class="a" d="M18 26h24l3 6a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4z"/><rect class="d" x="22" y="4" width="16" height="4" rx="2"/><g class="mk-f"><circle class="t" cx="48" cy="12" r="3"/><circle class="t" cx="53" cy="20" r="2"/><circle class="w" cx="26" cy="31" r="2"/><circle class="w" cx="33" cy="29" r="1.5"/></g>',
++  verbindungen: '<circle class="l" cx="32" cy="22" r="15"/><path class="ds" d="M8 22h10M46 22h10"/><g class="mk-f"><rect class="a" x="18" y="15" width="10" height="14" rx="3"/><rect class="d" x="36" y="15" width="10" height="14" rx="3"/><path class="ws" d="M28 19h4M28 25h4"/></g>',
+   daten: '<ellipse class="d" cx="26" cy="12" rx="12" ry="4"/><path class="d" d="M14 12v20c0 2.2 5.4 4 12 4s12-1.8 12-4V12c0 2.2-5.4 4-12 4s-12-1.8-12-4z"/><path class="ts" d="M14 19c0 2.2 5.4 4 12 4s12-1.8 12-4M14 26c0 2.2 5.4 4 12 4s12-1.8 12-4"/><g class="mk-f"><path class="a" d="M47 14l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10v-6z"/><path class="ws" d="M43.5 23l2.5 2.5 4.5-4.5"/></g>',
+ };
+ // Mehr-Kacheln anpassen (nur dieses Gerät, nichts wird synchronisiert)
+@@ -2250,7 +2418,7 @@ function wishSheet(id) {
+ // ---------- Ereignisse ----------
+ function bind(v, sub) {
+   const view = $('#view');
+-  if (v === 'mehr' && sub === 'lab') bindLab();
++  if (v === 'mehr' && sub === 'verbindungen') bindDienste();
+   const deck = $('#calmDeck');
+   if (deck) {
+     const w = () => deck.clientWidth || 1;
+@@ -2283,6 +2451,7 @@ function bind(v, sub) {
+     if (a === 'kiDo' || a === 'kiNo') { kiDo(arg, a === 'kiDo'); return; }
+     if (a === 'kiMic') { kiMic(); return; }
+     if (a === 'gcConnect') { gcalConnect(); return; }
++    if (/^dv[A-Z]/.test(a)) { dienstAct(a, arg); return; }
+     if (a === 'gcOff') { gcalDisconnect(); return; }
+     if (a === 'gcRetry') { gc.st = null; kiChatRender(); return; }
+     if (a === 'kiClear') { kc.msgs = []; kc.err = ''; kiChatRender(); return; }
+diff --git a/index.html b/index.html
+index f24e6eb..8eca8dd 100644
+--- a/index.html
++++ b/index.html
+@@ -39,6 +39,7 @@ window.addEventListener('error', function (e) {
+ <script src="wissen-db.js?v=0.19.0"></script>
+ <script src="core.js?v=0.19.0"></script>
+ <script src="license.js?v=0.19.0"></script>
++<script src="lifeos/core.js?v=0.19.0"></script>
+ <script src="app.js?v=0.19.0"></script>
+ </body>
+ </html>
