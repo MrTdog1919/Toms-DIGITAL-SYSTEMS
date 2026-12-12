@@ -65,9 +65,9 @@ const tool = (name, description, props, required) => ({
 });
 export const SEITEN = ["heute", "umsaetze", "ausblick", "planen", "mehr", "fixkosten", "sparziele", "statistik", "einstellungen"];
 export const TOOLS = [
-  tool("aufgabe_anlegen", "Schlägt eine neue Aufgabe im Bereich Planen vor. Datum als JJJJ-MM-TT, Uhrzeit als HH:MM, sonst null.",
+  tool("aufgabe_anlegen", "Schlägt eine neue Aufgabe (To-do) im Bereich Planen vor. Für Termine, Treffen und Verabredungen mit Uhrzeit termin_anlegen nutzen. Datum als JJJJ-MM-TT, Uhrzeit als HH:MM, sonst null.",
     { titel: { type: "string" }, datum: S("string"), uhrzeit: S("string"), wichtig: { type: "boolean" } }, ["titel", "datum", "uhrzeit", "wichtig"]),
-  tool("termin_anlegen", "Schlägt einen Termin vor. Datum JJJJ-MM-TT, Beginn/Ende HH:MM oder null (ganztägig). google=true nur, wenn der Nutzer ausdrücklich den Google Kalender möchte.",
+  tool("termin_anlegen", "Schlägt einen Termin vor. Datum JJJJ-MM-TT, Beginn/Ende HH:MM oder null (ganztägig). google=true, wenn der Google Kalender verbunden ist (siehe Kontext) oder der Nutzer ihn nennt; false nur, wenn der Nutzer ausdrücklich nur Planen möchte.",
     { titel: { type: "string" }, datum: { type: "string" }, beginn: S("string"), ende: S("string"), google: { type: "boolean" } }, ["titel", "datum", "beginn", "ende", "google"]),
   tool("ziel_anlegen", "Schlägt ein neues Ziel im Bereich Planen vor. anzahl = wie viele Aufgaben bis zum Ziel, sonst null.",
     { titel: { type: "string" }, anzahl: S("integer") }, ["titel", "anzahl"]),

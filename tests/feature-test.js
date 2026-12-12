@@ -44,7 +44,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.click('.tabs a[data-v=mehr]'); await p.waitForTimeout(300);
   const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length + (await p.$$('.tiles .tile[href="#mehr/statistik"]')).length + (await p.$$('.tiles .tile[href="#mehr/planen"]')).length + (await p.$$('.tiles .tile[href="#mehr/ki"]')).length // Dev: KI-Chat-Kachel (Test), Planen-Kachel (Life OS), Statistik-Kachel // Dev-Funktion „Wissen“ bringt eine Kachel mehr
     - ((await p.$$('#searchBtn')).length && !(await p.$$('.tiles .tile[href="#ausblick"]')).length ? 1 : 0); // Dev: doppelte Ausblick-Kachel entfernt (Tab unten)
-  ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);
+  if (await p.$('.tiles.mk')) { // Dev: Mehr nur aus quadratischen Kacheln (inkl. Einstellungen & Daten), keine Liste
+    ok((await p.$$('.tiles.mk .tile')).length === nTiles + 7 && !(await p.$('#view .list a.li')), `Mehr: ${nTiles + 7} quadratische Kacheln, keine Unterliste`);
+    const bx = await (await p.$('.tiles.mk .tile')).boundingBox(); ok(Math.abs(bx.width - bx.height) < 2, 'Mehr-Kachel ist quadratisch');
+  } else ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);
   ok(await p.isVisible('.tile[href="#import"]'), 'Import über Mehr erreichbar');
   await p.click('.tile[href="#import"]'); await p.waitForTimeout(300);
   ok((await p.innerText('#backBtn')).includes('Mehr'), 'Import: Zurück führt zu Mehr');

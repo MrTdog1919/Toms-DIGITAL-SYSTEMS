@@ -8,7 +8,7 @@ const st = await makeState(S, t0);
 ok(await checkState(S, st, t0 + 1000), 'state: gültig');
 ok(!(await checkState(S, st, t0 + STATE_MAX_AGE_MS + 1)), 'state: nach 10 Minuten abgelaufen');
 ok(!(await checkState('anderes', st, t0 + 1000)), 'state: fremder Schlüssel abgelehnt');
-ok(!(await checkState(S, st.replace(/.$/, c => c === 'A' ? 'B' : 'A'), t0 + 1000)) && !(await checkState(S, 'kaputt', t0)), 'state: verändert/kaputt abgelehnt');
+ok(!(await checkState(S, st.replace(/^./, c => c === 'A' ? 'B' : 'A'), t0 + 1000)) && !(await checkState(S, 'kaputt', t0)), 'state: verändert/kaputt abgelehnt');
 const sealed = await seal(S, '1//refresh-beispiel');
 ok(sealed.startsWith('g1.') && !sealed.includes('refresh') && await unseal(S, sealed) === '1//refresh-beispiel', 'Token verschlüsselt und wieder lesbar');
 let bad = false; try { await unseal('anderes', sealed); } catch { bad = true; } ok(bad, 'Token mit falschem Schlüssel nicht lesbar');

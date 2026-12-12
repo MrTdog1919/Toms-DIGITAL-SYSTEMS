@@ -1,0 +1,166 @@
+diff --git a/app.css b/app.css
+index d555b63..83b9f8b 100644
+--- a/app.css
++++ b/app.css
+@@ -622,3 +622,36 @@ details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
+ .kc-gcal small{display:block;color:var(--mut);margin-top:2px}
+ .kc-gcal .btn{min-height:44px;padding:6px 14px}
+ .kc-gcal.on b{color:var(--green,#1E9E62)}
++
++/* Mehr: kleine quadratische Bild-Kacheln im CentPilot-Design, sanft animiert, anpassbar (Dev) */
++.mk-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
++.mk-head h1{margin-bottom:8px}
++.mk-btn{width:auto;min-height:44px;padding:8px 14px;font-size:15px}
++.tiles.mk{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin:6px 0 14px}
++.tile.mkt{position:relative;aspect-ratio:1/1;min-height:0;padding:8px 8px 9px;gap:0;overflow:hidden;border-radius:16px;justify-content:space-between;
++  animation:mkIn .4s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*35ms);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
++.tile.mkt:first-child{border-color:var(--line);background:var(--card)}
++.tiles.mk:not(.edit) .tile.mkt:hover{transform:translateY(-2px);border-color:var(--acc)}
++.tile.mkt:active{transform:scale(.96)}
++.tile.mkt:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
++.mk-bild{display:block;flex:1;min-height:0;border-radius:11px;background:var(--soft);overflow:hidden}
++.mk-bild svg{display:block;width:100%;height:100%}
++.mk-bild .a{fill:var(--acc)}.mk-bild .d{fill:var(--steel)}.mk-bild .l{fill:#BFE6F7}.mk-bild .w{fill:#fff}.mk-bild .t{fill:#7FD3F4}
++.mk-bild .as,.mk-bild .ds,.mk-bild .ls,.mk-bild .ws,.mk-bild .ts{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
++.mk-bild .as{stroke:var(--acc)}.mk-bild .ds{stroke:var(--steel)}.mk-bild .ls{stroke:#9fd4ea}.mk-bild .ws{stroke:#fff}.mk-bild .ts{stroke:#7FD3F4}
++:root[data-theme=dark] .mk-bild .d{fill:#A9BACB}:root[data-theme=dark] .mk-bild .ds{stroke:#A9BACB}:root[data-theme=dark] .mk-bild .l{fill:#24536b}:root[data-theme=dark] .mk-bild .w{fill:#dfe8ef}:root[data-theme=dark] .mk-bild .ls{stroke:#3d7390}
++@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mk-bild .d{fill:#A9BACB}:root:not([data-theme=light]) .mk-bild .ds{stroke:#A9BACB}:root:not([data-theme=light]) .mk-bild .l{fill:#24536b}:root:not([data-theme=light]) .mk-bild .w{fill:#dfe8ef}:root:not([data-theme=light]) .mk-bild .ls{stroke:#3d7390}}
++.mk-bild .mk-f{animation:mkSchweb 3.6s ease-in-out infinite;animation-delay:calc(var(--i,0)*-.45s);transform-box:fill-box;transform-origin:center}
++.mk-ico{display:grid;place-items:center;height:100%}
++.mk-ico .ico{width:30px;height:30px;stroke:var(--acc)}
++.mk-txt{display:flex;flex-direction:column;padding:6px 2px 0}
++.tile.mkt b{font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
++.tile.mkt small{font-size:12px;line-height:1.25;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
++.tiles.mk.edit .mkt{animation:none;border:2px dashed var(--acc)}
++.mkt.aus{opacity:.4;filter:grayscale(1)}
++.mk-ctl{position:absolute;left:4px;right:4px;top:6px;display:flex;justify-content:center;gap:4px;z-index:2}
++.mk-ctl button{width:30px;height:30px;border-radius:50%;border:0;background:var(--steel);color:#fff;font-size:13px;line-height:1;cursor:pointer;display:grid;place-items:center;opacity:.92}
++.mk-ctl button:focus-visible{outline:2px solid var(--acc)}
++@keyframes mkIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
++@keyframes mkSchweb{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
++@media (prefers-reduced-motion:reduce){.tile.mkt,.mk-bild .mk-f{animation:none!important}}
+diff --git a/app.js b/app.js
+index bdaf4a7..9589241 100644
+--- a/app.js
++++ b/app.js
+@@ -228,6 +228,13 @@ const MOODS = [['freude', '😊', 'Freude'], ['impuls', '⚡', 'Impuls'], ['reue
+ const moodLabel = m => { const x = MOODS.find(y => y[0] === m); return x ? `${x[1]} ${x[2]}` : ''; };
+ // Design 2.0: einheitliche Linien-Symbole statt Emojis in Kacheln (eigene Zeichnungen, lizenzfrei; sehen auf iPhone, Android und PC gleich aus)
+ const ICO = {
++  '🏷️': '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
++  '🔎': '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
++  '⭐': '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z"/>',
++  '⚙️': '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
++  '🔄': '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/>',
++  '🔬': '<path d="M9 3h6M10 3v6l-5 9.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>',
++  '💾': '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M8 3v5h7V3M8 21v-6h8v6"/>',
+   '📋': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 11h7M8.5 15h5"/>',
+   '💶': '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+   '💰': '<path d="M12 21c-4.4 0-7-2.3-7-5.8 0-3.3 2.6-6.2 5-7.7L8.5 4h7L14 7.5c2.4 1.5 5 4.4 5 7.7 0 3.5-2.6 5.8-7 5.8z"/><path d="M13.8 11.6a2.3 2.3 0 1 0 0 4.3M9.8 13h3.4M9.8 14.6h3.4"/>',
+@@ -1116,7 +1123,7 @@ const KI_SEITE_TXT = { heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick
+ function kiActLabel(a) {
+   const wann = (d, t) => d ? `${dShort(d)}${t ? ' ' + t : ''}` : 'ohne Datum';
+   if (a.art === 'aufgabe') return ['☑️', `Aufgabe: ${a.titel}`, `${wann(a.datum, a.uhrzeit)}${a.wichtig ? ' · wichtig' : ''}`];
+-  if (a.art === 'termin') return ['📅', `Termin: ${a.titel}`, `${wann(a.datum, a.beginn)}${a.ende ? '–' + a.ende : a.beginn ? '' : ' · ganztägig'}${a.google ? ' · Google Kalender' : ''}`];
++  if (a.art === 'termin') return ['📅', `Termin: ${a.titel}`, `${wann(a.datum, a.beginn)}${a.ende ? '–' + a.ende : a.beginn ? '' : ' · ganztägig'}${kiZuGoogle(a) ? ' · Google Kalender' : ' · Planen'}`];
+   if (a.art === 'ziel') return ['🎯', `Ziel: ${a.titel}`, a.anzahl ? `${a.anzahl} Schritte` : 'ohne feste Anzahl'];
+   if (a.art === 'geld') return [a.einnahme ? '💶' : '🧾', `${a.einnahme ? 'Einnahme' : 'Ausgabe'}: ${fm(a.betrag)}`, a.wofuer];
+   if (a.art === 'seite') return ['➡️', `Öffnen: ${KI_SEITE_TXT[a.seite] || a.seite}`, ''];
+@@ -1209,6 +1216,8 @@ async function kiSend(q) {
+   } catch (er) { kc.msgs.pop(); kc.err = er.message; if (er.d && er.d.usedUsd != null && kc.status) kc.status.usedUsd = er.d.usedUsd; }
+   kc.busy = false; kiChatRender(); const t = $('#kcQ'); if (t && !kc.err) t.focus();
+ }
++// Termine gehen in den Google Kalender, sobald er verbunden ist (oder wenn die KI es ausdrücklich vorschlägt).
++function kiZuGoogle(a) { return a.art === 'termin' && (a.google || !!(typeof gc !== 'undefined' && gc.st && gc.st.connected)); }
+ async function kiDo(arg, ja) {
+   const [mi, ai] = String(arg).split('.').map(Number); const a = ((kc.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
+   if (!ja) { a.st = 'nein'; return kiChatRender(); }
+@@ -1216,7 +1225,7 @@ async function kiDo(arg, ja) {
+   try {
+     if (a.art === 'seite') { a.st = 'ok'; return nav(KI_SEITE[a.seite] || '#heute'); }
+     if (a.art === 'geld') { a.st = 'offen'; kiChatRender(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
+-    if (a.art === 'termin' && a.google && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
++    if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
+     const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
+     const data = a.art === 'aufgabe' ? { title: a.titel, due: a.datum, time: a.uhrzeit, prio: a.wichtig ? 1 : 2 }
+       : a.art === 'termin' ? { title: a.titel, date: a.datum, start: a.beginn, end: a.ende } : { title: a.titel, target: a.anzahl };
+@@ -1787,13 +1796,66 @@ function viewMore(sub) {
+     ['#ausblick', '📅', 'Ausblick', 'Nächste 30 Tage, tiefster Stand'],
+     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
+   ];
+-  const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
+-  return `<h1>Mehr</h1>
+-  <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${ico(i)}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
+-  <h2>Einstellungen & Daten</h2>
+-  <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
++  // Mehr = nur quadratische Bild-Kacheln (keine Unterkategorien). Reihenfolge, Farbe und Ausblenden je Gerät in <KEY>.mehr
++  const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', lab: '🔬', daten: '💾' };
++  const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
++    .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) })));
++  const KURZ = { recurring: 'Fixkosten', erfolge: 'Erfolge', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Einstellungen', lab: 'Lab' };
++  all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
++  const cfg = mkCfg(), ids = all.map(x => x.id);
++  const order = cfg.order.filter(id => ids.includes(id)).concat(ids.filter(id => !cfg.order.includes(id)));
++  const list = order.map(id => all.find(x => x.id === id)).filter(x => mk.edit || !cfg.hidden.includes(x.id));
++  const tile = (x, n) => {
++    const hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
++    if (!mk.edit) return `<a class="tile mkt" style="--i:${n}" href="${x.h}"${x.lang ? ` aria-label="${esc(x.lang)}: ${esc(x.s)}" title="${esc(x.lang)}"` : ''}>${inner}</a>`;
++    return `<div class="tile mkt${hid ? ' aus' : ''}" style="--i:${n}" data-id="${x.id}">${inner}<span class="mk-ctl">`
++      + `<button type="button" data-act="mkMove" data-arg="${x.id}:-1" aria-label="${esc(x.t)} nach vorne">◀</button>`
++      + `<button type="button" data-act="mkHide" data-arg="${x.id}" aria-label="${esc(x.t)} ${hid ? 'einblenden' : 'ausblenden'}">${hid ? '🙈' : '👁️'}</button>`
++      + `<button type="button" data-act="mkMove" data-arg="${x.id}:1" aria-label="${esc(x.t)} nach hinten">▶</button></span></div>`;
++  };
++  return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
++  ${mk.edit ? '<p class="mut small">Mit ◀ ▶ verschieben, mit 👁️ aus- oder einblenden.</p>' : ''}
++  <div class="tiles mk${mk.edit ? ' edit' : ''}">${list.map(tile).join('')}</div>
++  ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
+   <p class="note">CentPilot v0.19.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+ }
++// Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
++// Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
++const MK_BILD = {
++  recurring: '<rect class="w" x="14" y="8" width="30" height="28" rx="4"/><rect class="a" x="14" y="8" width="30" height="8" rx="4"/><rect class="d" x="20" y="21" width="6" height="5" rx="1"/><rect class="l" x="29" y="21" width="6" height="5" rx="1"/><rect class="l" x="20" y="28" width="6" height="5" rx="1"/><g class="mk-f"><circle class="a" cx="47" cy="31" r="8"/><path class="ws" d="M43.5 31a3.5 3.5 0 0 1 6-2.5M50.5 31a3.5 3.5 0 0 1-6 2.5M49.5 26v2.5H47M44.5 36v-2.5H47"/></g>',
++  incomes: '<ellipse class="d" cx="24" cy="35" rx="10" ry="3"/><rect class="d" x="14" y="27" width="20" height="8"/><ellipse class="t" cx="24" cy="27" rx="10" ry="3"/><rect class="a" x="14" y="19" width="20" height="8"/><ellipse class="t" cx="24" cy="19" rx="10" ry="3"/><g class="mk-f"><path class="as" d="M44 34V12M37 19l7-7 7 7"/></g>',
++  goals: '<circle class="l" cx="28" cy="24" r="15"/><circle class="w" cx="28" cy="24" r="10"/><circle class="a" cx="28" cy="24" r="5"/><g class="mk-f"><path class="ds" d="M28 24l17-12"/><path class="a" d="M45 12l2-6 4 4z"/></g>',
++  debts: '<rect class="l" x="12" y="10" width="7" height="26" rx="2"/><rect class="l" x="22" y="16" width="7" height="20" rx="2"/><rect class="t" x="32" y="22" width="7" height="14" rx="2"/><rect class="a" x="42" y="28" width="7" height="8" rx="2"/><g class="mk-f"><path class="ds" d="M14 7l32 18M42 25h4v-4"/></g>',
++  statistik: '<rect class="l" x="10" y="8" width="44" height="30" rx="4"/><rect class="t" x="16" y="24" width="5" height="9" rx="1"/><rect class="a" x="24" y="18" width="5" height="15" rx="1"/><rect class="t" x="32" y="21" width="5" height="12" rx="1"/><rect class="d" x="40" y="14" width="5" height="19" rx="1"/><g class="mk-f"><path class="as" d="M16 20l9-6 8 4 11-8"/></g>',
++  erfolge: '<path class="a" d="M22 9h20v8a10 10 0 0 1-20 0z"/><path class="ts" d="M22 12h-5a5 5 0 0 0 5 7M42 12h5a5 5 0 0 1-5 7"/><rect class="d" x="29" y="26" width="6" height="6"/><rect class="d" x="23" y="32" width="18" height="4" rx="1"/><g class="mk-f"><path class="t" d="M12 8l1.3 2.7 3 .4-2.2 2 .6 3L12 14.7 9.3 16l.6-3-2.2-2 3-.4zM52 18l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/></g>',
++  import: '<path class="w" d="M18 6h18l8 8v24H18z"/><path class="l" d="M36 6v8h8"/><path class="ls" d="M23 19h14M23 24h10"/><g class="mk-f"><circle class="a" cx="44" cy="32" r="8"/><path class="ws" d="M44 27.5v8M40.5 32.5l3.5 3.5 3.5-3.5"/></g>',
++  ausblick: '<circle class="t mk-f" cx="46" cy="13" r="5"/><path class="l" d="M6 36l14-16 9 9 7-6 22 13z"/><path class="a" d="M6 36l14-16 6 6-8 10z"/><path class="ds" d="M30 36c2-4 8-5 10-9" stroke-dasharray="2 3"/>',
++  pilot: '<path class="ls" d="M8 34c8 0 12-6 20-8" stroke-dasharray="2 3"/><g class="mk-f"><path class="a" d="M54 8L26 20l9 4z"/><path class="d" d="M54 8L35 24l3 10z"/><path class="t" d="M35 24l2 10 3-7z"/></g>',
++  categories: '<path class="l" d="M10 12h16l12 12-12 12-16-16z" transform="translate(14 -2)"/><g class="mk-f"><path class="a" d="M10 14h16l12 12-12 12-16-16z"/><circle class="w" cx="17" cy="20" r="2.5"/></g>',
++  rules: '<rect class="w" x="10" y="8" width="30" height="28" rx="3"/><path class="ls" d="M15 15h20M15 21h16M15 27h12"/><g class="mk-f"><circle class="as" cx="42" cy="26" r="7"/><path class="ds" d="M47 31l6 6"/></g>',
++  tarif: '<rect class="l" x="10" y="10" width="44" height="26" rx="5"/><path class="ws" d="M40 10v26" stroke-dasharray="2 3"/><g class="mk-f"><path class="a" d="M25 14l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></g><circle class="d" cx="47" cy="23" r="3"/>',
++  einstellungen: '<g class="mk-f"><circle class="as" cx="25" cy="22" r="9" stroke-width="5" stroke-dasharray="4 3.1"/><circle class="w" cx="25" cy="22" r="4"/></g><circle class="ds" cx="44" cy="30" r="6" stroke-width="4" stroke-dasharray="3 2.3"/><circle class="l" cx="44" cy="30" r="2.5"/>',
++  bank: '<rect class="d" x="8" y="12" width="24" height="17" rx="2"/><rect class="l" x="10" y="14" width="20" height="13" rx="1"/><rect class="d" x="5" y="29" width="30" height="3" rx="1"/><rect class="d" x="42" y="12" width="13" height="22" rx="2.5"/><rect class="l" x="44" y="15" width="9" height="15" rx="1"/><g class="mk-f"><path class="as" d="M33 17c3-3 6-3 8 0M41 25c-2 3-5 3-8 0"/><path class="a" d="M41 14l1 4-4 0zM33 28l-1-4 4 0z"/></g>',
++  lab: '<path class="l" d="M24 6h12v10l9 16a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4l9-16z"/><path class="a" d="M18 26h24l3 6a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4z"/><rect class="d" x="22" y="4" width="16" height="4" rx="2"/><g class="mk-f"><circle class="t" cx="48" cy="12" r="3"/><circle class="t" cx="53" cy="20" r="2"/><circle class="w" cx="26" cy="31" r="2"/><circle class="w" cx="33" cy="29" r="1.5"/></g>',
++  daten: '<ellipse class="d" cx="26" cy="12" rx="12" ry="4"/><path class="d" d="M14 12v20c0 2.2 5.4 4 12 4s12-1.8 12-4V12c0 2.2-5.4 4-12 4s-12-1.8-12-4z"/><path class="ts" d="M14 19c0 2.2 5.4 4 12 4s12-1.8 12-4M14 26c0 2.2 5.4 4 12 4s12-1.8 12-4"/><g class="mk-f"><path class="a" d="M47 14l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10v-6z"/><path class="ws" d="M43.5 23l2.5 2.5 4.5-4.5"/></g>',
++};
++// Mehr-Kacheln anpassen (nur dieses Gerät, nichts wird synchronisiert)
++const MK_KEY = KEY + '.mehr', mk = { edit: false };
++function mkCfg() {
++  let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
++  return { order: Array.isArray(c.order) ? c.order : [], hidden: Array.isArray(c.hidden) ? c.hidden : [] };
++}
++function mkSave(c) { try { localStorage.setItem(MK_KEY, JSON.stringify(c)); } catch (e) { } }
++function mkAct(a, arg) {
++  if (a === 'mkEdit') { mk.edit = !mk.edit; return route(); }
++  if (a === 'mkReset') { mkSave({}); toast('Kacheln auf Standard ✓'); return route(); }
++  const c = mkCfg(), cur = [...document.querySelectorAll('#view .mk .mkt')].map(n => n.dataset.id);
++  const [id, d] = String(arg).split(':');
++  if (a === 'mkMove') { const i = cur.indexOf(id), j = i + Number(d); if (i < 0 || j < 0 || j >= cur.length) return; cur.splice(j, 0, cur.splice(i, 1)[0]); c.order = cur; }
++  if (a === 'mkHide') c.hidden = c.hidden.includes(id) ? c.hidden.filter(x => x !== id) : c.hidden.concat(id);
++  mkSave(c); route();
++  const b = document.querySelector(`#view [data-act="${a}"][data-arg="${arg}"]`); if (b) b.focus();
++}
+ 
+ // ---------- STATISTIK (Mehr → Statistik): eine Hauptaussage, dann wenige, große Zeilen ----------
+ function viewStats() {
+@@ -2095,6 +2157,7 @@ function bind(v, sub) {
+     if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: scrollArt(), block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
+     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
+     if (a.startsWith('erk')) { erkAct(a, arg); return; }
++    if (a.startsWith('mk')) { mkAct(a, arg); return; }
+     // KI-Zentrale
+     if (a === 'kiRetry') { kc.status = null; kiChatRender(); return; }
+     if (a === 'kiAsk') { kiSend(arg); return; }

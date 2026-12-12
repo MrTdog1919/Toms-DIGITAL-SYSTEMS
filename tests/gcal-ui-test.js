@@ -33,7 +33,8 @@ const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin'
     if (/\/functions\/v1\/ki-chat$/.test(u)) {
       const d = JSON.parse(r.request().postData() || '{}'); ki.push(d);
       if (d.check) return r.fulfill({ json: { ok: true, ready: true, model: 'claude-haiku-5-5', usedUsd: 0.01, limitUsd: 1.1 } });
-      return r.fulfill({ json: { ok: true, reply: 'Mein Vorschlag:', actions: [{ art: 'termin', titel: 'Friseur', datum: T, beginn: '15:00', ende: null, google: true }], usage: { in: 10, out: 5 }, usedUsd: 0.02, limitUsd: 1.1 } });
+      // KI setzt google=false: Termin muss trotzdem in Google, weil der Kalender verbunden ist (Fix 12.12.)
+      return r.fulfill({ json: { ok: true, reply: 'Mein Vorschlag:', actions: [{ art: 'termin', titel: 'Friseur', datum: T, beginn: '15:00', ende: null, google: false }], usage: { in: 10, out: 5 }, usedUsd: 0.02, limitUsd: 1.1 } });
     }
     if (!/supabase\.co/.test(u)) fremd.push(u);
     r.abort();
