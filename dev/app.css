@@ -679,6 +679,27 @@ details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
 
 .mk-tipp{margin:0 0 10px}
 .mk-tipp .acts{margin-top:8px}
+/* Alltag (Dev-Patch 99d): Mein Tag, Wetter, Abfahrten, Verbindungen */
+.tg .tg-ic{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;background:var(--bg);font-size:18px}
+.tg .tg-next{box-shadow:inset 3px 0 0 var(--acc,#00A6E8)}
+.tg .tg-next .s::after{content:" · als Nächstes";color:var(--acc,#00A6E8);font-weight:600}
+.tg .tg-jetzt .s::after{content:" · läuft gerade"}
+.tg .tg-vorbei .t{color:var(--mut)}
+.tg-sep{font-size:12px;font-weight:600;color:var(--mut);padding:10px 14px 4px;text-transform:uppercase;letter-spacing:.04em}
+h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
+.wt .wt-h{display:block;margin-top:4px;white-space:normal}
+.wt-gross .wt-top{display:flex;gap:12px;align-items:center}
+.wt-gross .wt-ic{font-size:40px;line-height:1}
+.wt-gross .wt-t{display:block;font-size:28px;line-height:1.1}
+.wt-gross .wt-h{margin:10px 0 4px;font-weight:600}
+.wt-q{margin:6px 0 0;font-size:11px}.wt-q a{color:var(--mut)}
+.vb-l{min-width:44px;text-align:center;font-weight:700;font-size:13px;padding:3px 6px;border-radius:6px;background:var(--bg)}
+.dv{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dv .dv-ic{font-size:24px;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:var(--bg);flex:none}
+.dv .dv-txt{flex:1 1 150px;min-width:0}
+.dv .dv-k{display:flex;gap:8px;margin-left:auto}.dv .dv-txt b,.dv .dv-txt small{display:block}
+.dv .btn{flex:none}
+.dv a.btn{text-decoration:none}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
