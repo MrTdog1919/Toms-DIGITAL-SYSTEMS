@@ -115,7 +115,7 @@ const scrollArt = () => GER.bewegung || (window.matchMedia && matchMedia('(prefe
 function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
 
 // ---------- Router ----------
-const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id) };
+const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id), woche: viewWoche };
 // App lernt deine Nutzung (nur auf diesem Gerät, wird nicht synchronisiert): welche Seiten du wie oft öffnest
 const NUTZ_KEY = KEY + '.nutzung';
 function nutzLesen() { try { const o = JSON.parse(localStorage.getItem(NUTZ_KEY) || '{}'); return o && typeof o === 'object' && o.seiten ? o : { seit: C ? C.now : '', seiten: {} }; } catch (e) { return { seit: '', seiten: {} }; } }
@@ -149,7 +149,7 @@ function route() {
     SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
   } catch (e) { console.error(e); SUG = []; }
   $('#demoTag').hidden = !S.demo;
-  const tabOf = { import: 'mehr', baukasten: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+  const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
   $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Ziel' : 'Ausgabe eintragen');
   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
@@ -387,7 +387,7 @@ function meinTag() {
 }
 function nowHHMM() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 function tagHtml(size) {
-  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => hbNeu('tag')); }
+  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => { hbNeu('tag'); hbNeu('woche'); }); }
   const T = meinTag(), jetzt = nowHHMM();
   const naechster = T.termine.find(t => t.von && (t.bis || t.von) >= jetzt);
   if (size !== 'l') return tileHtml('#planen', '', '📆', 'Mein Tag', T.termine.length || T.aufgaben.length ? `${T.termine.length} Termin${T.termine.length === 1 ? '' : 'e'} · ${T.aufgaben.length} Aufgabe${T.aufgaben.length === 1 ? '' : 'n'}` : 'Frei');
@@ -398,13 +398,95 @@ function tagHtml(size) {
   return `<h2>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</h2>
   <div class="list tg">${leer ? '<div class="empty">Heute steht nichts an. Mit „+“ unter Planen oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
 }
+// --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
+const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const wtag = d => new Date(d + 'T12:00:00').getDay();
+function wocheDaten() {
+  const st = planenLesen(), w = dn.w && dn.w.daily, tage = [];
+  for (let i = 0; i < 7; i++) {
+    const d = MP.addDays(C.now, i), t = { d, termine: [], aufgaben: [], geld: [], wetter: null };
+    if (st) {
+      for (const e of LP.eventsOn(st, d)) t.termine.push({ t: e.title, von: e.start || '', e: e.emoji || '📅' });
+      for (const x of st.tasks.filter(x => !x.done && x.due === d)) (x.time ? t.termine : t.aufgaben).push({ t: x.title, von: x.time || '', e: x.emoji || '✅' });
+    }
+    for (const e of (gc.ev || []).filter(e => e.date === d)) t.termine.push({ t: e.title, von: e.allDay ? '' : e.start || '', e: '📆' });
+    t.termine.sort((a, b) => (a.von || '00:00').localeCompare(b.von || '00:00'));
+    t.geld = ((C.forecast && C.forecast.list) || []).filter(f => f.date === d).map(f => ({ name: f.name, betrag: f.amount }));
+    const wi = w && Array.isArray(w.time) ? w.time.indexOf(d) : -1;
+    if (wi >= 0) t.wetter = { code: w.weather_code[wi], min: Math.round(w.temperature_2m_min[wi]), max: Math.round(w.temperature_2m_max[wi]), regen: w.precipitation_probability_max[wi] ?? 0 };
+    tage.push(t);
+  }
+  return { tage, rueck: wocheRueck(st) };
+}
+function wocheRueck(st) { // letzte 7 Tage inkl. heute, verglichen mit den 4 Wochen davor
+  const von = MP.addDays(C.now, -6), vorVon = MP.addDays(C.now, -34), vorBis = MP.addDays(C.now, -7);
+  const aus = (C.tx || []).filter(t => t.amount < 0 && !t.transfer && t.date);
+  const summe = l => Math.round(-l.reduce((a, t) => a + t.amount, 0));
+  const woche = aus.filter(t => t.date >= von && t.date <= C.now), vor = aus.filter(t => t.date >= vorVon && t.date <= vorBis);
+  const ersteBuchung = aus.reduce((a, t) => t.date < a ? t.date : a, C.now);
+  const r = { ausgaben: summe(woche), schnitt: ersteBuchung <= vorVon ? Math.round(summe(vor) / 4) : null, topKat: null, erledigt: 0, besterTag: null, serie: 0 };
+  const kat = {}; for (const t of woche) kat[t.cat || 'Sonstiges'] = (kat[t.cat || 'Sonstiges'] || 0) - t.amount;
+  const top = Object.entries(kat).sort((a, b) => b[1] - a[1])[0]; if (top) r.topKat = { name: top[0], summe: Math.round(top[1]) };
+  if (st) {
+    const proTag = {}; for (const x of st.tasks.filter(x => x.done && x.doneAt && x.doneAt >= von && x.doneAt <= C.now)) proTag[x.doneAt] = (proTag[x.doneAt] || 0) + 1;
+    r.erledigt = Object.values(proTag).reduce((a, n) => a + n, 0);
+    const b = Object.entries(proTag).sort((a, b) => b[1] - a[1])[0]; if (b) r.besterTag = { d: b[0], n: b[1] };
+    for (let d = C.now; r.serie < 366 && st.tasks.some(x => x.done && x.doneAt === d); d = MP.addDays(d, -1)) r.serie++;
+  }
+  return r;
+}
+function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der Person
+  const s = [];
+  if (r.schnitt) { const p = Math.round((r.ausgaben - r.schnitt) / r.schnitt * 100); s.push(Math.abs(p) < 10 ? `Ausgaben wie in einer normalen Woche (${fm0(r.ausgaben)}).` : p < 0 ? `${-p} % weniger ausgegeben als in einer üblichen Woche.` : `${p} % mehr ausgegeben als in einer üblichen Woche${r.topKat ? `, vor allem ${r.topKat.name}` : ''}.`); }
+  else if (r.ausgaben) s.push(`${fm0(r.ausgaben)} ausgegeben in 7 Tagen.`);
+  if (r.besterTag) s.push(`Stärkster Tag: ${WT_LANG[wtag(r.besterTag.d)]} mit ${r.besterTag.n} erledigt.`);
+  return s.join(' ');
+}
+function wocheLaden() { // Google-Termine und Wetter einmal nachladen, dann neu zeichnen
+  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(wocheNeu); }
+  if (dienste().wetter && !dn.w && !dn.wLoad && Date.now() - (dn.wTry || 0) > 5 * 60000) { dn.wLoad = true; dn.wTry = Date.now(); wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; wocheNeu(); }); }
+}
+function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) $('#view').innerHTML = viewWoche(); }
+function wocheHtml(size) {
+  wocheLaden();
+  const { tage, rueck } = wocheDaten();
+  const nT = tage.reduce((a, t) => a + t.termine.length, 0), nA = tage.reduce((a, t) => a + t.aufgaben.length, 0);
+  const fix = -tage.reduce((a, t) => a + t.geld.filter(g => g.betrag < 0).reduce((x, g) => x + g.betrag, 0), 0);
+  if (size !== 'l') return tileHtml('#woche', '', '🗓️', 'Wochenblick', nT || nA ? `${nT} Termin${nT === 1 ? '' : 'e'} · ${nA} Aufgabe${nA === 1 ? '' : 'n'}` : 'Ruhige Woche');
+  const zelle = t => {
+    const n = t.termine.length + t.aufgaben.length, heute = t.d === C.now;
+    return `<li class="wo-z${heute ? ' heute' : ''}"><span class="wo-wt">${heute ? 'Heute' : WT_KURZ[wtag(t.d)]}</span><span class="wo-w" aria-hidden="true">${t.wetter ? WCODE(t.wetter.code)[0] : ''}</span><span class="wo-tmp">${t.wetter ? t.wetter.max + '°' : ''}</span><span class="wo-n${n ? '' : ' leer'}" aria-label="${n} Einträge">${n || '–'}</span>${t.geld.some(g => g.betrag < 0) ? '<span class="wo-geld" aria-label="Zahlung fällig">€</span>' : ''}</li>`;
+  };
+  return `<a class="card wo-kachel" href="#woche"><div class="wo-kopf"><b>🗓️ Wochenblick</b><span class="small mut">${nT} Termine · ${nA} Aufgaben${fix ? ` · ${fm0(fix)} fällig` : ''}</span></div>
+  <ul class="wo-leiste">${tage.map(zelle).join('')}</ul>${wocheSatz(rueck) ? `<p class="small mut wo-satz">${esc(wocheSatz(rueck))}</p>` : ''}</a>`;
+}
+function viewWoche() {
+  wocheLaden();
+  const { tage, rueck } = wocheDaten(), satz = wocheSatz(rueck);
+  const zeile = (ic, t, s) => `<div class="li"><span class="tg-ic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span></div>`;
+  const tag = t => {
+    const kopf = t.d === C.now ? 'Heute' : t.d === MP.addDays(C.now, 1) ? 'Morgen' : WT_LANG[wtag(t.d)];
+    const datum = new Date(t.d + 'T12:00:00'), wt = t.wetter ? `${WCODE(t.wetter.code)[0]} ${t.wetter.min}° / ${t.wetter.max}°${t.wetter.regen >= 50 ? ` · Regen ${t.wetter.regen} %` : ''}` : '';
+    const inhalt = t.termine.map(x => zeile(x.e, x.t, x.von || 'ganztägig')).join('') + t.aufgaben.map(x => zeile(x.e, x.t, 'Aufgabe')).join('')
+      + t.geld.map(g => zeile(g.betrag < 0 ? '💸' : '💰', g.name, (g.betrag < 0 ? 'fällig ' : 'erwartet ') + fm0(Math.abs(g.betrag)))).join('');
+    return `<section class="wo-tag${t.d === C.now ? ' heute' : ''}"><h2>${kopf} <span class="small mut">${datum.getDate()}. ${MON_LANG[datum.getMonth()]}</span>${wt ? `<span class="wo-wt2">${esc(wt)}</span>` : ''}</h2>
+      <div class="list tg">${inhalt || '<div class="empty">Nichts geplant.</div>'}</div></section>`;
+  };
+  const kennz = (v, l) => `<div class="wo-k"><b>${v}</b><small>${l}</small></div>`;
+  return `<div class="wo-seite"><h1>Wochenblick</h1><p class="small mut">Die nächsten 7 Tage aus Planen${gc.ev ? ', Google Kalender' : ''}, Fixkosten${dn.w ? ' und Wetter' : ''}.</p>
+  <div class="card wo-rueck"><b>Deine letzten 7 Tage</b><div class="wo-ks">${kennz(fm0(rueck.ausgaben), 'ausgegeben')}${kennz(rueck.erledigt, 'erledigt')}${kennz(rueck.serie, rueck.serie === 1 ? 'Tag in Folge' : 'Tage in Folge')}</div>
+  ${satz ? `<p class="small">${esc(satz)}</p>` : ''}${rueck.topKat ? `<p class="small mut">Größte Kategorie: ${esc(rueck.topKat.name)} (${fm0(rueck.topKat.summe)})</p>` : ''}</div>
+  ${tage.map(tag).join('')}
+  <p class="wo-ki"><a class="btn" href="#ki?frage=${encodeURIComponent('Hilf mir, meine nächsten 7 Tage zu planen. Was sollte ich zuerst erledigen?')}">✨ Woche mit KI planen</a></p>
+  ${dienste().wetter ? '' : '<p class="small mut">Tipp: Unter Mehr → Verbindungen einen Ort wählen, dann siehst du hier auch das Wetter.</p>'}</div>`;
+}
 // --- Wetter (Open-Meteo) ---
 const WCODE = c => c === 0 ? ['☀️', 'Klar'] : c <= 2 ? ['🌤️', 'Leicht bewölkt'] : c === 3 ? ['☁️', 'Bewölkt'] : c <= 48 ? ['🌫️', 'Nebel'] : c <= 57 ? ['🌦️', 'Nieselregen'] : c <= 67 ? ['🌧️', 'Regen'] : c <= 77 ? ['🌨️', 'Schnee'] : c <= 82 ? ['🌧️', 'Schauer'] : c <= 86 ? ['🌨️', 'Schneeschauer'] : ['⛈️', 'Gewitter'];
 async function wetterLaden(force) {
   const o = dienste().wetter; if (!o) return null;
   if (dn.w && !force && Date.now() - dn.wAt < 30 * 60000) return dn.w;
-  try { const c = JSON.parse(localStorage.getItem(DIENST_KEY + '.wcache') || 'null'); if (!force && c && c.ort === o.name && Date.now() - c.at < 30 * 60000) { dn.w = c.d; dn.wAt = c.at; return dn.w; } } catch (e) { }
-  const q = new URLSearchParams({ latitude: o.lat.toFixed(2), longitude: o.lon.toFixed(2), current: 'temperature_2m,weather_code,precipitation', hourly: 'temperature_2m,precipitation_probability,weather_code', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'Europe/Berlin', forecast_days: '2' });
+  try { const c = JSON.parse(localStorage.getItem(DIENST_KEY + '.wcache') || 'null'); if (!force && c && c.ort === o.name && Date.now() - c.at < 30 * 60000 && c.d && c.d.daily && (c.d.daily.time || []).length >= 7) { dn.w = c.d; dn.wAt = c.at; return dn.w; } } catch (e) { }
+  const q = new URLSearchParams({ latitude: o.lat.toFixed(2), longitude: o.lon.toFixed(2), current: 'temperature_2m,weather_code,precipitation', hourly: 'temperature_2m,precipitation_probability,weather_code', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'Europe/Berlin', forecast_days: '7' });
   const r = await fetch('https://api.open-meteo.com/v1/forecast?' + q, { referrerPolicy: 'no-referrer', credentials: 'omit' });
   if (!r.ok) throw new Error('Wetter gerade nicht erreichbar.');
   dn.w = await r.json(); dn.wAt = Date.now(); dn.wErr = '';
@@ -423,7 +505,7 @@ function wetterHinweis(w) { // nächste 12 Stunden: Regen?
 function wetterHtml(size) {
   const o = dienste().wetter;
   if (!o) return size === 'l' ? `<div class="card wt-leer"><b>🌤️ Wetter</b><p class="small mut">Ort wählen, dann siehst du hier Wetter und Regen-Hinweise.</p><a class="btn sec" href="#mehr/verbindungen">Ort wählen</a></div>` : tileHtml('#mehr/verbindungen', '', '🌤️', 'Wetter', 'Ort wählen');
-  if (!dn.w && !dn.wLoad && Date.now() - (dn.wTry || 0) > 5 * 60000) { dn.wLoad = true; dn.wTry = Date.now(); wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; hbNeu('wetter'); }); }
+  if (!dn.w && !dn.wLoad && Date.now() - (dn.wTry || 0) > 5 * 60000) { dn.wLoad = true; dn.wTry = Date.now(); wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; hbNeu('wetter'); hbNeu('woche'); }); }
   const w = dn.w;
   if (!w) return tileHtml('#mehr/verbindungen', '', '🌤️', esc(o.name), dn.wErr ? 'nicht erreichbar' : 'lädt …');
   const [ic, txt] = WCODE(w.current.weather_code), d = w.daily, temp = Math.round(w.current.temperature_2m) + '°';
@@ -516,6 +598,7 @@ const HSIZE = { s: 'Klein', m: 'Mittel', l: 'Groß' };
 const HB = { // id: [Name, Symbol, erlaubte Größen]
   tag: ['Mein Tag', '📆', ['s', 'm', 'l']],
   wetter: ['Wetter', '🌤️', ['s', 'm', 'l']],
+  woche: ['Wochenblick', '🗓️', ['m', 'l']],
   vbb: ['Abfahrten (VBB)', '🚆', ['m', 'l']],
   budget: ['Tagesbudget', '💶', ['s', 'm', 'l']],
   income: ['Nächste Einnahme', '💰', ['m', 'l']],
@@ -528,7 +611,7 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
   goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
   ach: ['Erfolge', '🏅', ['s', 'm', 'l']],
 };
-const HOME_DEFAULT = { items: [['tag', 'l'], ['wetter', 'm'], ['vbb', 'l'], ['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: [] };
+const HOME_DEFAULT = { items: [['tag', 'l'], ['wetter', 'm'], ['woche', 'l'], ['vbb', 'l'], ['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: [] };
 function homeNorm(L) {
   const out = { items: [], hidden: [] }, seen = new Set();
   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
@@ -547,7 +630,7 @@ function homeNorm(L) {
   for (const id of Object.keys(HB)) {
     if (hidden.includes(id)) { if (!out.hidden.includes(id)) out.hidden.push(id); continue; }
     if (seen.has(id)) continue;
-    if (['tag', 'wetter', 'vbb'].includes(id)) { vorne.push([id, HOME_DEFAULT.items[defIdx(id)][1]]); continue; }
+    if (['tag', 'wetter', 'woche', 'vbb'].includes(id)) { vorne.push([id, HOME_DEFAULT.items[defIdx(id)][1]]); continue; }
     // fehlende/neue Kacheln: an ihren Standard-Bereich (vor oder nach „Mehr anzeigen“) anfügen
     const d = HOME_DEFAULT.items[defIdx(id)], fi = out.items.findIndex(x => x[0] === 'fold');
     out.items.splice(defIdx(id) < defFold ? fi : out.items.length, 0, [id, d ? d[1] : 'l']);
@@ -570,6 +653,7 @@ function homeBlock(id, size, x) {
   const todoRow = t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`;
   switch (id) {
     case 'tag': return tagHtml(size);
+    case 'woche': return wocheHtml(size);
     case 'wetter': return wetterHtml(size);
     case 'vbb': return vbbHtml(size);
     case 'budget':
@@ -1399,6 +1483,113 @@ async function kiChatPost(body) {
   if (!r.ok || !d.ok) { const er = new Error(d.error || 'KI-Fehler (' + r.status + ')'); er.d = d; throw er; }
   return d;
 }
+// ---------- KI wie Claude/ChatGPT (Dev-Patch 99g, 12.12.2026) ----------
+// Live-Antworten (Stream) mit Stopp, Formatierung, Kopieren/Vorlesen/Neu/Bearbeiten, Verlauf bleibt auf dem Gerät (<KEY>.kichat),
+// Aktivierungswort „Hey CentPilot“ (nur solange die App offen ist), Antworten vorlesen, Sprach-Bestätigung „Ja“ (nie für Löschen/Geld).
+var KC_KEY = KEY + '.kichat', KW_KEY = KEY + '.kiwort', KC_MAX = 60;
+function kiMerken() { try { localStorage.setItem(KC_KEY, JSON.stringify({ v: 1, msgs: kc.msgs.slice(-KC_MAX) })); } catch (e) { } }
+(function kiVerlaufLaden() { try { const d = JSON.parse(localStorage.getItem(KC_KEY) || 'null'); if (d && Array.isArray(d.msgs)) kc.msgs = d.msgs.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-KC_MAX); } catch (e) { } })();
+async function kiChatStream(body, onDelta, signal) {
+  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Die KI braucht dein Sync-Passwort (Mehr → Sync & Bankabruf).');
+  let r; try { r = await fetch(kiChatUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify({ ...body, stream: true }), signal }); }
+  catch (e) { if (e && e.name === 'AbortError') throw e; throw new Error('Keine Verbindung zum KI-Server.'); }
+  if (r.status === 404) throw new Error('Die KI-Funktion ist noch nicht bereitgestellt.');
+  if (!/ndjson/.test(r.headers.get('content-type') || '') || !r.body) { // Fehler oder älterer Server: normale Antwort
+    let d = {}; try { d = await r.json(); } catch (e) { }
+    if (!r.ok || !d.ok) { const er = new Error(d.error || 'KI-Fehler (' + r.status + ')'); er.d = d; throw er; }
+    if (d.reply) onDelta(d.reply); return d;
+  }
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', ende = null;
+  for (; ;) {
+    const { value, done } = await rd.read(); if (done) break;
+    buf += dec.decode(value, { stream: true }); let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const z = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!z) continue;
+      let o; try { o = JSON.parse(z); } catch (e) { continue; }
+      if (o.t === 'd' && typeof o.x === 'string') onDelta(o.x);
+      else if (o.t === 'end') ende = o;
+      else if (o.t === 'err') { const er = new Error(o.error || 'KI-Fehler'); er.d = o; throw er; }
+    }
+  }
+  if (!ende) throw new Error('Die Antwort kam nicht vollständig an. Bitte noch einmal.');
+  return ende;
+}
+function kiLiveZeigen() { // nur die Live-Blase neu zeichnen (flüssig, ohne die Seite neu zu bauen)
+  if (kc.liveRaf) return; kc.liveRaf = requestAnimationFrame(() => { kc.liveRaf = 0; const el = $('#kcLive'); if (el) { el.innerHTML = bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>'; const l = $('#kcList'); if (l && l.lastElementChild) l.lastElementChild.scrollIntoView({ block: 'end' }); } });
+}
+function kiStop() { if (kc.ctl) { kc.gestoppt = true; try { kc.ctl.abort(); } catch (e) { } } }
+const kiPlain = t => String(t || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_#>`|]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim();
+// --- Vorlesen (Sprachausgabe des Geräts, kostenlos, bleibt auf dem Gerät) ---
+const kiVorlesenGeht = () => 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+function kiSprich(text, fertig) {
+  if (!kiVorlesenGeht()) { if (fertig) fertig(); return; }
+  try { speechSynthesis.cancel(); } catch (e) { }
+  const u = new SpeechSynthesisUtterance(kiPlain(text).slice(0, 900)); u.lang = 'de-DE'; u.rate = 1.05;
+  const v = (speechSynthesis.getVoices() || []).find(v => /^de/i.test(v.lang)); if (v) u.voice = v;
+  let einmal = false; const ende = () => { if (einmal) return; einmal = true; kc.spricht = -1; kiChatRender(); if (fertig) fertig(); };
+  u.onend = ende; u.onerror = ende; setTimeout(ende, 60000);
+  try { speechSynthesis.speak(u); } catch (e) { ende(); }
+}
+// --- Aktivierungswort „Hey CentPilot“ ---
+const KW_RE = /\b(?:hey|hei|hi|hallo|okay|ok)[\s,]*(?:c|s|z|ts)ent[\s-]*pilot\b[\s,.!?]*/i;
+var kw = { an: (() => { try { return localStorage.getItem(KW_KEY) === 'an'; } catch (e) { return false; } })(), rec: null, phase: 'aus', bis: 0, starts: [], vorlesen: (() => { try { return localStorage.getItem(KW_KEY + '.vorlesen') !== 'aus'; } catch (e) { return true; } })() };
+function kwSpeichern() { try { localStorage.setItem(KW_KEY, kw.an ? 'an' : 'aus'); localStorage.setItem(KW_KEY + '.vorlesen', kw.vorlesen ? 'an' : 'aus'); } catch (e) { } }
+function kwTon(hoch) { try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; kw.ac = kw.ac || new A(); const o = kw.ac.createOscillator(), g = kw.ac.createGain(); o.frequency.value = hoch ? 880 : 520; g.gain.value = 0.08; o.connect(g); g.connect(kw.ac.destination); o.start(); o.stop(kw.ac.currentTime + 0.12); } catch (e) { } }
+function kwPill() {
+  let p = $('#kwPill');
+  if (!kw.an) { if (p) p.remove(); return; }
+  if (!p) { p = document.createElement('button'); p.id = 'kwPill'; p.type = 'button'; p.className = 'kw-pill'; p.addEventListener('click', () => { if (kw.phase === 'aus' || kw.phase === 'pause') kwStart(true); else kwPause(); }); document.body.appendChild(p); }
+  const t = { warte: ['👂', 'Hey CentPilot'], hoert: ['🎙️', 'Ich höre …'], denkt: ['✨', 'Denkt nach …'], spricht: ['🔊', 'Antwortet …'], pause: ['⏸', 'Pausiert – tippen'], aus: ['👂', 'Tippen zum Starten'] }[kw.phase] || ['👂', ''];
+  p.className = 'kw-pill ' + kw.phase; p.innerHTML = `<span aria-hidden="true">${t[0]}</span><span>${t[1]}</span>`;
+  p.setAttribute('aria-label', kw.phase === 'warte' ? 'Aktivierungswort aktiv: Hey CentPilot. Tippen zum Pausieren.' : t[1]);
+}
+function kwSetze(ph) { kw.phase = ph; kwPill(); }
+function kwStart(nutzer) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!kw.an || !SR || document.visibilityState === 'hidden' || kc.hoert) return;
+  if (kw.rec) return;
+  const jetzt = Date.now(); kw.starts = kw.starts.filter(t => jetzt - t < 20000).concat(jetzt);
+  if (kw.starts.length > 8 && !nutzer) { kwSetze('aus'); return; } // Browser beendet ständig: nicht endlos neu starten
+  const rec = new SR(); rec.lang = 'de-DE'; rec.continuous = true; rec.interimResults = true; kw.rec = rec;
+  rec.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i]; if (!r.isFinal) continue; const t = (r[0].transcript || '').trim();
+      if (kw.phase === 'warte') { const m = t.match(KW_RE); if (!m) continue; const rest = t.slice(m.index + m[0].length).trim(); if (rest.length > 2) return kwBefehl(rest); kwTon(true); kw.bis = Date.now() + 8000; kwSetze('hoert'); continue; }
+      if (kw.phase === 'hoert') { const rest = t.replace(KW_RE, '').trim(); if (rest.length > 1) return kwBefehl(rest); }
+      if (kw.phase === 'bestaetigen') return kwBestaetigung(t);
+    }
+    if (kw.phase === 'hoert' && Date.now() > kw.bis) { kwTon(false); kwSetze('warte'); }
+  };
+  rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { kw.rec = null; kwSetze('aus'); toast('Mikrofon ist nicht erlaubt. Bitte im Browser freigeben, dann auf 👂 tippen.'); } };
+  rec.onend = () => { kw.rec = null; if (kw.an && ['warte', 'hoert', 'bestaetigen'].includes(kw.phase)) setTimeout(() => kwStart(false), 400); };
+  try { rec.start(); if (!['hoert', 'bestaetigen'].includes(kw.phase)) kwSetze('warte'); } catch (e) { kw.rec = null; kwSetze('aus'); }
+}
+function kwHalt() { const r = kw.rec; kw.rec = null; if (r) { r.onend = null; try { r.abort(); } catch (e) { try { r.stop(); } catch (e2) { } } } }
+function kwPause() { kwHalt(); kwSetze('pause'); }
+function kwBefehl(text) {
+  if (kc.busy) { kwSetze('warte'); return; }
+  kwHalt(); kwTon(true); kwSetze('denkt'); kc.stimme = true;
+  if (!/^#ki/.test(location.hash)) nav('#ki');
+  setTimeout(() => kiSend(text), /^#ki/.test(location.hash) ? 0 : 500);
+}
+const KW_SPRACH_OK = ['aufgabe', 'termin', 'ziel', 'seite', 'anpassen', 'erledigen', 'aendern']; // Löschen und Geld nur per Tippen
+function kiNachAntwort(m) { // nach einer Sprachfrage: vorlesen, dann ggf. „Ja“ abwarten, dann wieder auf das Aktivierungswort hören
+  const mi = kc.msgs.indexOf(m), offen = (m.actions || []).filter(a => !a.st && KW_SPRACH_OK.includes(a.art) && (a.art !== 'aendern' && a.art !== 'erledigen' || a.ziel));
+  const weiter = () => { if (offen.length && kw.an) { kw.ja = mi; kw.bis = Date.now() + 7000; kwSetze('bestaetigen'); kwTon(true); kwStart(true); setTimeout(() => { if (kw.phase === 'bestaetigen' && Date.now() >= kw.bis) { kwSetze('warte'); } }, 7200); } else if (kw.an) { kwSetze('warte'); kwStart(true); } };
+  const zusatz = offen.length ? ` ${offen.length === 1 ? 'Ein Vorschlag' : offen.length + ' Vorschläge'}. Sag „Ja“ zum Übernehmen.` : (m.actions || []).some(a => !a.st) ? ' Bitte in der App bestätigen.' : '';
+  if (kw.vorlesen) { kwSetze('spricht'); kc.spricht = mi; kiSprich(m.content + zusatz, weiter); } else weiter();
+}
+async function kwBestaetigung(t) {
+  const mi = kw.ja; kw.ja = null;
+  if (/\b(ja|jo|klar|okay|ok|übernehmen|mach( das)?|passt|gerne)\b/i.test(t)) {
+    const acts = ((kc.msgs[mi] || {}).actions || []);
+    let n = 0; for (let ai = 0; ai < acts.length; ai++) if (!acts[ai].st && KW_SPRACH_OK.includes(acts[ai].art)) { await kiDo(mi + '.' + ai, true); n++; }
+    kwTon(true); if (kw.vorlesen) kiSprich(n ? 'Erledigt.' : 'Nichts zu übernehmen.');
+  } else if (/\b(nein|nö|abbrechen|stopp|lass)\b/i.test(t)) { kwTon(false); if (kw.vorlesen) kiSprich('Okay, nicht übernommen.'); }
+  kwSetze('warte');
+}
+document.addEventListener('visibilitychange', () => { if (!kw.an) return; if (document.visibilityState === 'hidden') { kwHalt(); if (kw.phase !== 'pause') kwSetze('aus'); } else if (kw.phase === 'aus') kwStart(false); });
+setTimeout(() => { if (kw.an) { kwPill(); kwStart(false); } }, 1200); // Browser ohne Freigabe: Pille zeigt „Tippen zum Starten“
 function kiMsgHtml(m, mi) {
   const acts = (m.actions || []).map((a, ai) => {
     const [ic, t, sub] = kiActLabel(a);
@@ -1406,7 +1597,10 @@ function kiMsgHtml(m, mi) {
       : `<div class="kc-btns"><button type="button" class="btn" data-act="kiDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : a.art === 'loeschen' ? 'Löschen' : a.art === 'erledigen' ? 'Abhaken' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="kiNo" data-arg="${mi}.${ai}">Nein</button></div>`;
     return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${a.err ? `<small class="kc-err">${esc(a.err)}</small>` : ''}${st}</div></div>`;
   }).join('');
-  return `<div class="kc-msg ${m.role === 'user' ? 'me' : 'ai'}"><span class="kc-txt">${esc(m.content)}</span></div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}`;
+  const ai = m.role !== 'user', last = mi === kc.msgs.length - 1, lastUser = !ai && kc.msgs.slice(mi + 1).every(x => x.role !== 'user');
+  const tools = kc.busy ? '' : ai ? `<div class="kc-tools"><button type="button" data-act="kiCopy" data-arg="${mi}" aria-label="Antwort kopieren">📋 Kopieren</button>${kiVorlesenGeht() ? `<button type="button" data-act="kiSpeak" data-arg="${mi}" aria-label="${kc.spricht === mi ? 'Vorlesen stoppen' : 'Vorlesen'}">${kc.spricht === mi ? '⏹ Stopp' : '🔊 Vorlesen'}</button>` : ''}${last ? '<button type="button" data-act="kiRegen" aria-label="Antwort neu erzeugen">↻ Neu</button>' : ''}</div>`
+    : lastUser ? `<div class="kc-tools me"><button type="button" data-act="kiEdit" data-arg="${mi}" aria-label="Frage bearbeiten">✏️ Bearbeiten</button></div>` : '';
+  return `<div class="kc-msg ${ai ? 'ai md' : 'me'}">${ai ? `<div class="kc-txt bk-md">${bkMd(m.content)}</div>` : `<span class="kc-txt">${esc(m.content)}</span>`}</div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}${tools}`;
 }
 function viewKiChat() {
   const st = kc.status, ready = !!(st && st.ready);
@@ -1418,21 +1612,26 @@ function viewKiChat() {
   const msgs = kc.msgs.map(kiMsgHtml).join('');
   const off = ready && !kc.busy ? '' : 'disabled';
   // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
-  const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p></div>
+  const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p>${kw.an ? '<p class="small kc-kw">👂 Oder sag einfach „Hey CentPilot“.</p>' : ''}</div>
     <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
-    : `<div class="kc-top"><h1 class="kc-h">KI</h1><button type="button" class="btn sec kc-neu" data-act="kiClear">Neu anfangen</button></div>`;
+    : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiSave" ${kc.busy ? 'disabled' : ''}>📁 Im Baukasten speichern</button><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
   return `${start}${head}${ready ? gcalCard() : ''}
-  <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? '<div class="kc-msg ai"><span class="kc-txt mut">… denkt nach</span></div>' : ''}</div>
+  <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
-  <details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Nichts wird gespeichert. Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/dev/#ki?frage=…</code></p></details>
+  ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
+    <label class="kc-ctx"><input type="checkbox" id="kwAn" ${kw.an ? 'checked' : ''}> Aktivierungswort „Hey CentPilot“: hört zu, solange CentPilot offen ist</label>
+    <label class="kc-ctx"><input type="checkbox" id="kwVor" ${kw.vorlesen ? 'checked' : ''}> Antworten auf Sprachfragen vorlesen</label>
+    <p class="small mut">So geht's: „Hey CentPilot, was steht morgen an?“ oder erst „Hey CentPilot“ sagen, Ton abwarten, dann sprechen. Vorschläge bestätigst du mit „Ja“ (Löschen und Geld nur per Tippen). Die Spracherkennung macht dein Browser bzw. Gerät (Safari: Apple, Chrome: Google). Funktioniert nur, solange die App offen und der Bildschirm an ist, und braucht mehr Akku.</p>
+    <p class="small mut">Bei gesperrtem iPhone: Siri-Kurzbefehl „Hey Siri, CentPilot“ – <a href="https://github.com/MrTdog1919/Toms-DIGITAL-SYSTEMS/blob/claude/project-thread-uuxvih/docs/SIRI-GEMINI.md" target="_blank" rel="noopener">Anleitung (2 Minuten)</a>.</p></details>` : ''}
+  <details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Auf dem Server wird nichts gespeichert; der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/dev/#ki?frage=…</code></p></details>
   <form id="kcForm" class="kc-form" autocomplete="off">
     <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${kc.hoert ? ' an' : ''}" data-act="kiMic" aria-pressed="${kc.hoert}" aria-label="${kc.hoert ? 'Spracheingabe stoppen' : 'Sprechen'}" ${off}>${kc.hoert ? '⏹' : '🎤'}</button>` : ''}
       <label class="f kc-feld"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="1" maxlength="2000" ${off} placeholder="${kc.hoert ? 'Ich höre zu …' : kiSprache() ? 'Schreib oder sprich …' : 'Schreib, was du brauchst …'}"></textarea></label>
-      <button class="kc-rund kc-send" type="submit" aria-label="Senden" ${off}>➤</button></div>
+      ${kc.busy ? '<button type="button" class="kc-rund kc-send kc-stop" data-act="kiStop" aria-label="Antwort stoppen">■</button>' : `<button class="kc-rund kc-send" type="submit" aria-label="Senden" ${off}>➤</button>`}</div>
     <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Überblick mitschicken (Termine, Aufgaben, Ausgaben je Kategorie, Nutzung) – damit die KI dich kennt und ändern/löschen kann</label>
   </form>`;
 }
-function kiChatRender() { if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); } }
+function kiChatRender() { kiMerken(); if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); } }
 // Unsichtbarer Planen-Rahmen nur, solange die KI-Zentrale offen ist (außerhalb von #view, damit er beim Neuzeichnen nicht neu lädt)
 function kiBridgeSet(on) {
   const fr = $('#kiBridge');
@@ -1447,16 +1646,23 @@ async function kiChatCheck() {
 }
 async function kiSend(q) {
   q = String(q || '').trim(); if (!q || kc.busy) return;
-  kc.msgs.push({ role: 'user', content: q }); kc.busy = true; kc.err = ''; kiChatRender();
+  const stimme = !!kc.stimme; kc.stimme = false;
+  kc.msgs.push({ role: 'user', content: q }); kc.busy = true; kc.err = ''; kc.live = ''; kc.gestoppt = false;
+  kc.ctl = typeof AbortController !== 'undefined' ? new AbortController() : null; kiChatRender();
+  let neu = null;
   try {
     kiMicStop();
     const hist = kc.msgs.slice(-20).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
-    const d = await kiChatPost({ messages: hist, context: await kiChatCtx() });
+    const d = await kiChatStream({ messages: hist, context: await kiChatCtx() }, x => { kc.live += x; kiLiveZeigen(); }, kc.ctl && kc.ctl.signal);
     const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: kc.refs[a.ref] && (a.art !== 'erledigen' || kc.refs[a.ref].typ === 'a') ? { ...kc.refs[a.ref] } : null } : a);
-    kc.msgs.push({ role: 'assistant', content: d.reply, actions: acts });
+    neu = { role: 'assistant', content: d.reply, actions: acts }; kc.msgs.push(neu);
     if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
-  } catch (er) { kc.msgs.pop(); kc.err = er.message; if (er.d && er.d.usedUsd != null && kc.status) kc.status.usedUsd = er.d.usedUsd; }
-  kc.busy = false; kiChatRender(); const t = $('#kcQ'); if (t && !kc.err) t.focus();
+  } catch (er) {
+    if (kc.gestoppt && kc.live.trim()) kc.msgs.push({ role: 'assistant', content: kc.live.trim() + '\n\n*(gestoppt)*', actions: [] });
+    else { kc.msgs.pop(); kc.entwurf = q; if (!kc.gestoppt) kc.err = er.message; if (er.d && er.d.usedUsd != null && kc.status) kc.status.usedUsd = er.d.usedUsd; }
+  }
+  kc.busy = false; kc.live = ''; kc.ctl = null; kiChatRender(); const t = $('#kcQ'); if (t && !kc.err && !stimme) t.focus();
+  if (stimme) { if (neu) kiNachAntwort(neu); else if (kw.an) { if (kw.vorlesen && kc.err) kiSprich(kc.err); kwSetze('warte'); kwStart(true); } }
 }
 // Termine gehen in den Google Kalender, sobald er verbunden ist (oder wenn die KI es ausdrücklich vorschlägt).
 function kiZuGoogle(a) { return a.art === 'termin' && (a.google || !!(typeof gc !== 'undefined' && gc.st && gc.st.connected)); }
@@ -1501,11 +1707,11 @@ function kiMicStop() { if (kiRec) { try { kiRec.stop(); } catch (e) { } } }
 function kiMic() {
   if (kc.hoert) return kiMicStop();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('Spracheingabe geht in diesem Browser nicht. Nutze das Mikrofon der Tastatur.');
-  const rec = new SR(); kiRec = rec; rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = false;
+  kwHalt(); const rec = new SR(); kiRec = rec; rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = false;
   const q = $('#kcQ'), vorher = q ? q.value.trim() : '';
   rec.onresult = e => { const t = [...e.results].map(r => r[0].transcript).join(''); const f = $('#kcQ'); if (f) f.value = (vorher ? vorher + ' ' : '') + t; };
   rec.onerror = e => { toast(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Mikrofon ist nicht erlaubt. Bitte in den Browser-Einstellungen freigeben.' : e.error === 'no-speech' ? 'Nichts gehört. Bitte noch einmal.' : 'Spracheingabe gerade nicht möglich.'); };
-  rec.onend = () => { const t = ($('#kcQ') || {}).value || ''; kc.hoert = false; kiRec = null; kiChatRender(); const f = $('#kcQ'); if (f) { f.value = t; f.focus(); } };
+  rec.onend = () => { const t = ($('#kcQ') || {}).value || ''; kc.hoert = false; kiRec = null; kiChatRender(); const f = $('#kcQ'); if (f) { f.value = t; f.focus(); } if (kw.an) setTimeout(() => kwStart(true), 300); };
   try { rec.start(); kc.hoert = true; const t = q ? q.value : ''; kiChatRender(); const f = $('#kcQ'); if (f) f.value = t; } catch (e) { toast('Spracheingabe gerade nicht möglich.'); }
 }
 function kiChatBind() {
@@ -1514,7 +1720,11 @@ function kiChatBind() {
   const f = $('#kcForm'); if (!f) return;
   const box = $('#kcCtx'); if (box) box.onchange = () => { kc.ctx = box.checked; try { localStorage.setItem(KI_CTX_KEY, kc.ctx ? 'an' : 'aus'); } catch (e) { } };
   const list = $('#kcList'); if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
-  const q = $('#kcQ'); if (q) q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; };
+  const q = $('#kcQ');
+  if (q && kc.entwurf) { q.value = kc.entwurf; kc.entwurf = ''; }
+  const kwA = $('#kwAn'); if (kwA) kwA.onchange = () => { kw.an = kwA.checked; kwSpeichern(); if (kw.an) { kwSetze('aus'); kwStart(true); toast('Sag „Hey CentPilot“ und dann deine Frage.'); } else { kwHalt(); kwSetze('aus'); kwPill(); } };
+  const kwV = $('#kwVor'); if (kwV) kwV.onchange = () => { kw.vorlesen = kwV.checked; kwSpeichern(); };
+  if (q) q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; };
   if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
   f.onsubmit = e => { e.preventDefault(); kiSend($('#kcQ').value); };
 }
@@ -2664,7 +2874,13 @@ function bind(v, sub) {
     if (/^bk[A-Z]/.test(a)) { bkAct(a, arg); return; }
     if (a === 'gcOff') { gcalDisconnect(); return; }
     if (a === 'gcRetry') { gc.st = null; kiChatRender(); return; }
-    if (a === 'kiClear') { kc.msgs = []; kc.err = ''; kiChatRender(); return; }
+    if (a === 'kiClear') { const alt = kc.msgs; kc.msgs = []; kc.err = ''; kiChatRender(); toast('Neuer Chat', () => { kc.msgs = alt; kiChatRender(); }); return; }
+    if (a === 'kiStop') { kiStop(); return; }
+    if (a === 'kiCopy') { const m = kc.msgs[+arg]; if (m) (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(m.content) : Promise.reject()).then(() => toast('Kopiert ✓'), () => toast('Kopieren geht hier nicht. Text gedrückt halten.')); return; }
+    if (a === 'kiSpeak') { const i = +arg; if (kc.spricht === i) { try { speechSynthesis.cancel(); } catch (e) { } kc.spricht = -1; kiChatRender(); return; } kc.spricht = i; kiChatRender(); kiSprich((kc.msgs[i] || {}).content || ''); return; }
+    if (a === 'kiRegen') { const l = kc.msgs[kc.msgs.length - 1], u = kc.msgs[kc.msgs.length - 2]; if (l && l.role === 'assistant' && u && u.role === 'user' && !kc.busy) { kc.msgs.splice(-2, 2); kiSend(u.content); } return; }
+    if (a === 'kiEdit') { const i = +arg, m = kc.msgs[i]; if (m && m.role === 'user' && !kc.busy) { kc.msgs = kc.msgs.slice(0, i); kc.entwurf = m.content; kiChatRender(); } return; }
+    if (a === 'kiSave') { if (!kc.msgs.length) return; const erst = (kc.msgs.find(m => m.role === 'user') || {}).content || 'KI-Chat'; const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titel: erst.replace(/\s+/g, ' ').slice(0, 40), pin: 0, anw: '', ctx: { tag: true, geld: false, wetter: false }, anh: [], msgs: kc.msgs.map(m => ({ role: m.role, content: m.content })), at: Date.now() }; bkLaden().threads.unshift(t); bkSpeichern(); toast('Im Baukasten gespeichert ✓'); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }

@@ -18,7 +18,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const order = () => p.evaluate(() => [...document.querySelectorAll('#homeGrid [data-hb]')].map(n => n.dataset.hb + ':' + (n.classList.contains('s') ? 's' : n.classList.contains('m') ? 'm' : 'l')));
   const stored = () => p.evaluate(hk => JSON.parse(localStorage.getItem(hk) || 'null'), HK);
   const before = await (await p.$('#view')).innerText();
-  const ALLTAG = KEY === 'centpilot.dev.v1' ? 'tag:l,wetter:m,' : ''; // Dev-Patch 99d: „Mein Tag“ + Wetter stehen oben (VBB nur, wenn eingeschaltet)
+  const ALLTAG = KEY === 'centpilot.dev.v1' ? 'tag:l,wetter:m,woche:l,' : ''; // Dev-Patch 99d/99f: „Mein Tag“, Wetter, Wochenblick stehen oben (VBB nur, wenn eingeschaltet)
   const DEF = ALLTAG + 'budget:l,income:l,buy:l,soon:s,low:s,fixed:s,todo:l', noInc = x => x.filter(y => y !== 'income:l').join();
   ok(noInc(await order()) === noInc(DEF.split(',')), 'Standard-Anordnung wie bisher (Hero, Einnahme, Kaufcheck, 3 Kacheln, To-dos): ' + (await order()).join());
   ok(before.includes('Pro Tag bis Monatsende') && before.includes('Kann ich mir das leisten?'), 'Wichtigste Inhalte sichtbar');

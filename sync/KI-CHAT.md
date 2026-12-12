@@ -52,3 +52,8 @@ Secret `ANTHROPIC_API_KEY` löschen oder den Schlüssel in der Claude Console sp
 - Eigener KI-Arbeitsbereich (Mehr → Baukasten) mit Threads, Anweisungen je Thread, Kontext-Schaltern und Anhängen. Masterprompt: docs/baukasten/MASTERPROMPT.md.
 - Die App schickt `modus: "baukasten"`. Der Server nutzt dann den Baukasten-System-Prompt (`BAUKASTEN_SYSTEM` in logic.mjs) und größere Grenzen: 40 Nachrichten, je 6.000 Zeichen, Kontext 24.000 Zeichen, Antwort bis 3.000 Tokens. Teuerster Fall ca. 0,5 Cent je Antwort (Haiku 5.5). Gleiches Monatsbudget wie der KI-Tab.
 - Threads liegen nur auf dem Gerät (`<KEY>.baukasten`), nicht im Sync.
+
+## Live-Antworten (seit 12.12.2026, ki-chat v11)
+- Mit `stream: true` antwortet die Funktion als `application/x-ndjson`: je Zeile `{t:"d", x:"Text"}`, am Ende `{t:"end", …}` (wie die normale Antwort) oder `{t:"err", error}`.
+- Bricht die App ab („Stopp“), wird der KI-Aufruf beendet und vorsichtig mit dem höchstmöglichen Preis verbucht (Budget bleibt sicher).
+- Ohne `stream` bleibt alles wie bisher. Ältere App-Versionen merken keinen Unterschied.

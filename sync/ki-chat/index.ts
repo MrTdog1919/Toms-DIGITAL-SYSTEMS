@@ -14,6 +14,7 @@
 // Routen (POST, JSON, Header x-mp-auth oder x-mp-token):
 //   {check: true}                              → {ok, ready, model, usedUsd, limitUsd}
 //   {messages: [{role, content}], context?: "", modus?: "baukasten"} → {ok, reply, actions:[…Vorschläge], usage:{in,out}, usedUsd, limitUsd}
+//   … mit stream: true → application/x-ndjson, je Zeile {t:"d", x:"Text"} (live), am Ende {t:"end", …wie oben} oder {t:"err", error}
 // Vorschläge (actions) führt die App erst nach Tippen auf „Übernehmen“ aus. Die Funktion selbst ändert nichts.
 import Anthropic from "npm:@anthropic-ai/sdk@1.14.0";
 import { BAUKASTEN_SYSTEM, berlinDay, cleanContext, costMicro, DEFAULT_MODEL, EFFORT, grenzen, limitMicro, monthKey, PRICES, sanitizeActions, sanitizeMessages, TOOLS } from "./logic.mjs";
@@ -79,28 +80,58 @@ Deno.serve(async (req) => {
   if (!m.ok) return json({ ok: false, error: m.error }, 400);
   const ctx = cleanContext(body.context, g);
   const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: 45_000 });
-  try {
-    const r = await client.messages.create({
-      model,
-      max_tokens: g.MAX_OUT_TOKENS,
-      output_config: { effort: EFFORT }, // Haiku 5.5 denkt adaptiv mit; "low" hält Denken und Kosten klein
-      system: `${modus === "baukasten" ? BAUKASTEN_SYSTEM : SYSTEM}\n\nHeute ist ${berlinDay(new Date())} (Zeitzone Europe/Berlin).` + (ctx ? `\n\nKontext aus der App (vom Nutzer freigegeben):\n${ctx}` : ""),
-      tools: TOOLS,
-      messages: m.messages,
-    });
+  const params = {
+    model,
+    max_tokens: g.MAX_OUT_TOKENS,
+    output_config: { effort: EFFORT }, // Haiku 5.5 denkt adaptiv mit; "low" hält Denken und Kosten klein
+    system: `${modus === "baukasten" ? BAUKASTEN_SYSTEM : SYSTEM}\n\nHeute ist ${berlinDay(new Date())} (Zeitzone Europe/Berlin).` + (ctx ? `\n\nKontext aus der App (vom Nutzer freigegeben):\n${ctx}` : ""),
+    tools: TOOLS,
+    messages: m.messages,
+  };
+  // Fertige Antwort verbuchen und für die App aufbereiten (gleich für normal und live)
+  const abschluss = async (r: any): Promise<[number, Record<string, unknown>]> => {
     const cost = costMicro(model, r.usage);
     let now = used + cost;
     try { now = await usage("add", month, cost); } catch { /* Antwort trotzdem liefern; nächster Aufruf prüft das Budget erneut */ }
-    if (r.stop_reason === "refusal") return json({ ok: false, error: "Die KI hat diese Anfrage abgelehnt." }, 502);
+    if (r.stop_reason === "refusal") return [502, { ok: false, error: "Die KI hat diese Anfrage abgelehnt." }];
     const actions = sanitizeActions(r.content.filter((b: any) => b.type === "tool_use"));
-    if (r.stop_reason === "max_tokens" && !actions.length && !r.content.some((b: any) => b.type === "text")) return json({ ok: false, error: "Die Antwort wurde zu lang. Bitte die Frage kürzer oder enger stellen.", usedUsd: usd(now), limitUsd: usd(limit) }, 502);
+    if (r.stop_reason === "max_tokens" && !actions.length && !r.content.some((b: any) => b.type === "text")) return [502, { ok: false, error: "Die Antwort wurde zu lang. Bitte die Frage kürzer oder enger stellen.", usedUsd: usd(now), limitUsd: usd(limit) }];
     const reply = r.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim() || (actions.length ? "Mein Vorschlag:" : "");
-    if (!reply) return json({ ok: false, error: "Die KI hat nicht geantwortet." }, 502);
-    return json({ ok: true, reply, actions, usage: { in: r.usage.input_tokens, out: r.usage.output_tokens }, usedUsd: usd(now), limitUsd: usd(limit) });
+    if (!reply) return [502, { ok: false, error: "Die KI hat nicht geantwortet." }];
+    return [200, { ok: true, reply, actions, usage: { in: r.usage.input_tokens, out: r.usage.output_tokens }, usedUsd: usd(now), limitUsd: usd(limit) }];
+  };
+  const fehler = (e: unknown): [number, string] =>
+    e instanceof Anthropic.AuthenticationError ? [502, "API-Schlüssel ungültig. Bitte im Supabase-Dashboard prüfen."]
+    : e instanceof Anthropic.RateLimitError ? [429, "Zu viele Anfragen oder Ausgabenlimit bei Anthropic erreicht. Bitte später erneut."]
+    : e instanceof Anthropic.APIError ? [502, `KI-Dienst nicht erreichbar (${e.status ?? "?"}).`]
+    : [502, "KI-Dienst nicht erreichbar."];
+
+  if (body.stream === true) { // Live-Antwort wie bei Claude/ChatGPT: Text kommt Stück für Stück
+    const enc = new TextEncoder();
+    let st: any = null, fertig = false;
+    const rs = new ReadableStream({
+      async start(ctrl) {
+        const send = (o: unknown) => { try { ctrl.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch { /* App hat abgebrochen */ } };
+        try {
+          st = client.messages.stream(params);
+          for await (const ev of st) if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") send({ t: "d", x: ev.delta.text });
+          const [, out] = await abschluss(await st.finalMessage()); fertig = true;
+          send(out.ok ? { t: "end", ...out } : { t: "err", ...out });
+        } catch (e) { if (!fertig) send({ t: "err", ok: false, error: fehler(e)[1] }); }
+        try { ctrl.close(); } catch { /* schon zu */ }
+      },
+      async cancel() { // „Stopp“ in der App: KI-Aufruf abbrechen, vorsichtig mit vollem Preis verbuchen
+        try { st?.abort(); } catch { /* egal */ }
+        if (!fertig) { fertig = true; try { await usage("add", month, costMicro(model, { input_tokens: Math.ceil((JSON.stringify(params.messages).length + params.system.length) / 2), output_tokens: g.MAX_OUT_TOKENS })); } catch { /* egal */ } }
+      },
+    });
+    return new Response(rs, { headers: { ...cors, "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache" } });
+  }
+  try {
+    const [status, out] = await abschluss(await client.messages.create(params));
+    return json(out, status);
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) return json({ ok: false, error: "API-Schlüssel ungültig. Bitte im Supabase-Dashboard prüfen." }, 502);
-    if (e instanceof Anthropic.RateLimitError) return json({ ok: false, error: "Zu viele Anfragen oder Ausgabenlimit bei Anthropic erreicht. Bitte später erneut." }, 429);
-    if (e instanceof Anthropic.APIError) return json({ ok: false, error: `KI-Dienst nicht erreichbar (${e.status ?? "?"}).` }, 502);
-    return json({ ok: false, error: "KI-Dienst nicht erreichbar." }, 502);
+    const [status, error] = fehler(e);
+    return json({ ok: false, error }, status);
   }
 });
