@@ -92,6 +92,7 @@ jobs:
           node tests/ki-steuerung-test.js $U centpilot.dev.v1
           node tests/finanzguru-test.js $U centpilot.dev.v1
           node tests/alltag-test.js $U centpilot.dev.v1
+          node tests/baukasten-test.js $U centpilot.dev.v1
           node tools/betatest-sim.js --n 200 --url $U --bn 15 --key centpilot.dev.v1 --strict
       - name: App-Widget-Brücke
         run: |

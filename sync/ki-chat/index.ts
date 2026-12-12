@@ -13,10 +13,10 @@
 //
 // Routen (POST, JSON, Header x-mp-auth oder x-mp-token):
 //   {check: true}                              → {ok, ready, model, usedUsd, limitUsd}
-//   {messages: [{role, content}], context?: ""} → {ok, reply, actions:[…Vorschläge], usage:{in,out}, usedUsd, limitUsd}
+//   {messages: [{role, content}], context?: "", modus?: "baukasten"} → {ok, reply, actions:[…Vorschläge], usage:{in,out}, usedUsd, limitUsd}
 // Vorschläge (actions) führt die App erst nach Tippen auf „Übernehmen“ aus. Die Funktion selbst ändert nichts.
 import Anthropic from "npm:@anthropic-ai/sdk@1.14.0";
-import { berlinDay, cleanContext, costMicro, DEFAULT_MODEL, EFFORT, limitMicro, MAX_OUT_TOKENS, monthKey, PRICES, sanitizeActions, sanitizeMessages, TOOLS } from "./logic.mjs";
+import { BAUKASTEN_SYSTEM, berlinDay, cleanContext, costMicro, DEFAULT_MODEL, EFFORT, grenzen, limitMicro, monthKey, PRICES, sanitizeActions, sanitizeMessages, TOOLS } from "./logic.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -74,16 +74,17 @@ Deno.serve(async (req) => {
   if (!key) return json({ ok: false, error: "Die KI ist noch nicht eingerichtet (kein API-Schlüssel hinterlegt)." }, 503);
   if (used >= limit) return json({ ok: false, error: "Das Monatsbudget der KI ist aufgebraucht. Ab dem nächsten Monat geht es weiter.", usedUsd: usd(used), limitUsd: usd(limit) }, 402);
 
-  const m = sanitizeMessages(body.messages);
+  const modus = body.modus === "baukasten" ? "baukasten" : "chat", g = grenzen(modus);
+  const m = sanitizeMessages(body.messages, g);
   if (!m.ok) return json({ ok: false, error: m.error }, 400);
-  const ctx = cleanContext(body.context);
+  const ctx = cleanContext(body.context, g);
   const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: 45_000 });
   try {
     const r = await client.messages.create({
       model,
-      max_tokens: MAX_OUT_TOKENS,
+      max_tokens: g.MAX_OUT_TOKENS,
       output_config: { effort: EFFORT }, // Haiku 5.5 denkt adaptiv mit; "low" hält Denken und Kosten klein
-      system: `${SYSTEM}\n\nHeute ist ${berlinDay(new Date())} (Zeitzone Europe/Berlin).` + (ctx ? `\n\nKontext aus der App (vom Nutzer freigegeben):\n${ctx}` : ""),
+      system: `${modus === "baukasten" ? BAUKASTEN_SYSTEM : SYSTEM}\n\nHeute ist ${berlinDay(new Date())} (Zeitzone Europe/Berlin).` + (ctx ? `\n\nKontext aus der App (vom Nutzer freigegeben):\n${ctx}` : ""),
       tools: TOOLS,
       messages: m.messages,
     });

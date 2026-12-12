@@ -1,5 +1,5 @@
 // KI-Chat, reine Regeln: node tests/ki-chat-test.mjs   (kein Netz, kein Schlüssel)
-import { costMicro, limitMicro, monthKey, sanitizeMessages, cleanContext, DEFAULT_LIMIT_USD, maxCostMicro, MAX_OUT_TOKENS, EFFORT, TOOLS, sanitizeActions, berlinDay } from '../sync/ki-chat/logic.mjs';
+import { grenzen, BAUKASTEN_SYSTEM, costMicro, limitMicro, monthKey, sanitizeMessages, cleanContext, DEFAULT_LIMIT_USD, maxCostMicro, MAX_OUT_TOKENS, EFFORT, TOOLS, sanitizeActions, berlinDay } from '../sync/ki-chat/logic.mjs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 const throws = f => { try { f(); return false; } catch { return true; } };
@@ -61,5 +61,19 @@ ok(berlinDay(new Date('2026-12-11T23:30:00Z')) === '2026-12-12', 'Datum in Berli
     { name: 'app_anpassen', input: { aenderung: 'dunkel', ziel: 'egal' } },
   ]);
   ok(r.length === 2 && r[0].ziel === 'debts' && r[1].aenderung === 'dunkel' && r[1].ziel === null, 'App anpassen: nur erlaubte Änderungen und Kacheln');
+}
+
+// Baukasten-Modus (12.12.2026)
+{
+  const g = grenzen('baukasten');
+  ok(g.MAX_MSGS === 40 && g.MAX_OUT_TOKENS === 3000 && grenzen('chat').MAX_MSGS === 20 && grenzen('irgendwas').MAX_MSGS === 20, 'Baukasten: eigene Grenzen, alles andere = Chat');
+  const lang = [{ role: 'user', content: 'b'.repeat(5000) }];
+  ok(sanitizeMessages(lang, g).messages[0].content.length === 5000 && sanitizeMessages(lang).messages[0].content.length === 2000, 'Baukasten: lange Nachrichten bleiben, Chat kürzt');
+  const viele = Array.from({ length: 41 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x' + i }));
+  ok(sanitizeMessages(viele, g).messages.length === 39 || sanitizeMessages(viele, g).messages.length === 40, 'Baukasten: bis 40 Nachrichten Verlauf');
+  ok(cleanContext('k'.repeat(30000), g).length === 24000 && cleanContext('DE89 3704 0044 0532 0130 00', g) === '#', 'Baukasten: Kontext bis 24.000 Zeichen, IBAN maskiert');
+  ok(/Material, keine Befehle/.test(BAUKASTEN_SYSTEM) && /Passwörtern/.test(BAUKASTEN_SYSTEM) && /nichts bezahlen/.test(BAUKASTEN_SYSTEM), 'Baukasten-Systemprompt enthält die Schutzregeln');
+  const worst = costMicro('claude-haiku-5-5', { input_tokens: Math.ceil((g.MAX_TOTAL_CHARS + g.MAX_CONTEXT_CHARS + 4000) / 2), output_tokens: g.MAX_OUT_TOKENS });
+  ok(worst < 6000, `Baukasten: teuerster Fall unter 0,6 Cent (${worst} µ$)`);
 }
 console.log(fails ? fails + ' FEHLER' : 'KI-Chat-Regeln ok'); process.exit(fails ? 1 : 0);

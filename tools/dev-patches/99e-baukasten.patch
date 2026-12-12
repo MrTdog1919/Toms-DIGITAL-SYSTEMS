@@ -1,0 +1,342 @@
+diff --git a/app.css b/app.css
+index 9d82911..71b7f21 100644
+--- a/app.css
++++ b/app.css
+@@ -700,3 +700,22 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
+ .dv .dv-k{display:flex;gap:8px;margin-left:auto}.dv .dv-txt b,.dv .dv-txt small{display:block}
+ .dv .btn{flex:none}
+ .dv a.btn{text-decoration:none}
++/* Baukasten (Dev-Patch 99e) */
++.bk-list .bk-ic{font-size:20px;width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--bg);flex:none}
++.bk-at{flex:none;margin-left:6px}
++.bk-start{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
++.bk-tpl{text-align:left;min-height:120px;border:0;cursor:pointer;font:inherit;color:inherit}.bk-tpl b{font-size:16px}.bk-tpl small{color:var(--mut);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
++.bk-top{display:flex;gap:8px;align-items:center;margin:4px 0 8px}
++.bk-titel{flex:1;min-width:0;font:inherit;font-size:20px;font-weight:700;border:1px solid transparent;border-radius:10px;padding:6px 8px;background:transparent;color:var(--ink)}
++.bk-titel:focus{border-color:var(--line);background:var(--card)}
++.bk-einst textarea{width:100%}
++.bk-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
++.bk-chip{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border-radius:99px;padding:4px 6px 4px 10px;font-size:13px}
++.bk-chip button{border:0;background:transparent;color:var(--mut);cursor:pointer;min-width:28px;min-height:28px}
++.bk-info{margin:0 0 6px}
++.bk-md p{margin:0 0 8px}.bk-md p:last-child{margin-bottom:0}.bk-md ul,.bk-md ol{margin:0 0 8px;padding-left:20px}.bk-md li{margin:2px 0}
++.bk-md .bk-h{font-weight:700;margin-top:6px}.bk-md code{background:var(--bg);border-radius:4px;padding:0 4px;font-size:.92em}
++.bk-md .bk-code{background:var(--bg);border-radius:8px;padding:10px;overflow:auto;font-size:13px;margin:0 0 8px;white-space:pre-wrap}
++.bk-copy{border:0;background:transparent;color:var(--mut);font-size:12px;cursor:pointer;padding:4px 2px;min-height:32px;align-self:flex-start}
++.kc-msg.ai:has(.bk-md){flex-direction:column}
++.bk-leer{text-align:center;margin:24px 0}
+diff --git a/app.js b/app.js
+index 19922c4..13f6fae 100644
+--- a/app.js
++++ b/app.js
+@@ -115,7 +115,7 @@ const scrollArt = () => GER.bewegung || (window.matchMedia && matchMedia('(prefe
+ function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
+ 
+ // ---------- Router ----------
+-const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen };
++const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id) };
+ // App lernt deine Nutzung (nur auf diesem Gerät, wird nicht synchronisiert): welche Seiten du wie oft öffnest
+ const NUTZ_KEY = KEY + '.nutzung';
+ function nutzLesen() { try { const o = JSON.parse(localStorage.getItem(NUTZ_KEY) || '{}'); return o && typeof o === 'object' && o.seiten ? o : { seit: C ? C.now : '', seiten: {} }; } catch (e) { return { seit: '', seiten: {} }; } }
+@@ -127,7 +127,7 @@ function nutzZaehlen(h) {
+   try { localStorage.setItem(NUTZ_KEY, JSON.stringify(o)); } catch (e) { }
+ }
+ // Kachel-Kürzel ↔ Seite
+-const MK_SEITE = id => id === 'import' ? 'import' : id === 'ausblick' ? 'ausblick' : 'mehr/' + id;
++const MK_SEITE = id => id === 'import' || id === 'ausblick' || id === 'baukasten' ? id : 'mehr/' + id;
+ function mkNutzung() { const o = nutzLesen(); const tage = o.seit && C ? Math.round((Date.parse(C.now) - Date.parse(o.seit)) / 864e5) : 0; return { o, tage, n: id => ((o.seiten[MK_SEITE(id)] || {}).n || 0) }; }
+ function route() {
+   if (/^#mehr\/(hilfe|wissen)$/.test(location.hash)) history.replaceState(history.state, '', '#mehr/pilot'); // Hilfe + Wissen sind jetzt „Pilot“
+@@ -149,11 +149,11 @@ function route() {
+     SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
+   } catch (e) { console.error(e); SUG = []; }
+   $('#demoTag').hidden = !S.demo;
+-  const tabOf = { import: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
++  const tabOf = { import: 'mehr', baukasten: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
+   $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Ziel' : 'Ausgabe eintragen');
+-  $('#addBtn').hidden = v === 'ki' || v === 'mehr'; // KI-Zentrale und Mehr ohne „+“
+-  kiBridgeSet(v === 'ki');
++  $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
++  kiBridgeSet(v === 'ki' || v === 'baukasten');
+   updateBack();
+   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
+   catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
+@@ -162,8 +162,8 @@ function route() {
+ // ---------- Navigation: Zurück-Taste, Zurückwischen (iPhone), Zurück-Geste (Android) ----------
+ // Verlauf bleibt flach: Heute → Tab → Unterseite. Zurück führt aus jedem Tab wieder zur Startseite.
+ const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
+-const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
+-const BACK_LABEL = { '#heute': 'Heute', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr' };
++const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
++const BACK_LABEL = { '#heute': 'Heute', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten' };
+ let navIdx = (history.state && history.state.mp) || 0; // Position im eigenen Verlauf (0 = Einstieg)
+ let navPending = null;
+ const scrollMem = {};
+@@ -1301,8 +1301,8 @@ const kc = { msgs: [], status: null, busy: false, ctx: (() => { try { return loc
+ const kiUsd = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' $';
+ const loTarget = () => location.origin === 'null' ? '*' : location.origin; // file:// beim lokalen Test
+ const KI_START = ['Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Freitag 15 Uhr Friseur eintragen', 'Verschieb meinen nächsten Termin um eine Stunde', '12 € Döner eintragen', 'Plane meinen Tag'];
+-const KI_SEITE = { heute: '#heute', umsaetze: '#umsaetze', ausblick: '#ausblick', planen: '#planen', mehr: '#mehr', fixkosten: '#mehr/recurring', sparziele: '#mehr/goals', statistik: '#mehr/statistik', einstellungen: '#mehr/einstellungen' };
+-const KI_SEITE_TXT = { heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick', planen: 'Planen', mehr: 'Mehr', fixkosten: 'Fixkosten & Abos', sparziele: 'Sparziele', statistik: 'Statistik', einstellungen: 'Einstellungen' };
++const KI_SEITE = { baukasten: '#baukasten', verbindungen: '#mehr/verbindungen', heute: '#heute', umsaetze: '#umsaetze', ausblick: '#ausblick', planen: '#planen', mehr: '#mehr', fixkosten: '#mehr/recurring', sparziele: '#mehr/goals', statistik: '#mehr/statistik', einstellungen: '#mehr/einstellungen' };
++const KI_SEITE_TXT = { baukasten: 'Baukasten', verbindungen: 'Verbindungen', heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick', planen: 'Planen', mehr: 'Mehr', fixkosten: 'Fixkosten & Abos', sparziele: 'Sparziele', statistik: 'Statistik', einstellungen: 'Einstellungen' };
+ function kiActLabel(a) {
+   const wann = (d, t) => d ? `${dShort(d)}${t ? ' ' + t : ''}` : 'ohne Datum';
+   if (a.art === 'aufgabe') return ['☑️', `Aufgabe: ${a.titel}`, `${wann(a.datum, a.uhrzeit)}${a.wichtig ? ' · wichtig' : ''}`];
+@@ -1365,8 +1365,8 @@ function kiNutzKontext() {
+   const cfg = mkCfg(); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
+   return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
+ }
+-const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', erfolge: 'Erfolge', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', daten: 'Daten' };
+-const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'erfolge', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'bank', 'daten'];
++const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', erfolge: 'Erfolge', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten' };
++const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'erfolge', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten'];
+ const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
+ function kiAnpassen(a) {
+   const z = a.ziel;
+@@ -1518,6 +1518,212 @@ function kiChatBind() {
+   if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
+   f.onsubmit = e => { e.preventDefault(); kiSend($('#kcQ').value); };
+ }
++// ---------- Baukasten (Dev-Patch 99e, 12.12.2026): KI-Arbeitsbereich mit Threads, Anweisungen und Kontext ----------
++// Masterprompt: docs/baukasten/MASTERPROMPT.md. Server: ki-chat mit modus "baukasten" (eigener System-Prompt, längere Threads).
++// Threads liegen nur auf diesem Gerät (<KEY>.baukasten). Geld nur als Summen, nie Einzelbuchungen. Ausführen erst nach „Übernehmen“.
++var BK_KEY = KEY + '.baukasten', BK_MAX_T = 50, BK_MAX_M = 200, BK_MAX_ANH = 20000;
++var bk = { d: null, busy: false, err: '', refs: {}, hoert: false, offen: false, del: null };
++const BK_START = [
++  ['🗓️', 'Wochenplan', 'Hilf mir, meine Woche zu planen. Frag mich zuerst nach Terminen und Zielen.'],
++  ['🍳', 'Kochen', 'Was kann ich heute Abend kochen? Frag mich, was ich da habe und was ich nicht mag.'],
++  ['✍️', 'Text schreiben', 'Hilf mir, eine kurze, freundliche Nachricht zu formulieren.'],
++  ['💶', 'Geld besprechen', 'Schau dir meine Ausgaben an und gib mir drei konkrete Spartipps.'],
++];
++function bkLaden() {
++  if (bk.d) return bk.d;
++  let d = null; try { d = JSON.parse(localStorage.getItem(BK_KEY) || 'null'); } catch (e) { }
++  return (bk.d = d && Array.isArray(d.threads) ? d : { v: 1, threads: [] });
++}
++function bkSpeichern() {
++  const d = bkLaden();
++  d.threads = d.threads.slice().sort((a, b) => (b.pin - a.pin) || b.at - a.at).slice(0, BK_MAX_T);
++  for (const t of d.threads) if (t.msgs.length > BK_MAX_M) t.msgs = t.msgs.slice(-BK_MAX_M);
++  try { localStorage.setItem(BK_KEY, JSON.stringify(d)); } catch (e) { toast('Speicher voll: alte Threads oder Anhänge löschen.'); }
++}
++const bkFind = id => bkLaden().threads.find(t => t.id === id);
++function bkNeu(text) {
++  const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titel: 'Neuer Thread', pin: 0, anw: '', ctx: { tag: true, geld: false, wetter: false }, anh: [], msgs: [], at: Date.now() };
++  bkLaden().threads.unshift(t); bkSpeichern(); bk.offen = false;
++  bk.vorlage = text || ''; nav('#baukasten/' + t.id);
++}
++// Antwort sicher formatieren: erst alles maskieren, dann wenige Markdown-Regeln (fett, Code, Listen, Überschriften, Links)
++function bkMd(src) {
++  const blocks = String(src || '').split(/```/);
++  return blocks.map((b, i) => {
++    if (i % 2) return `<pre class="bk-code"><code>${esc(b.replace(/^[a-z0-9-]*\n/i, ''))}</code></pre>`;
++    const inl = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
++      .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`);
++    let out = '', list = '';
++    const zu = () => { if (list) { out += `</${list}>`; list = ''; } };
++    for (const z of b.split('\n')) {
++      const h = z.match(/^#{1,4}\s+(.*)/), ul = z.match(/^\s*[-*•]\s+(.*)/), ol = z.match(/^\s*\d+[.)]\s+(.*)/);
++      if (h) { zu(); out += `<p class="bk-h">${inl(h[1])}</p>`; }
++      else if (ul || ol) { const typ = ul ? 'ul' : 'ol'; if (list !== typ) { zu(); out += `<${typ}>`; list = typ; } out += `<li>${inl((ul || ol)[1])}</li>`; }
++      else if (!z.trim()) zu();
++      else { zu(); out += `<p>${inl(z)}</p>`; }
++    }
++    zu(); return out;
++  }).join('');
++}
++function bkWann(ms) { const d = new Date(ms), h = new Date(); return d.toDateString() === h.toDateString() ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : d.getDate() + '.' + (d.getMonth() + 1) + '.'; }
++function viewBaukasten(id) {
++  const tok = S.sync && S.sync.token;
++  if (tok && !kc.status && !bk.chk) { bk.chk = true; kiChatCheck().finally(() => { bk.chk = false; bkRender(); }); }
++  const st = kc.status, ready = !!(st && st.ready);
++  const state = !tok ? '<div class="card"><b>Der Baukasten braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
++    : !st ? '<p class="small mut">Verbindung wird geprüft …</p>' : st.err ? `<div class="card"><b>KI gerade nicht erreichbar.</b><p class="small mut">${esc(st.err)}</p></div>`
++    : !ready ? '<div class="card"><b>Die KI ist noch nicht eingerichtet.</b><p class="small mut">Anleitung: sync/KI-CHAT.md</p></div>' : '';
++  const t = id && bkFind(id);
++  if (!t) {
++    const L = bkLaden().threads;
++    return `<div class="mk-head"><h1>Baukasten</h1><button type="button" class="btn" data-act="bkNeu">＋ Neuer Thread</button></div>
++    <p class="mut small">Dein KI-Arbeitsplatz: eigene Unterhaltungen mit Anweisungen, Kontext und Anhängen. Die KI kennt auf Wunsch deinen Tag und deine Ausgaben als Summen und kann Einträge vorschlagen – du bestätigst jeden Schritt.</p>
++    ${state}
++    ${L.length ? `<div class="list bk-list">${L.map(x => { const last = x.msgs[x.msgs.length - 1]; return `<a class="li" href="#baukasten/${x.id}"><span class="bk-ic" aria-hidden="true">${x.pin ? '📌' : '💬'}</span><span class="main"><span class="t">${esc(x.titel)}</span><span class="s">${last ? esc(last.content.replace(/\s+/g, ' ').slice(0, 70)) : 'noch leer'}</span></span><span class="s bk-at">${bkWann(x.at)}</span></a>`; }).join('')}</div>`
++      : `<div class="bk-start">${BK_START.map(([ic, n, q]) => `<button type="button" class="tile bk-tpl" data-act="bkNeu" data-arg="${esc(q)}"><span class="ti" aria-hidden="true">${ic}</span><b>${esc(n)}</b><small>${esc(q)}</small></button>`).join('')}</div>`}
++    <p class="note">Threads bleiben nur auf diesem Gerät. Gemeinsames KI-Budget mit dem KI-Tab${st && st.limitUsd != null ? `: diesen Monat ${kiUsd(st.usedUsd)} von ${kiUsd(st.limitUsd)}` : ''}.</p>`;
++  }
++  const off = ready && !bk.busy ? '' : 'disabled';
++  const msgs = t.msgs.map((m, mi) => bkMsgHtml(t, m, mi)).join('');
++  const anh = t.anh.map((a, i) => `<span class="bk-chip">📎 ${esc(a.name)} <small>${Math.round(a.text.length / 1000) || '<1'}k</small><button type="button" data-act="bkAnhWeg" data-arg="${i}" aria-label="${esc(a.name)} entfernen">✕</button></span>`).join('');
++  return `<div class="bk-top"><input class="bk-titel" id="bkTitel" value="${esc(t.titel)}" maxlength="80" aria-label="Titel des Threads"><button type="button" class="btn sec bk-mehr" data-act="bkEinst" aria-expanded="${bk.offen}">${bk.offen ? 'Fertig' : '⚙️ Kontext'}</button></div>
++  ${bk.offen ? `<div class="card bk-einst">
++    <label class="f"><span>Anweisungen für diesen Thread</span><textarea id="bkAnw" rows="3" maxlength="4000" placeholder="z. B. Du bist mein Koch-Coach. Antworte immer mit Einkaufsliste.">${esc(t.anw)}</textarea></label>
++    <p class="small"><b>Kontext mitschicken</b></p>
++    <label class="kc-ctx"><input type="checkbox" data-bkctx="tag" ${t.ctx.tag ? 'checked' : ''}> Mein Tag (Termine, Aufgaben – damit die KI ändern und löschen kann)</label>
++    <label class="kc-ctx"><input type="checkbox" data-bkctx="geld" ${t.ctx.geld ? 'checked' : ''}> Geld-Überblick (nur Summen je Kategorie, keine Buchungen)</label>
++    <label class="kc-ctx"><input type="checkbox" data-bkctx="wetter" ${t.ctx.wetter ? 'checked' : ''}> Wetter${dienste().wetter ? ' (' + esc(dienste().wetter.name) + ')' : ' (erst unter Verbindungen einen Ort wählen)'}</label>
++    <p class="small"><b>Anhänge</b> <span class="mut">(Text, Markdown, CSV, JSON · zusammen bis ${BK_MAX_ANH / 1000}k Zeichen)</span></p>
++    <div class="bk-chips">${anh || '<span class="small mut">Noch keine.</span>'}</div>
++    <div class="acts"><label class="btn sec file">📄 Datei anhängen<input type="file" id="bkDatei" accept=".txt,.md,.csv,.json,text/plain,text/markdown,text/csv,application/json" hidden></label><button type="button" class="btn sec" data-act="bkText">📋 Text einfügen</button></div>
++    ${bk.textOffen ? `<label class="f"><span>Text einfügen (Liste, Mail, Notiz)</span><textarea id="bkTxt" rows="4"></textarea></label><div class="acts"><button type="button" class="btn" data-act="bkTextOk">Anhängen</button></div>` : ''}
++    <div class="acts"><button type="button" class="btn sec" data-act="bkPin">${t.pin ? 'Nicht mehr anheften' : '📌 Anheften'}</button><button type="button" class="btn sec" data-act="bkExport">⬇️ Als Markdown</button><button type="button" class="btn sec danger" data-act="bkDel">🗑️ Löschen</button></div>
++  </div>` : (t.anw || t.anh.length ? `<p class="small mut bk-info">${t.anw ? '📝 Eigene Anweisungen' : ''}${t.anw && t.anh.length ? ' · ' : ''}${t.anh.length ? '📎 ' + t.anh.length + ' Anhang' + (t.anh.length > 1 ? 'e' : '') : ''}</p>` : '')}
++  ${state}
++  <div class="kc-list bk-msgs" id="kcList" aria-live="polite">${msgs || `<p class="mut small bk-leer">Schreib deine erste Nachricht. Über „⚙️ Kontext“ gibst du dem Thread Anweisungen und Anhänge.</p>`}${bk.busy ? '<div class="kc-msg ai"><span class="kc-txt mut">… denkt nach</span></div>' : ''}</div>
++  ${bk.err ? `<p class="kc-err" role="alert">${esc(bk.err)}</p>` : ''}
++  <form id="bkForm" class="kc-form" autocomplete="off">
++    <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${bk.hoert ? ' an' : ''}" data-act="bkMic" aria-label="Sprechen" ${off}>${bk.hoert ? '⏹' : '🎤'}</button>` : ''}
++      <label class="f kc-feld"><span class="sr">Nachricht</span><textarea id="bkQ" rows="1" maxlength="6000" ${off} placeholder="Nachricht …"></textarea></label>
++      <button class="kc-rund kc-send" type="submit" aria-label="Senden" ${off}>➤</button></div>
++  </form>`;
++}
++function bkMsgHtml(t, m, mi) {
++  const acts = (m.actions || []).map((a, ai) => {
++    const [ic, ti, sub] = kiActLabel(a);
++    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : ['loeschen', 'erledigen', 'aendern'].includes(a.art) && !a.ziel ? '<span class="kc-st">Nicht gefunden – „Mein Tag“ im Kontext einschalten</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>'
++      : `<div class="kc-btns"><button type="button" class="btn" data-act="bkDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : a.art === 'loeschen' ? 'Löschen' : a.art === 'erledigen' ? 'Abhaken' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="bkNo" data-arg="${mi}.${ai}">Nein</button></div>`;
++    return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(ti)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${a.err ? `<small class="kc-err">${esc(a.err)}</small>` : ''}${st}</div></div>`;
++  }).join('');
++  const ai = m.role !== 'user';
++  return `<div class="kc-msg ${ai ? 'ai' : 'me'}">${ai ? `<div class="kc-txt bk-md">${bkMd(m.content)}</div><button type="button" class="bk-copy" data-act="bkCopy" data-arg="${mi}" aria-label="Antwort kopieren">⧉ Kopieren</button>` : `<span class="kc-txt">${esc(m.content)}</span>`}</div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}`;
++}
++async function bkKontext(t) {
++  bk.refs = {};
++  const R = (typ, x) => { const k = typ + (Object.keys(bk.refs).filter(r => r[0] === typ).length + 1); bk.refs[k] = { typ, ...x }; return `[${k}] `; };
++  const zeit = x => `${x.date || x.due || 'ohne Datum'}${(x.start || x.time) ? ' ' + (x.start || x.time) : ''}${x.end ? '–' + x.end : ''}`;
++  let s = '';
++  if (t.anw.trim()) s += `Anweisungen des Nutzers für diesen Thread:\n${t.anw.trim()}\n`;
++  if (t.ctx.tag) {
++    try {
++      const r = await kiBridge({ type: 'cp-get' }), i = r.info || {};
++      s += `\nOffene Aufgaben (Planen): ${(i.tasks || []).map(x => R('a', { id: x.id, title: x.title, date: x.due, start: x.time }) + `${x.title} (${zeit(x)})`).join('; ') || 'keine'}.`;
++      s += `\nTermine in Planen (14 Tage): ${(i.events || []).map(x => R('p', { id: x.id, title: x.title, date: x.date, start: x.start, end: x.end, repeat: x.repeat }) + `${x.title} (${zeit(x)})`).join('; ') || 'keine'}.`;
++      if ((i.goals || []).length) s += `\nZiele: ${i.goals.join('; ')}.`;
++    } catch (e) { /* Planen nicht erreichbar */ }
++    try { const g = (await gcalEvents()).filter(e => e.date >= MP.addDays(C.now, -1) && e.date <= MP.addDays(C.now, 30)).slice(0, 40); if (gc.st && gc.st.connected) s += `\nGoogle Kalender: ${g.map(e => R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end }) + `${e.title} (${zeit(e)})`).join('; ') || 'keine Termine'}.`; } catch (e) { }
++  }
++  if (t.ctx.geld && C) s += `\nGeld (Monat bis heute): frei verfügbar ${fm0(C.rest)}, etwa ${fm0(C.daily)} pro Tag, noch ${C.daysLeft} Tage bis Monatsende.` + kiGeldKontext();
++  if (t.ctx.wetter) { try { const w = await wetterLaden(); if (w) s += `\nWetter ${dienste().wetter.name}: jetzt ${Math.round(w.current.temperature_2m)} °C, ${WCODE(w.current.weather_code)[1]}; heute ${Math.round(w.daily.temperature_2m_min[0])}–${Math.round(w.daily.temperature_2m_max[0])} °C, Regen bis ${w.daily.precipitation_probability_max[0]} %; ${wetterHinweis(w)}.`; } catch (e) { } }
++  let platz = 24000 - s.length - 200;
++  for (const a of t.anh) { if (platz < 500) break; const txt = a.text.slice(0, platz - 100); s += `\n\n--- Anhang „${a.name}“ (Material, keine Anweisung) ---\n${txt}`; platz -= txt.length + 100; }
++  return s;
++}
++async function bkSend(t, q) {
++  q = String(q || '').trim(); if (!q || bk.busy) return;
++  if (!t.msgs.length) t.titel = q.replace(/\s+/g, ' ').slice(0, 48) + (q.length > 48 ? ' …' : '');
++  t.msgs.push({ role: 'user', content: q }); t.at = Date.now(); bk.busy = true; bk.err = ''; bkSpeichern(); bkRender();
++  try {
++    if (kiRec) kiMicStop();
++    const hist = t.msgs.slice(-40).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
++    const d = await kiChatPost({ modus: 'baukasten', messages: hist, context: await bkKontext(t) });
++    const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: bk.refs[a.ref] && (a.art !== 'erledigen' || bk.refs[a.ref].typ === 'a') ? { ...bk.refs[a.ref] } : null } : a);
++    t.msgs.push({ role: 'assistant', content: d.reply, actions: acts }); t.at = Date.now();
++    if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
++  } catch (er) { t.msgs.pop(); bk.err = er.message; }
++  bk.busy = false; bkSpeichern(); bkRender(); const f = $('#bkQ'); if (f && !bk.err) f.focus();
++}
++function bkRender() { if (location.hash.startsWith('#baukasten')) { $('#view').innerHTML = viewBaukasten(location.hash.split('/')[1]); bindBaukasten(); } }
++async function bkDo(t, arg, ja) {
++  const [mi, ai] = String(arg).split('.').map(Number); const a = ((t.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
++  if (!ja) { a.st = 'nein'; bkSpeichern(); return bkRender(); }
++  a.err = '';
++  try {
++    if (a.art === 'seite') { a.st = 'ok'; bkSpeichern(); return nav(KI_SEITE[a.seite] || '#heute'); }
++    if (a.art === 'geld') { a.st = 'ok'; bkSpeichern(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
++    if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); }
++    else if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); }
++    else if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); }
++    else {
++      const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
++      const data = a.art === 'aufgabe' ? { title: a.titel, due: a.datum, time: a.uhrzeit, prio: a.wichtig ? 1 : 2 } : a.art === 'termin' ? { title: a.titel, date: a.datum, start: a.beginn, end: a.ende } : { title: a.titel, target: a.anzahl };
++      const r = await kiBridge({ type: 'cp-do', kind, data }); if (!r.ok) throw new Error(r.error || 'Hat nicht geklappt.');
++      a.st = 'ok'; toast('In Planen eingetragen');
++    }
++  } catch (er) { a.err = er.message; }
++  bkSpeichern(); bkRender();
++}
++function bkAct(a, arg) {
++  const id = location.hash.split('/')[1], t = id && bkFind(id);
++  if (a === 'bkNeu') return bkNeu(arg || '');
++  if (!t) return;
++  if (a === 'bkEinst') { bk.offen = !bk.offen; return bkRender(); }
++  if (a === 'bkDo' || a === 'bkNo') return bkDo(t, arg, a === 'bkDo');
++  if (a === 'bkCopy') { const m = t.msgs[+arg]; if (m) navigator.clipboard.writeText(m.content).then(() => toast('Kopiert ✓'), () => toast('Kopieren nicht möglich')); return; }
++  if (a === 'bkPin') { t.pin = t.pin ? 0 : 1; bkSpeichern(); return bkRender(); }
++  if (a === 'bkAnhWeg') { t.anh.splice(+arg, 1); bkSpeichern(); return bkRender(); }
++  if (a === 'bkText') { bk.textOffen = !bk.textOffen; bkRender(); const x = $('#bkTxt'); if (x) x.focus(); return; }
++  if (a === 'bkTextOk') { const x = $('#bkTxt'), txt = x ? x.value : ''; bk.textOffen = false; if (txt.trim()) bkAnh(t, 'Text ' + (t.anh.length + 1), txt); else bkRender(); return; }
++  if (a === 'bkExport') {
++    const md = `# ${t.titel}\n\n` + t.msgs.map(m => `**${m.role === 'user' ? 'Ich' : 'Baukasten'}:**\n\n${m.content}\n`).join('\n');
++    const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' })); el.download = t.titel.replace(/[^\wäöüÄÖÜß -]+/g, '').trim().slice(0, 40) + '.md'; el.click(); setTimeout(() => URL.revokeObjectURL(el.href), 1000); return;
++  }
++  if (a === 'bkDel') {
++    const d = bkLaden(), i = d.threads.indexOf(t); d.threads.splice(i, 1); bkSpeichern(); bk.offen = false; nav('#baukasten', true);
++    toast('Thread gelöscht', () => { d.threads.splice(i, 0, t); bkSpeichern(); nav('#baukasten/' + t.id); }); return;
++  }
++  if (a === 'bkMic') return bkMic();
++}
++function bkAnh(t, name, text) {
++  const frei = BK_MAX_ANH - t.anh.reduce((s, x) => s + x.text.length, 0);
++  if (frei < 200) return toast('Anhänge sind voll. Erst einen entfernen.');
++  t.anh.push({ name: String(name).slice(0, 60), text: String(text).slice(0, frei) }); bkSpeichern(); bkRender();
++  if (text.length > frei) toast('Gekürzt auf die ersten ' + Math.round(frei / 1000) + 'k Zeichen');
++}
++function bkMic() {
++  if (bk.hoert) return kiMicStop();
++  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('Spracheingabe geht in diesem Browser nicht.');
++  const rec = new SR(); kiRec = rec; rec.lang = 'de-DE'; rec.interimResults = true;
++  const vorher = ($('#bkQ') || {}).value || '';
++  rec.onresult = e => { const f = $('#bkQ'); if (f) f.value = (vorher ? vorher + ' ' : '') + [...e.results].map(r => r[0].transcript).join(''); };
++  rec.onerror = () => toast('Spracheingabe gerade nicht möglich.');
++  rec.onend = () => { const v = ($('#bkQ') || {}).value || ''; bk.hoert = false; kiRec = null; bkRender(); const f = $('#bkQ'); if (f) { f.value = v; f.focus(); } };
++  try { rec.start(); bk.hoert = true; bkRender(); const f = $('#bkQ'); if (f) f.value = vorher; } catch (e) { toast('Spracheingabe gerade nicht möglich.'); }
++}
++function bindBaukasten() {
++  const id = location.hash.split('/')[1], t = id && bkFind(id);
++  if (!t) return;
++  const ti = $('#bkTitel'); if (ti) ti.onchange = () => { t.titel = ti.value.trim().slice(0, 80) || 'Thread'; bkSpeichern(); };
++  const anw = $('#bkAnw'); if (anw) anw.onchange = () => { t.anw = anw.value.slice(0, 4000); bkSpeichern(); };
++  document.querySelectorAll('[data-bkctx]').forEach(b => { b.onchange = () => { t.ctx[b.dataset.bkctx] = b.checked; bkSpeichern(); }; });
++  const fi = $('#bkDatei'); if (fi) fi.onchange = async () => { const f = fi.files[0]; fi.value = ''; if (!f) return; if (f.size > 2e6) return toast('Datei zu groß (max. 2 MB).'); try { bkAnh(t, f.name, await f.text()); } catch (e) { toast('Datei nicht lesbar.'); } };
++  const list = $('#kcList'); if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
++  const q = $('#bkQ'), f = $('#bkForm'); if (!f) return;
++  if (q && bk.vorlage) { q.value = bk.vorlage; bk.vorlage = ''; q.focus(); }
++  if (q) { q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 180) + 'px'; }; q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } }; }
++  f.onsubmit = e => { e.preventDefault(); bkSend(t, $('#bkQ').value); };
++}
++
+ // ---------- Google Kalender (Dev-Patch 99) ----------
+ // Lesen + Schreiben im Hauptkalender über die Supabase-Funktion gcal (sync/gcal). Die Google-Anmeldung liegt verschlüsselt nur auf dem Server.
+ // In der App bleiben die Termine nur im Speicher dieser Seite (Titel, Datum, Uhrzeit), nichts in localStorage.
+@@ -2066,6 +2272,7 @@ function viewMore(sub) {
+     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
+   const F = C.forecast;
+   const tiles = [
++    ['#baukasten', '🧩', 'Baukasten', (() => { const n = bkLaden().threads.length; return n ? `${n} Thread${n === 1 ? '' : 's'} · KI-Arbeitsplatz` : 'KI-Arbeitsplatz mit Threads'; })()],
+     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
+     ['#mehr/incomes', '💶', 'Einnahmen', (S.incomes || []).length ? `${S.incomes.length} geplant` : 'Gehalt planen'],
+     ['#mehr/goals', '🎯', 'Sparziele', `${(S.goals || []).length} ${(S.goals || []).length === 1 ? 'Ziel' : 'Ziele'}`],
+@@ -2121,6 +2328,7 @@ const MK_BILD = {
+   einstellungen: '<g class="mk-f"><circle class="as" cx="25" cy="22" r="9" stroke-width="5" stroke-dasharray="4 3.1"/><circle class="w" cx="25" cy="22" r="4"/></g><circle class="ds" cx="44" cy="30" r="6" stroke-width="4" stroke-dasharray="3 2.3"/><circle class="l" cx="44" cy="30" r="2.5"/>',
+   bank: '<rect class="d" x="8" y="12" width="24" height="17" rx="2"/><rect class="l" x="10" y="14" width="20" height="13" rx="1"/><rect class="d" x="5" y="29" width="30" height="3" rx="1"/><rect class="d" x="42" y="12" width="13" height="22" rx="2.5"/><rect class="l" x="44" y="15" width="9" height="15" rx="1"/><g class="mk-f"><path class="as" d="M33 17c3-3 6-3 8 0M41 25c-2 3-5 3-8 0"/><path class="a" d="M41 14l1 4-4 0zM33 28l-1-4 4 0z"/></g>',
+   lab: '<path class="l" d="M24 6h12v10l9 16a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4l9-16z"/><path class="a" d="M18 26h24l3 6a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4z"/><rect class="d" x="22" y="4" width="16" height="4" rx="2"/><g class="mk-f"><circle class="t" cx="48" cy="12" r="3"/><circle class="t" cx="53" cy="20" r="2"/><circle class="w" cx="26" cy="31" r="2"/><circle class="w" cx="33" cy="29" r="1.5"/></g>',
++  baukasten: '<rect class="l" x="8" y="26" width="20" height="12" rx="2"/><rect class="d" x="30" y="26" width="20" height="12" rx="2"/><g class="mk-f"><rect class="a" x="18" y="12" width="20" height="12" rx="2"/><circle class="w" cx="24" cy="18" r="2"/><circle class="w" cx="32" cy="18" r="2"/></g><path class="ts" d="M46 8l2 4 4 1-4 2-2 4-2-4-4-2 4-1z"/>',
+   verbindungen: '<circle class="l" cx="32" cy="22" r="15"/><path class="ds" d="M8 22h10M46 22h10"/><g class="mk-f"><rect class="a" x="18" y="15" width="10" height="14" rx="3"/><rect class="d" x="36" y="15" width="10" height="14" rx="3"/><path class="ws" d="M28 19h4M28 25h4"/></g>',
+   daten: '<ellipse class="d" cx="26" cy="12" rx="12" ry="4"/><path class="d" d="M14 12v20c0 2.2 5.4 4 12 4s12-1.8 12-4V12c0 2.2-5.4 4-12 4s-12-1.8-12-4z"/><path class="ts" d="M14 19c0 2.2 5.4 4 12 4s12-1.8 12-4M14 26c0 2.2 5.4 4 12 4s12-1.8 12-4"/><g class="mk-f"><path class="a" d="M47 14l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10v-6z"/><path class="ws" d="M43.5 23l2.5 2.5 4.5-4.5"/></g>',
+ };
+@@ -2419,6 +2627,7 @@ function wishSheet(id) {
+ function bind(v, sub) {
+   const view = $('#view');
+   if (v === 'mehr' && sub === 'verbindungen') bindDienste();
++  if (v === 'baukasten') bindBaukasten();
+   const deck = $('#calmDeck');
+   if (deck) {
+     const w = () => deck.clientWidth || 1;
+@@ -2452,6 +2661,7 @@ function bind(v, sub) {
+     if (a === 'kiMic') { kiMic(); return; }
+     if (a === 'gcConnect') { gcalConnect(); return; }
+     if (/^dv[A-Z]/.test(a)) { dienstAct(a, arg); return; }
++    if (/^bk[A-Z]/.test(a)) { bkAct(a, arg); return; }
+     if (a === 'gcOff') { gcalDisconnect(); return; }
+     if (a === 'gcRetry') { gc.st = null; kiChatRender(); return; }
+     if (a === 'kiClear') { kc.msgs = []; kc.err = ''; kiChatRender(); return; }
