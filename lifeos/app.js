@@ -45,6 +45,12 @@
           const item = k === 'task' ? LP.addTask(state, { title: x.title, due: x.due || null, time: x.time || null, prio: x.prio || 2 })
             : k === 'event' ? LP.addEvent(state, { title: x.title, date: x.date, start: x.start || null, end: x.end || null })
             : k === 'goal' ? LP.addGoal(state, { title: x.title, target: x.target || null })
+            // Ändern, Löschen, Abhaken vorhandener Einträge (id aus cp-get), nur nach Bestätigung in CentPilot
+            : k === 'task-done' ? (LP.completeTask(state, x.id) || true)
+            : k === 'task-del' ? LP.deleteTask(state, x.id)
+            : k === 'task-upd' ? LP.updateTask(state, x.id, x.patch || {})
+            : k === 'event-del' ? LP.deleteEvent(state, x.id)
+            : k === 'event-upd' ? LP.updateEvent(state, x.id, x.patch || {})
             : null;
           if (!item) throw new Error('Unbekannte Aktion');
           animate = true; save(); render();
@@ -466,9 +472,10 @@
 
   function bridgeInfo() {
     const d0 = LP.localToday(), d1 = LP.addDays(d0, 1);
-    const open = state.tasks.filter(t => !t.done && (!t.due || t.due <= d1)).slice(0, 15).map(t => ({ title: t.title, due: t.due, time: t.time }));
-    const ev = [d0, d1].flatMap(day => LP.eventsOn(state, day).map(x => ({ title: x.title, date: day, start: x.start || null })));
-    return { today: d0, tasks: open, events: ev.slice(0, 15), goals: state.goals.slice(0, 10).map(g => g.title) };
+    // Mit id, damit die KI gezielt ändern/löschen/abhaken kann (Kürzel vergibt CentPilot). Aufgaben: offen; Termine: 14 Tage.
+    const open = state.tasks.filter(t => !t.done).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')).slice(0, 25).map(t => ({ id: t.id, title: t.title, due: t.due, time: t.time }));
+    const ev = Array.from({ length: 14 }, (_, i) => LP.addDays(d0, i)).flatMap(day => LP.eventsOn(state, day).map(x => ({ id: x.id, title: x.title, date: day, start: x.start || null, end: x.end || null, repeat: x.repeat && x.repeat !== 'none' })));
+    return { today: d0, tomorrow: d1, tasks: open, events: ev.slice(0, 25), goals: state.goals.slice(0, 10).map(g => g.title) };
   }
 
   function loadDemo() {

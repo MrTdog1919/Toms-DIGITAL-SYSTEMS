@@ -1,5 +1,5 @@
 // Life OS Service Worker: App läuft offline. Version erhöhen, wenn sich Dateien ändern.
-const V = 'lifeos-v0.10.0';
+const V = 'lifeos-v0.11.0';
 const FILES = ['./', 'index.html', 'app.css', 'core.js', 'import.js', 'quick.js', 'features.js', 'app.js', 'manifest.webmanifest', 'icons/logo.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

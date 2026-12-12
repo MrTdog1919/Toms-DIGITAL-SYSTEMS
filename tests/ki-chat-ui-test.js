@@ -47,6 +47,8 @@ const seed = k => {
   ok(await p.isDisabled('#kcForm button[type=submit]'), 'Ohne Schlüssel: Senden gesperrt');
   ready = true; await p.reload(); await p.waitForTimeout(800); // wie nach dem Einrichten: Seite neu, Zustand neu geprüft
   ok((await p.textContent('#kiState')).includes('von 1,10 $'), 'Eingerichtet: Budget-Zeile sichtbar');
+  ok(await p.isChecked('#kcCtx'), 'Überblick ist standardmäßig an (für Ändern/Löschen)');
+  await p.uncheck('#kcCtx');
   await p.fill('#kcQ', 'Wie komme ich bis Monatsende hin? Meine IBAN ist DE89 3704 0044 0532 0130 00');
   await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(600);
   ok(await p.isVisible('.kc-msg.ai:has-text("Antwort 1")'), 'Antwort erscheint im Chat');

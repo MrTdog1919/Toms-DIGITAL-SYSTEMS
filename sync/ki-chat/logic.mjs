@@ -15,7 +15,7 @@ export const MAX_OUT_TOKENS = 1500, EFFORT = "low";
 export const maxCostMicro = model => costMicro(model, { input_tokens: Math.ceil((MAX_TOTAL_CHARS + MAX_CONTEXT_CHARS + 2000) / 2), output_tokens: MAX_OUT_TOKENS });
 
 /** @typedef {{ role: "user" | "assistant"; content: string }} Msg */
-export const MAX_MSGS = 20, MAX_MSG_CHARS = 2000, MAX_TOTAL_CHARS = 12000, MAX_CONTEXT_CHARS = 2000;
+export const MAX_MSGS = 20, MAX_MSG_CHARS = 2000, MAX_TOTAL_CHARS = 12000, MAX_CONTEXT_CHARS = 6000;
 
 /** Kosten in Mikro-Dollar, immer aufgerundet. Unbekanntes Modell → Fehler (lieber nichts senden als falsch zählen). */
 /** @param {string} model @param {{ input_tokens: number; output_tokens: number }} usage @returns {number} */
@@ -64,6 +64,8 @@ const tool = (name, description, props, required) => ({
   input_schema: { type: "object", additionalProperties: false, properties: props, required },
 });
 export const SEITEN = ["heute", "umsaetze", "ausblick", "planen", "mehr", "fixkosten", "sparziele", "statistik", "einstellungen"];
+export const ANPASSUNGEN = ["kachel_ausblenden", "kachel_einblenden", "kachel_nach_vorne", "startseite", "ruhig_an", "ruhig_aus", "dunkel", "hell", "schrift_gross", "schrift_normal", "wenig_bewegung"];
+export const KACHELN = ["recurring", "incomes", "goals", "debts", "statistik", "erfolge", "import", "ausblick", "pilot", "categories", "rules", "tarif", "einstellungen", "bank", "lab", "daten"];
 export const TOOLS = [
   tool("aufgabe_anlegen", "Schlägt eine neue Aufgabe (To-do) im Bereich Planen vor. Für Termine, Treffen und Verabredungen mit Uhrzeit termin_anlegen nutzen. Datum als JJJJ-MM-TT, Uhrzeit als HH:MM, sonst null.",
     { titel: { type: "string" }, datum: S("string"), uhrzeit: S("string"), wichtig: { type: "boolean" } }, ["titel", "datum", "uhrzeit", "wichtig"]),
@@ -74,7 +76,16 @@ export const TOOLS = [
   tool("ausgabe_eintragen", "Schlägt vor, eine Ausgabe oder Einnahme einzutragen. betrag in Euro, positiv; einnahme=true für Geldeingang. Der Nutzer prüft den Eintrag vor dem Speichern.",
     { betrag: { type: "number" }, wofuer: { type: "string" }, einnahme: { type: "boolean" } }, ["betrag", "wofuer", "einnahme"]),
   tool("seite_oeffnen", "Schlägt vor, eine Seite der App zu öffnen.", { seite: { type: "string", enum: SEITEN } }, ["seite"]),
+  tool("eintrag_aendern", "Schlägt vor, einen vorhandenen Termin oder eine Aufgabe zu ändern oder zu verschieben. ref = Kürzel aus dem Kontext, z. B. g3 (Google), p2 (Planen-Termin), a1 (Aufgabe). Nur geänderte Felder setzen, sonst null. Datum JJJJ-MM-TT, Zeiten HH:MM.",
+    { ref: { type: "string" }, titel: S("string"), datum: S("string"), beginn: S("string"), ende: S("string") }, ["ref", "titel", "datum", "beginn", "ende"]),
+  tool("eintrag_loeschen", "Schlägt vor, einen vorhandenen Termin oder eine Aufgabe zu löschen. ref = Kürzel aus dem Kontext (g…, p…, a…). Der Nutzer bestätigt das Löschen selbst.",
+    { ref: { type: "string" } }, ["ref"]),
+  tool("aufgabe_erledigen", "Schlägt vor, eine vorhandene Aufgabe als erledigt abzuhaken. ref = Kürzel aus dem Kontext (a…).",
+    { ref: { type: "string" } }, ["ref"]),
+  tool("app_anpassen", "Schlägt vor, die App für den Nutzer anzupassen, z. B. wenn er sagt, was er nicht braucht oder anders haben will, oder wenn die Nutzung im Kontext zeigt, dass etwas nie gebraucht wird. kachel_* = Kachel auf „Mehr“ (ziel = Kachel-Kürzel aus dem Kontext), startseite = Start-Tab (ziel = heute|umsaetze|ausblick), sonst ziel = null.",
+    { aenderung: { type: "string", enum: ANPASSUNGEN }, ziel: S("string") }, ["aenderung", "ziel"]),
 ];
+const ref = v => typeof v === "string" && /^[agp]\d{1,3}$/.test(v.trim()) ? v.trim() : null;
 const iso = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + "T00:00:00Z")) ? v : null;
 const hm = v => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null;
 const txt = (v, n = 120) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "";
@@ -89,6 +100,14 @@ export function sanitizeActions(calls) {
     else if (c.name === "ziel_anlegen" && txt(i.titel)) out.push({ art: "ziel", titel: txt(i.titel), anzahl: Number.isInteger(i.anzahl) && i.anzahl > 0 && i.anzahl <= 1000 ? i.anzahl : null });
     else if (c.name === "ausgabe_eintragen" && txt(i.wofuer, 80) && typeof i.betrag === "number" && i.betrag > 0 && i.betrag < 100000) out.push({ art: "geld", betrag: Math.round(i.betrag * 100) / 100, wofuer: txt(i.wofuer, 80), einnahme: i.einnahme === true });
     else if (c.name === "seite_oeffnen" && SEITEN.includes(i.seite)) out.push({ art: "seite", seite: i.seite });
+    else if (c.name === "eintrag_aendern" && ref(i.ref) && (txt(i.titel) || iso(i.datum) || hm(i.beginn) || hm(i.ende))) out.push({ art: "aendern", ref: ref(i.ref), titel: txt(i.titel) || null, datum: iso(i.datum), beginn: hm(i.beginn), ende: hm(i.ende) });
+    else if (c.name === "app_anpassen" && ANPASSUNGEN.includes(i.aenderung)) {
+      const z = typeof i.ziel === "string" ? i.ziel.trim() : null;
+      if (i.aenderung.startsWith("kachel_") ? KACHELN.includes(z) : i.aenderung === "startseite" ? ["heute", "umsaetze", "ausblick"].includes(z) : true)
+        out.push({ art: "anpassen", aenderung: i.aenderung, ziel: i.aenderung.startsWith("kachel_") || i.aenderung === "startseite" ? z : null });
+    }
+    else if (c.name === "eintrag_loeschen" && ref(i.ref)) out.push({ art: "loeschen", ref: ref(i.ref) });
+    else if (c.name === "aufgabe_erledigen" && ref(i.ref) && ref(i.ref)[0] === "a") out.push({ art: "erledigen", ref: ref(i.ref) });
   }
   return out;
 }
