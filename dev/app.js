@@ -360,7 +360,7 @@ function viewToday() {
   </section>
   <p class="say">${say}</p>`;
   return `${ui.homeEdit ? '' : searchBar()}
-  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig-Modus: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig-Modus: aus</button>'}</div>
+  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
   ${ui.homeEdit ? '' : viewChoice()}
   ${wiederDa()}
   ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length })}
@@ -415,7 +415,7 @@ function tagHtml(size) {
   const uhr = !naechster ? '' : naechster.von <= jetzt ? `<div class="tg-uhr jetzt">● Läuft gerade: ${esc(naechster.t)}</div>` : bis <= 180 ? `<div class="tg-uhr">⏳ ${bis < 60 ? `In ${bis} Min` : `In ${Math.floor(bis / 60)} Std${bis % 60 ? ' ' + (bis % 60) + ' Min' : ''}`}: ${esc(naechster.t)}</div>` : '';
   const leer = !T.termine.length && !T.aufgaben.length;
   return `<h2>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</h2>
-  ${tagWetter()}${uhr}<div class="list tg">${leer ? '<div class="empty">Heute steht nichts an. Mit „+“ unter Planen oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
+  ${tagWetter()}${uhr}<div class="list tg">${leer ? '<div class="empty">Heute nichts geplant. Mit „+“ oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
 }
 // --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
 const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];

@@ -1,0 +1,49 @@
+diff --git a/app.css b/app.css
+index 7fa022d..d12cc51 100644
+--- a/app.css
++++ b/app.css
+@@ -779,3 +779,22 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
+ .linkbtn{background:none;border:0;padding:6px 2px;min-height:36px;color:var(--accent,#00A6E8);font:inherit;text-decoration:underline;cursor:pointer}
+ .acts.col{flex-direction:column;align-items:stretch}
+ @media (prefers-reduced-motion:reduce){.swr>.li{transition:none}}
++/* Dev-Patch 99k: Design-Feinschliff nach Betatest-Simulation – Tippflächen ≥ 44 px, Schrift ≥ 13 px */
++.tg-wetter{display:flex;align-items:center;gap:6px;min-height:44px;margin:-6px 0 4px}
++.hero-aus{display:inline-block;padding:13px 6px;margin:-13px -6px}
++.mk-weitere a{min-height:44px}
++.kc-info>summary{min-height:44px;display:flex;align-items:center}
++.kc-ctx{min-height:44px;align-items:center}
++.kc-ctx input{width:24px;height:24px}
++.wo-wt{font-size:13px}
++.wo-geld{font-size:13px}
++.wo-k small{font-size:13px}
++.amt .dir{font-size:13px}
++.olegend{font-size:13px}
++.tile.mkt small{font-size:13px}
++.ochart .lowt{font-size:13px}
++.wt-q{font-size:13px}
++.tag.dev{font-size:13px}
++.h1row h1{font-size:clamp(24px,7vw,34px);line-height:1.15}
++.sumrow span,.incnext small,.li.tx .s,.li.tx .chip,.choice .acts .btn small,details.more>summary small,.hb-size,.tg-sep,.wo-z{font-size:13px}
++.bk-copy{font-size:13px;min-height:44px}
+diff --git a/app.js b/app.js
+index 05a6b4c..838716e 100644
+--- a/app.js
++++ b/app.js
+@@ -360,7 +360,7 @@ function viewToday() {
+   </section>
+   <p class="say">${say}</p>`;
+   return `${ui.homeEdit ? '' : searchBar()}
+-  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig-Modus: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig-Modus: aus</button>'}</div>
++  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
+   ${ui.homeEdit ? '' : viewChoice()}
+   ${wiederDa()}
+   ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length })}
+@@ -415,7 +415,7 @@ function tagHtml(size) {
+   const uhr = !naechster ? '' : naechster.von <= jetzt ? `<div class="tg-uhr jetzt">● Läuft gerade: ${esc(naechster.t)}</div>` : bis <= 180 ? `<div class="tg-uhr">⏳ ${bis < 60 ? `In ${bis} Min` : `In ${Math.floor(bis / 60)} Std${bis % 60 ? ' ' + (bis % 60) + ' Min' : ''}`}: ${esc(naechster.t)}</div>` : '';
+   const leer = !T.termine.length && !T.aufgaben.length;
+   return `<h2>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</h2>
+-  ${tagWetter()}${uhr}<div class="list tg">${leer ? '<div class="empty">Heute steht nichts an. Mit „+“ unter Planen oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
++  ${tagWetter()}${uhr}<div class="list tg">${leer ? '<div class="empty">Heute nichts geplant. Mit „+“ oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
+ }
+ // --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
+ const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];

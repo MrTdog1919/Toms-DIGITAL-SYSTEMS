@@ -233,3 +233,11 @@ html.bgimg .btn.plan{background:color-mix(in srgb,var(--accent) 16%,var(--solid)
 html.bgimg .gcal-i{border-style:solid}
 html.bgimg .gcal-i .time{opacity:1;color:var(--muted)}
 html.bgimg.embed .tabs{box-shadow:var(--sh,none)}
+/* 0.13.1 Design-Feinschliff nach Betatest-Simulation: Tippflächen ≥ 44 px, Schrift ≥ 13 px */
+.check{width:44px;height:44px;border:7px solid transparent;background-clip:content-box;box-shadow:inset 0 0 0 2px var(--c,var(--accent));margin:-7px}
+.check[aria-checked=true]{background-clip:content-box}
+.btn.file{min-height:44px}
+h2 .n,.tl .time,.week small,.bar-col small{font-size:.8125rem}
+.now span{font-size:.8125rem}
+input[type=password]{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
+label.row{min-height:44px}
