@@ -84,7 +84,7 @@ index d12cc51..8b5706d 100644
 +.setduo>.setrow+.setrow{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 +.setgrp>summary .gt{min-width:0}.setgrp>summary .gt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 diff --git a/app.js b/app.js
-index 838716e..342fb91 100644
+index 838716e..dbf1b93 100644
 --- a/app.js
 +++ b/app.js
 @@ -92,13 +92,22 @@ function toast(msg, undo) {
@@ -123,13 +123,11 @@ index 838716e..342fb91 100644
  }
  gerApply();
  // Weiches Scrollen nur, wenn Bewegung erwünscht ist (Einstellung oder Systemeinstellung „Bewegung reduzieren“)
-@@ -155,47 +169,61 @@ function route() {
-   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
-   kiBridgeSet(v === 'ki' || v === 'baukasten');
+@@ -157,45 +171,60 @@ function route() {
    updateBack();
--  try { $('#view').innerHTML = fn(sub); bind(v, sub); }
-+  try { $('#view').innerHTML = fn(sub); bind(v, sub); kopfTitel(); }
+   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
    catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
++  kopfTitel();
  }
  
 -// ---------- Navigation: Zurück-Taste, Zurückwischen (iPhone), Zurück-Geste (Android) ----------
@@ -201,7 +199,7 @@ index 838716e..342fb91 100644
    afterNav(true);
  });
  // Alle internen Links (#…) über nav(), damit der Verlauf sauber bleibt
-@@ -206,12 +234,29 @@ document.addEventListener('click', e => {
+@@ -206,12 +235,29 @@ document.addEventListener('click', e => {
  });
  $('#backBtn').addEventListener('click', () => goBack());
  $('#searchBtn').addEventListener('click', () => searchSheet());
@@ -234,7 +232,7 @@ index 838716e..342fb91 100644
  }
  // Zurückwischen vom linken Rand: nur als installierte App (iPhone-Homescreen). Safari/Chrome im Browser haben eigene Geste.
  const standalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-@@ -222,7 +267,8 @@ window.addEventListener('touchstart', e => {
+@@ -222,7 +268,8 @@ window.addEventListener('touchstart', e => {
    if (!standalone() || e.touches.length !== 1) return;
    const t = e.touches[0];
    if (t.clientX > 30) return;
@@ -244,7 +242,7 @@ index 838716e..342fb91 100644
    sw = { x: t.clientX, y: t.clientY, h: location.hash, dx: 0, on: false };
  }, { passive: true });
  window.addEventListener('touchmove', e => {
-@@ -236,6 +282,113 @@ function swEnd() {
+@@ -236,6 +283,113 @@ function swEnd() {
    sw = null; edge.style.opacity = 0; edge.style.transform = '';
  }
  window.addEventListener('touchend', swEnd); window.addEventListener('touchcancel', () => { sw = null; edge.style.opacity = 0; });
@@ -358,7 +356,7 @@ index 838716e..342fb91 100644
  function refresh() { save(); route(); checkBadges(); }
  function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.now(); } }
  
-@@ -2339,12 +2492,24 @@ function viewSettings() {
+@@ -2339,12 +2493,24 @@ function viewSettings() {
        <button class="btn full">Speichern</button>
      </form>
    </details>
@@ -387,7 +385,7 @@ index 838716e..342fb91 100644
    ${setGroup('fokus', '🧠', 'Fokus & Ruhe', `Start: ${START_TABS[st.startTab] || 'Heute'} · ${g.bewegung ? 'wenig Bewegung' : 'mit Bewegung'}${g.keinRot ? ' · ohne Rot' : ''}`, 'fokus ruhe adhs konzentration',
      setSeg('startTab', START_TABS[st.startTab] ? st.startTab : 'heute', START_TABS, 'Beim Öffnen starten mit', 'startseite start öffnen tab beginnen heute umsätze ausblick')
      + setSwitch('bewegung', g.bewegung, 'Bewegung reduzieren', 'Keine Animationen. Gilt für dieses Gerät.', 'bewegung animation reduzieren wackeln übergang')
-@@ -2384,7 +2549,7 @@ function setFilter() {
+@@ -2384,7 +2550,7 @@ function setFilter() {
  }
  function setChange(inp) {
    const k = inp.dataset.set, v = inp.type === 'checkbox' ? inp.checked : inp.value;
@@ -396,7 +394,7 @@ index 838716e..342fb91 100644
    else if (k === 'logos') { try { localStorage.setItem(LOGO_KEY, v ? 'an' : 'aus'); } catch (e) { } }
    else {
      S.settings[k] = k === 'undoSec' ? +v : v;
-@@ -2941,6 +3106,7 @@ function bind(v, sub) {
+@@ -2941,6 +3107,7 @@ function bind(v, sub) {
    const view = $('#view');
    if (v === 'mehr' && sub === 'verbindungen') bindDienste();
    if (v === 'baukasten') bindBaukasten();
@@ -404,7 +402,7 @@ index 838716e..342fb91 100644
    const deck = $('#calmDeck');
    if (deck) {
      const w = () => deck.clientWidth || 1;
-@@ -2960,6 +3126,8 @@ function bind(v, sub) {
+@@ -2960,6 +3127,8 @@ function bind(v, sub) {
      if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
      if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
      if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
