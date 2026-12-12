@@ -799,6 +799,83 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
 .sumrow span,.incnext small,.li.tx .s,.li.tx .chip,.choice .acts .btn small,details.more>summary small,.hb-size,.tg-sep,.wo-z{font-size:13px}
 .bk-copy{font-size:13px;min-height:44px}
 
+/* ---------- Dev-Patch 99l: Bewegung, Gesten, Anpassen ---------- */
+/* Akzentfarben (je Gerät) */
+:root[data-akzent=tuerkis]{--acc:#14B8A6;--accInk:#0F766E;--soft:#DDF6F2}
+:root[data-akzent=violett]{--acc:#8B7CF6;--accInk:#5B47D6;--soft:#ECE9FE}
+:root[data-akzent=orange]{--acc:#F08A24;--accInk:#A8530A;--soft:#FDEEDD}
+:root[data-akzent=rosa]{--acc:#EC6AA6;--accInk:#B0296A;--soft:#FCE6F0}
+@media (prefers-color-scheme:dark){
+  :root[data-akzent=tuerkis]:not([data-theme=light]){--accInk:#5EEAD4;--soft:#123A37}
+  :root[data-akzent=violett]:not([data-theme=light]){--accInk:#B9AEFF;--soft:#2A2550}
+  :root[data-akzent=orange]:not([data-theme=light]){--accInk:#FDBA74;--soft:#3D2A16}
+  :root[data-akzent=rosa]:not([data-theme=light]){--accInk:#F9A8D4;--soft:#3F1F31}}
+:root[data-theme=dark][data-akzent=tuerkis]{--accInk:#5EEAD4;--soft:#123A37}
+:root[data-theme=dark][data-akzent=violett]{--accInk:#B9AEFF;--soft:#2A2550}
+:root[data-theme=dark][data-akzent=orange]{--accInk:#FDBA74;--soft:#3D2A16}
+:root[data-theme=dark][data-akzent=rosa]{--accInk:#F9A8D4;--soft:#3F1F31}
+:root[data-akzent] .tabs a.ki .kib{background:linear-gradient(135deg,var(--acc),color-mix(in srgb,var(--acc) 55%,#6B7CFF))}
+:root[data-akzent] .tabs .add,:root[data-akzent] .add.fab{box-shadow:0 6px 18px color-mix(in srgb,var(--acc) 40%,transparent),0 0 0 4px var(--bg)}
+.akzseg{display:flex;flex-wrap:wrap;gap:6px}
+.akzseg label{position:relative;flex:1 1 30%;min-width:0}
+.akzseg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.akzseg span{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px;font-weight:600}
+.akzseg i{width:16px;height:16px;border-radius:50%;flex:none}
+.akz-blau i{background:#00A6E8}.akz-tuerkis i{background:#14B8A6}.akz-violett i{background:#8B7CF6}.akz-orange i{background:#F08A24}.akz-rosa i{background:#EC6AA6}
+.akzseg input:checked+span{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:var(--soft);color:var(--accInk)}
+.akzseg input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.setlinks{display:grid;gap:8px}
+/* Abstände und Ecken */
+html.dichte-kompakt .card{padding:11px 13px;margin-bottom:8px}
+html.dichte-kompakt .li{padding-top:8px;padding-bottom:8px;min-height:48px}
+html.dichte-kompakt #view h1{margin-bottom:8px}
+html.dichte-luftig .card{padding:20px;margin-bottom:16px}
+html.dichte-luftig .li{padding-top:15px;padding-bottom:15px}
+html.ecken-eckig{--r:8px;--r2:8px}
+html.ecken-eckig .card,html.ecken-eckig .list,html.ecken-eckig .btn,html.ecken-eckig .tile{border-radius:8px}
+html.ecken-sehrrund{--r:26px;--r2:20px}
+html.ecken-sehrrund .card,html.ecken-sehrrund .list{border-radius:26px}
+html.ecken-sehrrund .btn{border-radius:99px}
+/* Leiste ohne Beschriftung */
+html.tab-ohne-text .tabs a{font-size:0;gap:0}
+html.tab-ohne-text .tabs a svg{height:34px}
+/* Kopf: Zahnrad und Seitenname */
+.hset{margin-left:4px}
+.hsearch+.hset{margin-left:0}
+#searchBtn{margin-right:-2px}
+.top-in>b{transition:opacity .2s;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+.top-in>b.seite{animation:kopfIn .25s ease}
+@keyframes kopfIn{from{opacity:0;transform:translateY(6px)}}
+.hsearch[hidden]{display:none}
+/* Fühlbares Antippen */
+.btn,.tile,.mkt,.li,.hb>a,.tabs a,.hsearch,.back,.chip,.pchip,.setseg span,.akzseg span{transition:transform .12s ease,background-color .15s,box-shadow .15s}
+.btn:active,.tile:active,.mkt:active,.hb>a:active,.chip:active,.pchip:active{transform:scale(.97)}
+a.li:active,button.li:active{background:var(--soft)}
+.tabs a:active svg{transform:scale(.9)}
+/* Leiste: aktiver Bereich hüpft kurz */
+.tabs a.on svg{animation:tabPop .35s cubic-bezier(.3,1.6,.5,1)}
+.tabs a.ki.on .kib{animation:tabPop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes tabPop{0%{transform:scale(.82)}100%{transform:scale(1)}}
+/* Hinweise und Fenster */
+.toast:not([hidden]){animation:toastIn .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,14px) scale(.96)}to{opacity:1;transform:translate(-50%,0)}}
+.sheet:not([hidden]) .sheet-bg{animation:fadeIn .2s ease}
+.sheet-card{animation:sheetUp .32s cubic-bezier(.2,.9,.25,1.05)}
+@keyframes sheetUp{from{transform:translateY(60%);opacity:.4}}
+@keyframes fadeIn{from{opacity:0}}
+/* Wisch-Anzeige: zeigt beim Wischen, wohin es geht */
+.wisch-hint{position:fixed;bottom:calc(92px + var(--safeB));right:16px;z-index:40;padding:8px 14px;border-radius:99px;background:var(--steel);color:#F1F4F7;font-size:15px;font-weight:650;box-shadow:0 6px 18px #0003;opacity:0;transform:translateX(12px);pointer-events:none;transition:opacity .15s,transform .15s,background-color .15s}
+.wisch-hint.links{right:auto;left:16px;transform:translateX(-12px)}
+.wisch-hint.on{opacity:1;transform:none}
+.wisch-hint.bereit{background:var(--acc);color:#04202d}
+/* Dezent: kürzer und ohne Hüpfen */
+html.anim-dezent .tabs a.on svg,html.anim-dezent .tabs a.ki.on .kib{animation:none}
+html.anim-dezent .sheet-card{animation-duration:.18s}
+html.wenig-bewegung .btn:active,html.wenig-bewegung .tile:active{transform:none}
+.swr .li,.swr.zieht .li{transition:none}
+.setduo>.setrow+.setrow{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.setgrp>summary .gt{min-width:0}.setgrp>summary .gt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
