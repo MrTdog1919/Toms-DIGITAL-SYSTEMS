@@ -796,6 +796,8 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
 .wt-q{font-size:13px}
 .tag.dev{font-size:13px}
 .h1row h1{font-size:clamp(24px,7vw,34px);line-height:1.15}
+.sumrow span,.incnext small,.li.tx .s,.li.tx .chip,.choice .acts .btn small,details.more>summary small,.hb-size,.tg-sep,.wo-z{font-size:13px}
+.bk-copy{font-size:13px;min-height:44px}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
