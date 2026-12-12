@@ -341,6 +341,57 @@ function wiederDa() {
   <p>${ui.wieder} Tage Pause sind völlig okay. ${n ? `${n} neue Umsätze hat die Bank schon eingetragen – du musst nichts nachholen.` : 'Du musst nichts nachholen.'} Dein Tagesbudget ist schon neu gerechnet.</p>
   <div class="acts">${n ? '<a class="btn sec" href="#umsaetze">Kurz ansehen</a>' : ''}<button class="btn" data-act="wiederOk">Passt, weiter</button></div></section>`;
 }
+// ---------- Titelbild für Heute (Dev-Patch 99l, 12.12.2026) ----------
+// Tom: Bild unter Mehr → Einstellungen wählen, es liegt als Hintergrund hinter der ganzen Heute-Seite, passt sich automatisch an
+// (füllt den Bildschirm, Mitte bleibt sichtbar, steht beim Scrollen). Kein Schleier über Bild oder Text: Texte stehen auf deckenden Flächen.
+// Bild bleibt nur auf diesem Gerät (nicht im Sync, nicht im Backup), wird vorher im Gerät verkleinert.
+const TB_KEY = KEY + '.titelbild', TB_MAX = 1600;
+const tbOk = u => typeof u === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 3e6;
+function tbGet() {
+  try {
+    const v = localStorage.getItem(TB_KEY);
+    if (v === 'aus') return '';
+    if (v) return tbOk(v) ? v : '';
+    // Einmalig übernehmen: Bild, das schon unter Planen → Optionen gewählt wurde (Life OS, gleicher Speicher auf diesem Gerät)
+    const lo = JSON.parse(localStorage.getItem('lifeos.v1') || 'null');
+    if (lo && tbOk(lo.headerImage)) { localStorage.setItem(TB_KEY, lo.headerImage); return lo.headerImage; }
+  } catch (e) { }
+  return '';
+}
+function tbSet(u) { try { localStorage.setItem(TB_KEY, u || 'aus'); return true; } catch (e) { toast('Bild ist zu groß für den Speicher. Bitte ein kleineres wählen.'); return false; } }
+function tbShrink(file) {
+  return new Promise((ok, no) => {
+    if (!file || !/^image\//.test(file.type)) return no(new Error('Bitte eine Bilddatei wählen (JPG, PNG, HEIC als JPG).'));
+    if (file.size > 25 * 1024 * 1024) return no(new Error('Bild zu groß (max. 25 MB).'));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const f = Math.min(1, TB_MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * f)); c.height = Math.max(1, Math.round(img.naturalHeight * f));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      let d = c.toDataURL('image/jpeg', 0.82); if (d.length > 9e5) d = c.toDataURL('image/jpeg', 0.6);
+      tbOk(d) ? ok(d) : no(new Error('Bild konnte nicht gelesen werden.'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); no(new Error('Bild konnte nicht gelesen werden.')); };
+    img.src = url;
+  });
+}
+function tbApply(v) {
+  const u = v === 'heute' && !ui.homeEdit ? tbGet() : '';
+  let bg = document.getElementById('cpBg');
+  if (u && !bg) { bg = document.createElement('div'); bg.id = 'cpBg'; bg.setAttribute('aria-hidden', 'true'); document.body.prepend(bg); }
+  if (bg) bg.style.backgroundImage = u ? `url("${u}")` : '';
+  document.documentElement.classList.toggle('cp-bg', !!u);
+}
+function tbSection() {
+  const u = tbGet();
+  return `<div class="tb-set" data-k="titelbild hintergrund hintergrundbild bild foto heute startseite">
+    <b>🖼️ Titelbild für „Heute“</b>
+    <p class="note" style="margin:4px 0 10px">Das Bild liegt hinter der ganzen Heute-Seite und passt sich automatisch an. Texte bleiben voll lesbar. Bleibt nur auf diesem Gerät.</p>
+    ${u ? `<div class="tb-thumb" role="img" aria-label="Aktuelles Titelbild" style="background-image:url(&quot;${u}&quot;)"></div>` : ''}
+    <div class="acts"><label class="btn sec file">${u ? 'Bild ändern' : 'Bild wählen'}<input type="file" id="tbFile" accept="image/*" aria-label="Titelbild wählen" hidden></label>${u ? '<button type="button" class="btn sec" data-act="tbAus">Entfernen</button>' : ''}</div>
+  </div>`;
+}
+
 function viewToday() {
   if (S.settings.calm && !ui.showAll && !ui.homeEdit) return viewCalm();
   const noFix = !(S.recurring || []).some(r => r.active !== false && !r.cancelled);
@@ -765,7 +816,7 @@ function homeGrid(x) {
   if (!ed) return html + `<div class="hb-entry"><button type="button" class="linkbtn" data-act="hbEdit">✏️ Startseite anpassen</button></div>`;
   const sel = ui.homeSel && ui.homeSel !== 'fold' && HB[ui.homeSel] ? ui.homeSel : null, cur = sel ? L.items.find(i => i[0] === sel) : null;
   const sizes = sel ? HB[sel][2] : [], si = cur ? sizes.indexOf(cur[1]) : -1;
-  html = `<div class="hb-help card"><b>Startseite anpassen</b><p>Kachel antippen, dann unten Größe oder Platz ändern. Oder am Griff ⠿ ziehen.</p></div>` + html;
+  html = `<div class="hb-help card"><b>Startseite anpassen</b><p>Kachel antippen, dann unten Größe oder Platz ändern. Oder am Griff ⠿ ziehen.</p><p><a href="#mehr/einstellungen/titelbild">🖼️ Titelbild für Heute wählen ›</a></p></div>` + html;
   html += L.hidden.length ? `<h2>Ausgeblendet</h2><div class="hb-hidden">${L.hidden.map(id => `<button type="button" class="pill" data-act="hbShow" data-arg="${id}">+ ${HB[id][1]} ${esc(HB[id][0])}</button>`).join('')}</div>` : '';
   html += `<div class="hb-tools" role="toolbar" aria-label="Kachel bearbeiten">
     ${ui.homeSel ? `<div class="hb-tools-row"><span class="hb-tools-t">${ui.homeSel === 'fold' ? 'Trennlinie' : esc(HB[ui.homeSel][0])}</span></div>
@@ -1294,7 +1345,7 @@ const HELP = [
 // Oben auf „Heute“ und als 🔍 oben rechts auf jeder Seite. Findet Buchungen, Fixkosten/Abos, Einnahmen, Schulden, Ziele,
 // Limits, Regeln, Notizen, Hilfe und Seiten der App. Läuft nur auf diesem Gerät (offline), schickt nichts weg.
 const PAGES = [
-  ['Einstellungen', '#mehr/einstellungen', '⚙️', 'startkontostand stichtag puffer ruhig runden kontostand korrektur einstellung'],
+  ['Einstellungen', '#mehr/einstellungen', '⚙️', 'startkontostand stichtag puffer ruhig runden kontostand korrektur einstellung titelbild hintergrundbild bild'],
   ['Schriftgröße', '#mehr/einstellungen/schrift', '🔠', 'schrift schriftgröße text größer lesen lupe'],
   ['Farbschema & Kontrast', '#mehr/einstellungen/anzeige', '👀', 'farbschema dunkel hell dunkelmodus nachtmodus kontrast farben anzeige'],
   ['Bewegung & Rot vermeiden', '#mehr/einstellungen/fokus', '🧠', 'bewegung animation reduzieren rot vermeiden ampel orange startseite start öffnen'],
@@ -2341,8 +2392,8 @@ function viewSettings() {
   </details>
   <div class="card setcard">${setSwitch('calm', st.calm, '🌙 Ruhig-Modus', '„Heute“ zeigt nur einen Satz.', 'ruhig modus ruhe einfach weniger fokus')}</div>
   <div class="card setcard">${setSeg('fs', g.fs, FS_TXT, '🔠 Schriftgröße', 'schrift schriftgröße text größer lesen groß anzeige')}</div>
-  ${setGroup('anzeige', '👀', 'Anzeige', `${THEME_TXT[g.theme]} · Kontrast ${g.kontrast ? 'hoch' : 'normal'}`, 'anzeige farben aussehen',
-    setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben')
+  ${setGroup('anzeige', '👀', 'Anzeige & Titelbild', `${THEME_TXT[g.theme]} · Kontrast ${g.kontrast ? 'hoch' : 'normal'} · Titelbild ${tbGet() ? 'an' : 'aus'}`, 'anzeige farben aussehen titelbild hintergrund bild foto',
+    tbSection() + setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben')
     + setSwitch('kontrast', g.kontrast, 'Hoher Kontrast', 'Dunklere Schrift, klarere Ränder.', 'kontrast hoher sehen lesen')
     + `<div data-k="zurücksetzen standard reset anzeige schrift farben"><button type="button" class="btn sec full" data-act="gerReset">Anzeige auf Standard zurücksetzen</button><p class="note">Schrift, Farben, Kontrast, Bewegung und Rot. Gilt für dieses Gerät.</p></div>`)}
   ${setGroup('fokus', '🧠', 'Fokus & Ruhe', `Start: ${START_TABS[st.startTab] || 'Heute'} · ${g.bewegung ? 'wenig Bewegung' : 'mit Bewegung'}${g.keinRot ? ' · ohne Rot' : ''}`, 'fokus ruhe adhs konzentration',
@@ -2398,6 +2449,8 @@ function setChange(inp) {
 }
 function bindSettings() {
   const view = $('#view'), q = $('#setQ');
+  const tf = $('#tbFile');
+  if (tf) tf.onchange = async () => { const f = tf.files[0]; tf.value = ''; if (!f) return; try { if (tbSet(await tbShrink(f))) { route(); toast('Titelbild gespeichert ✓ Zu sehen auf Heute.'); } } catch (e) { toast(e.message); } };
   q.oninput = () => { ui.setQ = q.value; setFilter(); };
   setFilter();
   view.querySelectorAll('details.setgrp').forEach(d => { d.ontoggle = () => { if (!(ui.setQ || '').trim()) ui.setOpen = { ...(ui.setOpen || {}), [d.dataset.grp]: d.open }; }; });
@@ -2939,6 +2992,7 @@ function wishSheet(id) {
 // ---------- Ereignisse ----------
 function bind(v, sub) {
   const view = $('#view');
+  tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99l)
   if (v === 'mehr' && sub === 'verbindungen') bindDienste();
   if (v === 'baukasten') bindBaukasten();
   const deck = $('#calmDeck');
@@ -2959,6 +3013,7 @@ function bind(v, sub) {
     if (a === 'labCloudReload') { labCloudLoad(); route(); return; }
     if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
     if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
+    if (a === 'tbAus') { tbSet(''); route(); toast('Titelbild entfernt'); return; }
     if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
     if (a === 'authShow') { MP.authCode(S.sync.token).then(code => { $('#authOut').innerHTML = `<label class="f"><span>Anmelde-Code (nicht weitergeben)</span><input readonly value="${esc(code)}"></label><div class="acts"><button type="button" class="btn sec" data-act="authCopy" data-arg="${esc(code)}">Kopieren</button></div>`; }).catch(e => toast(e.message)); return; }
     if (a === 'authCopy') { navigator.clipboard.writeText(arg).then(() => toast('Kopiert ✓'), () => toast('Bitte den Code markieren und kopieren.')); return; }

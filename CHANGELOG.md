@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (12.12.2026) – Titelbild als Hintergrund der Startseite „Heute“ (Dev-Patch 99l, Live unverändert)
+- Mehr → Einstellungen → „Anzeige & Titelbild“: Bild wählen, ändern, entfernen. Auch über „Startseite anpassen“ erreichbar
+- Das Bild liegt hinter der ganzen Heute-Seite, füllt den Bildschirm (cover, Mitte), passt sich jeder Größe an und steht beim Scrollen
+- Kein Schleier über Bild oder Text: Überschriften, Datum, Wetter-Zeile und Hinweise stehen auf deckenden Flächen (hell und dunkel, auch Ruhig-Modus)
+- Bild wird im Gerät verkleinert (max. 1600 px, JPEG) und bleibt nur auf diesem Gerät (nicht im Sync, nicht im Backup). Ein Bild aus Planen → Optionen wird einmalig übernommen
+- Test `tests/heute-titelbild-test.js` (im Workflow „Prüfungen“)
+
 ## Dev (12.12.2026) – KI steuert alles, Spracheingabe, App lernt mit (Dev-Patch 99c, Life OS 0.11.0, Live unverändert)
 - KI kann Termine und Aufgaben **ändern, verschieben, löschen und abhaken** – in Google Kalender und Planen. Vorher fehlte das Werkzeug ganz (Ursache für „Löschen geht nicht“). Jede Änderung erst nach Tippen; die Karte zeigt neu und vorher
 - Überblick für die KI enthält Kürzel ([g1], [p1], [a1]) für vorhandene Einträge, ist jetzt standardmäßig an (Wahl je Gerät)
