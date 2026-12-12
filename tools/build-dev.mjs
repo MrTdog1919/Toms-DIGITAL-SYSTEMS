@@ -72,5 +72,12 @@ for (const f of fs.readdirSync(path.join(root, 'icons'))) {
   const alt = path.join(root, 'tools/dev-icons', f);
   fs.copyFileSync(fs.existsSync(alt) ? alt : path.join(root, 'icons', f), path.join(dev, 'icons', f));
 }
+// Life OS (Bereich „Planen“): eigenständiges Modul unter dev/lifeos/, eigener Speicher (lifeos.*), eingebettet über Mehr → Planen
+const lo = path.join(root, 'lifeos'), loDev = path.join(dev, 'lifeos');
+if (fs.existsSync(lo)) {
+  fs.rmSync(loDev, { recursive: true, force: true }); fs.mkdirSync(path.join(loDev, 'icons'), { recursive: true });
+  for (const f of ['index.html', 'app.js', 'app.css', 'core.js', 'features.js', 'import.js', 'quick.js', 'sw.js', 'manifest.webmanifest']) fs.copyFileSync(path.join(lo, f), path.join(loDev, f));
+  for (const f of fs.readdirSync(path.join(lo, 'icons'))) fs.copyFileSync(path.join(lo, 'icons', f), path.join(loDev, 'icons', f));
+}
 if (src !== root) fs.rmSync(src, { recursive: true, force: true });
 console.log('Entwickler-Version gebaut: dev/ (Stand v' + ver + ', ' + stamp + ')' + (patches.length ? ' + Dev-Patches: ' + patches.join(', ') : ''));

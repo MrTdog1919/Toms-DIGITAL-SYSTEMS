@@ -1,5 +1,22 @@
 # Änderungen
 
+## Dev (11.12.2026) – KI-Zentrale + Google Kalender (Dev-Patch 98/99, Life OS 0.10.0, in /dev/ online seit 12.12.2026, Live unverändert)
+- Untere Leiste: Heute · Planen · **KI** (Mitte, hervorgehoben) · Umsätze · Mehr. Ausblick ist jetzt eine Kachel auf Heute und in Mehr. Das „+“ schwebt unten rechts (nicht auf KI und Mehr)
+- KI-Zentrale: „Was soll ich für dich tun?“, Beispiel-Chips. Die KI schlägt Aufgaben, Termine, Ziele, Ausgaben/Einnahmen und Seiten als Karten vor; erst „Übernehmen“ führt aus, Ausgaben öffnen vorbefüllt zum Prüfen. Kein Bezahlen, Überweisen oder Löschen
+- Google Kalender (lesen + schreiben, Hauptkalender): Karte in der KI-Zentrale (Verbinden/Trennen, heutige Termine), Termine im KI-Überblick (nur mit Haken), „Übernehmen“ trägt in Google ein, Planen → Heute zeigt Google-Termine (nur lesen). Termine nur im Speicher der Seite
+- Server: neue Funktion `gcal` + Tabelle `cp2_gcal` (Refresh-Token AES-GCM-verschlüsselt, nur Server). `ki-chat` Version 2 mit Werkzeugen (strict). Bestehende Tabellen/Funktionen unverändert
+- Planen allein (Life OS): Brücke für die KI (`bridge=1`, ohne eigenen Abgleich), Abschnitt „Google Kalender“
+- Tests: neu `tests/gcal-test.mjs`, `tests/gcal-ui-test.js` (Google nachgebildet), `ki-chat-ui-test.js` für den KI-Tab, `suche-test.js`/`feature-test.js`/`planen-test.js` an die neue Leiste angepasst
+- Einrichtung Google: `sync/GOOGLE-KALENDER.md`
+
+## Dev (11.12.2026) – Planen mit gemeinsamer Navigation, KI-Chat vorbereitet (Dev-Patch 96/97, Life OS 0.9.0, in /dev/ online seit 12.12.2026, Live unverändert)
+- Planen: keine eigene Leiste unten und kein eigenes „+“ mehr. Bereiche (Heute, Aufgaben, Ziele, Optionen) oben als Segment, das „+“ von CentPilot legt im Bereich Planen eine Aufgabe an (auf „Ziele“ ein Ziel)
+- Planen übernimmt Farben, Schrift, Hell/Dunkel und „Bewegung reduzieren“ aus CentPilot; Linien-Symbole statt Emojis in der Navigation, Kachel-Symbol für Planen
+- Life OS allein geöffnet bleibt wie bisher (Navigation unten); Fehler behoben: Hinweis unten rutschte nach rechts aus dem Bild
+- Neu in Dev: Mehr → „KI-Chat (Test)“ für die Funktion `ki-chat`. Ohne Schlüssel gesperrt, Verlauf nur im Speicher, Finanz-Überblick nur mit Haken
+- KI-Funktion: `effort: "low"`, `max_tokens: 1500` für Haiku 5.5 (denkt standardmäßig mit), Meldung bei zu langer Antwort. Server nicht geändert, nichts bereitgestellt
+- Tests: `tests/planen-test.js` erweitert, neu `tests/ki-chat-ui-test.js` (Server nachgebildet), `tests/ki-chat-test.mjs` erweitert
+
 ## v0.19.0 (7.12.2026) – Design 2.0 „Ruhige Klarheit“
 - Neues Aussehen aus Dev-Patch 70 (in /dev/ seit 7.12., von Tom getestet): Karten ohne Rahmen, größeres Tagesbudget mit Status-Pille, Filter als Chip-Zeile, markierter Tab, Linien-Symbole statt Emojis, Händlernamen ruhiger, Tippflächen ≥ 48 px, Fokus-Ring
 - Nur Anzeige: Funktionen, Daten, Speicher und Sync unverändert

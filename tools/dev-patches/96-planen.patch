@@ -1,0 +1,66 @@
+diff --git a/app.css b/app.css
+index 9eb2a7a..c06890d 100644
+--- a/app.css
++++ b/app.css
+@@ -575,3 +575,6 @@ details.card:not(.setgrp)>summary{list-style:none;display:block;position:relativ
+ details.card:not(.setgrp)>summary::-webkit-details-marker{display:none}
+ details.card:not(.setgrp)>summary::before{content:'›';position:absolute;left:2px;top:10px;width:14px;text-align:center;color:var(--accInk);font-weight:700;font-size:22px;line-height:1;transition:transform .15s}
+ details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
++
++/* Planen (Life OS) eingebettet: füllt den Platz zwischen Kopfzeile und Tab-Leiste */
++.lo-frame{position:fixed;left:0;top:calc(56px + env(safe-area-inset-top,0px));width:100%;height:calc(100dvh - 118px - env(safe-area-inset-top,0px) - var(--safeB));border:0;background:var(--bg);z-index:1}
+diff --git a/app.js b/app.js
+index 31da1ac..49a09af 100644
+--- a/app.js
++++ b/app.js
+@@ -134,6 +134,7 @@ function route() {
+   $('#demoTag').hidden = !S.demo;
+   const tabOf = { import: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
++  $('#addBtn').setAttribute('aria-label', v === 'mehr' && sub === 'planen' ? 'Neu in Planen: Aufgabe oder Ziel' : 'Ausgabe eintragen');
+   updateBack();
+   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
+   catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
+@@ -233,6 +234,7 @@ const ICO = {
+   '⬇️': '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+   '🧭': '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+   '📅': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>',
++  '🗓️': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><path d="m9 15 2 2 4-4"/>',
+   '🔭': '<path d="M4 17c2.5-4 6-7 12-9.5M8 21l4-7 4 7M4 13l12-5 2 5-12 5z"/>',
+   '📌': '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8"/>',
+   '✅': '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
+@@ -1519,6 +1521,12 @@ function viewMore(sub) {
+   if (sub === 'lab') return viewLab();
+   if (sub === 'tarif') return viewTarif();
+   if (sub === 'pilot') return viewPilot();
++  if (sub === 'planen') { // Life OS: eigener Speicher (lifeos.*), hier nur eingebettet. Navigation oben im Bereich, „+“ unten ist das von CentPilot
++    const q = new URLSearchParams({ embed: '1' });
++    if (GER.theme !== 'auto') q.set('theme', GER.theme === 'hell' ? 'light' : 'dark');
++    if (GER.bewegung) q.set('motion', 'reduce');
++    return `<iframe class="lo-frame" src="lifeos/index.html?${q}#heute" title="Planen: Aufgaben, Termine, Ziele"></iframe>`;
++  }
+   if (sub === 'einstellungen') return viewSettings();
+   if (sub === 'bank') {
+     const sy = S.sync || {};
+@@ -1572,6 +1580,7 @@ function viewMore(sub) {
+     ['#mehr/statistik', '📊', 'Statistik', 'Monate, Kategorien, frei verfügbar'],
+     ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
+     ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
++    ['#mehr/planen', '🗓️', 'Planen', 'Aufgaben, Termine, Ziele'],
+     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
+   ];
+   const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
+@@ -2003,7 +2012,12 @@ function bind(v, sub) {
+     };
+   }
+ }
+-$('#addBtn').onclick = () => txSheet(null);
++// „+“ unten: im Bereich Planen legt es eine Aufgabe bzw. ein Ziel an (Nachricht an Life OS, gleicher Ursprung), sonst eine Ausgabe
++$('#addBtn').onclick = () => {
++  const lo = location.hash === '#mehr/planen' && document.querySelector('iframe.lo-frame');
++  if (lo && lo.contentWindow) return lo.contentWindow.postMessage({ type: 'cp-add' }, location.origin);
++  txSheet(null);
++};
+ 
+ // ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
+ // Verschlüsselung Stufe 2 (v0.17.2): Lesen kann jede Version ab v0.12, deshalb schreibt die App jetzt nur noch verschlüsselt.

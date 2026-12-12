@@ -1,0 +1,129 @@
+diff --git a/app.css b/app.css
+index c06890d..8752b16 100644
+--- a/app.css
++++ b/app.css
+@@ -578,3 +578,13 @@ details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
+ 
+ /* Planen (Life OS) eingebettet: füllt den Platz zwischen Kopfzeile und Tab-Leiste */
+ .lo-frame{position:fixed;left:0;top:calc(56px + env(safe-area-inset-top,0px));width:100%;height:calc(100dvh - 118px - env(safe-area-inset-top,0px) - var(--safeB));border:0;background:var(--bg);z-index:1}
++
++/* KI-Chat (Dev-Patch 97, Test) */
++.kc-list{display:flex;flex-direction:column;gap:8px;margin:8px 0 12px}
++.kc-msg{max-width:86%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
++.kc-msg.me{align-self:flex-end;background:var(--acc);color:#04202d;border-bottom-right-radius:6px}
++.kc-msg.ai{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
++.kc-form textarea{resize:vertical}
++.kc-ctx{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--mut);margin:6px 0 4px;min-height:44px}
++.kc-ctx input{width:22px;height:22px;flex:none;margin-top:1px}
++.kc-err{color:var(--red);font-weight:600}
+diff --git a/app.js b/app.js
+index 49a09af..a9b0557 100644
+--- a/app.js
++++ b/app.js
+@@ -234,6 +234,7 @@ const ICO = {
+   '⬇️': '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+   '🧭': '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+   '📅': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>',
++  '💬': '<path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 9.5h8M8 12.5h5"/>',
+   '🗓️': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><path d="m9 15 2 2 4-4"/>',
+   '🔭': '<path d="M4 17c2.5-4 6-7 12-9.5M8 21l4-7 4 7M4 13l12-5 2 5-12 5z"/>',
+   '📌': '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8"/>',
+@@ -1098,6 +1099,65 @@ function viewPilot() {
+   </ul></details>
+   <p class="note">${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'} · funktioniert ohne Internet</p>`;
+ }
++// ---------- KI-Chat (Dev-Patch 97, Test) ----------
++// Claude über die Supabase-Funktion ki-chat (sync/ki-chat). Der Schlüssel liegt nur auf dem Server.
++// Der Verlauf liegt nur im Speicher dieser Seite (weg beim Neuladen), nichts wird gespeichert oder synchronisiert.
++// Finanz-Überblick wird nur mitgeschickt, wenn der Haken gesetzt ist (Standard: aus), und nie Umsätze oder Kontonummern.
++const kiChatUrl = () => SYNC_URL.replace('/mp-sync', '/ki-chat'); // als Funktion: SYNC_URL steht weiter unten
++const kc = { msgs: [], status: null, busy: false, ctx: false, err: '' };
++const kiUsd = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' $';
++function kiChatCtx() {
++  if (!kc.ctx || !C) return '';
++  return `Überblick (Monat bis heute): frei verfügbar ${fm0(C.rest)}, etwa ${fm0(C.daily)} pro Tag, noch ${C.daysLeft} Tage bis Monatsende.`;
++}
++async function kiChatPost(body) {
++  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Der KI-Chat braucht dein Sync-Passwort (Mehr → Sync & Bankabruf).');
++  let r; try { r = await fetch(kiChatUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
++  catch (e) { throw new Error('Keine Verbindung zum KI-Server.'); }
++  if (r.status === 404) throw new Error('Die KI-Funktion ist noch nicht bereitgestellt.');
++  let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
++  if (!r.ok || !d.ok) { const er = new Error(d.error || 'KI-Fehler (' + r.status + ')'); er.d = d; throw er; }
++  return d;
++}
++function viewKiChat() {
++  const st = kc.status, ready = !!(st && st.ready);
++  const head = !S.sync || !S.sync.token ? '<div class="card"><b>Der KI-Chat braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
++    : !st ? '<div class="card" id="kiState"><p class="small mut">Verbindung wird geprüft …</p></div>'
++    : st.err ? `<div class="card" id="kiState"><b>Gerade nicht erreichbar.</b><p class="small mut">${esc(st.err)}</p><div class="acts"><button type="button" class="btn sec" data-act="kiRetry">Erneut prüfen</button></div></div>`
++    : !ready ? '<div class="card" id="kiState"><b>Die KI ist noch nicht eingerichtet.</b><p class="small mut">Es fehlt der API-Schlüssel auf dem Server. Bis dahin kostet nichts. Anleitung: sync/KI-CHAT.md</p></div>'
++    : `<p class="small mut" id="kiState">Diesen Monat ${kiUsd(st.usedUsd)} von ${kiUsd(st.limitUsd)} verbraucht · Claude Haiku</p>`;
++  const msgs = kc.msgs.map(m => `<div class="kc-msg ${m.role === 'user' ? 'me' : 'ai'}"><span class="kc-txt">${esc(m.content)}</span></div>`).join('');
++  return `<h1>KI-Chat <span class="tag">Test</span></h1>${head}
++  <div class="kc-list" id="kcList" aria-live="polite">${msgs || (ready ? '<p class="small mut">Frag zum Beispiel: „Wie plane ich diese Woche mit wenig Geld?“</p>' : '')}${kc.busy ? '<div class="kc-msg ai"><span class="kc-txt mut">… denkt nach</span></div>' : ''}</div>
++  ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
++  <form id="kcForm" class="kc-form" autocomplete="off"><label class="f"><span>Deine Frage</span><textarea id="kcQ" rows="2" maxlength="2000" ${ready && !kc.busy ? '' : 'disabled'} placeholder="Schreib deine Frage …"></textarea></label>
++    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Kurzen Überblick mitschicken (frei verfügbar, pro Tag, Tage bis Monatsende)</label>
++    <div class="acts"><button class="btn" type="submit" ${ready && !kc.busy ? '' : 'disabled'}>Senden</button>${kc.msgs.length ? '<button type="button" class="btn sec" data-act="kiClear">Neu anfangen</button>' : ''}</div></form>
++  <p class="note">🔒 Gesendet wird nur dieser Chat (an Anthropic, Anbieter von Claude). Keine Umsätze, keine Kontonummern. Nichts wird gespeichert. Die KI kann nichts in der App ändern und nichts bezahlen. Keine Rechts-, Steuer- oder Anlageberatung.</p>`;
++}
++function kiChatRender() { if (location.hash === '#mehr/ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); } }
++async function kiChatCheck() {
++  try { const d = await kiChatPost({ check: true }); kc.status = { ready: !!d.ready, usedUsd: d.usedUsd, limitUsd: d.limitUsd }; }
++  catch (e) { kc.status = { err: e.message }; }
++  kiChatRender();
++}
++function kiChatBind() {
++  if (S.sync && S.sync.token && !kc.status) kiChatCheck();
++  const f = $('#kcForm'); if (!f) return;
++  const box = $('#kcCtx'); if (box) box.onchange = () => { kc.ctx = box.checked; };
++  const list = $('#kcList'); if (list && kc.msgs.length) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
++  f.onsubmit = async e => {
++    e.preventDefault();
++    const q = String($('#kcQ').value || '').trim(); if (!q || kc.busy) return;
++    kc.msgs.push({ role: 'user', content: q }); kc.busy = true; kc.err = ''; kiChatRender();
++    try {
++      const d = await kiChatPost({ messages: kc.msgs.slice(-20), context: kiChatCtx() });
++      kc.msgs.push({ role: 'assistant', content: d.reply });
++      if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
++    } catch (er) { kc.msgs.pop(); kc.err = er.message; if (er.d && er.d.usedUsd != null && kc.status) kc.status.usedUsd = er.d.usedUsd; }
++    kc.busy = false; kiChatRender(); const t = $('#kcQ'); if (t && !kc.err) t.focus();
++  };
++}
+ function pilotArt(id) {
+   const a = ((pilotDb() || {}).artikel || []).find(x => x && x.id === id); if (!a) return;
+   const links = (a.links || []).filter(l => l && /^#/.test(l.ziel || ''));
+@@ -1294,6 +1354,8 @@ function erkAct(a, arg) {
+   if (a === 'erkKiAsk') { ui.kiAsk = true; route(); return; }
+   if (a === 'erkKiNo') { ui.kiAsk = false; route(); return; }
+   if (a === 'erkKiGo') { ui.kiAsk = false; kiCheck(); return; }
++  if (a === 'kiRetry') { kc.status = null; kiChatRender(); return; }
++  if (a === 'kiClear') { kc.msgs = []; kc.err = ''; kiChatRender(); return; }
+   if (!x) return;
+   if (x.source === 'ki' && (a === 'erkYes' || a === 'erkNo')) { delete ERK.ki[x.sig]; erkSave(); }
+   if (a === 'erkYes') { const m = erkTake(x); refresh(); toast(x.kind === 'neu' ? `„${m.name}“ angelegt und ${x.txIds.length} ${x.txIds.length === 1 ? 'Buchung' : 'Buchungen'} zugeordnet ✓` : `${x.txIds.length} zugeordnet zu „${m.name}“ ✓`, () => erkUndo([m])); }
+@@ -1521,6 +1583,7 @@ function viewMore(sub) {
+   if (sub === 'lab') return viewLab();
+   if (sub === 'tarif') return viewTarif();
+   if (sub === 'pilot') return viewPilot();
++  if (sub === 'ki') return viewKiChat();
+   if (sub === 'planen') { // Life OS: eigener Speicher (lifeos.*), hier nur eingebettet. Navigation oben im Bereich, „+“ unten ist das von CentPilot
+     const q = new URLSearchParams({ embed: '1' });
+     if (GER.theme !== 'auto') q.set('theme', GER.theme === 'hell' ? 'light' : 'dark');
+@@ -1581,6 +1644,7 @@ function viewMore(sub) {
+     ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
+     ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
+     ['#mehr/planen', '🗓️', 'Planen', 'Aufgaben, Termine, Ziele'],
++    ['#mehr/ki', '💬', 'KI-Chat (Test)', kc.status && kc.status.ready ? 'Claude fragen' : 'Noch nicht eingerichtet'],
+     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
+   ];
+   const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
+@@ -1991,6 +2055,7 @@ function bind(v, sub) {
+     $('#view').querySelectorAll('[data-map]').forEach(s => s.onchange = () => { ui.imp.map[s.dataset.map] = +s.value; route(); });
+   }
+   if (v === 'mehr' && sub === 'pilot') wBind();
++  if (v === 'mehr' && sub === 'ki') kiChatBind();
+   if (v === 'mehr' && sub === 'einstellungen') bindSettings();
+   if (v === 'mehr' && sub === 'bank') {
+     $('#tokForm').onsubmit = async e => { e.preventDefault(); legacyAuth = false; S.sync = { ...(S.sync || {}), token: new FormData(e.target).get('token').trim() }; saveLocal(); await syncStatus(true); await pollCloud(true); route(); toast('Gespeichert ✓'); };
