@@ -267,6 +267,7 @@ async function browserRound(url, key, bn, personas) {
     // Kaufcheck
     await pg.evaluate(() => { location.hash = '#heute'; }); await pg.waitForTimeout(250);
     const pr = await pg.$('#buyForm input');
+    if (pr && !(await pr.isVisible())) { const sm = await pg.$('#todayMore > summary'); if (sm) { await sm.click(); await pg.waitForTimeout(150); } } // Dev 99h: Kaufcheck liegt unter „Mehr anzeigen“
     if (pr) { await pr.fill('49'); await pg.waitForTimeout(250); if (/Ja|Knapp|Nein/.test(await pg.innerText('#view'))) out.kaufcheckOk++; }
     // Schnell eintragen
     const add = await pg.$('#addBtn');

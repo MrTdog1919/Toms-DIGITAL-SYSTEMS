@@ -765,6 +765,10 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
 .mk-weitere{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:14px 2px 4px;font-size:14px}
 .mk-weitere a{padding:6px 12px;min-height:36px;display:inline-flex;align-items:center;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
 .hero-aus{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.tg-uhr{margin:-2px 0 8px;font-size:14px;font-weight:600;color:var(--accent,#00A6E8)}
+.tg-uhr.jetzt{color:var(--ok,#2e9d5b)}
+.card.wieder{border-left:4px solid var(--accent,#00A6E8)}
+.card.wieder p{margin:6px 0 10px}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
