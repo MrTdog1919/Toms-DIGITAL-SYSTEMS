@@ -60,7 +60,8 @@ const seed = k => {
   await p.fill('#kcQ', 'Und pro Tag?'); await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(600);
   const zweite = gesendet.filter(x => x.messages).pop();
   ok(zweite && /pro Tag/.test(zweite.context) && zweite.messages.length === 3, 'Mit Haken: kurzer Überblick + Verlauf gesendet');
-  ok(!(await p.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k)).join(' '))).includes('Antwort 1'), 'Chat wird nicht gespeichert');
+  // Dev-Patch 99g: Verlauf bleibt wie bei Claude/ChatGPT auf dem Gerät, aber nur im eigenen Eintrag (<KEY>.kichat), nie in den synchronisierten Finanzdaten
+  ok(await p.evaluate(() => Object.keys(localStorage).filter(k => (localStorage.getItem(k) || '').includes('Antwort 1')).every(k => /\.kichat$/.test(k))), 'Chat nur im Geräte-Verlauf, nicht in den Finanzdaten (Sync)');
   budgetLeer = true;
   await p.fill('#kcQ', 'Noch eine Frage'); await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(600);
   ok((await p.textContent('.kc-err')).includes('Monatsbudget'), 'Budget aufgebraucht: klare Meldung');
