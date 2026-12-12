@@ -437,7 +437,8 @@ function wocheRueck(st) { // letzte 7 Tage inkl. heute, verglichen mit den 4 Woc
 }
 function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der Person
   const s = [];
-  if (r.schnitt) { const p = Math.round((r.ausgaben - r.schnitt) / r.schnitt * 100); s.push(Math.abs(p) < 10 ? `Ausgaben wie in einer normalen Woche (${fm0(r.ausgaben)}).` : p < 0 ? `${-p} % weniger ausgegeben als in einer üblichen Woche.` : `${p} % mehr ausgegeben als in einer üblichen Woche${r.topKat ? `, vor allem ${r.topKat.name}` : ''}.`); }
+  if (r.schnitt && !r.ausgaben) s.push('Keine Ausgaben in den letzten 7 Tagen.');
+  else if (r.schnitt) { const p = Math.round((r.ausgaben - r.schnitt) / r.schnitt * 100); s.push(Math.abs(p) < 10 ? `Ausgaben wie in einer normalen Woche (${fm0(r.ausgaben)}).` : p < 0 ? `${-p} % weniger ausgegeben als in einer üblichen Woche.` : `${p} % mehr ausgegeben als in einer üblichen Woche${r.topKat ? `, vor allem ${r.topKat.name}` : ''}.`); }
   else if (r.ausgaben) s.push(`${fm0(r.ausgaben)} ausgegeben in 7 Tagen.`);
   if (r.besterTag) s.push(`Stärkster Tag: ${WT_LANG[wtag(r.besterTag.d)]} mit ${r.besterTag.n} erledigt.`);
   return s.join(' ');
@@ -1540,7 +1541,7 @@ function kwPill() {
   if (!kw.an) { if (p) p.remove(); return; }
   if (!p) { p = document.createElement('button'); p.id = 'kwPill'; p.type = 'button'; p.className = 'kw-pill'; p.addEventListener('click', () => { if (kw.phase === 'aus' || kw.phase === 'pause') kwStart(true); else kwPause(); }); document.body.appendChild(p); }
   const t = { warte: ['👂', 'Hey CentPilot'], hoert: ['🎙️', 'Ich höre …'], denkt: ['✨', 'Denkt nach …'], spricht: ['🔊', 'Antwortet …'], pause: ['⏸', 'Pausiert – tippen'], aus: ['👂', 'Tippen zum Starten'] }[kw.phase] || ['👂', ''];
-  p.className = 'kw-pill ' + kw.phase; p.innerHTML = `<span aria-hidden="true">${t[0]}</span><span>${t[1]}</span>`;
+  p.className = 'kw-pill ' + kw.phase; p.innerHTML = `<span aria-hidden="true">${t[0]}</span><span class="kw-t">${t[1]}</span>`;
   p.setAttribute('aria-label', kw.phase === 'warte' ? 'Aktivierungswort aktiv: Hey CentPilot. Tippen zum Pausieren.' : t[1]);
 }
 function kwSetze(ph) { kw.phase = ph; kwPill(); }
