@@ -753,11 +753,12 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
 @keyframes kcDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 .kc-stop{background:var(--ink);color:var(--bg);font-size:16px}
 .kc-kw{color:var(--accInk,#00A6E8);margin-top:6px}
-.kw-pill{position:fixed;z-index:30;top:calc(64px + env(safe-area-inset-top,0px));right:10px;display:flex;align-items:center;gap:6px;padding:6px 12px;min-height:36px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;box-shadow:0 4px 14px #0000002a;cursor:pointer}
+.kw-pill{position:fixed;z-index:30;top:calc(8px + env(safe-area-inset-top,0px));right:58px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;min-width:40px;height:40px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;box-shadow:0 4px 14px #0000002a;cursor:pointer}
 .kw-pill.hoert,.kw-pill.bestaetigen{background:var(--acc,#00A6E8);color:#04202d;animation:kwPuls 1.2s infinite}
 .kw-pill.pause,.kw-pill.aus{opacity:.8}
 @keyframes kwPuls{50%{box-shadow:0 0 0 8px #00a6e833}}
 @media (prefers-reduced-motion:reduce){.kc-cursor,.kc-dots i,.kw-pill{animation:none!important}}
+.kw-pill .kw-t{display:none}.kw-pill.hoert .kw-t,.kw-pill.bestaetigen .kw-t,.kw-pill.denkt .kw-t{display:inline}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
