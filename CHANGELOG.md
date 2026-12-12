@@ -1,5 +1,17 @@
 # Änderungen
 
+## Dev (12.12.2026) – KI steuert alles, Spracheingabe, App lernt mit (Dev-Patch 99c, Life OS 0.11.0, Live unverändert)
+- KI kann Termine und Aufgaben **ändern, verschieben, löschen und abhaken** – in Google Kalender und Planen. Vorher fehlte das Werkzeug ganz (Ursache für „Löschen geht nicht“). Jede Änderung erst nach Tippen; die Karte zeigt neu und vorher
+- Überblick für die KI enthält Kürzel ([g1], [p1], [a1]) für vorhandene Einträge, ist jetzt standardmäßig an (Wahl je Gerät)
+- KI kennt dich besser: Ausgaben als Summen je Kategorie + größte Händler (Toms Wahl: keine einzelnen Buchungen) und wie oft du welche Seite nutzt; sie gibt Tipps und kann die App per Vorschlag anpassen (Kachel aus/ein/nach vorn, Startseite, Ruhig-Modus, Hell/Dunkel, Schrift, wenig Bewegung)
+- App lernt mit: Mehr-Kacheln, die du oft öffnest, rücken nach vorn (ohne eigene Reihenfolge, erst ab 3×). Nach 3 Wochen schlägt Mehr vor, nie Genutztes auszublenden. Zählung nur auf dem Gerät
+- 🎤 Spracheingabe in der KI (Spracherkennung des Browsers/Geräts)
+- Direkt-Link für Siri-Kurzbefehle und Gemini: `…/dev/#ki?frage=…` öffnet die KI und fragt sofort (Ausführen weiter nur nach Tippen). Anleitung `docs/SIRI-GEMINI.md`
+- KI-Seite wie ein Chat: Eingabe unten fest (Mikrofon · Text · Senden), kürzere Texte, Datenschutz aufklappbar, „Neu anfangen“ oben
+- Server: `gcal` mit update/delete (Termin-ID geprüft), `ki-chat` mit 4 neuen Werkzeugen, Kontext bis 6.000 Zeichen. Bereitstellung nach Toms Okay
+- Planen (Life OS 0.11.0): Brücke kann abhaken, ändern, löschen; Überblick mit IDs, Aufgaben offen, Termine 14 Tage
+- Tests: neu `tests/ki-steuerung-test.js`, `gcal-ui-test.js` (Ändern/Löschen Google), `ki-chat-test.mjs`, `gcal-test.mjs` erweitert
+
 ## Dev (12.12.2026) – Mehr als Bild-Kacheln, Google-Termine aus der KI (Dev-Patch 99b, Live unverändert)
 - Mehr: nur noch kleine quadratische Kacheln (3 pro Reihe) mit eigenem Bild je Seite (Illustration in den CentPilot-Farben, inline, nichts aus dem Internet) und sanfter Bewegung; keine Unterkategorie „Einstellungen & Daten“ mehr – alle Seiten sind Kacheln, kurze Namen
 - „✏️ Anpassen“: Kacheln verschieben (◀ ▶), aus- oder einblenden (👁️), „Standard wiederherstellen“. Gilt nur für dieses Gerät (`<KEY>.mehr`), wird nicht synchronisiert. „Wenig Bewegung“ schaltet die Animation ab

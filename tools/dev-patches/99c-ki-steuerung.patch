@@ -1,0 +1,328 @@
+diff --git a/app.css b/app.css
+index 83b9f8b..7cd044c 100644
+--- a/app.css
++++ b/app.css
+@@ -655,3 +655,27 @@ details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
+ @keyframes mkIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+ @keyframes mkSchweb{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
+ @media (prefers-reduced-motion:reduce){.tile.mkt,.mk-bild .mk-f{animation:none!important}}
++
++/* KI: Spracheingabe (Dev 12.12.) */
++.kc-mic{flex:0 0 auto;width:auto;padding-left:16px;padding-right:16px}
++.kc-mic.an{border-color:var(--acc);color:var(--accInk);background:var(--soft)}
++@media (prefers-reduced-motion:no-preference){:root:not(.wenig-bewegung) .kc-mic.an{animation:kcPulse 1.6s ease-in-out infinite}}
++
++/* KI wie ein Chat: Eingabe unten fest (Dev 12.12.) */
++.kc-form{position:sticky;bottom:calc(74px + var(--safeB));z-index:5;margin:8px -4px 0;padding:8px 4px 4px;background:var(--bg);box-shadow:0 -10px 14px -10px var(--bg)}
++.kc-row{display:flex;align-items:flex-end;gap:8px}
++.kc-feld{flex:1;margin:0}
++.kc-feld textarea{resize:none;min-height:48px;max-height:160px;border-radius:24px;padding:12px 16px;line-height:1.35}
++.kc-rund{flex:none;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;display:grid;place-items:center;cursor:pointer}
++.kc-send{background:var(--acc);border-color:var(--acc);color:#fff}
++.kc-rund:disabled{opacity:.45;cursor:default}
++.kc-mic.an{width:48px;padding:0}
++.kc-ctx{font-size:13px;min-height:36px;margin:6px 4px 0}
++.kc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
++.kc-neu{width:auto;min-height:40px;padding:6px 14px;font-size:14px}
++.kc-info{margin:4px 2px 6px}
++.kc-info summary{font-size:13px;color:var(--mut);cursor:pointer;min-height:32px;display:flex;align-items:center}
++.kc-hero{padding:8px 8px 0}
++
++.mk-tipp{margin:0 0 10px}
++.mk-tipp .acts{margin-top:8px}
+diff --git a/app.js b/app.js
+index 9589241..aba0956 100644
+--- a/app.js
++++ b/app.js
+@@ -116,10 +116,26 @@ function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
+ 
+ // ---------- Router ----------
+ const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen };
++// App lernt deine Nutzung (nur auf diesem Gerät, wird nicht synchronisiert): welche Seiten du wie oft öffnest
++const NUTZ_KEY = KEY + '.nutzung';
++function nutzLesen() { try { const o = JSON.parse(localStorage.getItem(NUTZ_KEY) || '{}'); return o && typeof o === 'object' && o.seiten ? o : { seit: C ? C.now : '', seiten: {} }; } catch (e) { return { seit: '', seiten: {} }; } }
++function nutzZaehlen(h) {
++  const k = (h || '').replace(/^#/, '').split('?')[0] || 'heute'; if (!/^[a-z]+(\/[a-z]+)?$/.test(k)) return;
++  const o = nutzLesen(), heute = C ? C.now : new Date().toISOString().slice(0, 10);
++  if (!o.seit) o.seit = heute;
++  const x = o.seiten[k] || (o.seiten[k] = { n: 0, last: '' }); x.n++; x.last = heute;
++  try { localStorage.setItem(NUTZ_KEY, JSON.stringify(o)); } catch (e) { }
++}
++// Kachel-Kürzel ↔ Seite
++const MK_SEITE = id => id === 'import' ? 'import' : id === 'ausblick' ? 'ausblick' : 'mehr/' + id;
++function mkNutzung() { const o = nutzLesen(); const tage = o.seit && C ? Math.round((Date.parse(C.now) - Date.parse(o.seit)) / 864e5) : 0; return { o, tage, n: id => ((o.seiten[MK_SEITE(id)] || {}).n || 0) }; }
+ function route() {
+   if (/^#mehr\/(hilfe|wissen)$/.test(location.hash)) history.replaceState(history.state, '', '#mehr/pilot'); // Hilfe + Wissen sind jetzt „Pilot“
++  // Direkt-Link für Siri-Kurzbefehle / Gemini / Lesezeichen: …/dev/#ki?frage=Morgen%2010%20Uhr%20Zahnarzt → KI öffnet und fragt (Ausführen erst nach Tippen)
++  { const m = location.hash.match(/^#ki\?(?:frage|q)=(.*)$/); if (m) { let q = ''; try { q = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (e) { q = ''; } kc.pending = q.trim().slice(0, 500); history.replaceState(history.state, '', '#ki'); if (kc.status && kc.status.ready) setTimeout(() => { const f = kc.pending; kc.pending = ''; if (f) kiSend(f); }, 600); } }
+   if (/^#mehr\/(ki|planen)$/.test(location.hash)) history.replaceState(history.state, '', '#' + location.hash.split('/')[1]); // KI und Planen sind eigene Tabs (Dev-Patch 98)
+   const [v, sub, extra] = (location.hash.slice(1) || 'heute').split('/');
++  if (location.hash !== ui.lastHash) nutzZaehlen(location.hash.split('/').slice(0, 2).join('/'));
+   const fn = VIEWS[v] || viewToday;
+   if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
+   if (!('startTab' in S.settings)) S.settings = { ...MP.emptyState().settings, ...S.settings };
+@@ -1114,10 +1130,11 @@ function viewPilot() {
+ // Die KI schlägt nur vor (Aufgabe, Termin, Ziel, Ausgabe, Seite). Ausgeführt wird erst nach „Übernehmen“.
+ // Verlauf nur im Speicher dieser Seite. Überblick (Geld + heutige Aufgaben/Termine) nur mit Haken, Standard aus.
+ const kiChatUrl = () => SYNC_URL.replace('/mp-sync', '/ki-chat'); // als Funktion: SYNC_URL steht weiter unten
+-const kc = { msgs: [], status: null, busy: false, ctx: false, err: '' };
++const KI_CTX_KEY = KEY + '.kiCtx';
++const kc = { msgs: [], status: null, busy: false, ctx: (() => { try { return localStorage.getItem(KI_CTX_KEY) !== 'aus'; } catch (e) { return true; } })(), err: '', refs: {}, pending: '', hoert: false };
+ const kiUsd = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' $';
+ const loTarget = () => location.origin === 'null' ? '*' : location.origin; // file:// beim lokalen Test
+-const KI_START = ['Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Morgen 18 Uhr Müll rausbringen', 'Freitag 15 Uhr Friseur eintragen', '12 € Döner eintragen', 'Plane meinen Tag'];
++const KI_START = ['Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Freitag 15 Uhr Friseur eintragen', 'Verschieb meinen nächsten Termin um eine Stunde', '12 € Döner eintragen', 'Plane meinen Tag'];
+ const KI_SEITE = { heute: '#heute', umsaetze: '#umsaetze', ausblick: '#ausblick', planen: '#planen', mehr: '#mehr', fixkosten: '#mehr/recurring', sparziele: '#mehr/goals', statistik: '#mehr/statistik', einstellungen: '#mehr/einstellungen' };
+ const KI_SEITE_TXT = { heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick', planen: 'Planen', mehr: 'Mehr', fixkosten: 'Fixkosten & Abos', sparziele: 'Sparziele', statistik: 'Statistik', einstellungen: 'Einstellungen' };
+ function kiActLabel(a) {
+@@ -1127,6 +1144,12 @@ function kiActLabel(a) {
+   if (a.art === 'ziel') return ['🎯', `Ziel: ${a.titel}`, a.anzahl ? `${a.anzahl} Schritte` : 'ohne feste Anzahl'];
+   if (a.art === 'geld') return [a.einnahme ? '💶' : '🧾', `${a.einnahme ? 'Einnahme' : 'Ausgabe'}: ${fm(a.betrag)}`, a.wofuer];
+   if (a.art === 'seite') return ['➡️', `Öffnen: ${KI_SEITE_TXT[a.seite] || a.seite}`, ''];
++  if (a.art === 'anpassen') return ['🛠️', `App anpassen: ${KI_ANPASS_TXT[a.aenderung] || a.aenderung}`, a.ziel ? (a.aenderung === 'startseite' ? (START_TABS[a.ziel] || a.ziel) : (MK_NAME[a.ziel] || a.ziel)) : 'gilt für dieses Gerät'];
++  const z = a.ziel, wo = z ? (z.typ === 'g' ? 'Google Kalender' : z.typ === 'a' ? 'Aufgabe in Planen' : 'Termin in Planen') : '';
++  const alt = z ? `${z.title} · ${wann(z.date, z.start)}` : 'Eintrag nicht gefunden';
++  if (a.art === 'loeschen') return ['🗑️', `Löschen: ${z ? z.title : a.ref}`, z ? `${wann(z.date, z.start)} · ${wo}` : alt];
++  if (a.art === 'erledigen') return ['✅', `Abhaken: ${z ? z.title : a.ref}`, z ? wo : alt];
++  if (a.art === 'aendern') { const n = kiNeu(a); return ['✏️', `Ändern: ${z ? z.title : a.ref}`, z ? `${n.title !== z.title ? '„' + n.title + '“ · ' : ''}${wann(n.date, n.start)}${n.end ? '–' + n.end : ''} · vorher ${wann(z.date, z.start)} · ${wo}` : alt]; }
+   return ['•', 'Vorschlag', ''];
+ }
+ // Brücke zu Planen (Life OS im unsichtbaren Rahmen, gleicher Ursprung): anlegen und Überblick holen
+@@ -1143,20 +1166,64 @@ function kiBridge(msg) {
+   });
+ }
+ async function kiChatCtx() {
++  kc.refs = {};
+   if (!kc.ctx) return '';
++  const R = (typ, x) => { const k = typ + (Object.keys(kc.refs).filter(r => r[0] === typ).length + 1); kc.refs[k] = { typ, ...x }; return `[${k}] `; };
++  const zeit = x => `${x.date || x.due || 'ohne Datum'}${(x.start || x.time) ? ' ' + (x.start || x.time) : ''}${x.end ? '–' + x.end : ''}`;
+   let s = C ? `Geld (Monat bis heute): frei verfügbar ${fm0(C.rest)}, etwa ${fm0(C.daily)} pro Tag, noch ${C.daysLeft} Tage bis Monatsende.` : '';
++  s += kiGeldKontext() + kiNutzKontext();
+   try {
+     const r = await kiBridge({ type: 'cp-get' }), i = r.info || {};
+-    const t = (i.tasks || []).map(x => `${x.title}${x.due ? ' (' + x.due + (x.time ? ' ' + x.time : '') + ')' : ''}`).join('; ');
+-    const e = (i.events || []).map(x => `${x.title} (${x.date}${x.start ? ' ' + x.start : ''})`).join('; ');
+-    s += `\nOffene Aufgaben bis morgen: ${t || 'keine'}.\nTermine heute/morgen: ${e || 'keine'}.${(i.goals || []).length ? '\nZiele: ' + i.goals.join('; ') + '.' : ''}`;
++    const t = (i.tasks || []).map(x => R('a', { id: x.id, title: x.title, date: x.due, start: x.time }) + `${x.title} (${zeit(x)})`).join('; ');
++    const e = (i.events || []).map(x => R('p', { id: x.id, title: x.title, date: x.date, start: x.start, end: x.end, repeat: x.repeat }) + `${x.title} (${zeit(x)}${x.repeat ? ', wiederholt' : ''})`).join('; ');
++    s += `\nOffene Aufgaben (Planen): ${t || 'keine'}.\nTermine in Planen (14 Tage): ${e || 'keine'}.${(i.goals || []).length ? '\nZiele: ' + i.goals.join('; ') + '.' : ''}`;
+   } catch (er) { /* Planen nicht erreichbar: nur Geld-Überblick */ }
+   try {
+-    const g = (await gcalEvents()).filter(e => e.date >= C.now && e.date <= MP.addDays(C.now, 7)).slice(0, 20);
+-    if (gc.st && gc.st.connected) s += `\nGoogle Kalender (nächste 7 Tage): ${g.map(e => `${e.title} (${e.date}${e.start ? ' ' + e.start : ''})`).join('; ') || 'keine Termine'}.`;
++    const g = (await gcalEvents()).filter(e => e.date >= MP.addDays(C.now, -1) && e.date <= MP.addDays(C.now, 30)).slice(0, 40);
++    if (gc.st && gc.st.connected) s += `\nGoogle Kalender (gestern bis 30 Tage): ${g.map(e => R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end }) + `${e.title} (${zeit(e)})`).join('; ') || 'keine Termine'}.`;
+   } catch (er) { /* Google nicht erreichbar */ }
+   return s;
+ }
++// Ausgaben nur als Summen je Kategorie + größte Händler (keine einzelnen Buchungen, keine IBAN)
++function kiGeldKontext() {
++  try {
++    const st = MP.stats(S, C); const e = n => Math.round(n) + ' €';
++    const cats = (st.cats || []).slice(0, 10).map(c => `${c.cat} ${e(c.now)}${c.avg ? ' (Ø ' + e(c.avg) + ')' : ''}`).join('; ');
++    const top = (st.top || []).slice(0, 5).map(p => `${String(p.name || '').slice(0, 30)} ${e(p.sum)} (${p.n}×)`).join('; ');
++    const fix = C.forecast && C.forecast.monthlyFixed ? `\nFixkosten/Abos pro Monat: ${e(C.forecast.monthlyFixed)}.` : '';
++    return (cats ? `\nAusgaben diesen Monat nach Kategorie (Ø = letzte 3 Monate): ${cats}.` : '') + (top ? `\nGrößte Händler diesen Monat: ${top}.` : '') + fix;
++  } catch (er) { return ''; }
++}
++function kiNutzKontext() {
++  const nu = mkNutzung(); const top = Object.entries(nu.o.seiten).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, v]) => `${k} ${v.n}×`).join(', ');
++  const cfg = mkCfg(); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
++  return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
++}
++const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', erfolge: 'Erfolge', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', lab: 'Lab', daten: 'Daten' };
++const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'erfolge', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'bank', 'lab', 'daten'];
++const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
++function kiAnpassen(a) {
++  const z = a.ziel;
++  if (a.aenderung.startsWith('kachel_')) {
++    const c = mkCfg();
++    if (a.aenderung === 'kachel_ausblenden') c.hidden = [...new Set(c.hidden.concat(z))];
++    if (a.aenderung === 'kachel_einblenden') c.hidden = c.hidden.filter(x => x !== z);
++    if (a.aenderung === 'kachel_nach_vorne') { const cur = c.order.length ? c.order : KACHEL_IDS; c.order = [z, ...cur.filter(x => x !== z)]; c.hidden = c.hidden.filter(x => x !== z); }
++    return mkSave(c);
++  }
++  if (a.aenderung === 'startseite') { S.settings.startTab = START_TABS[z] ? z : 'heute'; return save(); }
++  if (a.aenderung === 'ruhig_an' || a.aenderung === 'ruhig_aus') { S.settings.calm = a.aenderung === 'ruhig_an'; S.settings.viewChosen = true; return save(); }
++  const g = { dunkel: { theme: 'dunkel' }, hell: { theme: 'hell' }, schrift_gross: { fs: 'gross' }, schrift_normal: { fs: 'normal' }, wenig_bewegung: { bewegung: true } }[a.aenderung];
++  if (!g) throw new Error('Diese Änderung kenne ich nicht.');
++  GER = { ...GER, ...g }; gerSave(); gerApply();
++}
++// Neuer Stand eines Eintrags nach einer Änderung durch die KI (nur gesetzte Felder ändern sich)
++function kiNeu(a) {
++  const z = a.ziel || {}, neuStart = a.beginn || z.start || null;
++  let end = a.ende || (a.beginn ? null : z.end) || null;
++  if (a.beginn && z.start && z.end && !a.ende) { const m = t => +t.slice(0, 2) * 60 + +t.slice(3); const d = m(z.end) - m(z.start), n = Math.min(m(a.beginn) + Math.max(d, 0), 23 * 60 + 59); end = String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); }
++  return { title: a.titel || z.title, date: a.datum || z.date, start: neuStart, end };
++}
+ async function kiChatPost(body) {
+   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Die KI braucht dein Sync-Passwort (Mehr → Sync & Bankabruf).');
+   let r; try { r = await fetch(kiChatUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+@@ -1169,8 +1236,8 @@ async function kiChatPost(body) {
+ function kiMsgHtml(m, mi) {
+   const acts = (m.actions || []).map((a, ai) => {
+     const [ic, t, sub] = kiActLabel(a);
+-    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>' : a.st === 'offen' ? '<span class="kc-st">Zum Prüfen geöffnet</span>'
+-      : `<div class="kc-btns"><button type="button" class="btn" data-act="kiDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="kiNo" data-arg="${mi}.${ai}">Nein</button></div>`;
++    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : ['loeschen', 'erledigen', 'aendern'].includes(a.art) && !a.ziel ? '<span class="kc-st">Nicht gefunden – frag noch einmal mit eingeschaltetem Überblick</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>' : a.st === 'offen' ? '<span class="kc-st">Zum Prüfen geöffnet</span>'
++      : `<div class="kc-btns"><button type="button" class="btn" data-act="kiDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : a.art === 'loeschen' ? 'Löschen' : a.art === 'erledigen' ? 'Abhaken' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="kiNo" data-arg="${mi}.${ai}">Nein</button></div>`;
+     return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${a.err ? `<small class="kc-err">${esc(a.err)}</small>` : ''}${st}</div></div>`;
+   }).join('');
+   return `<div class="kc-msg ${m.role === 'user' ? 'me' : 'ai'}"><span class="kc-txt">${esc(m.content)}</span></div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}`;
+@@ -1183,15 +1250,21 @@ function viewKiChat() {
+     : !ready ? '<div class="card" id="kiState"><b>Die KI ist noch nicht eingerichtet.</b><p class="small mut">Es fehlt der API-Schlüssel auf dem Server. Bis dahin kostet nichts. Anleitung: sync/KI-CHAT.md</p></div>'
+     : `<p class="small mut kc-state" id="kiState">Diesen Monat ${kiUsd(st.usedUsd)} von ${kiUsd(st.limitUsd)} · Claude Haiku</p>`;
+   const msgs = kc.msgs.map(kiMsgHtml).join('');
+-  const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Frag mich zu Geld und Alltag, oder sag, was ich anlegen soll. Du bestätigst jeden Schritt.</p></div>
+-    <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${ready && !kc.busy ? '' : 'disabled'}>${esc(x)}</button>`).join('')}</div>` : '<h1 class="kc-h">KI</h1>';
++  const off = ready && !kc.busy ? '' : 'disabled';
++  // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
++  const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p></div>
++    <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
++    : `<div class="kc-top"><h1 class="kc-h">KI</h1><button type="button" class="btn sec kc-neu" data-act="kiClear">Neu anfangen</button></div>`;
+   return `${start}${head}${ready ? gcalCard() : ''}
+   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? '<div class="kc-msg ai"><span class="kc-txt mut">… denkt nach</span></div>' : ''}</div>
+   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
+-  <form id="kcForm" class="kc-form" autocomplete="off"><label class="f"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="2" maxlength="2000" ${ready && !kc.busy ? '' : 'disabled'} placeholder="Schreib, was du brauchst …"></textarea></label>
+-    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Meinen Überblick mitschicken (frei verfügbar, pro Tag, Aufgaben und Termine, Google Kalender falls verbunden)</label>
+-    <div class="acts"><button class="btn" type="submit" ${ready && !kc.busy ? '' : 'disabled'}>Senden</button>${kc.msgs.length ? '<button type="button" class="btn sec" data-act="kiClear">Neu anfangen</button>' : ''}</div></form>
+-  <p class="note">🔒 Gesendet wird nur dieser Chat (an Anthropic, Anbieter von Claude). Keine Umsätze, keine Kontonummern. Nichts wird gespeichert. Die KI kann nichts bezahlen, überweisen oder löschen. Keine Rechts-, Steuer- oder Anlageberatung.</p>`;
++  <details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Nichts wird gespeichert. Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/dev/#ki?frage=…</code></p></details>
++  <form id="kcForm" class="kc-form" autocomplete="off">
++    <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${kc.hoert ? ' an' : ''}" data-act="kiMic" aria-pressed="${kc.hoert}" aria-label="${kc.hoert ? 'Spracheingabe stoppen' : 'Sprechen'}" ${off}>${kc.hoert ? '⏹' : '🎤'}</button>` : ''}
++      <label class="f kc-feld"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="1" maxlength="2000" ${off} placeholder="${kc.hoert ? 'Ich höre zu …' : kiSprache() ? 'Schreib oder sprich …' : 'Schreib, was du brauchst …'}"></textarea></label>
++      <button class="kc-rund kc-send" type="submit" aria-label="Senden" ${off}>➤</button></div>
++    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Überblick mitschicken (Termine, Aufgaben, Ausgaben je Kategorie, Nutzung) – damit die KI dich kennt und ändern/löschen kann</label>
++  </form>`;
+ }
+ function kiChatRender() { if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); } }
+ // Unsichtbarer Planen-Rahmen nur, solange die KI-Zentrale offen ist (außerhalb von #view, damit er beim Neuzeichnen nicht neu lädt)
+@@ -1204,14 +1277,17 @@ async function kiChatCheck() {
+   try { const d = await kiChatPost({ check: true }); kc.status = { ready: !!d.ready, usedUsd: d.usedUsd, limitUsd: d.limitUsd }; }
+   catch (e) { kc.status = { err: e.message }; }
+   kiChatRender();
++  if (kc.pending && kc.status.ready) { const q = kc.pending; kc.pending = ''; setTimeout(() => kiSend(q), 600); } // Planen-Brücke kurz laden lassen
+ }
+ async function kiSend(q) {
+   q = String(q || '').trim(); if (!q || kc.busy) return;
+   kc.msgs.push({ role: 'user', content: q }); kc.busy = true; kc.err = ''; kiChatRender();
+   try {
++    kiMicStop();
+     const hist = kc.msgs.slice(-20).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
+     const d = await kiChatPost({ messages: hist, context: await kiChatCtx() });
+-    kc.msgs.push({ role: 'assistant', content: d.reply, actions: (d.actions || []).slice(0, 5) });
++    const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: kc.refs[a.ref] && (a.art !== 'erledigen' || kc.refs[a.ref].typ === 'a') ? { ...kc.refs[a.ref] } : null } : a);
++    kc.msgs.push({ role: 'assistant', content: d.reply, actions: acts });
+     if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
+   } catch (er) { kc.msgs.pop(); kc.err = er.message; if (er.d && er.d.usedUsd != null && kc.status) kc.status.usedUsd = er.d.usedUsd; }
+   kc.busy = false; kiChatRender(); const t = $('#kcQ'); if (t && !kc.err) t.focus();
+@@ -1225,6 +1301,8 @@ async function kiDo(arg, ja) {
+   try {
+     if (a.art === 'seite') { a.st = 'ok'; return nav(KI_SEITE[a.seite] || '#heute'); }
+     if (a.art === 'geld') { a.st = 'offen'; kiChatRender(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
++    if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); return kiChatRender(); }
++    if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); return kiChatRender(); }
+     if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
+     const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
+     const data = a.art === 'aufgabe' ? { title: a.titel, due: a.datum, time: a.uhrzeit, prio: a.wichtig ? 1 : 2 }
+@@ -1235,13 +1313,43 @@ async function kiDo(arg, ja) {
+   } catch (er) { a.err = er.message; }
+   kiChatRender();
+ }
++// Vorhandene Einträge ändern, löschen, abhaken (Google über gcal, Planen über die Brücke)
++async function kiEintrag(a) {
++  const z = a.ziel; if (!z) throw new Error('Diesen Eintrag finde ich nicht mehr. Bitte noch einmal fragen.');
++  if (z.typ === 'g') {
++    if (!window.kiGoogleAendern) throw new Error('Google Kalender ist nicht verbunden.');
++    if (a.art === 'loeschen') return window.kiGoogleAendern({ op: 'delete', id: z.id });
++    const n = kiNeu(a); return window.kiGoogleAendern({ op: 'update', id: z.id, title: n.title, date: n.date, start: n.start, end: n.end });
++  }
++  const n = kiNeu(a);
++  const msg = z.typ === 'a'
++    ? (a.art === 'loeschen' ? { kind: 'task-del', data: { id: z.id } } : a.art === 'erledigen' ? { kind: 'task-done', data: { id: z.id } } : { kind: 'task-upd', data: { id: z.id, patch: { title: n.title, due: n.date, time: n.date ? n.start : null } } })
++    : (a.art === 'loeschen' ? { kind: 'event-del', data: { id: z.id } } : { kind: 'event-upd', data: { id: z.id, patch: { title: n.title, date: n.date, start: n.start, end: n.end } } });
++  const r = await kiBridge({ type: 'cp-do', ...msg });
++  if (!r.ok) throw new Error(r.error === 'Nicht gefunden' ? 'Diesen Eintrag gibt es in Planen nicht mehr.' : r.error || 'Hat nicht geklappt.');
++}
++// Spracheingabe (Web Speech API): Chrome/Edge/Safari. Sonst bleibt die Diktierfunktion der Tastatur.
++const kiSprache = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
++let kiRec = null;
++function kiMicStop() { if (kiRec) { try { kiRec.stop(); } catch (e) { } } }
++function kiMic() {
++  if (kc.hoert) return kiMicStop();
++  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('Spracheingabe geht in diesem Browser nicht. Nutze das Mikrofon der Tastatur.');
++  const rec = new SR(); kiRec = rec; rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = false;
++  const q = $('#kcQ'), vorher = q ? q.value.trim() : '';
++  rec.onresult = e => { const t = [...e.results].map(r => r[0].transcript).join(''); const f = $('#kcQ'); if (f) f.value = (vorher ? vorher + ' ' : '') + t; };
++  rec.onerror = e => { toast(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Mikrofon ist nicht erlaubt. Bitte in den Browser-Einstellungen freigeben.' : e.error === 'no-speech' ? 'Nichts gehört. Bitte noch einmal.' : 'Spracheingabe gerade nicht möglich.'); };
++  rec.onend = () => { const t = ($('#kcQ') || {}).value || ''; kc.hoert = false; kiRec = null; kiChatRender(); const f = $('#kcQ'); if (f) { f.value = t; f.focus(); } };
++  try { rec.start(); kc.hoert = true; const t = q ? q.value : ''; kiChatRender(); const f = $('#kcQ'); if (f) f.value = t; } catch (e) { toast('Spracheingabe gerade nicht möglich.'); }
++}
+ function kiChatBind() {
+   if (S.sync && S.sync.token && !kc.status) kiChatCheck();
+   if (gc.st && gc.st.connected && !gc.ev && !gc.loading) { gc.loading = true; gcalEvents().catch(() => { gc.ev = []; }).finally(() => { gc.loading = false; kiChatRender(); }); }
+   const f = $('#kcForm'); if (!f) return;
+-  const box = $('#kcCtx'); if (box) box.onchange = () => { kc.ctx = box.checked; };
++  const box = $('#kcCtx'); if (box) box.onchange = () => { kc.ctx = box.checked; try { localStorage.setItem(KI_CTX_KEY, kc.ctx ? 'an' : 'aus'); } catch (e) { } };
+   const list = $('#kcList'); if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
+-  const q = $('#kcQ'); if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
++  const q = $('#kcQ'); if (q) q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; };
++  if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
+   f.onsubmit = e => { e.preventDefault(); kiSend($('#kcQ').value); };
+ }
+ // ---------- Google Kalender (Dev-Patch 99) ----------
+@@ -1280,6 +1388,11 @@ window.kiGoogleTermin = async a => {
+   await gcalPost({ op: 'create', title: a.titel, date: a.datum, start: a.beginn || null, end: a.ende || null });
+   gc.ev = null; gcalToPlanen();
+ };
++window.kiGoogleAendern = async body => {
++  const st = await gcalStatus(true);
++  if (!st || !st.connected) throw new Error('Google Kalender ist nicht verbunden. Oben in der KI-Zentrale auf „Verbinden“ tippen.');
++  await gcalPost(body); gc.ev = null; gcalToPlanen();
++};
+ async function gcalConnect() {
+   const w = window.open('', '_blank'); // sofort öffnen (sonst blockt der Browser das Fenster nach dem Warten)
+   try { const d = await gcalPost({ op: 'start' }); if (w) w.location.href = d.url; else location.href = d.url; gc.wait = true; toast('Bei Google anmelden, dann hierher zurückkommen'); }
+@@ -1803,7 +1916,10 @@ function viewMore(sub) {
+   const KURZ = { recurring: 'Fixkosten', erfolge: 'Erfolge', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Einstellungen', lab: 'Lab' };
+   all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
+   const cfg = mkCfg(), ids = all.map(x => x.id);
+-  const order = cfg.order.filter(id => ids.includes(id)).concat(ids.filter(id => !cfg.order.includes(id)));
++  const nu = mkNutzung();
++  const auto = !cfg.order.length ? [...ids].sort((x, y) => (nu.n(y) >= 3 ? nu.n(y) : 0) - (nu.n(x) >= 3 ? nu.n(x) : 0)) : ids; // erst ab 3× Öffnen, damit nichts ständig springt
++  const order = cfg.order.filter(id => ids.includes(id)).concat(auto.filter(id => !cfg.order.includes(id)));
++  const nie = nu.tage >= 21 && !cfg.vorschlagWeg ? ids.filter(id => !cfg.hidden.includes(id) && !nu.n(id) && !['einstellungen', 'bank', 'daten', 'pilot'].includes(id)) : [];
+   const list = order.map(id => all.find(x => x.id === id)).filter(x => mk.edit || !cfg.hidden.includes(x.id));
+   const tile = (x, n) => {
+     const hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
+@@ -1815,6 +1931,7 @@ function viewMore(sub) {
+   };
+   return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
+   ${mk.edit ? '<p class="mut small">Mit ◀ ▶ verschieben, mit 👁️ aus- oder einblenden.</p>' : ''}
++  ${!mk.edit && nie.length ? `<div class="card mk-tipp"><b>💡 Das hast du seit ${nu.tage} Tagen nie geöffnet</b><p class="small mut">${nie.map(id => esc((all.find(x => x.id === id) || {}).t || id)).join(', ')}. Ausblenden? Du kannst es jederzeit über „Anpassen“ zurückholen.</p><div class="acts"><button type="button" class="btn" data-act="mkNieAus" data-arg="${nie.join(',')}">Ausblenden</button><button type="button" class="btn sec" data-act="mkNieWeg">Behalten</button></div></div>` : ''}
+   <div class="tiles mk${mk.edit ? ' edit' : ''}">${list.map(tile).join('')}</div>
+   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
+   <p class="note">CentPilot v0.19.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+@@ -1843,11 +1960,13 @@ const MK_BILD = {
+ const MK_KEY = KEY + '.mehr', mk = { edit: false };
+ function mkCfg() {
+   let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
+-  return { order: Array.isArray(c.order) ? c.order : [], hidden: Array.isArray(c.hidden) ? c.hidden : [] };
++  return { order: Array.isArray(c.order) ? c.order : [], hidden: Array.isArray(c.hidden) ? c.hidden : [], vorschlagWeg: !!c.vorschlagWeg };
+ }
+ function mkSave(c) { try { localStorage.setItem(MK_KEY, JSON.stringify(c)); } catch (e) { } }
+ function mkAct(a, arg) {
+   if (a === 'mkEdit') { mk.edit = !mk.edit; return route(); }
++  if (a === 'mkNieAus') { const c = mkCfg(); c.hidden = [...new Set(c.hidden.concat(String(arg).split(',')))]; c.vorschlagWeg = true; mkSave(c); toast('Ausgeblendet ✓ (zurückholen: Anpassen)'); return route(); }
++  if (a === 'mkNieWeg') { const c = mkCfg(); c.vorschlagWeg = true; mkSave(c); return route(); }
+   if (a === 'mkReset') { mkSave({}); toast('Kacheln auf Standard ✓'); return route(); }
+   const c = mkCfg(), cur = [...document.querySelectorAll('#view .mk .mkt')].map(n => n.dataset.id);
+   const [id, d] = String(arg).split(':');
+@@ -2162,6 +2281,7 @@ function bind(v, sub) {
+     if (a === 'kiRetry') { kc.status = null; kiChatRender(); return; }
+     if (a === 'kiAsk') { kiSend(arg); return; }
+     if (a === 'kiDo' || a === 'kiNo') { kiDo(arg, a === 'kiDo'); return; }
++    if (a === 'kiMic') { kiMic(); return; }
+     if (a === 'gcConnect') { gcalConnect(); return; }
+     if (a === 'gcOff') { gcalDisconnect(); return; }
+     if (a === 'gcRetry') { gc.st = null; kiChatRender(); return; }

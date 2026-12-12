@@ -656,6 +656,30 @@ details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
 @keyframes mkSchweb{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
 @media (prefers-reduced-motion:reduce){.tile.mkt,.mk-bild .mk-f{animation:none!important}}
 
+/* KI: Spracheingabe (Dev 12.12.) */
+.kc-mic{flex:0 0 auto;width:auto;padding-left:16px;padding-right:16px}
+.kc-mic.an{border-color:var(--acc);color:var(--accInk);background:var(--soft)}
+@media (prefers-reduced-motion:no-preference){:root:not(.wenig-bewegung) .kc-mic.an{animation:kcPulse 1.6s ease-in-out infinite}}
+
+/* KI wie ein Chat: Eingabe unten fest (Dev 12.12.) */
+.kc-form{position:sticky;bottom:calc(74px + var(--safeB));z-index:5;margin:8px -4px 0;padding:8px 4px 4px;background:var(--bg);box-shadow:0 -10px 14px -10px var(--bg)}
+.kc-row{display:flex;align-items:flex-end;gap:8px}
+.kc-feld{flex:1;margin:0}
+.kc-feld textarea{resize:none;min-height:48px;max-height:160px;border-radius:24px;padding:12px 16px;line-height:1.35}
+.kc-rund{flex:none;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;display:grid;place-items:center;cursor:pointer}
+.kc-send{background:var(--acc);border-color:var(--acc);color:#fff}
+.kc-rund:disabled{opacity:.45;cursor:default}
+.kc-mic.an{width:48px;padding:0}
+.kc-ctx{font-size:13px;min-height:36px;margin:6px 4px 0}
+.kc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kc-neu{width:auto;min-height:40px;padding:6px 14px;font-size:14px}
+.kc-info{margin:4px 2px 6px}
+.kc-info summary{font-size:13px;color:var(--mut);cursor:pointer;min-height:32px;display:flex;align-items:center}
+.kc-hero{padding:8px 8px 0}
+
+.mk-tipp{margin:0 0 10px}
+.mk-tipp .acts{margin-top:8px}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}

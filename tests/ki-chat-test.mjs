@@ -23,10 +23,10 @@ ok(r.ok && r.messages[0].content.length === 2000, 'Einzelne Nachricht auf 2.000 
 r = sanitizeMessages(Array.from({ length: 20 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'a'.repeat(1900) + i })).concat([{ role: 'user', content: 'ende' }]));
 ok(r.ok && r.messages.reduce((a, m) => a + m.content.length, 0) <= 12000 && r.messages.at(-1).content === 'ende', 'Gesamtlänge ≤ 12.000, letzte Frage bleibt');
 ok(cleanContext('IBAN DE89 3704 0044 0532 0130 00 und 123456789012') === 'IBAN # und #', 'Kontext: IBAN und lange Zahlen maskiert');
-ok(cleanContext('x'.repeat(5000)).length === 2000, 'Kontext auf 2.000 Zeichen begrenzt');
+ok(cleanContext('x'.repeat(9000)).length === 6000, 'Kontext auf 6.000 Zeichen begrenzt (Termine mit Kürzel + Ausgaben je Kategorie)');
 ok(maxCostMicro('claude-haiku-5-5') <= 2000, 'Haiku: teuerste Antwort ≤ 0,002 $ (' + maxCostMicro('claude-haiku-5-5') + ' Mikro-$), Budget 1,10 $ reicht für ≥ 550 Antworten');
 ok(MAX_OUT_TOKENS >= 1000 && EFFORT === 'low', 'Antwortgrenze lässt Platz fürs Mitdenken, effort low');
-ok(TOOLS.length === 5 && TOOLS.every(t => t.strict && t.input_schema.additionalProperties === false && Object.keys(t.input_schema.properties).every(k => t.input_schema.required.includes(k))), 'Werkzeuge: 5, strict, alle Felder Pflicht (null erlaubt)');
+ok(TOOLS.length === 9 && TOOLS.every(t => t.strict && t.input_schema.additionalProperties === false && Object.keys(t.input_schema.properties).every(k => t.input_schema.required.includes(k))), 'Werkzeuge: 9, strict, alle Felder Pflicht (null erlaubt)');
 let a = sanitizeActions([
   { name: 'aufgabe_anlegen', input: { titel: ' Müll  rausbringen ', datum: '2026-12-12', uhrzeit: '18:30', wichtig: true } },
   { name: 'termin_anlegen', input: { titel: 'Zahnarzt', datum: '2026-12-15', beginn: '25:00', ende: '10:00', google: true } },
@@ -40,4 +40,26 @@ ok(a[2].betrag === 12.35 && a[2].einnahme === false, 'Betrag auf Cent gerundet')
 ok(!a.some(x => x.art === 'ueberweisen' || x.seite === 'bank-trennen'), 'Unbekannte Werkzeuge/Seiten werden verworfen (kein Überweisen)');
 ok(sanitizeActions([{ name: 'aufgabe_anlegen', input: { titel: 'x', datum: '2026-13-45', uhrzeit: '10:00', wichtig: false } }])[0].datum === null && sanitizeActions(Array(9).fill({ name: 'ziel_anlegen', input: { titel: 'z', anzahl: 3 } })).length === 5, 'Falsches Datum → null, höchstens 5 Vorschläge');
 ok(berlinDay(new Date('2026-12-11T23:30:00Z')) === '2026-12-12', 'Datum in Berliner Zeit');
+
+// Ändern, Löschen, Abhaken (12.12.): nur mit gültigem Kürzel, Abhaken nur für Aufgaben
+{
+  const r = sanitizeActions([
+    { name: 'eintrag_loeschen', input: { ref: 'g3' } },
+    { name: 'eintrag_loeschen', input: { ref: 'x9' } },
+    { name: 'eintrag_aendern', input: { ref: 'p1', titel: null, datum: '2026-12-20', beginn: '25:00', ende: null } },
+    { name: 'eintrag_aendern', input: { ref: 'a1', titel: null, datum: null, beginn: null, ende: null } },
+    { name: 'aufgabe_erledigen', input: { ref: 'g1' } },
+  ]);
+  ok(r.length === 2 && r[0].art === 'loeschen' && r[0].ref === 'g3' && r[1].art === 'aendern' && r[1].datum === '2026-12-20' && r[1].beginn === null, 'Ändern/Löschen: nur gültige Kürzel, ungültige Zeit fällt weg, leere Änderung verworfen');
+  ok(sanitizeActions([{ name: 'aufgabe_erledigen', input: { ref: 'a2' } }])[0].art === 'erledigen', 'Aufgabe abhaken');
+}
+{
+  const r = sanitizeActions([
+    { name: 'app_anpassen', input: { aenderung: 'kachel_ausblenden', ziel: 'debts' } },
+    { name: 'app_anpassen', input: { aenderung: 'kachel_ausblenden', ziel: '../x' } },
+    { name: 'app_anpassen', input: { aenderung: 'code_aendern', ziel: null } },
+    { name: 'app_anpassen', input: { aenderung: 'dunkel', ziel: 'egal' } },
+  ]);
+  ok(r.length === 2 && r[0].ziel === 'debts' && r[1].aenderung === 'dunkel' && r[1].ziel === null, 'App anpassen: nur erlaubte Änderungen und Kacheln');
+}
 console.log(fails ? fails + ' FEHLER' : 'KI-Chat-Regeln ok'); process.exit(fails ? 1 : 0);

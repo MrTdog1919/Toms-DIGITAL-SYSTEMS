@@ -7,9 +7,11 @@
 //   POST {op:"start"}         → {ok, url}  (Google-Anmeldeseite)
 //   POST {op:"events", from, to} → {ok, events:[{id,title,date,start,end,allDay}]}
 //   POST {op:"create", title, date, start?, end?} → {ok, event}
+//   POST {op:"update", id, title, date, start?, end?} → {ok, event}   (nur nach „Übernehmen“ in der App)
+//   POST {op:"delete", id}    → {ok}  (nur nach „Löschen“ in der App)
 //   POST {op:"disconnect"}    → Verbindung lösen (Token bei Google widerrufen + löschen)
 // POST nur mit Sync-Passwort (Header x-mp-auth oder x-mp-token), wie mp-sync.
-import { API, authUrl, checkState, makeState, newEventBody, range, seal, slimEvent, TOKEN_URL, unseal } from "./logic.mjs";
+import { API, authUrl, checkState, eventId, makeState, newEventBody, range, seal, slimEvent, TOKEN_URL, unseal } from "./logic.mjs";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-mp-token, x-mp-auth, authorization, apikey", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -90,8 +92,25 @@ Deno.serve(async (req) => {
       if (!r.ok) return json({ ok: false, error: "Termin konnte nicht angelegt werden (" + r.status + ")" }, 502);
       return json({ ok: true, event: slimEvent(await r.json()) });
     }
+    if (b.op === "update") { // Termin ändern (Titel, Datum, Uhrzeit). Die App schickt den vollständigen neuen Stand.
+      const id = eventId(b.id), body: any = newEventBody(b);
+      for (const k of ["start", "end"]) body[k] = body[k].dateTime ? { date: null, ...body[k] } : { dateTime: null, timeZone: null, ...body[k] }; // ganztägig ↔ mit Uhrzeit sauber wechseln
+      const at = await accessToken();
+      const r = await fetch(`${API}/${encodeURIComponent(id)}`, { method: "PATCH", headers: { authorization: `Bearer ${at}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (r.status === 404 || r.status === 410) return json({ ok: false, error: "Diesen Termin gibt es im Google Kalender nicht mehr." }, 410);
+      if (!r.ok) return json({ ok: false, error: "Termin konnte nicht geändert werden (" + r.status + ")" }, 502);
+      return json({ ok: true, event: slimEvent(await r.json()) });
+    }
+    if (b.op === "delete") { // nur nach „Löschen“ in der App
+      const id = eventId(b.id);
+      const at = await accessToken();
+      const r = await fetch(`${API}/${encodeURIComponent(id)}`, { method: "DELETE", headers: { authorization: `Bearer ${at}` } });
+      if (r.status === 404 || r.status === 410) return json({ ok: true, gone: true });
+      if (!r.ok) return json({ ok: false, error: "Termin konnte nicht gelöscht werden (" + r.status + ")" }, 502);
+      return json({ ok: true });
+    }
     return json({ ok: false, error: "Unbekannte Aktion" }, 400);
   } catch (e: any) {
-    return json({ ok: false, error: e.message || "Fehler" }, e.code === 409 ? 409 : /Format|fehlt|Zeitraum|Höchstens/.test(e.message) ? 400 : 502);
+    return json({ ok: false, error: e.message || "Fehler" }, e.code === 409 ? 409 : /Format|fehlt|Zeitraum|Höchstens|Termin-ID/.test(e.message) ? 400 : 502);
   }
 });

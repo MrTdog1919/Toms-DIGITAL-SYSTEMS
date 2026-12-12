@@ -79,3 +79,8 @@ export function range(from, to) {
   if ((Date.parse(to) - Date.parse(from)) / 864e5 > 62) throw new Error("Höchstens 62 Tage");
   return { timeMin: new Date(Date.parse(from + "T00:00:00Z") - 864e5).toISOString(), timeMax: new Date(Date.parse(to + "T00:00:00Z") + 2 * 864e5).toISOString() };
 }
+/** Google-Termin-ID prüfen (Buchstaben, Ziffern, _ und -; Wiederholungen haben z. B. „abc_20261213T140000Z“). */
+export function eventId(v) {
+  if (typeof v !== "string" || !/^[A-Za-z0-9_-]{1,1024}$/.test(v)) throw new Error("Termin-ID im falschen Format");
+  return v;
+}

@@ -1,5 +1,5 @@
 // Google Kalender, reine Regeln: node tests/gcal-test.mjs   (kein Netz, keine Zugangsdaten)
-import { makeState, checkState, seal, unseal, slimEvent, newEventBody, range, authUrl, SCOPE, STATE_MAX_AGE_MS } from '../sync/gcal/logic.mjs';
+import { makeState, checkState, seal, unseal, slimEvent, newEventBody, range, authUrl, eventId, SCOPE, STATE_MAX_AGE_MS } from '../sync/gcal/logic.mjs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 const throws = f => { try { f(); return false; } catch { return true; } };
@@ -21,4 +21,5 @@ ok(JSON.stringify(newEventBody({ title: 'Friseur', date: '2026-12-18', start: '1
 ok(newEventBody({ title: 'Geburtstag', date: '2026-12-31', start: null }).end.date === '2027-01-01', 'Ganztägig: Ende am Folgetag');
 ok(throws(() => newEventBody({ title: '', date: '2026-12-18' })) && throws(() => newEventBody({ title: 'x', date: '18.12.' })) && throws(() => newEventBody({ title: 'x', date: '2026-12-18', start: '25:00' })), 'Ungültige Eingaben abgelehnt');
 ok(range('2026-12-11', '2026-12-12').timeMin === '2026-12-10T00:00:00.000Z' && throws(() => range('2026-12-11', '2027-03-01')) && throws(() => range('2026-12-12', '2026-12-11')), 'Zeitraum geprüft (max. 62 Tage)');
+ok(eventId('abc_20261213T140000Z') === 'abc_20261213T140000Z' && throws(() => eventId('../calendars')) && throws(() => eventId('')) && throws(() => eventId(5)), 'Termin-ID geprüft (kein Pfad-Trick)');
 console.log(fails ? fails + ' FEHLER' : 'Google-Kalender-Regeln ok'); process.exit(fails ? 1 : 0);

@@ -28,11 +28,15 @@ const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin'
       if (d.op === 'start') return r.fulfill({ json: { ok: true, url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=beispiel' } });
       if (d.op === 'events') return r.fulfill({ json: { ok: true, events: [{ id: 'g1', title: 'Zahnarzt (Beispiel)', date: T, start: '09:30', end: '10:00', allDay: false }] } });
       if (d.op === 'create') return r.fulfill({ json: { ok: true, event: { id: 'g2', title: d.title, date: d.date, start: d.start, end: null, allDay: !d.start } } });
+      if (d.op === 'update' || d.op === 'delete') return r.fulfill({ json: { ok: true } });
       if (d.op === 'disconnect') { connected = false; return r.fulfill({ json: { ok: true } }); }
     }
     if (/\/functions\/v1\/ki-chat$/.test(u)) {
       const d = JSON.parse(r.request().postData() || '{}'); ki.push(d);
       if (d.check) return r.fulfill({ json: { ok: true, ready: true, model: 'claude-haiku-5-5', usedUsd: 0.01, limitUsd: 1.1 } });
+      const last = (d.messages || []).slice(-1)[0] || {};
+      if (/lösch/i.test(last.content || '')) return r.fulfill({ json: { ok: true, reply: 'Soll ich ihn löschen?', actions: [{ art: 'loeschen', ref: 'g1' }], usage: { in: 10, out: 5 }, usedUsd: 0.02, limitUsd: 1.1 } });
+      if (/verschieb/i.test(last.content || '')) return r.fulfill({ json: { ok: true, reply: 'So?', actions: [{ art: 'aendern', ref: 'g1', titel: null, datum: null, beginn: '11:00', ende: null }], usage: { in: 10, out: 5 }, usedUsd: 0.02, limitUsd: 1.1 } });
       // KI setzt google=false: Termin muss trotzdem in Google, weil der Kalender verbunden ist (Fix 12.12.)
       return r.fulfill({ json: { ok: true, reply: 'Mein Vorschlag:', actions: [{ art: 'termin', titel: 'Friseur', datum: T, beginn: '15:00', ende: null, google: false }], usage: { in: 10, out: 5 }, usedUsd: 0.02, limitUsd: 1.1 } });
     }
@@ -55,6 +59,7 @@ const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin'
   ok((await p.textContent('#kcGcal')).includes('verbunden') && (await p.textContent('#kcGcal')).includes('Zahnarzt'), 'Nach Rückkehr: verbunden, heutiger Termin sichtbar');
   ok(!(await p.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k)).join(' '))).includes('Zahnarzt'), 'Google-Termine werden nicht gespeichert');
   // KI: ohne Haken kein Kalender im Versand, mit Haken schon
+  await p.uncheck('#kcCtx');
   await p.fill('#kcQ', 'Was steht an?'); await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(700);
   ok(ki.filter(x => x.messages).pop().context === '', 'Ohne Haken: kein Kalender an die KI');
   await p.check('#kcCtx');
@@ -68,6 +73,21 @@ const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin'
   ok(cr && cr.title === 'Friseur' && cr.date === T && cr.start === '15:00', 'Übernehmen trägt in Google ein (Titel, Datum, Uhrzeit)');
   ok(await card.locator('.kc-st.ok').count() === 1, 'Karte zeigt „Erledigt“');
   ok(!(await p.evaluate(() => localStorage.getItem('lifeos.v1') || '')).includes('Friseur'), 'Google-Termin nicht doppelt in Planen');
+  // Ändern und Löschen über die KI (12.12.): erst nach Tippen, mit der echten Google-ID
+  await p.fill('#kcQ', 'Verschieb den Zahnarzt auf 11 Uhr'); await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(900);
+  ok(/\[g1\] Zahnarzt/.test(ki.filter(x => x.messages).pop().context), 'Überblick: Google-Termine mit Kürzel [g1]');
+  const ch = p.locator('.kc-acts').last().locator('.kc-act').first();
+  ok((await ch.textContent()).includes('11:00') && (await ch.textContent()).includes('vorher'), 'Änderungs-Karte zeigt neu und vorher');
+  ok(!gcal.some(x => x.op === 'update'), 'Vor „Übernehmen“ nichts geändert');
+  await ch.locator('button:has-text("Übernehmen")').click(); await p.waitForTimeout(900);
+  const up = gcal.find(x => x.op === 'update');
+  ok(up && up.id === 'g1' && up.start === '11:00' && up.end === '11:30' && up.title === 'Zahnarzt (Beispiel)', 'Verschieben: gleiche Dauer, Titel bleibt');
+  await p.fill('#kcQ', 'Lösch den Zahnarzt-Termin'); await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(900);
+  const del = p.locator('.kc-acts').last().locator('.kc-act').first();
+  ok((await del.textContent()).includes('Löschen: Zahnarzt') && await del.locator('button:has-text("Löschen")').count() === 1, 'Lösch-Karte mit Knopf „Löschen“');
+  ok(!gcal.some(x => x.op === 'delete'), 'Vor „Löschen“ nichts gelöscht');
+  await del.locator('button:has-text("Löschen")').click(); await p.waitForTimeout(900);
+  ok(gcal.some(x => x.op === 'delete' && x.id === 'g1') && await del.locator('.kc-st.ok').count() === 1, 'Löschen im Google Kalender ausgeführt');
   // Planen zeigt Google-Termine (nur lesen)
   await p.click('.tabs a[data-v=planen]'); await p.waitForTimeout(1800);
   const fr = p.frameLocator('.lo-frame');
