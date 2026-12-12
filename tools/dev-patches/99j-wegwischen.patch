@@ -1,0 +1,130 @@
+diff --git a/app.css b/app.css
+index 9f626ad..7fa022d 100644
+--- a/app.css
++++ b/app.css
+@@ -769,3 +769,13 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
+ .tg-uhr.jetzt{color:var(--ok,#2e9d5b)}
+ .card.wieder{border-left:4px solid var(--accent,#00A6E8)}
+ .card.wieder p{margin:6px 0 10px}
++.swr{position:relative;overflow:hidden;border-top:1px solid var(--line)}
++.swr:first-child{border-top:0}
++.swr>.li{-webkit-user-drag:none;user-select:none;-webkit-touch-callout:none;position:relative;z-index:1;background:var(--card);border-top:0;touch-action:pan-y;transition:transform .18s ease}
++.swr.zieht>.li{transition:none}
++.swr-bg{position:absolute;inset:0;display:flex;align-items:center;padding-left:16px;font-weight:600;font-size:14px;color:#fff;background:var(--mut,#6b7785)}
++.swr.bereit .swr-bg{background:var(--accent,#00A6E8)}
++.todo-weg{margin:6px 4px 0}
++.linkbtn{background:none;border:0;padding:6px 2px;min-height:36px;color:var(--accent,#00A6E8);font:inherit;text-decoration:underline;cursor:pointer}
++.acts.col{flex-direction:column;align-items:stretch}
++@media (prefers-reduced-motion:reduce){.swr>.li{transition:none}}
+diff --git a/app.js b/app.js
+index b295067..05a6b4c 100644
+--- a/app.js
++++ b/app.js
+@@ -351,7 +351,7 @@ function viewToday() {
+     red: 'Der Monat ist gerade im Minus. Das lässt sich aufholen, ein Tag nach dem anderen.',
+   }[C.light];
+   const share = Math.min(1, Math.max(0, C.spentShare));
+-  const rank = { bad: 0, warn: 1 }, todos = todoList().map((t, i) => [t, i]).sort((a, b) => ((rank[a[0].lvl] ?? 2) - (rank[b[0].lvl] ?? 2)) || a[1] - b[1]).map(x => x[0]);
++  const rank = { bad: 0, warn: 1 }, todosAlle = todoList(), todos = todoFilter(todosAlle).map((t, i) => [t, i]).sort((a, b) => ((rank[a[0].lvl] ?? 2) - (rank[b[0].lvl] ?? 2)) || a[1] - b[1]).map(x => x[0]);
+   const hero = `<section class="hero" aria-label="Tagesbudget">
+     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
+     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
+@@ -363,7 +363,7 @@ function viewToday() {
+   <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig-Modus: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig-Modus: aus</button>'}</div>
+   ${ui.homeEdit ? '' : viewChoice()}
+   ${wiederDa()}
+-  ${homeGrid({ hero, todos, lightTxt })}
++  ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length })}
+   ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
+ }
+ 
+@@ -686,7 +686,7 @@ function homeSave(L) {
+ const tileHtml = (href, act, icon, label, value, extra = '') => `<a class="tile" href="${href}" ${act ? `data-act="${act}"` : ''} ${extra}><span class="ti" aria-hidden="true">${ico(icon)}</span><small>${label}</small><b>${esc(value)}</b></a>`;
+ function homeBlock(id, size, x) {
+   const F = C.forecast, todos = x.todos, big = size === 'l';
+-  const todoRow = t => `<a class="li" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a>`;
++  const todoRow = t => `<div class="swr" data-tid="${esc(todoId(t))}" data-tsig="${esc(todoSig(t))}"><span class="swr-bg" aria-hidden="true">✓ Gelesen · 📅 Später</span><a class="li" draggable="false" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a></div>`;
+   switch (id) {
+     case 'tag': return tagHtml(size);
+     case 'woche': return wocheHtml(size);
+@@ -724,6 +724,7 @@ function homeBlock(id, size, x) {
+       if (!big) return tileHtml('#heute', 'hbOpen', todos.length ? '📌' : '✅', 'Zu erledigen', todos.length ? `${todos.length} offen` : 'Alles ok', 'data-arg="todo"');
+       return `<h2 id="todoH">Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
+   <div class="list">${todos.length ? todos.slice(0, 3).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
++  ${x.todoWeg ? `<p class="todo-weg small mut">${x.todoWeg} ausgeblendet oder verschoben · <button type="button" class="linkbtn" data-act="todoZurueck">alle zurückholen</button></p>` : ''}
+   ${todos.length > 3 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(3).map(todoRow).join('')}</div></details>` : ''}`;
+     case 'pots':
+       if (!big) { const top = C.pots.slice().sort((a, b) => b.share - a.share)[0]; return tileHtml('#heute', 'hbOpen', '🍯', top ? esc(top.name) : 'Budget-Töpfe', top ? (top.share > 1 ? `${fm0(top.spent - top.limit)} drüber` : `noch ${fm0(top.limit - top.spent)}`) : 'Keine Limits', 'data-arg="pots"'); }
+@@ -914,6 +915,64 @@ const HW_KEY = KEY + '.hinweise';
+ function hwSeen() { try { return new Set(JSON.parse(localStorage.getItem(HW_KEY) || '[]')); } catch (e) { return new Set(); } }
+ function hwMark(id) { const s = [...hwSeen(), id].slice(-200); try { localStorage.setItem(HW_KEY, JSON.stringify(s)); } catch (e) { } }
+ function hinweise() { try { return MP.insights(S, C, hwSeen()); } catch (e) { console.error(e); return []; } }
++// --- Zu erledigen wegwischen (Dev-Patch 99j): nach rechts wischen → „Gelesen“ oder auf einen anderen Tag verschieben. Nur auf diesem Gerät. ---
++const TODO_KEY = KEY + '.todoAus';
++const todoId = t => [t.href || '', t.act || '', t.arg || '', String(t.t || '').replace(/[\d.,]+/g, '#')].join('|').slice(0, 200);
++const todoSig = t => (String(t.t || '') + '|' + String(t.s || '')).slice(0, 300);
++function todoAusLesen() { try { const o = JSON.parse(localStorage.getItem(TODO_KEY) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
++function todoAusSpeichern(o) { try { localStorage.setItem(TODO_KEY, JSON.stringify(o)); } catch (e) { } }
++function todoFilter(list) {
++  const o = todoAusLesen();
++  return list.filter(t => { const e = o[todoId(t)]; if (!e) return true; if (e.bis) return e.bis <= C.now; return e.gelesen !== todoSig(t); }); // „Gelesen“ gilt, bis sich der Hinweis ändert
++}
++function todoSetzen(id, wert) {
++  const o = todoAusLesen(), vorher = o[id];
++  for (const k of Object.keys(o)) if (o[k] && o[k].bis && o[k].bis <= C.now) delete o[k]; // abgelaufene aufräumen
++  if (wert) o[id] = wert; else delete o[id];
++  todoAusSpeichern(o); route();
++  toast(wert && wert.bis ? `Verschoben auf ${dDE(wert.bis)} ✓` : 'Als gelesen ausgeblendet ✓', () => { const p = todoAusLesen(); if (vorher) p[id] = vorher; else delete p[id]; todoAusSpeichern(p); route(); });
++}
++function todoSheet(row) {
++  const id = row.dataset.tid, sig = row.dataset.tsig, titel = (row.querySelector('.t') || {}).textContent || 'Hinweis';
++  const tage = [['Morgen', MP.addDays(C.now, 1)], ['Übermorgen', MP.addDays(C.now, 2)], ['In einer Woche', MP.addDays(C.now, 7)]];
++  openSheet(`<h2>${esc(titel)}</h2><p class="small mut">Nur auf diesem Gerät. Kommt der Hinweis mit neuem Inhalt wieder, siehst du ihn erneut.</p>
++  <div class="acts col"><button class="btn" data-t="gelesen">✓ Gelesen – ausblenden</button>
++  ${tage.map(([n, d]) => `<button class="btn sec" data-t="${d}">📅 ${n} · ${dDE(d)}</button>`).join('')}</div>
++  <label class="small" for="todoDatum">Anderer Tag</label><div class="acts"><input id="todoDatum" type="date" min="${MP.addDays(C.now, 1)}" value="${MP.addDays(C.now, 3)}"><button class="btn sec" data-t="datum">Verschieben</button></div>
++  <div class="acts"><button class="btn sec" data-close>Abbrechen</button></div>`, b => {
++    b.querySelectorAll('[data-t]').forEach(x => x.onclick = () => {
++      const v = x.dataset.t, d = v === 'datum' ? b.querySelector('#todoDatum').value : v;
++      if (v !== 'gelesen' && !/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return toast('Bitte ein Datum wählen.');
++      if (v !== 'gelesen' && d <= C.now) return toast('Bitte einen Tag ab morgen wählen.');
++      closeSheet(); todoSetzen(id, v === 'gelesen' ? { gelesen: sig } : { bis: d });
++    });
++  });
++}
++// Wischen: nur waagerecht nach rechts, senkrechtes Scrollen bleibt frei
++let tw = null;
++document.addEventListener('pointerdown', e => {
++  const row = e.target.closest && e.target.closest('#view .swr'); tw = null;
++  if (!row || e.button > 0 || (e.pointerType !== 'mouse' && e.clientX < 30)) return; // linker Rand: Zurückwischen der App
++  tw = { row, a: row.querySelector('.li'), x: e.clientX, y: e.clientY, dx: 0, on: false };
++});
++document.addEventListener('pointermove', e => {
++  if (!tw) return;
++  const dx = e.clientX - tw.x, dy = Math.abs(e.clientY - tw.y);
++  if (!tw.on) { if (dy > 12 && dy > Math.abs(dx)) { tw = null; return; } if (dx < 12) return; tw.on = true; tw.row.classList.add('zieht'); }
++  tw.dx = Math.max(0, dx); tw.a.style.transform = `translateX(${Math.min(tw.dx, 160)}px)`;
++  tw.row.classList.toggle('bereit', tw.dx > 90);
++});
++const twEnde = () => {
++  if (!tw) return; const t = tw; tw = null;
++  t.row.classList.remove('zieht', 'bereit'); t.a.style.transform = '';
++  if (!t.on) return;
++  ui.twKlick = Date.now(); // folgenden Klick auf den Link schlucken
++  if (t.dx > 90) todoSheet(t.row);
++};
++document.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.swr')) e.preventDefault(); });
++document.addEventListener('pointerup', twEnde); document.addEventListener('pointercancel', twEnde);
++document.addEventListener('click', e => { if (ui.twKlick && Date.now() - ui.twKlick < 400) { ui.twKlick = 0; e.preventDefault(); e.stopPropagation(); } }, true); // Klick nach dem Wischen (Link oder Fenster-Hintergrund) schlucken
++
+ function todoList() {
+   const out = [];
+   // ADHS: höchstens 3 Hinweise gleichzeitig (wichtigste zuerst), der Rest gesammelt im Pilot
+@@ -2947,6 +3006,7 @@ function bind(v, sub) {
+     }
+     if (a === 'syncNow') { el.disabled = true; el.textContent = 'Rufe ab …'; api('run', {}).then(() => pull(true)).then(n => { toast(n ? `${n} neue Umsätze ✓` : 'Nichts Neues'); }).catch(err => toast(err.message)).finally(() => route()); }
+     if (a === 'viewPick') { S.settings.viewChosen = true; S.settings.calm = arg === 'calm'; ui.showAll = false; refresh(); toast(arg === 'calm' ? 'Ruhig-Modus an ✓' : 'Alles wird angezeigt ✓'); return; }
++    if (a === 'todoZurueck') { todoAusSpeichern({}); route(); toast('Alle Hinweise wieder da ✓'); return; }
+     if (a === 'wiederOk') { ui.wiederWeg = true; route(); return; }
+     if (a === 'calmOn') { S.settings.calm = true; S.settings.viewChosen = true; ui.showAll = false; refresh(); toast('Ruhig-Modus an. Nur noch das Wichtigste.'); }
+     if (a === 'calmOff') { S.settings.calm = false; ui.showAll = false; refresh(); toast('Ruhig-Modus aus. Alles wird angezeigt.'); }
