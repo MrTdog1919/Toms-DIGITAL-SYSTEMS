@@ -85,6 +85,7 @@ jobs:
           node tests/wisch-test.js $U centpilot.dev.v1
           node tests/tarif-test.js $U centpilot.dev.v1
           node tests/planen-test.js $U centpilot.dev.v1
+          node tests/titelbild-test.js $U centpilot.dev.v1
           node tests/ki-chat-ui-test.js $U centpilot.dev.v1
           node tests/gcal-ui-test.js $U centpilot.dev.v1
           node tests/mehr-kacheln-test.js $U centpilot.dev.v1
