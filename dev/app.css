@@ -576,6 +576,53 @@ details.card:not(.setgrp)>summary::-webkit-details-marker{display:none}
 details.card:not(.setgrp)>summary::before{content:'›';position:absolute;left:2px;top:10px;width:14px;text-align:center;color:var(--accInk);font-weight:700;font-size:22px;line-height:1;transition:transform .15s}
 details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
 
+/* Planen (Life OS) eingebettet: füllt den Platz zwischen Kopfzeile und Tab-Leiste */
+.lo-frame{position:fixed;left:0;top:calc(56px + env(safe-area-inset-top,0px));width:100%;height:calc(100dvh - 118px - env(safe-area-inset-top,0px) - var(--safeB));border:0;background:var(--bg);z-index:1}
+
+/* KI-Chat (Dev-Patch 97, Test) */
+.kc-list{display:flex;flex-direction:column;gap:8px;margin:8px 0 12px}
+.kc-msg{max-width:86%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.kc-msg.me{align-self:flex-end;background:var(--acc);color:#04202d;border-bottom-right-radius:6px}
+.kc-msg.ai{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
+.kc-form textarea{resize:vertical}
+.kc-ctx{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--mut);margin:6px 0 4px;min-height:44px}
+.kc-ctx input{width:22px;height:22px;flex:none;margin-top:1px}
+.kc-err{color:var(--red);font-weight:600}
+
+/* KI-Zentrale + Tabs (Dev-Patch 98): KI in der Mitte, „+“ schwebt rechts über der Leiste */
+.tabs a.ki{position:relative;color:var(--ink)}
+.tabs a.ki .kib{display:grid;place-items:center;width:58px;height:58px;margin-top:-26px;border-radius:20px;background:linear-gradient(135deg,var(--acc),#6B7CFF);color:#fff;box-shadow:0 6px 18px #00A6E85c,0 0 0 4px var(--bg)}
+.tabs a.ki svg{width:30px;height:30px;padding:0;background:none!important;fill:currentColor;stroke:none}
+.tabs a.ki.on{color:var(--accInk)}
+.tabs a.ki.on .kib{box-shadow:0 6px 18px #00A6E880,0 0 0 4px var(--bg),0 0 0 6px var(--acc)}
+.add.fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(84px + var(--safeB));z-index:7;width:54px;height:54px;border-radius:18px;border:0;background:var(--acc);color:#04202d;display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 18px #00A6E85c}
+.add.fab svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.add.fab[hidden]{display:none}
+.lo-bridge{position:absolute;width:1px;height:1px;border:0;opacity:0;pointer-events:none;left:-9999px}
+.kc-hero{text-align:center;padding:18px 8px 4px}
+.kc-hero h1{margin:12px 0 6px}
+.kc-orb{display:inline-block;width:64px;height:64px;border-radius:22px;background:linear-gradient(135deg,var(--acc),#6B7CFF);box-shadow:0 10px 30px #00A6E84d}
+@media (prefers-reduced-motion:no-preference){:root:not(.wenig-bewegung) .kc-orb{animation:kcPulse 3.2s ease-in-out infinite}}
+@keyframes kcPulse{50%{transform:scale(1.06);box-shadow:0 14px 38px #6B7CFF55}}
+.kc-chips{justify-content:center;margin:10px 0 14px}
+.kc-state{text-align:center}
+.kc-acts{display:flex;flex-direction:column;gap:8px;margin:-2px 0 6px}
+.kc-act{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;max-width:92%}
+.kc-ic{font-size:22px;line-height:1.2}
+.kc-am{display:flex;flex-direction:column;gap:2px;flex:1}
+.kc-am small{color:var(--mut)}
+.kc-btns{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.kc-btns .btn{min-height:44px;padding:8px 14px}
+.kc-st{margin-top:6px;font-weight:650;color:var(--mut)}
+.kc-st.ok{color:var(--green)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.kc-gcal{display:flex;align-items:center;gap:12px;margin:10px 0;padding:12px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.kc-gcal>span{font-size:22px}
+.kc-gcal>div{flex:1;min-width:0}
+.kc-gcal small{display:block;color:var(--mut);margin-top:2px}
+.kc-gcal .btn{min-height:44px;padding:6px 14px}
+.kc-gcal.on b{color:var(--green,#1E9E62)}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}

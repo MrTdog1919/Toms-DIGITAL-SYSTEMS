@@ -17,9 +17,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const go = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(350); };
 
   // Ausblick
-  ok(await p.isVisible('.tabs a[data-v=ausblick]'), 'Tab „Ausblick“ in der Leiste');
+  const kiTab = await p.isVisible('.tabs a[data-v=ki]'); // Dev-Patch 98: KI in der Mitte, Ausblick über Heute/Mehr
+  ok(kiTab || await p.isVisible('.tabs a[data-v=ausblick]'), kiTab ? 'Tab „KI“ in der Leiste (Dev)' : 'Tab „Ausblick“ in der Leiste');
   ok(await p.isVisible('#view .tile[href="#ausblick"]'), 'Heute verlinkt den Ausblick');
-  await p.click('.tabs a[data-v=ausblick]'); await p.waitForTimeout(350);
+  if (kiTab) await p.click('#view .tile[href="#ausblick"]'); else await p.click('.tabs a[data-v=ausblick]'); await p.waitForTimeout(350);
   ok(await p.isVisible('svg.ochart path.ln'), 'Ausblick: Kontostand-Kurve');
   const v = await view();
   ok(v.includes('Tiefster Stand') && v.includes('Miete') && v.includes('Gehalt'), 'Ausblick: Abbuchungen und Einnahmen der nächsten 30 Tage');
@@ -41,7 +42,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Mehr als Kacheln
   await p.click('.tabs a[data-v=mehr]'); await p.waitForTimeout(300);
-  const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length + (await p.$$('.tiles .tile[href="#mehr/statistik"]')).length // Dev: Statistik-Kachel // Dev-Funktion „Wissen“ bringt eine Kachel mehr
+  const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length + (await p.$$('.tiles .tile[href="#mehr/statistik"]')).length + (await p.$$('.tiles .tile[href="#mehr/planen"]')).length + (await p.$$('.tiles .tile[href="#mehr/ki"]')).length // Dev: KI-Chat-Kachel (Test), Planen-Kachel (Life OS), Statistik-Kachel // Dev-Funktion „Wissen“ bringt eine Kachel mehr
     - ((await p.$$('#searchBtn')).length && !(await p.$$('.tiles .tile[href="#ausblick"]')).length ? 1 : 0); // Dev: doppelte Ausblick-Kachel entfernt (Tab unten)
   ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);
   ok(await p.isVisible('.tile[href="#import"]'), 'Import über Mehr erreichbar');

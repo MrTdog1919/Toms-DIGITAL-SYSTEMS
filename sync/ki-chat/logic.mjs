@@ -1,0 +1,96 @@
+// CentPilot KI-Chat – reine Rechen- und Prüfregeln (ohne Netz, in Node testbar: node tests/ki-chat-test.mjs)
+// Preise in Mikro-Dollar pro Token (= Dollar pro Million Tokens). Quelle: platform.claude.com/docs/en/about-claude/pricing, Stand 12/2026.
+/** @type {Record<string, { in: number; out: number; maxPrompt: number }>} */
+export const PRICES = {
+  "claude-haiku-5-5": { in: 0.10, out: 0.50, maxPrompt: 100_000 }, // über 100.000 Prompt-Tokens gilt der 5-fache Preis → wird hier nicht zugelassen
+  "claude-sonnet-5-5": { in: 2, out: 10, maxPrompt: 1_000_000 },
+};
+export const DEFAULT_MODEL = "claude-haiku-5-5";
+export const DEFAULT_LIMIT_USD = 1.10; // ca. 1 € Testbudget pro Monat
+// Antwortlänge: Haiku 5.5 denkt standardmäßig mit (adaptiv), das Denken zählt zu max_tokens und wird als Ausgabe berechnet.
+// Mit effort "low" bleibt das kurz; 1.500 Tokens reichen für Denken + kurze Antwort. Teuerster Fall je Antwort siehe maxCostMicro.
+export const MAX_OUT_TOKENS = 1500, EFFORT = "low";
+/** Teuerster Fall einer Antwort in Mikro-Dollar (volle Eingabe bis zum Zeichenlimit, volle Ausgabe). Grob: 1 Token ≈ 2 Zeichen (vorsichtig). */
+/** @param {string} model */
+export const maxCostMicro = model => costMicro(model, { input_tokens: Math.ceil((MAX_TOTAL_CHARS + MAX_CONTEXT_CHARS + 2000) / 2), output_tokens: MAX_OUT_TOKENS });
+
+/** @typedef {{ role: "user" | "assistant"; content: string }} Msg */
+export const MAX_MSGS = 20, MAX_MSG_CHARS = 2000, MAX_TOTAL_CHARS = 12000, MAX_CONTEXT_CHARS = 2000;
+
+/** Kosten in Mikro-Dollar, immer aufgerundet. Unbekanntes Modell → Fehler (lieber nichts senden als falsch zählen). */
+/** @param {string} model @param {{ input_tokens: number; output_tokens: number }} usage @returns {number} */
+export function costMicro(model, usage) {
+  const p = PRICES[model];
+  if (!p) throw new Error("Modell ohne Preisangabe: " + model);
+  if (usage.input_tokens > p.maxPrompt) throw new Error("Prompt zu lang für dieses Modell");
+  return Math.ceil(usage.input_tokens * p.in + usage.output_tokens * p.out);
+}
+/** @param {string | undefined} env */
+export const limitMicro = env => {
+  const v = Number(String(env ?? "").replace(",", "."));
+  return Math.round((Number.isFinite(v) && v > 0 ? v : DEFAULT_LIMIT_USD) * 1_000_000);
+};
+/** @param {Date} d */
+export const monthKey = d => d.toISOString().slice(0, 7);
+
+/** Verlauf prüfen und begrenzen. Letzte Nachricht muss vom Nutzer sein, Rollen wechseln sich nicht zwingend ab. */
+/** @param {unknown} input @returns {{ ok: true; messages: Msg[] } | { ok: false; error: string }} */
+export function sanitizeMessages(input) {
+  if (!Array.isArray(input) || !input.length) return { ok: false, error: "Keine Nachricht." };
+  /** @type {Msg[]} */
+  const msgs = [];
+  for (const m of input.slice(-MAX_MSGS)) {
+    const role = m?.role === "assistant" ? "assistant" : m?.role === "user" ? "user" : null;
+    const content = typeof m?.content === "string" ? m.content.trim().slice(0, MAX_MSG_CHARS) : "";
+    if (!role || !content) continue;
+    msgs.push({ role, content });
+  }
+  while (msgs.length && msgs[0].role !== "user") msgs.shift(); // API verlangt, dass es mit „user“ beginnt
+  if (!msgs.length || msgs[msgs.length - 1].role !== "user") return { ok: false, error: "Die letzte Nachricht muss vom Nutzer sein." };
+  let total = msgs.reduce((a, m) => a + m.content.length, 0);
+  while (total > MAX_TOTAL_CHARS && msgs.length > 1) { total -= msgs.shift().content.length; while (msgs.length > 1 && msgs[0].role !== "user") total -= msgs.shift().content.length; }
+  if (total > MAX_TOTAL_CHARS) return { ok: false, error: "Nachricht zu lang." };
+  return { ok: true, messages: msgs };
+}
+/** Kontext aus der App: nur kurzer Text, Zahlenfolgen wie IBAN werden maskiert. */
+/** @param {unknown} s */
+export const cleanContext = s =>
+  String(s ?? "").replace(/[A-Z]{2}\d{2}(?: ?\d){10,}/gi, "#").replace(/\d{8,}/g, "#").slice(0, MAX_CONTEXT_CHARS);
+
+// ---------- Werkzeuge: Die KI schlägt nur vor. Ausgeführt wird erst, wenn der Nutzer in der App „Übernehmen“ tippt. ----------
+const S = t => ({ type: [t, "null"] });
+const tool = (name, description, props, required) => ({
+  name, description, strict: true,
+  input_schema: { type: "object", additionalProperties: false, properties: props, required },
+});
+export const SEITEN = ["heute", "umsaetze", "ausblick", "planen", "mehr", "fixkosten", "sparziele", "statistik", "einstellungen"];
+export const TOOLS = [
+  tool("aufgabe_anlegen", "Schlägt eine neue Aufgabe im Bereich Planen vor. Datum als JJJJ-MM-TT, Uhrzeit als HH:MM, sonst null.",
+    { titel: { type: "string" }, datum: S("string"), uhrzeit: S("string"), wichtig: { type: "boolean" } }, ["titel", "datum", "uhrzeit", "wichtig"]),
+  tool("termin_anlegen", "Schlägt einen Termin vor. Datum JJJJ-MM-TT, Beginn/Ende HH:MM oder null (ganztägig). google=true nur, wenn der Nutzer ausdrücklich den Google Kalender möchte.",
+    { titel: { type: "string" }, datum: { type: "string" }, beginn: S("string"), ende: S("string"), google: { type: "boolean" } }, ["titel", "datum", "beginn", "ende", "google"]),
+  tool("ziel_anlegen", "Schlägt ein neues Ziel im Bereich Planen vor. anzahl = wie viele Aufgaben bis zum Ziel, sonst null.",
+    { titel: { type: "string" }, anzahl: S("integer") }, ["titel", "anzahl"]),
+  tool("ausgabe_eintragen", "Schlägt vor, eine Ausgabe oder Einnahme einzutragen. betrag in Euro, positiv; einnahme=true für Geldeingang. Der Nutzer prüft den Eintrag vor dem Speichern.",
+    { betrag: { type: "number" }, wofuer: { type: "string" }, einnahme: { type: "boolean" } }, ["betrag", "wofuer", "einnahme"]),
+  tool("seite_oeffnen", "Schlägt vor, eine Seite der App zu öffnen.", { seite: { type: "string", enum: SEITEN } }, ["seite"]),
+];
+const iso = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + "T00:00:00Z")) ? v : null;
+const hm = v => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null;
+const txt = (v, n = 120) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "";
+/** Vorschläge der KI prüfen: nur bekannte Werkzeuge, gültige Werte, höchstens 5. Ungültiges fällt weg. */
+/** @param {Array<{ name: string; input: any }>} calls */
+export function sanitizeActions(calls) {
+  const out = [];
+  for (const c of (Array.isArray(calls) ? calls : []).slice(0, 5)) {
+    const i = c && typeof c.input === "object" && c.input ? c.input : {};
+    if (c.name === "aufgabe_anlegen" && txt(i.titel)) out.push({ art: "aufgabe", titel: txt(i.titel), datum: iso(i.datum), uhrzeit: iso(i.datum) ? hm(i.uhrzeit) : null, wichtig: i.wichtig === true });
+    else if (c.name === "termin_anlegen" && txt(i.titel) && iso(i.datum)) out.push({ art: "termin", titel: txt(i.titel), datum: iso(i.datum), beginn: hm(i.beginn), ende: hm(i.beginn) ? hm(i.ende) : null, google: i.google === true });
+    else if (c.name === "ziel_anlegen" && txt(i.titel)) out.push({ art: "ziel", titel: txt(i.titel), anzahl: Number.isInteger(i.anzahl) && i.anzahl > 0 && i.anzahl <= 1000 ? i.anzahl : null });
+    else if (c.name === "ausgabe_eintragen" && txt(i.wofuer, 80) && typeof i.betrag === "number" && i.betrag > 0 && i.betrag < 100000) out.push({ art: "geld", betrag: Math.round(i.betrag * 100) / 100, wofuer: txt(i.wofuer, 80), einnahme: i.einnahme === true });
+    else if (c.name === "seite_oeffnen" && SEITEN.includes(i.seite)) out.push({ art: "seite", seite: i.seite });
+  }
+  return out;
+}
+/** Heutiges Datum in Berlin (für „morgen“, „Freitag“ usw.). @param {Date} d */
+export const berlinDay = d => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(d);

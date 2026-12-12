@@ -1,0 +1,149 @@
+diff --git a/app.css b/app.css
+index de87113..d555b63 100644
+--- a/app.css
++++ b/app.css
+@@ -616,3 +616,9 @@ details.card:not(.setgrp)[open]>summary::before{transform:rotate(90deg)}
+ .kc-st{margin-top:6px;font-weight:650;color:var(--mut)}
+ .kc-st.ok{color:var(--green)}
+ .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
++.kc-gcal{display:flex;align-items:center;gap:12px;margin:10px 0;padding:12px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
++.kc-gcal>span{font-size:22px}
++.kc-gcal>div{flex:1;min-width:0}
++.kc-gcal small{display:block;color:var(--mut);margin-top:2px}
++.kc-gcal .btn{min-height:44px;padding:6px 14px}
++.kc-gcal.on b{color:var(--green,#1E9E62)}
+diff --git a/app.js b/app.js
+index 9bc2a74..e618d1d 100644
+--- a/app.js
++++ b/app.js
+@@ -1102,7 +1102,7 @@ function viewPilot() {
+   </ul></details>
+   <p class="note">${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'} · funktioniert ohne Internet</p>`;
+ }
+-// ---------- KI-Zentrale (Dev-Patch 97/98) ----------
++// ---------- KI-Zentrale (Dev-Patch 97/98/99) ----------
+ // Eigener Tab „KI“ in der Mitte. Claude über die Supabase-Funktion ki-chat (sync/ki-chat), Schlüssel nur auf dem Server.
+ // Die KI schlägt nur vor (Aufgabe, Termin, Ziel, Ausgabe, Seite). Ausgeführt wird erst nach „Übernehmen“.
+ // Verlauf nur im Speicher dieser Seite. Überblick (Geld + heutige Aufgaben/Termine) nur mit Haken, Standard aus.
+@@ -1144,6 +1144,10 @@ async function kiChatCtx() {
+     const e = (i.events || []).map(x => `${x.title} (${x.date}${x.start ? ' ' + x.start : ''})`).join('; ');
+     s += `\nOffene Aufgaben bis morgen: ${t || 'keine'}.\nTermine heute/morgen: ${e || 'keine'}.${(i.goals || []).length ? '\nZiele: ' + i.goals.join('; ') + '.' : ''}`;
+   } catch (er) { /* Planen nicht erreichbar: nur Geld-Überblick */ }
++  try {
++    const g = (await gcalEvents()).filter(e => e.date >= C.now && e.date <= MP.addDays(C.now, 7)).slice(0, 20);
++    if (gc.st && gc.st.connected) s += `\nGoogle Kalender (nächste 7 Tage): ${g.map(e => `${e.title} (${e.date}${e.start ? ' ' + e.start : ''})`).join('; ') || 'keine Termine'}.`;
++  } catch (er) { /* Google nicht erreichbar */ }
+   return s;
+ }
+ async function kiChatPost(body) {
+@@ -1174,11 +1178,11 @@ function viewKiChat() {
+   const msgs = kc.msgs.map(kiMsgHtml).join('');
+   const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Frag mich zu Geld und Alltag, oder sag, was ich anlegen soll. Du bestätigst jeden Schritt.</p></div>
+     <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${ready && !kc.busy ? '' : 'disabled'}>${esc(x)}</button>`).join('')}</div>` : '<h1 class="kc-h">KI</h1>';
+-  return `${start}${head}
++  return `${start}${head}${ready ? gcalCard() : ''}
+   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? '<div class="kc-msg ai"><span class="kc-txt mut">… denkt nach</span></div>' : ''}</div>
+   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
+   <form id="kcForm" class="kc-form" autocomplete="off"><label class="f"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="2" maxlength="2000" ${ready && !kc.busy ? '' : 'disabled'} placeholder="Schreib, was du brauchst …"></textarea></label>
+-    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Meinen Überblick mitschicken (frei verfügbar, pro Tag, heutige Aufgaben und Termine)</label>
++    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Meinen Überblick mitschicken (frei verfügbar, pro Tag, Aufgaben und Termine, Google Kalender falls verbunden)</label>
+     <div class="acts"><button class="btn" type="submit" ${ready && !kc.busy ? '' : 'disabled'}>Senden</button>${kc.msgs.length ? '<button type="button" class="btn sec" data-act="kiClear">Neu anfangen</button>' : ''}</div></form>
+   <p class="note">🔒 Gesendet wird nur dieser Chat (an Anthropic, Anbieter von Claude). Keine Umsätze, keine Kontonummern. Nichts wird gespeichert. Die KI kann nichts bezahlen, überweisen oder löschen. Keine Rechts-, Steuer- oder Anlageberatung.</p>`;
+ }
+@@ -1218,18 +1222,85 @@ async function kiDo(arg, ja) {
+       : a.art === 'termin' ? { title: a.titel, date: a.datum, start: a.beginn, end: a.ende } : { title: a.titel, target: a.anzahl };
+     const r = await kiBridge({ type: 'cp-do', kind, data });
+     if (!r.ok) throw new Error(r.error || 'Hat nicht geklappt.');
+-    a.st = 'ok'; toast(a.art === 'termin' && a.google ? 'In Planen eingetragen (Google Kalender ist noch nicht verbunden)' : 'In Planen eingetragen');
++    a.st = 'ok'; toast('In Planen eingetragen');
+   } catch (er) { a.err = er.message; }
+   kiChatRender();
+ }
+ function kiChatBind() {
+   if (S.sync && S.sync.token && !kc.status) kiChatCheck();
++  if (gc.st && gc.st.connected && !gc.ev && !gc.loading) { gc.loading = true; gcalEvents().catch(() => { gc.ev = []; }).finally(() => { gc.loading = false; kiChatRender(); }); }
+   const f = $('#kcForm'); if (!f) return;
+   const box = $('#kcCtx'); if (box) box.onchange = () => { kc.ctx = box.checked; };
+   const list = $('#kcList'); if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
+   const q = $('#kcQ'); if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
+   f.onsubmit = e => { e.preventDefault(); kiSend($('#kcQ').value); };
+ }
++// ---------- Google Kalender (Dev-Patch 99) ----------
++// Lesen + Schreiben im Hauptkalender über die Supabase-Funktion gcal (sync/gcal). Die Google-Anmeldung liegt verschlüsselt nur auf dem Server.
++// In der App bleiben die Termine nur im Speicher dieser Seite (Titel, Datum, Uhrzeit), nichts in localStorage.
++const gcalUrl = () => SYNC_URL.replace('/mp-sync', '/gcal');
++const gc = { st: null, ev: null, at: 0, wait: false };
++async function gcalPost(body) {
++  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Google Kalender braucht dein Sync-Passwort.');
++  let r; try { r = await fetch(gcalUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
++  catch (e) { throw new Error('Keine Verbindung zum Kalender-Server.'); }
++  if (r.status === 404) throw new Error('Die Kalender-Funktion ist noch nicht bereitgestellt.');
++  let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
++  if (r.status === 409) { gc.st = { configured: true, connected: false }; gc.ev = null; }
++  if (!r.ok || !d.ok) throw new Error(d.error || 'Kalender-Fehler (' + r.status + ')');
++  return d;
++}
++async function gcalStatus(force) {
++  if (!S.sync || !S.sync.token) return null;
++  if (gc.st && !gc.st.err && !force) return gc.st;
++  try { const d = await gcalPost({ op: 'status' }); gc.st = { configured: !!d.configured, connected: !!d.connected }; }
++  catch (e) { gc.st = { err: e.message }; }
++  return gc.st;
++}
++// Termine von vor 7 bis in 30 Tagen, höchstens alle 2 Minuten neu
++async function gcalEvents(force) {
++  const st = await gcalStatus(); if (!st || !st.connected) return [];
++  if (gc.ev && !force && Date.now() - gc.at < 120000) return gc.ev;
++  const d = await gcalPost({ op: 'events', from: MP.addDays(C.now, -7), to: MP.addDays(C.now, 30) });
++  gc.ev = d.events || []; gc.at = Date.now(); return gc.ev;
++}
++// Für die KI: „Übernehmen“ bei einem Termin mit Google
++window.kiGoogleTermin = async a => {
++  const st = await gcalStatus(true);
++  if (!st || !st.connected) throw new Error('Google Kalender ist nicht verbunden. Oben in der KI-Zentrale auf „Verbinden“ tippen.');
++  await gcalPost({ op: 'create', title: a.titel, date: a.datum, start: a.beginn || null, end: a.ende || null });
++  gc.ev = null; gcalToPlanen();
++};
++async function gcalConnect() {
++  const w = window.open('', '_blank'); // sofort öffnen (sonst blockt der Browser das Fenster nach dem Warten)
++  try { const d = await gcalPost({ op: 'start' }); if (w) w.location.href = d.url; else location.href = d.url; gc.wait = true; toast('Bei Google anmelden, dann hierher zurückkommen'); }
++  catch (e) { if (w) w.close(); toast(e.message); }
++}
++async function gcalDisconnect() {
++  try { await gcalPost({ op: 'disconnect' }); gc.st = { configured: true, connected: false }; gc.ev = null; toast('Google Kalender getrennt'); }
++  catch (e) { toast(e.message); }
++  kiChatRender();
++}
++// Zurück aus dem Google-Fenster: Status neu holen
++addEventListener('focus', () => { if (!gc.wait) return; gc.wait = false; gcalStatus(true).then(st => { if (st && st.connected) { toast('Google Kalender verbunden ✓'); gcalToPlanen(); } kiChatRender(); }); });
++function gcalCard() {
++  if (!S.sync || !S.sync.token) return '';
++  const st = gc.st;
++  if (!st) { if (!gc.checking) { gc.checking = true; gcalStatus().finally(() => { gc.checking = false; kiChatRender(); }); } return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>wird geprüft …</small></div></div>'; }
++  if (st.err) return `<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>${esc(st.err)}</small></div><button type="button" class="btn sec" data-act="gcRetry">Erneut</button></div>`;
++  if (!st.configured) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Noch nicht eingerichtet (Zugang aus der Google Cloud fehlt auf dem Server). Anleitung: sync/GOOGLE-KALENDER.md</small></div></div>';
++  if (!st.connected) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Nicht verbunden. Danach kann die KI Termine lesen und eintragen (nur nach deinem „Übernehmen“).</small></div><button type="button" class="btn" data-act="gcConnect">Verbinden</button></div>';
++  const heute = (gc.ev || []).filter(e => e.date === C.now);
++  return `<div class="kc-gcal on" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender verbunden</b><small>${gc.ev ? (heute.length ? 'Heute: ' + esc(heute.slice(0, 3).map(e => (e.start ? e.start + ' ' : '') + e.title).join(' · ')) : 'Heute keine Termine') : 'Termine werden geladen …'}</small></div><button type="button" class="btn sec" data-act="gcOff">Trennen</button></div>`;
++}
++// Google-Termine in Planen anzeigen (nur lesen), sobald der Planen-Rahmen geladen ist
++document.addEventListener('load', e => { if (e.target && e.target.classList && e.target.classList.contains('lo-frame')) gcalToPlanen(); }, true);
++async function gcalToPlanen() {
++  const fr = document.querySelector('.lo-frame'); if (!fr || !fr.contentWindow) return;
++  let ev = []; try { ev = await gcalEvents(); } catch (e) { return; }
++  if (!ev.length && !gc.st?.connected) return;
++  fr.contentWindow.postMessage({ type: 'cp-gcal', events: ev }, loTarget());
++}
+ // Planen (Life OS) als eigener Tab. Bereichs-Navigation oben, das „+“ von CentPilot legt dort an
+ function viewPlanen() {
+   const q = new URLSearchParams({ embed: '1' });
+@@ -2028,6 +2099,9 @@ function bind(v, sub) {
+     if (a === 'kiRetry') { kc.status = null; kiChatRender(); return; }
+     if (a === 'kiAsk') { kiSend(arg); return; }
+     if (a === 'kiDo' || a === 'kiNo') { kiDo(arg, a === 'kiDo'); return; }
++    if (a === 'gcConnect') { gcalConnect(); return; }
++    if (a === 'gcOff') { gcalDisconnect(); return; }
++    if (a === 'gcRetry') { gc.st = null; kiChatRender(); return; }
+     if (a === 'kiClear') { kc.msgs = []; kc.err = ''; kiChatRender(); return; }
+     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
+     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }

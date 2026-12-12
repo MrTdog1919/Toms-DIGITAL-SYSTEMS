@@ -115,9 +115,10 @@ const scrollArt = () => GER.bewegung || (window.matchMedia && matchMedia('(prefe
 function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
 
 // ---------- Router ----------
-const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore };
+const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen };
 function route() {
   if (/^#mehr\/(hilfe|wissen)$/.test(location.hash)) history.replaceState(history.state, '', '#mehr/pilot'); // Hilfe + Wissen sind jetzt „Pilot“
+  if (/^#mehr\/(ki|planen)$/.test(location.hash)) history.replaceState(history.state, '', '#' + location.hash.split('/')[1]); // KI und Planen sind eigene Tabs (Dev-Patch 98)
   const [v, sub, extra] = (location.hash.slice(1) || 'heute').split('/');
   const fn = VIEWS[v] || viewToday;
   if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
@@ -134,6 +135,9 @@ function route() {
   $('#demoTag').hidden = !S.demo;
   const tabOf = { import: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
+  $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Ziel' : 'Ausgabe eintragen');
+  $('#addBtn').hidden = v === 'ki' || v === 'mehr'; // KI-Zentrale und Mehr ohne „+“
+  kiBridgeSet(v === 'ki');
   updateBack();
   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
   catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
@@ -233,6 +237,8 @@ const ICO = {
   '⬇️': '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
   '🧭': '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
   '📅': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>',
+  '💬': '<path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  '🗓️': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><path d="m9 15 2 2 4-4"/>',
   '🔭': '<path d="M4 17c2.5-4 6-7 12-9.5M8 21l4-7 4 7M4 13l12-5 2 5-12 5z"/>',
   '📌': '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8"/>',
   '✅': '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
@@ -1096,6 +1102,212 @@ function viewPilot() {
   </ul></details>
   <p class="note">${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'} · funktioniert ohne Internet</p>`;
 }
+// ---------- KI-Zentrale (Dev-Patch 97/98/99) ----------
+// Eigener Tab „KI“ in der Mitte. Claude über die Supabase-Funktion ki-chat (sync/ki-chat), Schlüssel nur auf dem Server.
+// Die KI schlägt nur vor (Aufgabe, Termin, Ziel, Ausgabe, Seite). Ausgeführt wird erst nach „Übernehmen“.
+// Verlauf nur im Speicher dieser Seite. Überblick (Geld + heutige Aufgaben/Termine) nur mit Haken, Standard aus.
+const kiChatUrl = () => SYNC_URL.replace('/mp-sync', '/ki-chat'); // als Funktion: SYNC_URL steht weiter unten
+const kc = { msgs: [], status: null, busy: false, ctx: false, err: '' };
+const kiUsd = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' $';
+const loTarget = () => location.origin === 'null' ? '*' : location.origin; // file:// beim lokalen Test
+const KI_START = ['Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Morgen 18 Uhr Müll rausbringen', 'Freitag 15 Uhr Friseur eintragen', '12 € Döner eintragen', 'Plane meinen Tag'];
+const KI_SEITE = { heute: '#heute', umsaetze: '#umsaetze', ausblick: '#ausblick', planen: '#planen', mehr: '#mehr', fixkosten: '#mehr/recurring', sparziele: '#mehr/goals', statistik: '#mehr/statistik', einstellungen: '#mehr/einstellungen' };
+const KI_SEITE_TXT = { heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick', planen: 'Planen', mehr: 'Mehr', fixkosten: 'Fixkosten & Abos', sparziele: 'Sparziele', statistik: 'Statistik', einstellungen: 'Einstellungen' };
+function kiActLabel(a) {
+  const wann = (d, t) => d ? `${dShort(d)}${t ? ' ' + t : ''}` : 'ohne Datum';
+  if (a.art === 'aufgabe') return ['☑️', `Aufgabe: ${a.titel}`, `${wann(a.datum, a.uhrzeit)}${a.wichtig ? ' · wichtig' : ''}`];
+  if (a.art === 'termin') return ['📅', `Termin: ${a.titel}`, `${wann(a.datum, a.beginn)}${a.ende ? '–' + a.ende : a.beginn ? '' : ' · ganztägig'}${a.google ? ' · Google Kalender' : ''}`];
+  if (a.art === 'ziel') return ['🎯', `Ziel: ${a.titel}`, a.anzahl ? `${a.anzahl} Schritte` : 'ohne feste Anzahl'];
+  if (a.art === 'geld') return [a.einnahme ? '💶' : '🧾', `${a.einnahme ? 'Einnahme' : 'Ausgabe'}: ${fm(a.betrag)}`, a.wofuer];
+  if (a.art === 'seite') return ['➡️', `Öffnen: ${KI_SEITE_TXT[a.seite] || a.seite}`, ''];
+  return ['•', 'Vorschlag', ''];
+}
+// Brücke zu Planen (Life OS im unsichtbaren Rahmen, gleicher Ursprung): anlegen und Überblick holen
+let kiBridgeN = 0;
+function kiBridge(msg) {
+  const fr = $('#kiBridge'); if (!fr || !fr.contentWindow) return Promise.reject(new Error('Planen ist gerade nicht geladen.'));
+  if (!fr.dataset.ready) return new Promise(r => fr.addEventListener('load', r, { once: true })).then(() => kiBridge(msg));
+  const id = 'k' + (++kiBridgeN);
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => { removeEventListener('message', on); rej(new Error('Planen antwortet nicht.')); }, 5000);
+    function on(e) { if (e.source !== fr.contentWindow || !e.data || e.data.id !== id) return; clearTimeout(t); removeEventListener('message', on); res(e.data); }
+    addEventListener('message', on);
+    fr.contentWindow.postMessage({ ...msg, id }, loTarget());
+  });
+}
+async function kiChatCtx() {
+  if (!kc.ctx) return '';
+  let s = C ? `Geld (Monat bis heute): frei verfügbar ${fm0(C.rest)}, etwa ${fm0(C.daily)} pro Tag, noch ${C.daysLeft} Tage bis Monatsende.` : '';
+  try {
+    const r = await kiBridge({ type: 'cp-get' }), i = r.info || {};
+    const t = (i.tasks || []).map(x => `${x.title}${x.due ? ' (' + x.due + (x.time ? ' ' + x.time : '') + ')' : ''}`).join('; ');
+    const e = (i.events || []).map(x => `${x.title} (${x.date}${x.start ? ' ' + x.start : ''})`).join('; ');
+    s += `\nOffene Aufgaben bis morgen: ${t || 'keine'}.\nTermine heute/morgen: ${e || 'keine'}.${(i.goals || []).length ? '\nZiele: ' + i.goals.join('; ') + '.' : ''}`;
+  } catch (er) { /* Planen nicht erreichbar: nur Geld-Überblick */ }
+  try {
+    const g = (await gcalEvents()).filter(e => e.date >= C.now && e.date <= MP.addDays(C.now, 7)).slice(0, 20);
+    if (gc.st && gc.st.connected) s += `\nGoogle Kalender (nächste 7 Tage): ${g.map(e => `${e.title} (${e.date}${e.start ? ' ' + e.start : ''})`).join('; ') || 'keine Termine'}.`;
+  } catch (er) { /* Google nicht erreichbar */ }
+  return s;
+}
+async function kiChatPost(body) {
+  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Die KI braucht dein Sync-Passwort (Mehr → Sync & Bankabruf).');
+  let r; try { r = await fetch(kiChatUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+  catch (e) { throw new Error('Keine Verbindung zum KI-Server.'); }
+  if (r.status === 404) throw new Error('Die KI-Funktion ist noch nicht bereitgestellt.');
+  let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
+  if (!r.ok || !d.ok) { const er = new Error(d.error || 'KI-Fehler (' + r.status + ')'); er.d = d; throw er; }
+  return d;
+}
+function kiMsgHtml(m, mi) {
+  const acts = (m.actions || []).map((a, ai) => {
+    const [ic, t, sub] = kiActLabel(a);
+    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>' : a.st === 'offen' ? '<span class="kc-st">Zum Prüfen geöffnet</span>'
+      : `<div class="kc-btns"><button type="button" class="btn" data-act="kiDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="kiNo" data-arg="${mi}.${ai}">Nein</button></div>`;
+    return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${a.err ? `<small class="kc-err">${esc(a.err)}</small>` : ''}${st}</div></div>`;
+  }).join('');
+  return `<div class="kc-msg ${m.role === 'user' ? 'me' : 'ai'}"><span class="kc-txt">${esc(m.content)}</span></div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}`;
+}
+function viewKiChat() {
+  const st = kc.status, ready = !!(st && st.ready);
+  const head = !S.sync || !S.sync.token ? '<div class="card"><b>Die KI braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
+    : !st ? '<p class="small mut kc-state" id="kiState">Verbindung wird geprüft …</p>'
+    : st.err ? `<div class="card" id="kiState"><b>Gerade nicht erreichbar.</b><p class="small mut">${esc(st.err)}</p><div class="acts"><button type="button" class="btn sec" data-act="kiRetry">Erneut prüfen</button></div></div>`
+    : !ready ? '<div class="card" id="kiState"><b>Die KI ist noch nicht eingerichtet.</b><p class="small mut">Es fehlt der API-Schlüssel auf dem Server. Bis dahin kostet nichts. Anleitung: sync/KI-CHAT.md</p></div>'
+    : `<p class="small mut kc-state" id="kiState">Diesen Monat ${kiUsd(st.usedUsd)} von ${kiUsd(st.limitUsd)} · Claude Haiku</p>`;
+  const msgs = kc.msgs.map(kiMsgHtml).join('');
+  const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Frag mich zu Geld und Alltag, oder sag, was ich anlegen soll. Du bestätigst jeden Schritt.</p></div>
+    <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${ready && !kc.busy ? '' : 'disabled'}>${esc(x)}</button>`).join('')}</div>` : '<h1 class="kc-h">KI</h1>';
+  return `${start}${head}${ready ? gcalCard() : ''}
+  <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? '<div class="kc-msg ai"><span class="kc-txt mut">… denkt nach</span></div>' : ''}</div>
+  ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
+  <form id="kcForm" class="kc-form" autocomplete="off"><label class="f"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="2" maxlength="2000" ${ready && !kc.busy ? '' : 'disabled'} placeholder="Schreib, was du brauchst …"></textarea></label>
+    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Meinen Überblick mitschicken (frei verfügbar, pro Tag, Aufgaben und Termine, Google Kalender falls verbunden)</label>
+    <div class="acts"><button class="btn" type="submit" ${ready && !kc.busy ? '' : 'disabled'}>Senden</button>${kc.msgs.length ? '<button type="button" class="btn sec" data-act="kiClear">Neu anfangen</button>' : ''}</div></form>
+  <p class="note">🔒 Gesendet wird nur dieser Chat (an Anthropic, Anbieter von Claude). Keine Umsätze, keine Kontonummern. Nichts wird gespeichert. Die KI kann nichts bezahlen, überweisen oder löschen. Keine Rechts-, Steuer- oder Anlageberatung.</p>`;
+}
+function kiChatRender() { if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); } }
+// Unsichtbarer Planen-Rahmen nur, solange die KI-Zentrale offen ist (außerhalb von #view, damit er beim Neuzeichnen nicht neu lädt)
+function kiBridgeSet(on) {
+  const fr = $('#kiBridge');
+  if (on && !fr) { const f = document.createElement('iframe'); f.id = 'kiBridge'; f.className = 'lo-bridge'; f.src = 'lifeos/index.html?embed=1&bridge=1#heute'; f.title = 'Planen (Hintergrund)'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.addEventListener('load', () => { f.dataset.ready = '1'; }, { once: true }); document.body.appendChild(f); }
+  if (!on && fr) fr.remove();
+}
+async function kiChatCheck() {
+  try { const d = await kiChatPost({ check: true }); kc.status = { ready: !!d.ready, usedUsd: d.usedUsd, limitUsd: d.limitUsd }; }
+  catch (e) { kc.status = { err: e.message }; }
+  kiChatRender();
+}
+async function kiSend(q) {
+  q = String(q || '').trim(); if (!q || kc.busy) return;
+  kc.msgs.push({ role: 'user', content: q }); kc.busy = true; kc.err = ''; kiChatRender();
+  try {
+    const hist = kc.msgs.slice(-20).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
+    const d = await kiChatPost({ messages: hist, context: await kiChatCtx() });
+    kc.msgs.push({ role: 'assistant', content: d.reply, actions: (d.actions || []).slice(0, 5) });
+    if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
+  } catch (er) { kc.msgs.pop(); kc.err = er.message; if (er.d && er.d.usedUsd != null && kc.status) kc.status.usedUsd = er.d.usedUsd; }
+  kc.busy = false; kiChatRender(); const t = $('#kcQ'); if (t && !kc.err) t.focus();
+}
+async function kiDo(arg, ja) {
+  const [mi, ai] = String(arg).split('.').map(Number); const a = ((kc.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
+  if (!ja) { a.st = 'nein'; return kiChatRender(); }
+  a.err = '';
+  try {
+    if (a.art === 'seite') { a.st = 'ok'; return nav(KI_SEITE[a.seite] || '#heute'); }
+    if (a.art === 'geld') { a.st = 'offen'; kiChatRender(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
+    if (a.art === 'termin' && a.google && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
+    const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
+    const data = a.art === 'aufgabe' ? { title: a.titel, due: a.datum, time: a.uhrzeit, prio: a.wichtig ? 1 : 2 }
+      : a.art === 'termin' ? { title: a.titel, date: a.datum, start: a.beginn, end: a.ende } : { title: a.titel, target: a.anzahl };
+    const r = await kiBridge({ type: 'cp-do', kind, data });
+    if (!r.ok) throw new Error(r.error || 'Hat nicht geklappt.');
+    a.st = 'ok'; toast('In Planen eingetragen');
+  } catch (er) { a.err = er.message; }
+  kiChatRender();
+}
+function kiChatBind() {
+  if (S.sync && S.sync.token && !kc.status) kiChatCheck();
+  if (gc.st && gc.st.connected && !gc.ev && !gc.loading) { gc.loading = true; gcalEvents().catch(() => { gc.ev = []; }).finally(() => { gc.loading = false; kiChatRender(); }); }
+  const f = $('#kcForm'); if (!f) return;
+  const box = $('#kcCtx'); if (box) box.onchange = () => { kc.ctx = box.checked; };
+  const list = $('#kcList'); if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
+  const q = $('#kcQ'); if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
+  f.onsubmit = e => { e.preventDefault(); kiSend($('#kcQ').value); };
+}
+// ---------- Google Kalender (Dev-Patch 99) ----------
+// Lesen + Schreiben im Hauptkalender über die Supabase-Funktion gcal (sync/gcal). Die Google-Anmeldung liegt verschlüsselt nur auf dem Server.
+// In der App bleiben die Termine nur im Speicher dieser Seite (Titel, Datum, Uhrzeit), nichts in localStorage.
+const gcalUrl = () => SYNC_URL.replace('/mp-sync', '/gcal');
+const gc = { st: null, ev: null, at: 0, wait: false };
+async function gcalPost(body) {
+  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Google Kalender braucht dein Sync-Passwort.');
+  let r; try { r = await fetch(gcalUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+  catch (e) { throw new Error('Keine Verbindung zum Kalender-Server.'); }
+  if (r.status === 404) throw new Error('Die Kalender-Funktion ist noch nicht bereitgestellt.');
+  let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
+  if (r.status === 409) { gc.st = { configured: true, connected: false }; gc.ev = null; }
+  if (!r.ok || !d.ok) throw new Error(d.error || 'Kalender-Fehler (' + r.status + ')');
+  return d;
+}
+async function gcalStatus(force) {
+  if (!S.sync || !S.sync.token) return null;
+  if (gc.st && !gc.st.err && !force) return gc.st;
+  try { const d = await gcalPost({ op: 'status' }); gc.st = { configured: !!d.configured, connected: !!d.connected }; }
+  catch (e) { gc.st = { err: e.message }; }
+  return gc.st;
+}
+// Termine von vor 7 bis in 30 Tagen, höchstens alle 2 Minuten neu
+async function gcalEvents(force) {
+  const st = await gcalStatus(); if (!st || !st.connected) return [];
+  if (gc.ev && !force && Date.now() - gc.at < 120000) return gc.ev;
+  const d = await gcalPost({ op: 'events', from: MP.addDays(C.now, -7), to: MP.addDays(C.now, 30) });
+  gc.ev = d.events || []; gc.at = Date.now(); return gc.ev;
+}
+// Für die KI: „Übernehmen“ bei einem Termin mit Google
+window.kiGoogleTermin = async a => {
+  const st = await gcalStatus(true);
+  if (!st || !st.connected) throw new Error('Google Kalender ist nicht verbunden. Oben in der KI-Zentrale auf „Verbinden“ tippen.');
+  await gcalPost({ op: 'create', title: a.titel, date: a.datum, start: a.beginn || null, end: a.ende || null });
+  gc.ev = null; gcalToPlanen();
+};
+async function gcalConnect() {
+  const w = window.open('', '_blank'); // sofort öffnen (sonst blockt der Browser das Fenster nach dem Warten)
+  try { const d = await gcalPost({ op: 'start' }); if (w) w.location.href = d.url; else location.href = d.url; gc.wait = true; toast('Bei Google anmelden, dann hierher zurückkommen'); }
+  catch (e) { if (w) w.close(); toast(e.message); }
+}
+async function gcalDisconnect() {
+  try { await gcalPost({ op: 'disconnect' }); gc.st = { configured: true, connected: false }; gc.ev = null; toast('Google Kalender getrennt'); }
+  catch (e) { toast(e.message); }
+  kiChatRender();
+}
+// Zurück aus dem Google-Fenster: Status neu holen
+addEventListener('focus', () => { if (!gc.wait) return; gc.wait = false; gcalStatus(true).then(st => { if (st && st.connected) { toast('Google Kalender verbunden ✓'); gcalToPlanen(); } kiChatRender(); }); });
+function gcalCard() {
+  if (!S.sync || !S.sync.token) return '';
+  const st = gc.st;
+  if (!st) { if (!gc.checking) { gc.checking = true; gcalStatus().finally(() => { gc.checking = false; kiChatRender(); }); } return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>wird geprüft …</small></div></div>'; }
+  if (st.err) return `<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>${esc(st.err)}</small></div><button type="button" class="btn sec" data-act="gcRetry">Erneut</button></div>`;
+  if (!st.configured) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Noch nicht eingerichtet (Zugang aus der Google Cloud fehlt auf dem Server). Anleitung: sync/GOOGLE-KALENDER.md</small></div></div>';
+  if (!st.connected) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Nicht verbunden. Danach kann die KI Termine lesen und eintragen (nur nach deinem „Übernehmen“).</small></div><button type="button" class="btn" data-act="gcConnect">Verbinden</button></div>';
+  const heute = (gc.ev || []).filter(e => e.date === C.now);
+  return `<div class="kc-gcal on" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender verbunden</b><small>${gc.ev ? (heute.length ? 'Heute: ' + esc(heute.slice(0, 3).map(e => (e.start ? e.start + ' ' : '') + e.title).join(' · ')) : 'Heute keine Termine') : 'Termine werden geladen …'}</small></div><button type="button" class="btn sec" data-act="gcOff">Trennen</button></div>`;
+}
+// Google-Termine in Planen anzeigen (nur lesen), sobald der Planen-Rahmen geladen ist
+document.addEventListener('load', e => { if (e.target && e.target.classList && e.target.classList.contains('lo-frame')) gcalToPlanen(); }, true);
+async function gcalToPlanen() {
+  const fr = document.querySelector('.lo-frame'); if (!fr || !fr.contentWindow) return;
+  let ev = []; try { ev = await gcalEvents(); } catch (e) { return; }
+  if (!ev.length && !gc.st?.connected) return;
+  fr.contentWindow.postMessage({ type: 'cp-gcal', events: ev }, loTarget());
+}
+// Planen (Life OS) als eigener Tab. Bereichs-Navigation oben, das „+“ von CentPilot legt dort an
+function viewPlanen() {
+  const q = new URLSearchParams({ embed: '1' });
+  if (GER.theme !== 'auto') q.set('theme', GER.theme === 'hell' ? 'light' : 'dark');
+  if (GER.bewegung) q.set('motion', 'reduce');
+  return `<iframe class="lo-frame" src="lifeos/index.html?${q}#heute" title="Planen: Aufgaben, Termine, Ziele"></iframe>`;
+}
 function pilotArt(id) {
   const a = ((pilotDb() || {}).artikel || []).find(x => x && x.id === id); if (!a) return;
   const links = (a.links || []).filter(l => l && /^#/.test(l.ziel || ''));
@@ -1572,6 +1784,7 @@ function viewMore(sub) {
     ['#mehr/statistik', '📊', 'Statistik', 'Monate, Kategorien, frei verfügbar'],
     ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
     ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
+    ['#ausblick', '📅', 'Ausblick', 'Nächste 30 Tage, tiefster Stand'],
     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
   ];
   const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
@@ -1882,6 +2095,14 @@ function bind(v, sub) {
     if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: scrollArt(), block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
     if (a.startsWith('erk')) { erkAct(a, arg); return; }
+    // KI-Zentrale
+    if (a === 'kiRetry') { kc.status = null; kiChatRender(); return; }
+    if (a === 'kiAsk') { kiSend(arg); return; }
+    if (a === 'kiDo' || a === 'kiNo') { kiDo(arg, a === 'kiDo'); return; }
+    if (a === 'gcConnect') { gcalConnect(); return; }
+    if (a === 'gcOff') { gcalDisconnect(); return; }
+    if (a === 'gcRetry') { gc.st = null; kiChatRender(); return; }
+    if (a === 'kiClear') { kc.msgs = []; kc.err = ''; kiChatRender(); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
@@ -1982,6 +2203,7 @@ function bind(v, sub) {
     $('#view').querySelectorAll('[data-map]').forEach(s => s.onchange = () => { ui.imp.map[s.dataset.map] = +s.value; route(); });
   }
   if (v === 'mehr' && sub === 'pilot') wBind();
+  if (v === 'ki') kiChatBind();
   if (v === 'mehr' && sub === 'einstellungen') bindSettings();
   if (v === 'mehr' && sub === 'bank') {
     $('#tokForm').onsubmit = async e => { e.preventDefault(); legacyAuth = false; S.sync = { ...(S.sync || {}), token: new FormData(e.target).get('token').trim() }; saveLocal(); await syncStatus(true); await pollCloud(true); route(); toast('Gespeichert ✓'); };
@@ -2003,7 +2225,12 @@ function bind(v, sub) {
     };
   }
 }
-$('#addBtn').onclick = () => txSheet(null);
+// „+“ unten: im Bereich Planen legt es eine Aufgabe bzw. ein Ziel an (Nachricht an Life OS, gleicher Ursprung), sonst eine Ausgabe
+$('#addBtn').onclick = () => {
+  const lo = location.hash === '#planen' && document.querySelector('iframe.lo-frame');
+  if (lo && lo.contentWindow) return lo.contentWindow.postMessage({ type: 'cp-add' }, loTarget());
+  txSheet(null);
+};
 
 // ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
 // Verschlüsselung Stufe 2 (v0.17.2): Lesen kann jede Version ab v0.12, deshalb schreibt die App jetzt nur noch verschlüsselt.

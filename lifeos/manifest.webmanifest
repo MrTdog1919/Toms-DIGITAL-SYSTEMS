@@ -1,0 +1,12 @@
+{
+  "name": "Life OS",
+  "short_name": "Life OS",
+  "description": "Dein Tag auf einen Blick. Daten bleiben auf deinem Gerät.",
+  "lang": "de",
+  "start_url": "./#heute",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14181F",
+  "theme_color": "#14181F",
+  "icons": [{ "src": "icons/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

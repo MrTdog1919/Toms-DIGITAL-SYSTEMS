@@ -1,0 +1,14 @@
+# Cloudflare Pages: Sicherheits- und Cache-Header für Life OS (siehe docs/HOSTING.md)
+/*
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://xjcbnvznnmyiwikqzwwm.supabase.co; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  X-Robots-Tag: noindex, nofollow
+
+/sw.js
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
