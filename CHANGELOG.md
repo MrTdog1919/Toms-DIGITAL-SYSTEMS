@@ -1,5 +1,11 @@
 # Änderungen
 
+## Dev (13.12.2026) – Schnellmenü, Bereiche merken sich die Stelle (Dev-Patch 99m, Live unverändert)
+- „+“ lange drücken öffnet ein Schnellmenü: Ausgabe, Einnahme (schon vorausgewählt), Aufgabe oder Termin (öffnet Planen), KI fragen, Suchen. Kurz tippen bleibt „Ausgabe“. Einstellung „„+“ unten öffnet: Ausgabe / Auswahl“
+- Heute, Umsätze, Mehr usw. merken sich 10 Minuten lang, wo du warst. Aktiven Tab nochmal tippen = nach oben
+- Kopf zeigt auf Heute beim Scrollen „Heute“ statt des abgeschnittenen Datums
+- Tests: `bedienung-test.js` erweitert
+
 ## Dev (13.12.2026) – Zurück, Wischgesten, mehr Bewegung, Einstellungen anpassbar (Dev-Patch 99l, Live unverändert)
 - **Zurück = eine Seite zurück:** Zurück-Taste oben, Android-Zurück und Browser-Zurück führen jetzt genau dorthin, wo du vorher warst (vorher immer zur Startseite). Die Taste zeigt das Ziel, z. B. „‹ Umsätze“. Direkt geöffnet ohne Verlauf: übergeordnete Seite
 - **Wischgesten:** nach links/rechts wischen wechselt Heute · Planen · KI · Umsätze · Mehr (auch in Planen). Auf Unterseiten: nach rechts wischen = zurück. Beim Wischen erscheint unten, wohin es geht. Fenster nach unten ziehen schließt sie. Nicht auf Karten-Stapeln, wegwischbaren Zeilen, Eingaben und Leisten

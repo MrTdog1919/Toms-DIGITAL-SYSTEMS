@@ -94,7 +94,7 @@ function toast(msg, undo) {
 const GER_KEY = KEY + '.geraet';
 const GER_STD = { fs: 'normal', theme: 'auto', kontrast: false, bewegung: false, keinRot: false,
   // Dev-Patch 99l: mehr anpassbar (alles nur auf diesem Gerät)
-  akzent: 'blau', dichte: 'normal', ecken: 'rund', anim: 'voll', wischen: true, zurueckWischen: true, zurueckTaste: true, vibration: true, tabText: true, kopfTitel: true, einstellKnopf: true };
+  akzent: 'blau', dichte: 'normal', ecken: 'rund', anim: 'voll', wischen: true, zurueckWischen: true, zurueckTaste: true, vibration: true, tabText: true, kopfTitel: true, einstellKnopf: true, plusArt: 'direkt' };
 const AKZENT_TXT = { blau: 'Blau', tuerkis: 'Türkis', violett: 'Violett', orange: 'Orange', rosa: 'Rosa' };
 const DICHTE_TXT = { kompakt: 'Kompakt', normal: 'Normal', luftig: 'Luftig' };
 const ECKEN_TXT = { eckig: 'Eckig', rund: 'Rund', sehrrund: 'Sehr rund' };
@@ -193,9 +193,12 @@ function richtung(von, nach) {
 let navIdx = (history.state && history.state.mp) || 0; // Position im eigenen Verlauf (0 = Einstieg)
 let navDir = 0;
 const scrollMem = {};
+const tabScroll = {}; // Bereiche merken sich, wo du warst (10 Minuten lang)
 function afterNav(keepScroll) {
   ui.showAll = false; route();
-  window.scrollTo(0, keepScroll && scrollMem[navIdx + location.hash] || 0);
+  const ts = tabScroll[hashOf(location.hash)];
+  const y = keepScroll ? scrollMem[navIdx + location.hash] : (ts && Date.now() - ts.t < 600000 && GER.scrollMerken !== false ? ts.y : 0);
+  window.scrollTo(0, y || 0);
   const d = navDir; navDir = 0; if (d) seitenAnim(d);
 }
 function nav(h, replace) {
@@ -208,6 +211,7 @@ function nav(h, replace) {
   const st = history.state || {};
   if (!replace && navIdx > 0 && st.from === h) { goBack(); return; } // Link zur vorigen Seite = echtes Zurück (keine Schleifen)
   scrollMem[navIdx + location.hash] = window.scrollY;
+  if (!location.hash.includes('/')) tabScroll[hashOf(location.hash)] = { y: window.scrollY, t: Date.now() };
   navDir = richtung(location.hash, h);
   if (replace) history.replaceState({ mp: navIdx, from: st.from || '' }, '', h);
   else history.pushState({ mp: ++navIdx, from: hashOf(location.hash) }, '', h);
@@ -243,7 +247,7 @@ function kopfTitel() {
   if (kopfObs) { kopfObs.disconnect(); kopfObs = null; }
   kb.textContent = 'CentPilot'; kb.classList.remove('seite');
   const h1 = $('#view h1'); if (GER.kopfTitel === false || !h1 || !('IntersectionObserver' in window)) return;
-  const name = h1.textContent.replace(/\s+/g, ' ').trim().slice(0, 26);
+  const name = /^#?(heute)?$/.test(location.hash) ? 'Heute' : h1.textContent.replace(/\s+/g, ' ').trim().slice(0, 26);
   kopfObs = new IntersectionObserver(([en]) => {
     const weg = !en.isIntersecting && en.boundingClientRect.top < 100;
     if (kb.classList.contains('seite') === weg) return;
@@ -2507,6 +2511,7 @@ function viewSettings() {
     + setSwitch('zurueckWischen', g.zurueckWischen !== false, 'Nach rechts wischen = zurück', 'Auf Unterseiten (z. B. hier) und vom linken Rand als App.', 'zurück wischen geste rand swipe')
     + setSwitch('zurueckTaste', g.zurueckTaste !== false, 'Zurück-Taste oben', 'Zeigt, wohin es zurückgeht, z. B. „‹ Mehr“.', 'zurück taste knopf navigation oben pfeil')
     + setSwitch('vibration', g.vibration !== false, 'Kurz vibrieren bei Gesten', 'Nur auf Android-Geräten, die das können.', 'vibration vibrieren haptik rütteln')
+    + setSeg('plusArt', g.plusArt === 'menue' ? 'menue' : 'direkt', { direkt: 'Ausgabe', menue: 'Auswahl' }, '„+“ unten öffnet', 'plus neu anlegen schnell menü ausgabe einnahme aufgabe termin knopf')
     + setSwitch('tabText', g.tabText !== false, 'Beschriftung in der Leiste unten', 'Aus = nur Symbole, mehr Ruhe.', 'leiste unten beschriftung text symbole tabs menü')
     + setSwitch('kopfTitel', g.kopfTitel !== false, 'Seitenname oben beim Scrollen', 'Damit du immer weißt, wo du bist.', 'titel seitenname kopf oben scrollen orientierung')
     + setSwitch('einstellKnopf', g.einstellKnopf !== false, 'Zahnrad oben für Einstellungen', 'Ein Tipp von überall hierher.', 'zahnrad einstellungen knopf oben schnell')
@@ -3279,10 +3284,39 @@ function bind(v, sub) {
 }
 // „+“ unten: im Bereich Planen legt es eine Aufgabe bzw. ein Ziel an (Nachricht an Life OS, gleicher Ursprung), sonst eine Ausgabe
 $('#addBtn').onclick = () => {
+  if (ui.plusLang && Date.now() - ui.plusLang < 600) { ui.plusLang = 0; return; } // war langes Drücken
+  if (GER.plusArt === 'menue' && location.hash !== '#planen') return schnellMenue();
   const lo = location.hash === '#planen' && document.querySelector('iframe.lo-frame');
   if (lo && lo.contentWindow) return lo.contentWindow.postMessage({ type: 'cp-add' }, loTarget());
   txSheet(null);
 };
+// ---------- Schnellmenü (Dev-Patch 99m): „+“ lange drücken = alles Neue an einer Stelle ----------
+function schnellMenue() {
+  fuehlen();
+  const it = [['aus', '➖', 'Ausgabe', 'Betrag, Händler, Kategorie'], ['ein', '➕', 'Einnahme', 'Gehalt, Erstattung, Geschenk'], ['plan', '✅', 'Aufgabe oder Termin', 'Landet in Planen'], ['ki', '✨', 'KI fragen', 'Sag einfach, was du willst'], ['such', '🔍', 'Suchen', 'Buchung, Abo, Notiz, Hilfe']];
+  openSheet(`<h2>Was möchtest du anlegen?</h2><div class="schnell">${it.map(([k, i, t, u]) => `<button type="button" class="schnell-b" data-schnell="${k}"><span class="si" aria-hidden="true">${i}</span><span><b>${t}</b><small>${u}</small></span></button>`).join('')}</div>
+    <p class="note">Tipp: ${GER.plusArt === 'menue' ? '„+“ öffnet dieses Menü. Umstellen unter Einstellungen → Bedienung.' : '„+“ kurz tippen = Ausgabe, lange drücken = dieses Menü.'}</p>`, root => {
+    root.querySelectorAll('[data-schnell]').forEach(b => b.onclick = () => {
+      const k = b.dataset.schnell; closeSheet();
+      if (k === 'aus') return txSheet(null);
+      if (k === 'ein') { txSheet(null); const e = $('#sheetBody [data-sign="1"]'); if (e) e.click(); return; }
+      if (k === 'ki') return nav('#ki');
+      if (k === 'such') return searchSheet();
+      if (k === 'plan') {
+        const send = () => { const fr = document.querySelector('iframe.lo-frame'); if (fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'cp-add' }, loTarget()); };
+        if (location.hash === '#planen') return send();
+        nav('#planen'); const fr = document.querySelector('iframe.lo-frame'); if (fr) fr.addEventListener('load', () => setTimeout(send, 150), { once: true });
+      }
+    });
+  });
+}
+{ // langes Drücken auf „+“
+  const b = $('#addBtn'); let t = null;
+  const stop = () => { clearTimeout(t); t = null; };
+  b.addEventListener('pointerdown', e => { if (e.button > 0 || location.hash === '#planen') return; stop(); t = setTimeout(() => { t = null; ui.plusLang = Date.now(); schnellMenue(); }, 450); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => b.addEventListener(n, stop));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
 
 // ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
 // Verschlüsselung Stufe 2 (v0.17.2): Lesen kann jede Version ab v0.12, deshalb schreibt die App jetzt nur noch verschlüsselt.
