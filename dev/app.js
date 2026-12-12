@@ -228,6 +228,13 @@ const MOODS = [['freude', '😊', 'Freude'], ['impuls', '⚡', 'Impuls'], ['reue
 const moodLabel = m => { const x = MOODS.find(y => y[0] === m); return x ? `${x[1]} ${x[2]}` : ''; };
 // Design 2.0: einheitliche Linien-Symbole statt Emojis in Kacheln (eigene Zeichnungen, lizenzfrei; sehen auf iPhone, Android und PC gleich aus)
 const ICO = {
+  '🏷️': '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+  '🔎': '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
+  '⭐': '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z"/>',
+  '⚙️': '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  '🔄': '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/>',
+  '🔬': '<path d="M9 3h6M10 3v6l-5 9.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>',
+  '💾': '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M8 3v5h7V3M8 21v-6h8v6"/>',
   '📋': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 11h7M8.5 15h5"/>',
   '💶': '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
   '💰': '<path d="M12 21c-4.4 0-7-2.3-7-5.8 0-3.3 2.6-6.2 5-7.7L8.5 4h7L14 7.5c2.4 1.5 5 4.4 5 7.7 0 3.5-2.6 5.8-7 5.8z"/><path d="M13.8 11.6a2.3 2.3 0 1 0 0 4.3M9.8 13h3.4M9.8 14.6h3.4"/>',
@@ -1116,7 +1123,7 @@ const KI_SEITE_TXT = { heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick
 function kiActLabel(a) {
   const wann = (d, t) => d ? `${dShort(d)}${t ? ' ' + t : ''}` : 'ohne Datum';
   if (a.art === 'aufgabe') return ['☑️', `Aufgabe: ${a.titel}`, `${wann(a.datum, a.uhrzeit)}${a.wichtig ? ' · wichtig' : ''}`];
-  if (a.art === 'termin') return ['📅', `Termin: ${a.titel}`, `${wann(a.datum, a.beginn)}${a.ende ? '–' + a.ende : a.beginn ? '' : ' · ganztägig'}${a.google ? ' · Google Kalender' : ''}`];
+  if (a.art === 'termin') return ['📅', `Termin: ${a.titel}`, `${wann(a.datum, a.beginn)}${a.ende ? '–' + a.ende : a.beginn ? '' : ' · ganztägig'}${kiZuGoogle(a) ? ' · Google Kalender' : ' · Planen'}`];
   if (a.art === 'ziel') return ['🎯', `Ziel: ${a.titel}`, a.anzahl ? `${a.anzahl} Schritte` : 'ohne feste Anzahl'];
   if (a.art === 'geld') return [a.einnahme ? '💶' : '🧾', `${a.einnahme ? 'Einnahme' : 'Ausgabe'}: ${fm(a.betrag)}`, a.wofuer];
   if (a.art === 'seite') return ['➡️', `Öffnen: ${KI_SEITE_TXT[a.seite] || a.seite}`, ''];
@@ -1209,6 +1216,8 @@ async function kiSend(q) {
   } catch (er) { kc.msgs.pop(); kc.err = er.message; if (er.d && er.d.usedUsd != null && kc.status) kc.status.usedUsd = er.d.usedUsd; }
   kc.busy = false; kiChatRender(); const t = $('#kcQ'); if (t && !kc.err) t.focus();
 }
+// Termine gehen in den Google Kalender, sobald er verbunden ist (oder wenn die KI es ausdrücklich vorschlägt).
+function kiZuGoogle(a) { return a.art === 'termin' && (a.google || !!(typeof gc !== 'undefined' && gc.st && gc.st.connected)); }
 async function kiDo(arg, ja) {
   const [mi, ai] = String(arg).split('.').map(Number); const a = ((kc.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
   if (!ja) { a.st = 'nein'; return kiChatRender(); }
@@ -1216,7 +1225,7 @@ async function kiDo(arg, ja) {
   try {
     if (a.art === 'seite') { a.st = 'ok'; return nav(KI_SEITE[a.seite] || '#heute'); }
     if (a.art === 'geld') { a.st = 'offen'; kiChatRender(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
-    if (a.art === 'termin' && a.google && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
+    if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
     const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
     const data = a.art === 'aufgabe' ? { title: a.titel, due: a.datum, time: a.uhrzeit, prio: a.wichtig ? 1 : 2 }
       : a.art === 'termin' ? { title: a.titel, date: a.datum, start: a.beginn, end: a.ende } : { title: a.titel, target: a.anzahl };
@@ -1787,12 +1796,46 @@ function viewMore(sub) {
     ['#ausblick', '📅', 'Ausblick', 'Nächste 30 Tage, tiefster Stand'],
     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
   ];
-  const main = ['recurring', 'incomes', 'goals', 'erfolge', 'debts'];
-  return `<h1>Mehr</h1>
-  <div class="tiles">${tiles.map(([h, i, t, s]) => `<a class="tile" href="${h}"><span class="ti" aria-hidden="true">${ico(i)}</span><b>${t}</b><small>${esc(s)}</small></a>`).join('')}</div>
-  <h2>Einstellungen & Daten</h2>
-  <div class="list">${items.filter(([k]) => !main.includes(k)).map(([k, t, s]) => `<a class="li" href="#mehr/${k}"><span class="main"><span class="t">${t}</span><span class="s">${s}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>
+  // Mehr = nur quadratische Bild-Kacheln (keine Unterkategorien). Reihenfolge, Farbe und Ausblenden je Gerät in <KEY>.mehr
+  const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', lab: '🔬', daten: '💾' };
+  const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
+    .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) })));
+  const cfg = mkCfg(), ids = all.map(x => x.id);
+  const order = cfg.order.filter(id => ids.includes(id)).concat(ids.filter(id => !cfg.order.includes(id)));
+  const list = order.map(id => all.find(x => x.id === id)).filter(x => mk.edit || !cfg.hidden.includes(x.id));
+  const farbe = x => cfg.color[x.id] != null ? cfg.color[x.id] : ids.indexOf(x.id) % MK_FARBEN;
+  const tile = (x, n) => {
+    const hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true"><i></i><i></i><span class="mk-ico">${ico(x.i)}</span></span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
+    if (!mk.edit) return `<a class="tile mkt f${farbe(x)}" style="--i:${n}" href="${x.h}">${inner}</a>`;
+    return `<div class="tile mkt f${farbe(x)} wackel${hid ? ' aus' : ''}" style="--i:${n}" data-id="${x.id}" data-f="${farbe(x)}">${inner}<span class="mk-ctl">`
+      + `<button type="button" data-act="mkMove" data-arg="${x.id}:-1" aria-label="${esc(x.t)} nach vorne">◀</button>`
+      + `<button type="button" data-act="mkColor" data-arg="${x.id}" aria-label="${esc(x.t)}: Farbe ändern">🎨</button>`
+      + `<button type="button" data-act="mkHide" data-arg="${x.id}" aria-label="${esc(x.t)} ${hid ? 'einblenden' : 'ausblenden'}">${hid ? '🙈' : '👁️'}</button>`
+      + `<button type="button" data-act="mkMove" data-arg="${x.id}:1" aria-label="${esc(x.t)} nach hinten">▶</button></span></div>`;
+  };
+  return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
+  ${mk.edit ? '<p class="mut small">Mit ◀ ▶ verschieben, 🎨 Farbe wechseln, 👁️ aus- oder einblenden.</p>' : ''}
+  <div class="tiles mk${mk.edit ? ' edit' : ''}">${list.map(tile).join('')}</div>
+  ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
   <p class="note">CentPilot Entwickler-Version (Stand v0.19.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+}
+// Mehr-Kacheln anpassen (nur dieses Gerät, nichts wird synchronisiert)
+const MK_KEY = KEY + '.mehr', MK_FARBEN = 8, mk = { edit: false };
+function mkCfg() {
+  let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
+  return { order: Array.isArray(c.order) ? c.order : [], hidden: Array.isArray(c.hidden) ? c.hidden : [], color: c.color && typeof c.color === 'object' ? c.color : {} };
+}
+function mkSave(c) { try { localStorage.setItem(MK_KEY, JSON.stringify(c)); } catch (e) { } }
+function mkAct(a, arg) {
+  if (a === 'mkEdit') { mk.edit = !mk.edit; return route(); }
+  if (a === 'mkReset') { mkSave({}); toast('Kacheln auf Standard ✓'); return route(); }
+  const c = mkCfg(), cur = [...document.querySelectorAll('#view .mk .mkt')].map(n => n.dataset.id);
+  const [id, d] = String(arg).split(':');
+  if (a === 'mkMove') { const i = cur.indexOf(id), j = i + Number(d); if (i < 0 || j < 0 || j >= cur.length) return; cur.splice(j, 0, cur.splice(i, 1)[0]); c.order = cur; }
+  if (a === 'mkHide') c.hidden = c.hidden.includes(id) ? c.hidden.filter(x => x !== id) : c.hidden.concat(id);
+  if (a === 'mkColor') { const n = document.querySelector(`#view .mkt[data-id="${id}"]`); c.color[id] = ((n ? Number(n.dataset.f) : 0) + 1) % MK_FARBEN; }
+  mkSave(c); route();
+  const b = document.querySelector(`#view [data-act="${a}"][data-arg="${arg}"]`); if (b) b.focus();
 }
 
 // ---------- STATISTIK (Mehr → Statistik): eine Hauptaussage, dann wenige, große Zeilen ----------
@@ -2095,6 +2138,7 @@ function bind(v, sub) {
     if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: scrollArt(), block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
     if (a.startsWith('erk')) { erkAct(a, arg); return; }
+    if (a.startsWith('mk')) { mkAct(a, arg); return; }
     // KI-Zentrale
     if (a === 'kiRetry') { kc.status = null; kiChatRender(); return; }
     if (a === 'kiAsk') { kiSend(arg); return; }

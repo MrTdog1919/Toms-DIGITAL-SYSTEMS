@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (12.12.2026) – Mehr als Bild-Kacheln, Google-Termine aus der KI (Dev-Patch 99b, Live unverändert)
+- Mehr: nur noch quadratische, farbige Bild-Kacheln (Symbol als Bild, sanfte Bewegung), keine Unterkategorie „Einstellungen & Daten“ mehr – alle Seiten sind Kacheln
+- „✏️ Anpassen“: Kacheln verschieben (◀ ▶), Farbe wechseln (🎨), aus- oder einblenden (👁️), „Standard wiederherstellen“. Gilt nur für dieses Gerät (`<KEY>.mehr`), wird nicht synchronisiert. „Wenig Bewegung“ schaltet die Animation ab
+- Fix KI: Termine gehen in den Google Kalender, sobald er verbunden ist (vorher nur, wenn man „Google“ ausdrücklich sagte; sonst landete der Termin nur in Planen). Die Karte zeigt jetzt „· Google Kalender“ oder „· Planen“
+- Server `ki-chat`: Werkzeug-Beschreibung angepasst (Termin statt Aufgabe für Verabredungen, google=true wenn verbunden)
+- Tests: neu `tests/mehr-kacheln-test.js`, `gcal-ui-test.js` prüft den Fix (KI schickt google=false), `feature-test.js` an die Kacheln angepasst
+
 ## Dev (11.12.2026) – KI-Zentrale + Google Kalender (Dev-Patch 98/99, Life OS 0.10.0, in /dev/ online seit 12.12.2026, Live unverändert)
 - Untere Leiste: Heute · Planen · **KI** (Mitte, hervorgehoben) · Umsätze · Mehr. Ausblick ist jetzt eine Kachel auf Heute und in Mehr. Das „+“ schwebt unten rechts (nicht auf KI und Mehr)
 - KI-Zentrale: „Was soll ich für dich tun?“, Beispiel-Chips. Die KI schlägt Aufgaben, Termine, Ziele, Ausgaben/Einnahmen und Seiten als Karten vor; erst „Übernehmen“ führt aus, Ausgaben öffnen vorbefüllt zum Prüfen. Kein Bezahlen, Überweisen oder Löschen
