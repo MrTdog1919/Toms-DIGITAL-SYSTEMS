@@ -889,6 +889,15 @@ html.cp-bg #view .hb-entry .linkbtn{padding:6px 12px;text-decoration:none}
 .tb-thumb{height:120px;border-radius:12px;background-size:cover;background-position:center;border:1px solid var(--line);margin-bottom:10px}
 .tb-set{padding-bottom:12px;margin-bottom:8px;border-bottom:1px solid var(--line)}
 .tb-set .btn.file{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+/* Dev-Patch 99m: Schnellmenü */
+.schnell{display:grid;gap:8px;margin:4px 0 8px}
+.schnell-b{display:flex;align-items:center;gap:14px;min-height:60px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r2,14px);background:var(--card);color:var(--ink);text-align:left;font:inherit;cursor:pointer;transition:transform .12s,background-color .15s}
+.schnell-b:active{transform:scale(.98);background:var(--soft)}
+.schnell-b .si{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--soft);font-size:20px;flex:none}
+.schnell-b b{display:block}.schnell-b small{display:block;color:var(--mut);font-size:14px}
+.sheet:not([hidden]) .schnell-b{animation:schnellIn .3s cubic-bezier(.2,.8,.2,1) backwards}
+.schnell-b:nth-child(2){animation-delay:.03s!important}.schnell-b:nth-child(3){animation-delay:.06s!important}.schnell-b:nth-child(4){animation-delay:.09s!important}.schnell-b:nth-child(5){animation-delay:.12s!important}
+@keyframes schnellIn{from{opacity:0;transform:translateY(10px)}}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}

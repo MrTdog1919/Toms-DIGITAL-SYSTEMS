@@ -1,5 +1,11 @@
 # Änderungen
 
+## Dev (13.12.2026) – Schnellmenü, Bereiche merken sich die Stelle (Dev-Patch 99n, Live unverändert)
+- „+“ lange drücken öffnet ein Schnellmenü: Ausgabe, Einnahme (schon vorausgewählt), Aufgabe oder Termin (öffnet Planen), KI fragen, Suchen. Kurz tippen bleibt „Ausgabe“. Einstellung „„+“ unten öffnet: Ausgabe / Auswahl“
+- Heute, Umsätze, Mehr usw. merken sich 10 Minuten lang, wo du warst. Aktiven Tab nochmal tippen = nach oben
+- Kopf zeigt auf Heute beim Scrollen „Heute“ statt des abgeschnittenen Datums
+- Tests: `bedienung-test.js` erweitert
+
 ## Dev (13.12.2026) – Titelbild als Hintergrund der Startseite „Heute“ (Dev-Patch 99m, Live unverändert)
 - Mehr → Einstellungen → „Aussehen & Titelbild“: Bild wählen, ändern, entfernen. Auch über „Startseite anpassen“ erreichbar
 - Das Bild liegt hinter der ganzen Heute-Seite, füllt den Bildschirm (cover, Mitte), passt sich jeder Größe an und steht beim Scrollen

@@ -103,6 +103,25 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await openGrp('bedienung'); await p.click('[data-act=setMehr]'); await p.waitForTimeout(300);
   ok(await hash() === '#mehr' && await p.isVisible('.mk-btn >> text=Fertig'), 'Link „Mehr-Kacheln anpassen“ öffnet Mehr im Anpassen-Modus');
   await p.click('.mk-btn'); await p.waitForTimeout(200);
+  // --- Dev-Patch 99m: Schnellmenü (+ lange drücken), Bereiche merken Scroll-Position
+  await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
+  const bb = await p.$eval('#addBtn', e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  await p.mouse.move(bb[0], bb[1]); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up(); await p.waitForTimeout(300);
+  ok(await p.isVisible('#sheetBody .schnell') && (await p.$$('#sheetBody [data-schnell]')).length === 5, '+ lange drücken: Schnellmenü mit 5 Möglichkeiten');
+  ok(!(await p.isVisible('#txForm')), '… und nicht zusätzlich das Ausgabe-Fenster');
+  await p.click('[data-schnell=ein]'); await p.waitForTimeout(300);
+  ok(await p.isVisible('#txForm') && await p.getAttribute('#sheetBody [data-sign="1"]', 'aria-pressed') === 'true', 'Schnellmenü „Einnahme“: Fenster mit Einnahme vorausgewählt');
+  await p.evaluate(() => closeSheet());
+  await p.click('#addBtn'); await p.waitForTimeout(300); ok(await p.isVisible('#txForm'), '+ kurz tippen: weiter direkt Ausgabe');
+  await p.evaluate(() => closeSheet());
+  await p.evaluate(k => localStorage.setItem(k + '.geraet', JSON.stringify({ plusArt: 'menue' })), KEY); await p.reload(); await p.waitForTimeout(500);
+  await p.click('#addBtn'); await p.waitForTimeout(300); ok(await p.isVisible('#sheetBody .schnell'), 'Einstellung „+ öffnet Auswahl“ wirkt');
+  await p.click('[data-schnell=ki]'); await p.waitForTimeout(300); ok(await hash() === '#ki', 'Schnellmenü „KI fragen“ öffnet KI');
+  await tab('heute'); await p.evaluate(() => window.scrollTo(0, 500)); await p.waitForTimeout(150);
+  const y0 = await p.evaluate(() => window.scrollY);
+  await tab('umsaetze'); await tab('mehr'); await tab('heute');
+  ok(y0 > 100 && Math.abs((await p.evaluate(() => window.scrollY)) - y0) < 5, 'Heute merkt sich die Stelle beim Zurückkommen (' + y0 + ' px)');
+  await tab('heute'); await p.waitForTimeout(500); ok((await p.evaluate(() => window.scrollY)) === 0, 'Aktiven Tab nochmal tippen: nach oben');
   ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
   await b.close();
   console.log(fails ? `${fails} FEHLER` : 'Bedienung ok');
