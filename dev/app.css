@@ -898,6 +898,13 @@ html.cp-bg #view .hb-entry .linkbtn{padding:6px 12px;text-decoration:none}
 .sheet:not([hidden]) .schnell-b{animation:schnellIn .3s cubic-bezier(.2,.8,.2,1) backwards}
 .schnell-b:nth-child(2){animation-delay:.03s!important}.schnell-b:nth-child(3){animation-delay:.06s!important}.schnell-b:nth-child(4){animation-delay:.09s!important}.schnell-b:nth-child(5){animation-delay:.12s!important}
 @keyframes schnellIn{from{opacity:0;transform:translateY(10px)}}
+/* Dev-Patch 99o: Beträge verbergen, Uhrzeit-Auswahl, Leiste */
+html.verbergen .eur:not(.zeigen){filter:blur(7px);cursor:pointer;user-select:none;transition:filter .2s}
+html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
+.zeitrow{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.zeitsel{display:flex;gap:6px}
+.zeitsel select{min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}
+.tabs a[hidden]{display:none}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}

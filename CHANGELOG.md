@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (13.12.2026) – Beträge verbergen, Leiste anpassen, Dunkel nach Uhrzeit, Tastatur (Dev-Patch 99o, Live unverändert)
+- **Beträge verbergen** (Einstellungen → Datenschutz & Gerät, Schnellmenü oder Taste V): alle Euro-Beträge unscharf, Antippen zeigt einen Betrag 5 Sekunden. Nur Anzeige, nur auf diesem Gerät
+- **Leiste unten anpassen:** Planen und KI lassen sich ausblenden; Wischen und Tasten überspringen ausgeblendete Bereiche
+- **Farbschema „Uhrzeit“:** dunkel in einem frei wählbaren Zeitfenster (Standard 20–7 Uhr), sonst hell; Planen folgt mit
+- **Tastaturkürzel am PC:** 1–5 Bereiche, / oder F Suche, N neu, Komma Einstellungen, V Beträge, Esc zurück/schließen, ←/→ Bereich wechseln. Abschaltbar
+- Tests: `bedienung-test.js` erweitert
+
 ## Dev (13.12.2026) – Schnellmenü, Bereiche merken sich die Stelle (Dev-Patch 99n, Live unverändert)
 - „+“ lange drücken öffnet ein Schnellmenü: Ausgabe, Einnahme (schon vorausgewählt), Aufgabe oder Termin (öffnet Planen), KI fragen, Suchen. Kurz tippen bleibt „Ausgabe“. Einstellung „„+“ unten öffnet: Ausgabe / Auswahl“
 - Heute, Umsätze, Mehr usw. merken sich 10 Minuten lang, wo du warst. Aktiven Tab nochmal tippen = nach oben

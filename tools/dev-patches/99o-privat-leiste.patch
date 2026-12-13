@@ -1,0 +1,203 @@
+diff --git a/app.css b/app.css
+index d650eae..ec490b9 100644
+--- a/app.css
++++ b/app.css
+@@ -898,3 +898,10 @@ html.cp-bg #view .hb-entry .linkbtn{padding:6px 12px;text-decoration:none}
+ .sheet:not([hidden]) .schnell-b{animation:schnellIn .3s cubic-bezier(.2,.8,.2,1) backwards}
+ .schnell-b:nth-child(2){animation-delay:.03s!important}.schnell-b:nth-child(3){animation-delay:.06s!important}.schnell-b:nth-child(4){animation-delay:.09s!important}.schnell-b:nth-child(5){animation-delay:.12s!important}
+ @keyframes schnellIn{from{opacity:0;transform:translateY(10px)}}
++/* Dev-Patch 99o: Beträge verbergen, Uhrzeit-Auswahl, Leiste */
++html.verbergen .eur:not(.zeigen){filter:blur(7px);cursor:pointer;user-select:none;transition:filter .2s}
++html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
++.zeitrow{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
++.zeitsel{display:flex;gap:6px}
++.zeitsel select{min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}
++.tabs a[hidden]{display:none}
+diff --git a/app.js b/app.js
+index 27db01d..85f2a55 100644
+--- a/app.js
++++ b/app.js
+@@ -94,13 +94,15 @@ function toast(msg, undo) {
+ const GER_KEY = KEY + '.geraet';
+ const GER_STD = { fs: 'normal', theme: 'auto', kontrast: false, bewegung: false, keinRot: false,
+   // Dev-Patch 99l: mehr anpassbar (alles nur auf diesem Gerät)
+-  akzent: 'blau', dichte: 'normal', ecken: 'rund', anim: 'voll', wischen: true, zurueckWischen: true, zurueckTaste: true, vibration: true, tabText: true, kopfTitel: true, einstellKnopf: true, plusArt: 'direkt' };
++  akzent: 'blau', dichte: 'normal', ecken: 'rund', anim: 'voll', wischen: true, zurueckWischen: true, zurueckTaste: true, vibration: true, tabText: true, kopfTitel: true, einstellKnopf: true, plusArt: 'direkt',
++  // Dev-Patch 99o
++  verbergen: false, tabPlanen: true, tabKi: true, tasten: true, dunkelVon: 20, dunkelBis: 7 };
+ const AKZENT_TXT = { blau: 'Blau', tuerkis: 'Türkis', violett: 'Violett', orange: 'Orange', rosa: 'Rosa' };
+ const DICHTE_TXT = { kompakt: 'Kompakt', normal: 'Normal', luftig: 'Luftig' };
+ const ECKEN_TXT = { eckig: 'Eckig', rund: 'Rund', sehrrund: 'Sehr rund' };
+ const ANIM_TXT = { voll: 'Voll', dezent: 'Dezent', aus: 'Aus' };
+ const FS_TXT = { normal: 'Normal', gross: 'Groß', sehrgross: 'Sehr groß' };
+-const THEME_TXT = { auto: 'Auto', hell: 'Hell', dunkel: 'Dunkel' };
++const THEME_TXT = { auto: 'Auto', hell: 'Hell', dunkel: 'Dunkel', zeit: 'Uhrzeit' };
+ function gerLoad() {
+   let x = {}; try { x = JSON.parse(localStorage.getItem(GER_KEY) || '{}') || {}; } catch (e) { }
+   const g = { ...GER_STD, ...(typeof x === 'object' ? x : {}) };
+@@ -111,12 +113,30 @@ function gerLoad() {
+   return g;
+ }
+ let GER = gerLoad();
++// Dunkel nach Uhrzeit (Dev-Patch 99o): z. B. 20–7 Uhr dunkel, sonst hell
++function themaJetzt() {
++  if (GER.theme !== 'zeit') return GER.theme;
++  const h = new Date().getHours(), von = +GER.dunkelVon, bis = +GER.dunkelBis;
++  const dunkel = von > bis ? (h >= von || h < bis) : (h >= von && h < bis);
++  return dunkel ? 'dunkel' : 'hell';
++}
++setInterval(() => { if (GER.theme === 'zeit') { const vor = document.documentElement.dataset.theme; gerApply(); if (vor !== document.documentElement.dataset.theme && location.hash === '#planen') route(); } }, 60000);
++// Leiste unten anpassen: Planen und KI lassen sich ausblenden (Heute, Umsätze, Mehr bleiben immer)
++function tabsAktiv() { return ['heute', 'planen', 'ki', 'umsaetze', 'mehr'].filter(v => !(v === 'planen' && GER.tabPlanen === false) && !(v === 'ki' && GER.tabKi === false)); }
++function tabsAnwenden() {
++  const nav = document.querySelector('.tabs'); if (!nav) return;
++  const an = tabsAktiv();
++  nav.querySelectorAll('a[data-v]').forEach(a => { a.hidden = !an.includes(a.dataset.v); });
++  nav.style.gridTemplateColumns = `repeat(${an.length},1fr)`;
++}
+ function gerSave() { try { localStorage.setItem(GER_KEY, JSON.stringify(GER)); } catch (e) { } }
+ function gerApply() {
+   const h = document.documentElement;
+   h.classList.toggle('fs-gross', GER.fs === 'gross'); h.classList.toggle('fs-sehrgross', GER.fs === 'sehrgross');
+   h.classList.toggle('kontrast', !!GER.kontrast); h.classList.toggle('wenig-bewegung', !!GER.bewegung); h.classList.toggle('kein-rot', !!GER.keinRot);
+-  if (GER.theme === 'auto') delete h.dataset.theme; else h.dataset.theme = GER.theme === 'hell' ? 'light' : 'dark';
++  const th = themaJetzt(); if (th === 'auto') delete h.dataset.theme; else h.dataset.theme = th === 'hell' ? 'light' : 'dark';
++  h.classList.toggle('verbergen', !!GER.verbergen);
++  tabsAnwenden();
+   if (GER.akzent === 'blau') delete h.dataset.akzent; else h.dataset.akzent = GER.akzent;
+   h.classList.toggle('dichte-kompakt', GER.dichte === 'kompakt'); h.classList.toggle('dichte-luftig', GER.dichte === 'luftig');
+   h.classList.toggle('ecken-eckig', GER.ecken === 'eckig'); h.classList.toggle('ecken-sehrrund', GER.ecken === 'sehrrund');
+@@ -171,7 +191,7 @@ function route() {
+   updateBack();
+   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
+   catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
+-  kopfTitel();
++  kopfTitel(); betraegeMaskieren($('#view'));
+ }
+ 
+ // ---------- Navigation: Zurück-Taste, Zurückwischen, Zurück-Geste (Android), Browser-Zurück ----------
+@@ -180,10 +200,9 @@ function route() {
+ const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
+ const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
+ const BACK_LABEL = { '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche' };
+-const TAB_ORDER = ['heute', 'planen', 'ki', 'umsaetze', 'mehr'];
+ const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub] = h.slice(1).split('/'); if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
+ // Richtung für die Seiten-Animation: +1 = tiefer/nach rechts, -1 = zurück/nach links
+-const tabIdx = h => TAB_ORDER.indexOf(hashOf(h).slice(1));
++const tabIdx = h => tabsAktiv().indexOf(hashOf(h).slice(1));
+ function richtung(von, nach) {
+   const a = tabIdx(von), b = tabIdx(nach);
+   if (a >= 0 && b >= 0) return b > a ? 1 : -1;
+@@ -315,8 +334,8 @@ function wischZiel(dx) {
+   const h = hashOf(location.hash), i = tabIdx(h);
+   if (i < 0) return dx > 0 && GER.zurueckWischen !== false && (navIdx > 0 || parentOf(h)) ? { zurueck: true, name: seiteName((history.state || {}).from && navIdx > 0 ? history.state.from : parentOf(h)) } : null;
+   if (GER.wischen === false) return null;
+-  const j = i + (dx < 0 ? 1 : -1);
+-  return j >= 0 && j < TAB_ORDER.length ? { tab: '#' + TAB_ORDER[j], name: BACK_LABEL['#' + TAB_ORDER[j]] } : null;
++  const T = tabsAktiv(), j = i + (dx < 0 ? 1 : -1);
++  return j >= 0 && j < T.length ? { tab: '#' + T[j], name: BACK_LABEL['#' + T[j]] } : null;
+ }
+ function scrolltQuer(el, stop) {
+   for (; el && el !== stop && el.nodeType === 1; el = el.parentElement) {
+@@ -2316,7 +2335,7 @@ async function gcalToPlanen() {
+ // Planen (Life OS) als eigener Tab. Bereichs-Navigation oben, das „+“ von CentPilot legt dort an
+ function viewPlanen() {
+   const q = new URLSearchParams({ embed: '1' });
+-  if (GER.theme !== 'auto') q.set('theme', GER.theme === 'hell' ? 'light' : 'dark');
++  { const th = themaJetzt(); if (th !== 'auto') q.set('theme', th === 'hell' ? 'light' : 'dark'); }
+   if (GER.bewegung) q.set('motion', 'reduce');
+   return `<iframe class="lo-frame" src="lifeos/index.html?${q}#heute" title="Planen: Aufgaben, Termine, Ziele"></iframe>`;
+ }
+@@ -2550,7 +2569,8 @@ function viewSettings() {
+   </details>
+   <div class="card setcard setduo">${setSwitch('calm', st.calm, '🌙 Ruhig-Modus', '„Heute“ zeigt nur einen Satz.', 'ruhig modus ruhe einfach weniger fokus')}${setSeg('fs', g.fs, FS_TXT, '🔠 Schriftgröße', 'schrift schriftgröße text größer lesen groß anzeige')}</div>
+   ${setGroup('anzeige', '🎨', 'Aussehen & Titelbild', `${THEME_TXT[g.theme]} · ${AKZENT_TXT[g.akzent]} · ${DICHTE_TXT[g.dichte]}${g.kontrast ? ' · Kontrast hoch' : ''} · Titelbild ${tbGet() ? 'an' : 'aus'}`, 'anzeige farben aussehen design titelbild hintergrund bild foto',
+-    tbSection() + setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben')
++    tbSection() + setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben uhrzeit nacht abends')
++    + (g.theme === 'zeit' ? `<div class="setrow zeitrow" data-k="dunkel uhrzeit nacht von bis abends"><span class="st"><b>Dunkel von … bis</b><small>Danach automatisch hell.</small></span><span class="zeitsel"><select data-set="dunkelVon" aria-label="Dunkel ab">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelVon === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select><select data-set="dunkelBis" aria-label="Dunkel bis">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelBis === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select></span></div>` : '')
+     + `<fieldset class="setrow segrow akzrow" data-k="akzentfarbe farbe akzent blau türkis violett orange rosa design"><legend>Akzentfarbe</legend><div class="akzseg">${Object.entries(AKZENT_TXT).map(([k, t]) => `<label class="akz akz-${k}"><input type="radio" name="akzent" value="${k}" data-set="akzent" ${g.akzent === k ? 'checked' : ''}><span><i aria-hidden="true"></i>${t}</span></label>`).join('')}</div></fieldset>`
+     + setSeg('dichte', g.dichte, DICHTE_TXT, 'Abstände', 'dichte abstände kompakt luftig platz übersicht mehr auf einen blick')
+     + setSeg('ecken', g.ecken, ECKEN_TXT, 'Ecken', 'ecken rund eckig form karten')
+@@ -2563,6 +2583,9 @@ function viewSettings() {
+     + setSwitch('zurueckTaste', g.zurueckTaste !== false, 'Zurück-Taste oben', 'Zeigt, wohin es zurückgeht, z. B. „‹ Mehr“.', 'zurück taste knopf navigation oben pfeil')
+     + setSwitch('vibration', g.vibration !== false, 'Kurz vibrieren bei Gesten', 'Nur auf Android-Geräten, die das können.', 'vibration vibrieren haptik rütteln')
+     + setSeg('plusArt', g.plusArt === 'menue' ? 'menue' : 'direkt', { direkt: 'Ausgabe', menue: 'Auswahl' }, '„+“ unten öffnet', 'plus neu anlegen schnell menü ausgabe einnahme aufgabe termin knopf')
++    + setSwitch('tabPlanen', g.tabPlanen !== false, 'Planen in der Leiste unten', 'Aus = Planen nur über Mehr bzw. Suche.', 'leiste planen tab ausblenden menü')
++    + setSwitch('tabKi', g.tabKi !== false, 'KI in der Leiste unten', 'Aus = keine KI-Taste in der Mitte.', 'leiste ki tab ausblenden menü mitte')
++    + setSwitch('tasten', g.tasten !== false, 'Tastaturkürzel am PC', '1–5 Bereiche · / Suche · N neu · , Einstellungen · V Beträge · Esc zurück', 'tastatur tasten kürzel pc computer shortcut')
+     + setSwitch('tabText', g.tabText !== false, 'Beschriftung in der Leiste unten', 'Aus = nur Symbole, mehr Ruhe.', 'leiste unten beschriftung text symbole tabs menü')
+     + setSwitch('kopfTitel', g.kopfTitel !== false, 'Seitenname oben beim Scrollen', 'Damit du immer weißt, wo du bist.', 'titel seitenname kopf oben scrollen orientierung')
+     + setSwitch('einstellKnopf', g.einstellKnopf !== false, 'Zahnrad oben für Einstellungen', 'Ein Tipp von überall hierher.', 'zahnrad einstellungen knopf oben schnell')
+@@ -2581,6 +2604,7 @@ function viewSettings() {
+     <a class="btn sec full setlink" href="#mehr/categories" data-k="kategorien limits budget töpfe">Kategorien & Limits ›</a>`)}
+   ${setGroup('daten', '🔒', 'Datenschutz & Gerät', `Logos ${lo ? 'an' : 'aus'} · Backup, Sync`, 'datenschutz gerät privat sicherheit',
+     setSwitch('logos', lo, 'Firmenlogos', 'Fragt nur die Webadresse (z. B. netflix.com) bei DuckDuckGo ab, nie Beträge. Gilt für dieses Gerät.', 'logos firmenlogo symbol duckduckgo internet')
++    + setSwitch('verbergen', !!g.verbergen, 'Beträge verbergen', 'Für unterwegs: Beträge sind unscharf. Antippen zeigt sie 5 Sekunden. Taste V am PC.', 'beträge verbergen privat unterwegs öffentlich blur unscharf geld zeigen')
+     + `<a class="btn sec full setlink" href="#mehr/daten" data-k="backup daten sichern export neu">Backup & Daten ›</a>
+     <a class="btn sec full setlink" href="#mehr/bank" data-k="sync bank passwort iphone pc gerät">Sync & Bankabruf ›</a>`)}`;
+ }
+@@ -2606,7 +2630,7 @@ function setFilter() {
+ }
+ function setChange(inp) {
+   const k = inp.dataset.set, v = inp.type === 'checkbox' ? inp.checked : inp.value;
+-  if (k in GER_STD) { GER[k] = typeof GER_STD[k] === 'boolean' ? !!v : v; if (k === 'anim') GER.bewegung = v === 'aus'; if (k === 'bewegung') GER.anim = v ? 'aus' : 'voll'; gerSave(); gerApply(); }
++  if (k in GER_STD) { GER[k] = typeof GER_STD[k] === 'boolean' ? !!v : v; if (k === 'anim') GER.bewegung = v === 'aus'; if (k === 'dunkelVon' || k === 'dunkelBis') GER[k] = +v; if (k === 'bewegung') GER.anim = v ? 'aus' : 'voll'; gerSave(); gerApply(); }
+   else if (k === 'logos') { try { localStorage.setItem(LOGO_KEY, v ? 'an' : 'aus'); } catch (e) { } }
+   else {
+     S.settings[k] = k === 'undoSec' ? +v : v;
+@@ -3345,10 +3369,46 @@ $('#addBtn').onclick = () => {
+   if (lo && lo.contentWindow) return lo.contentWindow.postMessage({ type: 'cp-add' }, loTarget());
+   txSheet(null);
+ };
++// ---------- Beträge verbergen (Dev-Patch 99o): nur Anzeige, Daten bleiben unverändert ----------
++const EUR_RE = /[−-]?\s?\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?\s?€/g;
++function betraegeMaskieren(root) {
++  if (!GER.verbergen || !root) return;
++  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
++  const ns = []; while (w.nextNode()) { const n = w.currentNode; EUR_RE.lastIndex = 0; if (n.parentElement && !n.parentElement.closest('.eur,script,style,textarea,option,select') && EUR_RE.test(n.nodeValue)) ns.push(n); }
++  ns.forEach(n => {
++    const f = document.createDocumentFragment(), t = n.nodeValue; let last = 0;
++    t.replace(EUR_RE, (m, i) => { f.append(t.slice(last, i)); const s = document.createElement('span'); s.className = 'eur'; s.textContent = m; f.append(s); last = i + m.length; return m; });
++    f.append(t.slice(last)); n.replaceWith(f);
++  });
++  root.querySelectorAll('.big, .calm-big, .pbig, .amt').forEach(el => el.classList.add('eur'));
++}
++document.addEventListener('click', e => {
++  if (!GER.verbergen) return;
++  const el = e.target.closest && e.target.closest('.eur'); if (!el || el.classList.contains('zeigen')) return;
++  e.preventDefault(); e.stopPropagation();
++  el.classList.add('zeigen'); setTimeout(() => el.classList.remove('zeigen'), 5000);
++}, true);
++function verbergenUmschalten() { GER.verbergen = !GER.verbergen; gerSave(); gerApply(); route(); toast(GER.verbergen ? 'Beträge verborgen 🙈' : 'Beträge sichtbar'); }
++// ---------- Tastaturkürzel am PC (Dev-Patch 99o) ----------
++document.addEventListener('keydown', e => {
++  if (GER.tasten === false || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
++  const t = e.target, tag = (t && t.tagName) || '';
++  if (e.key === 'Escape' && !$('#sheet').hidden) { if (goBack()) e.preventDefault(); return; } // Fenster schließen, auch aus einem Eingabefeld
++  if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (t && t.isContentEditable)) return;
++  if (e.key === 'Escape') { if (goBack()) e.preventDefault(); return; }
++  if (!$('#sheet').hidden || S.welcome) return;
++  const k = e.key.toLowerCase(), T = tabsAktiv();
++  if (/^[1-9]$/.test(k) && T[+k - 1]) { e.preventDefault(); nav('#' + T[+k - 1]); return; }
++  if (k === '/' || k === 'f') { e.preventDefault(); searchSheet(); return; }
++  if (k === 'n') { e.preventDefault(); if (!$('#addBtn').hidden) $('#addBtn').click(); else txSheet(null); return; }
++  if (k === ',') { e.preventDefault(); nav('#mehr/einstellungen'); return; }
++  if (k === 'v') { e.preventDefault(); verbergenUmschalten(); return; }
++  if (k === 'arrowleft' || k === 'arrowright') { const z = wischZiel(k === 'arrowleft' ? 1 : -1); if (z && !z.zurueck) { e.preventDefault(); nav(z.tab); } }
++});
+ // ---------- Schnellmenü (Dev-Patch 99m): „+“ lange drücken = alles Neue an einer Stelle ----------
+ function schnellMenue() {
+   fuehlen();
+-  const it = [['aus', '➖', 'Ausgabe', 'Betrag, Händler, Kategorie'], ['ein', '➕', 'Einnahme', 'Gehalt, Erstattung, Geschenk'], ['plan', '✅', 'Aufgabe oder Termin', 'Landet in Planen'], ['ki', '✨', 'KI fragen', 'Sag einfach, was du willst'], ['such', '🔍', 'Suchen', 'Buchung, Abo, Notiz, Hilfe']];
++  const it = [['aus', '➖', 'Ausgabe', 'Betrag, Händler, Kategorie'], ['ein', '➕', 'Einnahme', 'Gehalt, Erstattung, Geschenk'], ['plan', '✅', 'Aufgabe oder Termin', 'Landet in Planen'], ['ki', '✨', 'KI fragen', 'Sag einfach, was du willst'], ['such', '🔍', 'Suchen', 'Buchung, Abo, Notiz, Hilfe'], ['verb', GER.verbergen ? '👁️' : '🙈', GER.verbergen ? 'Beträge zeigen' : 'Beträge verbergen', 'Für unterwegs, nur auf diesem Gerät']];
+   openSheet(`<h2>Was möchtest du anlegen?</h2><div class="schnell">${it.map(([k, i, t, u]) => `<button type="button" class="schnell-b" data-schnell="${k}"><span class="si" aria-hidden="true">${i}</span><span><b>${t}</b><small>${u}</small></span></button>`).join('')}</div>
+     <p class="note">Tipp: ${GER.plusArt === 'menue' ? '„+“ öffnet dieses Menü. Umstellen unter Einstellungen → Bedienung.' : '„+“ kurz tippen = Ausgabe, lange drücken = dieses Menü.'}</p>`, root => {
+     root.querySelectorAll('[data-schnell]').forEach(b => b.onclick = () => {
+@@ -3357,6 +3417,7 @@ function schnellMenue() {
+       if (k === 'ein') { txSheet(null); const e = $('#sheetBody [data-sign="1"]'); if (e) e.click(); return; }
+       if (k === 'ki') return nav('#ki');
+       if (k === 'such') return searchSheet();
++      if (k === 'verb') return verbergenUmschalten();
+       if (k === 'plan') {
+         const send = () => { const fr = document.querySelector('iframe.lo-frame'); if (fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'cp-add' }, loTarget()); };
+         if (location.hash === '#planen') return send();
