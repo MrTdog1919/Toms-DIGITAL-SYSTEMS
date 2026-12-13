@@ -925,6 +925,19 @@ html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
 .ek-li:not(.ok){animation:ekIn .25s ease backwards}
 @keyframes ekIn{from{opacity:0;transform:translateX(-8px)}}
 
+/* Dev-Patch 99q: Fokus */
+.fk-lauf{text-align:center}
+.fk-t{margin:0 0 4px;color:var(--mut);font-weight:600}
+.fk-zeit{font-size:56px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px;line-height:1.1;margin:6px 0 12px}
+.fk-bar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;margin-bottom:14px}
+.fk-bar i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width 1s linear}
+.fk-lauf .acts{justify-content:center;flex-wrap:wrap}
+.fk-dauer{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+.fk-dauer .pchip.on{background:var(--acc);color:#151A22;border-color:var(--acc);font-weight:650}
+.fk-heute{margin:2px 4px 14px}
+.fk-ki{margin-top:12px}
+.fk-ki b{display:block;margin-bottom:6px}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
