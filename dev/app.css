@@ -905,6 +905,25 @@ html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
 .zeitsel{display:flex;gap:6px}
 .zeitsel select{min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}
 .tabs a[hidden]{display:none}
+/* Dev-Patch 99p: Kochen & Einkauf */
+.koch-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.koch-ki .pchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.ek-add{display:flex;gap:8px;align-items:flex-end;margin-bottom:10px}
+.ek-add .f{flex:1;margin:0}
+.ek-add .btn{flex:none}
+.ek-g{margin:12px 0 6px;font-weight:650;font-size:15px;color:var(--mut)}
+.ek-li{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 6px 6px 14px;border-top:1px solid var(--line);cursor:pointer}
+.ek-li:first-child{border-top:0}
+.ek-li input{width:24px;height:24px;flex:none;accent-color:var(--acc);cursor:pointer}
+.ek-li span{flex:1;min-width:0}
+.ek-li.ok span{text-decoration:line-through;color:var(--mut)}
+.ek-x{flex:none;width:44px;height:44px;border:0;background:none;color:var(--mut);font-size:16px;border-radius:10px;cursor:pointer}
+.ek-x:active{background:var(--soft)}
+.ek-fertig{margin:10px 0}
+.ek-fertig>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accInk);font-weight:600}
+.ek-acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.ek-li:not(.ok){animation:ekIn .25s ease backwards}
+@keyframes ekIn{from{opacity:0;transform:translateX(-8px)}}
 
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}

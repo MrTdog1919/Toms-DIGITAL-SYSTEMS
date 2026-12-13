@@ -1528,6 +1528,7 @@ const PAGES = [
   ['Bewegung & Rot vermeiden', '#mehr/einstellungen/fokus', '🧠', 'bewegung animation reduzieren rot vermeiden ampel orange startseite start öffnen'],
   ['Löschen & Rückgängig', '#mehr/einstellungen/hinweise', '🔔', 'löschen nachfrage bestätigung rückgängig undo sekunden hinweis'],
   ['Firmenlogos', '#mehr/einstellungen/logos', '🔒', 'logos firmenlogo symbol duckduckgo'],
+  ['Kochen & Einkaufsliste', '#mehr/kochen', '🍳', 'kochen rezept essen einkauf einkaufsliste einkaufen zutaten liste supermarkt abendessen'],
   ['Kontostand korrigieren', '#mehr/einstellungen', '⚙️', 'kontostand stimmt nicht korrektur'],
   ['Backup & Daten', '#mehr/daten', '💾', 'backup sichern export datenschutz neu einrichten löschen daten'],
   ['Sync & Bankabruf', '#mehr/bank', '🔄', 'sync bank abruf passwort iphone pc gerät verbinden'],
@@ -1711,7 +1712,7 @@ const KI_CTX_KEY = KEY + '.kiCtx';
 const kc = { msgs: [], status: null, busy: false, ctx: (() => { try { return localStorage.getItem(KI_CTX_KEY) !== 'aus'; } catch (e) { return true; } })(), err: '', refs: {}, pending: '', hoert: false };
 const kiUsd = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' $';
 const loTarget = () => location.origin === 'null' ? '*' : location.origin; // file:// beim lokalen Test
-const KI_START = ['Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Freitag 15 Uhr Friseur eintragen', 'Verschieb meinen nächsten Termin um eine Stunde', '12 € Döner eintragen', 'Plane meinen Tag'];
+const KI_START = ['Was koche ich heute?', 'Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Freitag 15 Uhr Friseur eintragen', 'Verschieb meinen nächsten Termin um eine Stunde', '12 € Döner eintragen', 'Plane meinen Tag'];
 const KI_SEITE = { baukasten: '#baukasten', verbindungen: '#mehr/verbindungen', heute: '#heute', umsaetze: '#umsaetze', ausblick: '#ausblick', planen: '#planen', mehr: '#mehr', fixkosten: '#mehr/recurring', sparziele: '#mehr/goals', statistik: '#mehr/statistik', einstellungen: '#mehr/einstellungen' };
 const KI_SEITE_TXT = { baukasten: 'Baukasten', verbindungen: 'Verbindungen', heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick', planen: 'Planen', mehr: 'Mehr', fixkosten: 'Fixkosten & Abos', sparziele: 'Sparziele', statistik: 'Statistik', einstellungen: 'Einstellungen' };
 function kiActLabel(a) {
@@ -1744,11 +1745,12 @@ function kiBridge(msg) {
 }
 async function kiChatCtx() {
   kc.refs = {};
-  if (!kc.ctx) return '';
+  const essen = kochThema(((kc.msgs.filter(m => m.role === 'user').pop()) || {}).content);
+  if (!kc.ctx) return essen ? kochKontext().trim() : ''; // ohne Haken nur die Koch-Vorlieben, und nur bei Fragen ums Essen
   const R = (typ, x) => { const k = typ + (Object.keys(kc.refs).filter(r => r[0] === typ).length + 1); kc.refs[k] = { typ, ...x }; return `[${k}] `; };
   const zeit = x => `${x.date || x.due || 'ohne Datum'}${(x.start || x.time) ? ' ' + (x.start || x.time) : ''}${x.end ? '–' + x.end : ''}`;
   let s = C ? `Geld (Monat bis heute): frei verfügbar ${fm0(C.rest)}, etwa ${fm0(C.daily)} pro Tag, noch ${C.daysLeft} Tage bis Monatsende.` : '';
-  s += kiGeldKontext() + kiNutzKontext();
+  s += kiGeldKontext() + kiNutzKontext() + (essen ? kochKontext() : '');
   try {
     const r = await kiBridge({ type: 'cp-get' }), i = r.info || {};
     const t = (i.tasks || []).map(x => R('a', { id: x.id, title: x.title, date: x.due, start: x.time }) + `${x.title} (${zeit(x)})`).join('; ');
@@ -1776,8 +1778,8 @@ function kiNutzKontext() {
   const cfg = mkCfg(); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
   return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
 }
-const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', erfolge: 'Erfolge', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten' };
-const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'erfolge', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten'];
+const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', erfolge: 'Erfolge', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen' };
+const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'erfolge', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten', 'kochen'];
 const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
 function kiAnpassen(a) {
   const z = a.ziel;
@@ -1927,7 +1929,9 @@ function kiMsgHtml(m, mi) {
   const ai = m.role !== 'user', last = mi === kc.msgs.length - 1, lastUser = !ai && kc.msgs.slice(mi + 1).every(x => x.role !== 'user');
   const tools = kc.busy ? '' : ai ? `<div class="kc-tools"><button type="button" data-act="kiCopy" data-arg="${mi}" aria-label="Antwort kopieren">📋 Kopieren</button>${kiVorlesenGeht() ? `<button type="button" data-act="kiSpeak" data-arg="${mi}" aria-label="${kc.spricht === mi ? 'Vorlesen stoppen' : 'Vorlesen'}">${kc.spricht === mi ? '⏹ Stopp' : '🔊 Vorlesen'}</button>` : ''}${last ? '<button type="button" data-act="kiRegen" aria-label="Antwort neu erzeugen">↻ Neu</button>' : ''}</div>`
     : lastUser ? `<div class="kc-tools me"><button type="button" data-act="kiEdit" data-arg="${mi}" aria-label="Frage bearbeiten">✏️ Bearbeiten</button></div>` : '';
-  return `<div class="kc-msg ${ai ? 'ai md' : 'me'}">${ai ? `<div class="kc-txt bk-md">${bkMd(m.content)}</div>` : `<span class="kc-txt">${esc(m.content)}</span>`}</div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}${tools}`;
+  const zut = ai ? kiZutaten(m.content) : [];
+  const ekBtn = zut.length ? `<div class="kc-acts"><div class="kc-act"><span class="kc-ic" aria-hidden="true">🛒</span><div class="kc-am"><b>${zut.length} ${zut.length === 1 ? 'Zutat' : 'Zutaten'} auf die Einkaufsliste</b><small>${esc(zut.slice(0, 4).join(', '))}${zut.length > 4 ? ' …' : ''}</small>${m.ekOk ? '<span class="kc-st ok">✓ Auf der Liste</span>' : `<div class="kc-btns"><button type="button" class="btn" data-act="kiEinkauf" data-arg="${mi}">Auf die Liste</button></div>`}</div></div></div>` : '';
+  return `<div class="kc-msg ${ai ? 'ai md' : 'me'}">${ai ? `<div class="kc-txt bk-md">${bkMd(m.content)}</div>` : `<span class="kc-txt">${esc(m.content)}</span>`}</div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}${ekBtn}${tools}`;
 }
 function viewKiChat() {
   const st = kc.status, ready = !!(st && st.ready);
@@ -2781,6 +2785,7 @@ function viewMore(sub) {
   if (sub === 'statistik') return viewStats();
   if (sub === 'lab') { history.replaceState(history.state, '', '#mehr'); return viewMore(); } // Lab entfernt (Tom 12.12.)
   if (sub === 'verbindungen') return viewDienste();
+  if (sub === 'kochen') return viewKochen();
   if (sub === 'tarif') return viewTarif();
   if (sub === 'pilot') return viewPilot();
   if (sub === 'einstellungen') return viewSettings();
@@ -2838,13 +2843,14 @@ function viewMore(sub) {
     ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
     ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
     ['#ausblick', '📅', 'Ausblick', 'Nächste 30 Tage, tiefster Stand'],
+    ['#mehr/kochen', '🍳', 'Kochen & Einkauf', (() => { const n = kochLaden().liste.filter(x => !x.ok).length; return n ? `${n} auf der Einkaufsliste` : 'Rezeptideen, Einkaufsliste'; })()],
     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
   ];
   // Mehr = nur quadratische Bild-Kacheln (keine Unterkategorien). Reihenfolge, Farbe und Ausblenden je Gerät in <KEY>.mehr
   const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', verbindungen: '🔌', daten: '💾' };
   const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
     .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) })));
-  const KURZ = { recurring: 'Fixkosten', erfolge: 'Erfolge', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Einstellungen' };
+  const KURZ = { kochen: 'Kochen', recurring: 'Fixkosten', erfolge: 'Erfolge', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Einstellungen' };
   all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
   const cfg = mkCfg(), ids = all.map(x => x.id);
   const nu = mkNutzung();
@@ -2871,6 +2877,7 @@ function viewMore(sub) {
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
 const MK_BILD = {
+  kochen: '<rect class="d" x="12" y="22" width="32" height="16" rx="4"/><rect class="a" x="10" y="19" width="36" height="5" rx="2"/><path class="ds" d="M6 24h4M46 24h4"/><g class="mk-f"><path class="as" d="M20 15c0-3 3-3 3-6M28 15c0-3 3-3 3-6M36 15c0-3 3-3 3-6"/></g>',
   recurring: '<rect class="w" x="14" y="8" width="30" height="28" rx="4"/><rect class="a" x="14" y="8" width="30" height="8" rx="4"/><rect class="d" x="20" y="21" width="6" height="5" rx="1"/><rect class="l" x="29" y="21" width="6" height="5" rx="1"/><rect class="l" x="20" y="28" width="6" height="5" rx="1"/><g class="mk-f"><circle class="a" cx="47" cy="31" r="8"/><path class="ws" d="M43.5 31a3.5 3.5 0 0 1 6-2.5M50.5 31a3.5 3.5 0 0 1-6 2.5M49.5 26v2.5H47M44.5 36v-2.5H47"/></g>',
   incomes: '<ellipse class="d" cx="24" cy="35" rx="10" ry="3"/><rect class="d" x="14" y="27" width="20" height="8"/><ellipse class="t" cx="24" cy="27" rx="10" ry="3"/><rect class="a" x="14" y="19" width="20" height="8"/><ellipse class="t" cx="24" cy="19" rx="10" ry="3"/><g class="mk-f"><path class="as" d="M44 34V12M37 19l7-7 7 7"/></g>',
   goals: '<circle class="l" cx="28" cy="24" r="15"/><circle class="w" cx="28" cy="24" r="10"/><circle class="a" cx="28" cy="24" r="5"/><g class="mk-f"><path class="ds" d="M28 24l17-12"/><path class="a" d="M45 12l2-6 4 4z"/></g>',
@@ -3184,11 +3191,97 @@ function wishSheet(id) {
   });
 }
 
+// ---------- Kochen & Einkauf (Dev-Patch 99p): Einkaufsliste + Rezeptideen von der KI ----------
+// Alles nur auf diesem Gerät (<KEY>.kochen). An die KI gehen nur deine Vorlieben/Vorrat, wenn du fragst.
+const KOCH_KEY = KEY + '.kochen';
+const KOCH_STD = { liste: [], nicht: '', gern: '', ernaehrung: 'alles', vorrat: '', zeit: '30', personen: '2' };
+function kochLaden() { try { const o = JSON.parse(localStorage.getItem(KOCH_KEY) || '{}'); return { ...KOCH_STD, ...(o && typeof o === 'object' ? o : {}), liste: Array.isArray(o && o.liste) ? o.liste.filter(x => x && typeof x.t === 'string').slice(0, 300) : [] }; } catch (e) { return { ...KOCH_STD, liste: [] }; } }
+function kochSpeichern(k) { try { localStorage.setItem(KOCH_KEY, JSON.stringify(k)); } catch (e) { toast('Speichern nicht möglich.'); } }
+const ERN_TXT = { alles: 'Alles', vegetarisch: 'Vegetarisch', vegan: 'Vegan' };
+const ABTEIL = [
+  ['🥦 Obst & Gemüse', /apfel|banane|birne|zitrone|limette|orange|beere|tomate|gurke|paprika|zwiebel|knoblauch|kartoffel|möhre|karotte|salat|brokkoli|zucchini|aubergine|pilz|champignon|lauch|porree|kräuter|petersilie|basilikum|schnittlauch|ingwer|chili|mais|erbse|bohne|kohl|sellerie|obst|gemüse|avocado|spinat|rucola|frühlingszwiebel/i],
+  ['🥩 Fleisch & Fisch', /hähnchen|huhn|pute|rind|schwein|hack|fleisch|wurst|schinken|speck|salami|fisch|lachs|thunfisch|garnele|kabeljau|steak|schnitzel|filet|bacon/i],
+  ['🧀 Kühlregal', /milch|joghurt|quark|sahne|butter|käse|feta|mozzarella|parmesan|frischkäse|ei\b|eier|schmand|crème|creme|tofu|aufschnitt/i],
+  ['🍞 Brot & Backen', /brot|brötchen|toast|mehl|zucker|hefe|backpulver|wrap|tortilla|baguette/i],
+  ['🍝 Vorrat', /nudel|pasta|spaghetti|reis|linsen|kichererbse|dose|tomatenmark|passierte|brühe|öl|essig|senf|ketchup|mayo|sojasoße|sojasauce|gewürz|salz|pfeffer|paprikapulver|curry|honig|marmelade|haferflocken|müsli|nüsse|couscous|bulgur|kokosmilch/i],
+  ['🧊 Tiefkühl', /tiefkühl|tk-|tk |pizza|eis\b|pommes|gefroren/i],
+  ['🥤 Getränke', /wasser|saft|cola|limo|bier|wein|kaffee|tee\b|getränk/i],
+  ['🧴 Drogerie & Haushalt', /klopapier|toilettenpapier|spülmittel|waschmittel|shampoo|duschgel|zahnpasta|seife|müllbeutel|küchenrolle|schwamm/i],
+];
+const abteilung = t => (ABTEIL.find(([, re]) => re.test(t)) || ['🛒 Sonstiges'])[0];
+function einkaufDazu(texte) {
+  const k = kochLaden(); let n = 0;
+  texte.map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).forEach(t => {
+    if (k.liste.some(x => !x.ok && x.t.toLowerCase() === t.toLowerCase())) return;
+    k.liste.push({ id: MP.uid(), t, ok: false }); n++;
+  });
+  kochSpeichern(k); return n;
+}
+// Zeilen „🛒 …“ aus einer KI-Antwort
+const kiZutaten = txt => String(txt || '').split('\n').map(l => l.replace(/^\s*(?:[-*•]\s*)?/, '')).filter(l => l.startsWith('🛒')).map(l => l.replace(/^🛒\s*/, '').replace(/\*\*/g, '').trim()).filter(Boolean).slice(0, 40);
+const kochThema = q => /koch|rezept|essen|gericht|mittag|abendbrot|frühstück|einkauf|zutat|hunger|backen|vegetar|vegan|lebensmittel|supermarkt/i.test(String(q || ''));
+function kochKontext() {
+  const k = kochLaden();
+  return `\nKochen (nur nutzen, wenn es ums Essen geht): Ernährung ${ERN_TXT[k.ernaehrung] || 'Alles'}.${k.nicht.trim() ? ' Mag NICHT (nie vorschlagen, auch nicht als Zutat): ' + k.nicht.trim().slice(0, 300) + '.' : ''}${k.gern.trim() ? ' Mag gern: ' + k.gern.trim().slice(0, 300) + '.' : ''}`
+    + ` Bei Rezepten: kurz, Mengen für die genannte Personenzahl, nummerierte Schritte, Zeitangabe. Zutaten, die fehlen oder gekauft werden müssen, jeweils als eigene Zeile, die mit „🛒 “ beginnt (Menge + Zutat, z. B. „🛒 400 g Hähnchenbrust“). Die App macht daraus eine Einkaufsliste.`;
+}
+function kochFrage(art) {
+  const k = kochLaden();
+  const basis = `Was kann ich heute kochen? Für ${k.personen} ${+k.personen === 1 ? 'Person' : 'Personen'}, höchstens ${k.zeit} Minuten.${k.vorrat.trim() ? ' Da ist: ' + k.vorrat.trim().slice(0, 300) + '.' : ''}`;
+  const zusatz = { schnell: ' Bitte schnell und günstig.', warm: ' Bitte etwas Warmes, Herzhaftes.', neu: ' Gern etwas, das ich noch nicht kenne.', woche: ' Bitte einen Plan für 3 Abendessen diese Woche mit gemeinsamer Einkaufsliste.' }[art] || '';
+  return basis + zusatz + ' Schlag 2–3 Gerichte vor, dann das beste als Rezept.';
+}
+function viewKochen() {
+  const k = kochLaden(), offen = k.liste.filter(x => !x.ok), fertig = k.liste.filter(x => x.ok);
+  const grp = {}; offen.forEach(x => { (grp[abteilung(x.t)] = grp[abteilung(x.t)] || []).push(x); });
+  const reihe = ABTEIL.map(a => a[0]).concat('🛒 Sonstiges').filter(g => grp[g]);
+  const zeile = x => `<label class="ek-li${x.ok ? ' ok' : ''}"><input type="checkbox" data-ek="${esc(x.id)}" ${x.ok ? 'checked' : ''}><span>${esc(x.t)}</span><button type="button" class="ek-x" data-act="ekWeg" data-arg="${esc(x.id)}" aria-label="${esc(x.t)} entfernen">✕</button></label>`;
+  const kiOk = !!(S.sync && S.sync.token);
+  return `<h1>Kochen & Einkauf</h1>
+  <div class="card koch-ki"><b>🍳 Was koche ich heute?</b>
+    <label class="f"><span>Was ist schon da? (optional)</span><input id="kVorrat" value="${esc(k.vorrat)}" placeholder="z. B. Nudeln, Paprika, Hähnchen" autocomplete="off"></label>
+    <div class="koch-row"><label class="f"><span>Zeit</span><select id="kZeit">${['15', '30', '45', '60'].map(z => `<option value="${z}" ${k.zeit === z ? 'selected' : ''}>${z} Min.</option>`).join('')}</select></label>
+    <label class="f"><span>Personen</span><select id="kPers">${['1', '2', '3', '4', '6'].map(z => `<option value="${z}" ${k.personen === z ? 'selected' : ''}>${z}</option>`).join('')}</select></label></div>
+    <div class="pchips">${[['', 'Ideen holen ✨'], ['schnell', 'Schnell & günstig'], ['warm', 'Etwas Warmes'], ['neu', 'Mal was Neues'], ['woche', '3 Abende planen']].map(([a, t], i) => `<button type="button" class="${i ? 'pchip' : 'btn'}" data-act="kochKi" data-arg="${a}" ${kiOk ? '' : 'disabled'}>${t}</button>`).join('')}</div>
+    <p class="note">${kiOk ? 'Die KI beachtet deine Vorlieben unten. Fehlende Zutaten legst du mit einem Tipp auf die Einkaufsliste.' : 'Für Rezeptideen braucht die KI dein Sync-Passwort (Mehr → Sync & Bank).'}</p></div>
+  <h2 id="ekH">🛒 Einkaufsliste${offen.length ? ` <span class="chip">${offen.length}</span>` : ''}</h2>
+  <form id="ekForm" class="ek-add"><label class="f"><span class="sr">Neuer Eintrag</span><input id="ekNeu" placeholder="z. B. Milch, 2 Paprika" autocomplete="off" maxlength="80"></label><button class="btn">Dazu</button></form>
+  ${offen.length ? reihe.map(g => `<div class="ek-grp"><p class="ek-g">${g}</p><div class="list">${grp[g].map(zeile).join('')}</div></div>`).join('') : '<p class="empty card">Die Liste ist leer. Oben eintragen oder die KI fragen.</p>'}
+  ${fertig.length ? `<details class="ek-fertig"><summary>✓ Im Wagen (${fertig.length})</summary><div class="list">${fertig.map(zeile).join('')}</div></details>` : ''}
+  ${k.liste.length ? `<div class="acts ek-acts"><button type="button" class="btn sec" data-act="ekKopie">📋 Liste kopieren</button>${fertig.length ? '<button type="button" class="btn sec" data-act="ekAufr">Erledigte entfernen</button>' : ''}<button type="button" class="btn sec" data-act="ekAlle">Alles löschen</button></div>` : ''}
+  <details class="card setgrp koch-vorl" data-grp="kochen"><summary><span class="gi" aria-hidden="true">🥗</span><span class="gt"><b>Meine Vorlieben</b><small>${esc(ERN_TXT[k.ernaehrung])}${k.nicht.trim() ? ' · mag nicht: ' + esc(k.nicht.trim().slice(0, 40)) : ''}</small></span></summary><div class="gb">
+    <fieldset class="setrow segrow"><legend>Ernährung</legend><div class="setseg">${Object.entries(ERN_TXT).map(([v, t]) => `<label><input type="radio" name="ern" value="${v}" data-koch="ernaehrung" ${k.ernaehrung === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>
+    <label class="f"><span>Mag ich nicht</span><textarea rows="2" data-koch="nicht" maxlength="300" placeholder="z. B. Pilze, Koriander">${esc(k.nicht)}</textarea></label>
+    <label class="f"><span>Mag ich gern</span><textarea rows="2" data-koch="gern" maxlength="300" placeholder="z. B. scharf, asiatisch, Pasta">${esc(k.gern)}</textarea></label>
+    <p class="note">Nur auf diesem Gerät. An die KI geht es nur, wenn du nach Essen fragst.</p></div></details>`;
+}
+function bindKochen() {
+  const v = $('#view'), k = () => kochLaden();
+  const merk = () => { const o = k(); o.vorrat = $('#kVorrat').value.slice(0, 300); o.zeit = $('#kZeit').value; o.personen = $('#kPers').value; kochSpeichern(o); };
+  ['#kVorrat', '#kZeit', '#kPers'].forEach(s => { const el = $(s); if (el) el.onchange = merk; });
+  $('#ekForm').onsubmit = e => {
+    e.preventDefault(); const i = $('#ekNeu'); const teile = i.value.split(/[,;]\s*/);
+    const n = einkaufDazu(teile); i.value = ''; route(); const neu = $('#ekNeu'); if (neu) neu.focus();
+    if (!n) toast('Steht schon auf der Liste.');
+  };
+  v.querySelectorAll('[data-ek]').forEach(cb => cb.onchange = () => { const o = k(), x = o.liste.find(y => y.id === cb.dataset.ek); if (x) { x.ok = cb.checked; kochSpeichern(o); fuehlen(); route(); } });
+  v.querySelectorAll('[data-koch]').forEach(el => el.onchange = () => { const o = k(); o[el.dataset.koch] = el.value.slice(0, 300); kochSpeichern(o); toast('Gespeichert ✓'); });
+  const d = v.querySelector('details.koch-vorl'); if (d) { d.open = !!ui.kochVorl; d.ontoggle = () => { ui.kochVorl = d.open; }; }
+}
+function kochAct(a, arg) {
+  const o = kochLaden();
+  if (a === 'kochKi') { const el = $('#kVorrat'); if (el) { o.vorrat = el.value.slice(0, 300); o.zeit = $('#kZeit').value; o.personen = $('#kPers').value; kochSpeichern(o); } nav('#ki'); setTimeout(() => kiSend(kochFrage(arg)), 50); return; }
+  if (a === 'ekWeg') { o.liste = o.liste.filter(x => x.id !== arg); kochSpeichern(o); return route(); }
+  if (a === 'ekAufr') { o.liste = o.liste.filter(x => !x.ok); kochSpeichern(o); toast('Erledigte entfernt'); return route(); }
+  if (a === 'ekAlle') { const alt = o.liste; o.liste = []; kochSpeichern(o); route(); toast('Liste geleert', () => { const n = kochLaden(); n.liste = alt; kochSpeichern(n); route(); }); return; }
+  if (a === 'ekKopie') { const t = o.liste.filter(x => !x.ok).map(x => '• ' + x.t).join('\n'); navigator.clipboard.writeText('Einkaufsliste\n' + t).then(() => toast('Kopiert ✓ – z. B. in WhatsApp einfügen'), () => toast('Kopieren nicht möglich.')); return; }
+}
 // ---------- Ereignisse ----------
 function bind(v, sub) {
   const view = $('#view');
   tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99m)
   if (v === 'mehr' && sub === 'verbindungen') bindDienste();
+  if (v === 'mehr' && sub === 'kochen') bindKochen();
   if (v === 'baukasten') bindBaukasten();
   if (v === 'planen') wischRahmen();
   const deck = $('#calmDeck');
@@ -3220,9 +3313,11 @@ function bind(v, sub) {
     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
     if (a.startsWith('erk')) { erkAct(a, arg); return; }
     if (a.startsWith('mk')) { mkAct(a, arg); return; }
+    if (a === 'kochKi' || a.startsWith('ek')) { kochAct(a, arg); return; }
     // KI-Zentrale
     if (a === 'kiRetry') { kc.status = null; kiChatRender(); return; }
     if (a === 'kiAsk') { kiSend(arg); return; }
+    if (a === 'kiEinkauf') { const m = kc.msgs[+arg]; if (m && !m.ekOk) { const n = einkaufDazu(kiZutaten(m.content)); m.ekOk = true; kiChatRender(); toast(n ? `${n} auf der Einkaufsliste ✓` : 'Stand schon alles drauf.'); } return; }
     if (a === 'kiDo' || a === 'kiNo') { kiDo(arg, a === 'kiDo'); return; }
     if (a === 'kiMic') { kiMic(); return; }
     if (a === 'gcConnect') { gcalConnect(); return; }
@@ -3408,7 +3503,7 @@ document.addEventListener('keydown', e => {
 // ---------- Schnellmenü (Dev-Patch 99m): „+“ lange drücken = alles Neue an einer Stelle ----------
 function schnellMenue() {
   fuehlen();
-  const it = [['aus', '➖', 'Ausgabe', 'Betrag, Händler, Kategorie'], ['ein', '➕', 'Einnahme', 'Gehalt, Erstattung, Geschenk'], ['plan', '✅', 'Aufgabe oder Termin', 'Landet in Planen'], ['ki', '✨', 'KI fragen', 'Sag einfach, was du willst'], ['such', '🔍', 'Suchen', 'Buchung, Abo, Notiz, Hilfe'], ['verb', GER.verbergen ? '👁️' : '🙈', GER.verbergen ? 'Beträge zeigen' : 'Beträge verbergen', 'Für unterwegs, nur auf diesem Gerät']];
+  const it = [['aus', '➖', 'Ausgabe', 'Betrag, Händler, Kategorie'], ['ein', '➕', 'Einnahme', 'Gehalt, Erstattung, Geschenk'], ['plan', '✅', 'Aufgabe oder Termin', 'Landet in Planen'], ['ki', '✨', 'KI fragen', 'Sag einfach, was du willst'], ['ek', '🛒', 'Einkaufsliste', 'Eintragen, abhaken, Rezeptideen'], ['such', '🔍', 'Suchen', 'Buchung, Abo, Notiz, Hilfe'], ['verb', GER.verbergen ? '👁️' : '🙈', GER.verbergen ? 'Beträge zeigen' : 'Beträge verbergen', 'Für unterwegs, nur auf diesem Gerät']];
   openSheet(`<h2>Was möchtest du anlegen?</h2><div class="schnell">${it.map(([k, i, t, u]) => `<button type="button" class="schnell-b" data-schnell="${k}"><span class="si" aria-hidden="true">${i}</span><span><b>${t}</b><small>${u}</small></span></button>`).join('')}</div>
     <p class="note">Tipp: ${GER.plusArt === 'menue' ? '„+“ öffnet dieses Menü. Umstellen unter Einstellungen → Bedienung.' : '„+“ kurz tippen = Ausgabe, lange drücken = dieses Menü.'}</p>`, root => {
     root.querySelectorAll('[data-schnell]').forEach(b => b.onclick = () => {
@@ -3417,6 +3512,7 @@ function schnellMenue() {
       if (k === 'ein') { txSheet(null); const e = $('#sheetBody [data-sign="1"]'); if (e) e.click(); return; }
       if (k === 'ki') return nav('#ki');
       if (k === 'such') return searchSheet();
+      if (k === 'ek') { nav('#mehr/kochen'); setTimeout(() => { const i = $('#ekNeu'); if (i) i.focus(); }, 80); return; }
       if (k === 'verb') return verbergenUmschalten();
       if (k === 'plan') {
         const send = () => { const fr = document.querySelector('iframe.lo-frame'); if (fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'cp-add' }, loTarget()); };
