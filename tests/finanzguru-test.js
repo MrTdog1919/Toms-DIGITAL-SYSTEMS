@@ -90,7 +90,7 @@ const KEY = process.argv[3] || 'centpilot.dev.v1';
   ok(txt.includes('Handyvertrag: bis ' + dl + ' kündigen'), 'Zu erledigen: Vertragswecker meldet „Handyvertrag: bis ' + dl + ' kündigen“');
   await p.evaluate(() => { location.hash = '#mehr'; }); await p.waitForTimeout(300);
   ok(await p.isVisible('.tile[href="#mehr/statistik"], .mk-weitere a[href="#mehr/statistik"]'), 'Mehr: Statistik (Kachel oder unter „Weitere“)');
-  await p.click('.tile[href="#mehr/statistik"]'); await p.waitForTimeout(300);
+  await p.click('.tile[href="#mehr/statistik"], .mk-weitere a[href="#mehr/statistik"]'); await p.waitForTimeout(300);
   const sv = await p.innerText('#view');
   ok(/Statistik/.test(sv) && /Frei verfügbar/.test(sv) && /Kategorien diesen Monat/.test(sv), 'Statistik-Seite zeigt Hauptaussage, frei verfügbar, Kategorien');
   ok(!/NaN|undefined|Infinity/.test(sv), 'Statistik ohne NaN/undefined');
