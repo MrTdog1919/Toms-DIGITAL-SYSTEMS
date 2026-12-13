@@ -1336,8 +1336,13 @@ function catBreakdown(m) {
   const arr = [...by.entries()].sort((a, b) => b[1] - a[1]);
   if (!arr.length) return '';
   const max = arr[0][1], top = arr.slice(0, 6), rest = arr.slice(6).reduce((a, x) => a + x[1], 0);
-  return `<details class="card" ${ui.catOpen ? 'open' : ''} id="catBox"><summary><b>Wohin ging das Geld?</b> <span class="small mut">Top ${top.length}${rest ? ` · Rest ${fm0(rest)}` : ''}</span></summary>
-    <div style="margin-top:10px">${top.map(([c, v]) => `<button class="catrow${ui.cat === c ? ' on' : ''}" data-act="catPick" data-arg="${esc(c)}"><span class="h"><span>${esc(c)}</span><span class="amt">${fm0(v)}</span></span><span class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></button>`).join('')}</div>
+  const tot = arr.reduce((x, y) => x + y[1], 0), PAL = ['#00A6E8', '#E5684F', '#F2B134', '#4CAF7A', '#8E7CC3', '#E57AA8', '#94A3B8'];
+  const col = (c, i) => (CAT_ICON[c] && CAT_ICON[c][1]) || PAL[i % PAL.length];
+  let off = 0; const R = 15.915, seg = top.map(([c, v], i) => { const p = v / tot * 100, d = `<circle class="dn-s${ui.cat === c ? ' on' : ''}" r="${R}" cx="21" cy="21" fill="none" stroke="${col(c, i)}" stroke-width="6" stroke-dasharray="${Math.max(p - .6, .1).toFixed(2)} ${(100 - Math.max(p - .6, .1)).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"/>`; off += p; return d; }).join('')
+    + (rest ? `<circle r="${R}" cx="21" cy="21" fill="none" stroke="#94A3B8" stroke-width="6" stroke-dasharray="${Math.max(rest / tot * 100 - .6, .1).toFixed(2)} ${(100 - Math.max(rest / tot * 100 - .6, .1)).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"/>` : '');
+  const donut = `<div class="donut" role="img" aria-label="Ausgaben ${fm0(tot)}, größte Kategorie ${esc(top[0][0])} mit ${Math.round(top[0][1] / tot * 100)} Prozent"><svg viewBox="0 0 42 42" aria-hidden="true"><circle r="${R}" cx="21" cy="21" fill="none" stroke="var(--line)" stroke-width="6"/>${seg}</svg><div class="dn-m"><small>Ausgaben</small><b>${fm0(tot)}</b></div></div>`;
+  return `<details class="card" ${ui.catOpen !== false ? 'open' : ''} id="catBox"><summary><b>Wohin ging das Geld?</b> <span class="small mut">Top ${top.length}${rest ? ` · Rest ${fm0(rest)}` : ''}</span></summary>
+    ${donut}<div style="margin-top:10px">${top.map(([c, v], i) => `<button class="catrow${ui.cat === c ? ' on' : ''}" data-act="catPick" data-arg="${esc(c)}"><span class="h"><span><i class="dot-c" style="background:${col(c, i)}"></i>${esc(c)} <small class="mut">${Math.round(v / tot * 100)} %</small></span><span class="amt">${fm0(v)}</span></span><span class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></button>`).join('')}</div>
     <p class="note">Antippen zeigt nur diese Kategorie.</p></details>`;
 }
 function viewTx(sub) {
@@ -1350,6 +1355,8 @@ function viewTx(sub) {
   const inc = mlist.filter(t => t.amount > 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
   const exp = -mlist.filter(t => t.amount < 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
   const rows = txRows(txList());
+  const pm = MP.addMonths(m, -1), pe = MP.monthEnd(pm), pExp = -C.tx.filter(t => t.date >= pm && t.date <= pe && t.amount < 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
+  const vgl = pExp > 0 && exp > 0 ? (() => { const p = Math.round((exp - pExp) / pExp * 100); return `<p class="vgl small mut">${Math.abs(p) < 3 ? 'Ausgaben wie im Vormonat' : (p < 0 ? `${-p} % weniger` : `${p} % mehr`) + ' ausgegeben als im Vormonat'}${m === C.cur ? ' (Monat läuft noch)' : ''}</p>`; })() : '';
   return `
   <h1>Umsätze</h1>
   <input id="txQ" class="search" type="search" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
@@ -1358,6 +1365,7 @@ function viewTx(sub) {
   ${nNew ? `<div class="newbar"><button class="pill${ui.filter === 'neu' ? ' on' : ''}" data-act="filter" data-arg="neu" aria-pressed="${ui.filter === 'neu'}">✨ ${nNew} neu von der Bank</button><button class="linkbtn" data-act="seenAll">Alle gesehen ✓</button></div>` : ''}
   ${ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
   <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
+  ${vgl}
   ${catBreakdown(m)}
   ${merchantBox(m)}`}
   <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
@@ -2897,7 +2905,7 @@ function viewMore(sub) {
   <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.20.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.21.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

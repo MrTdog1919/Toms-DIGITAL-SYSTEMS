@@ -1,5 +1,10 @@
 # Änderungen
 
+## Dev (14.12.2026) – Ausgaben-Ring und Vormonatsvergleich (Dev-Patch 99u, v0.21.0, Live unverändert)
+- **Umsätze → „Wohin ging das Geld?“**: Ring mit den Top-Kategorien und der Gesamtsumme in der Mitte, Prozent und Farbpunkt je Kategorie; Karte ist jetzt standardmäßig offen. Tipp auf eine Kategorie filtert wie bisher.
+- **Vormonatsvergleich** unter den Summen („12 % weniger ausgegeben als im Vormonat“, ohne Bewertung).
+- Eigene Farben und Gestaltung, nichts Fremdes übernommen.
+
 ## Dev (13.12.2026) – Vertraute Muster aus Finanz-Apps (Dev-Patch 99t, v0.20.0, Live unverändert)
 - **Kontostand oben** auf Heute (im Tagesbudget-Block): geschätzter Stand heute, darunter Einnahmen und Ausgaben des Monats; Tipp öffnet die Umsätze.
 - **Umsätze:** Tageskopf mit „Heute“/„Gestern“ und Tagessumme.

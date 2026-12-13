@@ -986,6 +986,17 @@ html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
 .day-sum.pos{color:var(--ok,#1B7F4A)}
 .list .empty .acts{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
 
+/* Dev-Patch 99u: Ausgaben-Ring und Vormonatsvergleich */
+.donut{position:relative;width:176px;height:176px;margin:12px auto 4px}
+.donut svg{width:100%;height:100%;transform:none}
+.donut .dn-s{transition:stroke-width .2s}
+.donut .dn-s.on{stroke-width:8}
+.donut .dn-m{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.donut .dn-m small{font-size:13px;color:var(--mut)}
+.donut .dn-m b{font-size:22px;font-variant-numeric:tabular-nums}
+.dot-c{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:baseline}
+.vgl{margin:-4px 4px 10px}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
