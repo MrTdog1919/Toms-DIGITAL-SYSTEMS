@@ -1,5 +1,10 @@
 # Änderungen
 
+## Dev (13.12.2026) – Übersichtlicher + Gewohnheiten & Check-in (Dev-Patch 99r, Live unverändert)
+- **Mehr übersichtlicher:** Kacheln jetzt 3 pro Reihe (nur Name, Seite ca. 30 % kürzer); umstellbar auf 2 pro Reihe (Einstellungen → Aussehen → „Kacheln unter Mehr“). Kürzere Namen: „Dienste“ (Verbindungen), „Optionen“ (Einstellungen), „Routinen“. Schulden und Statistik wandern einmalig unter „Weitere“ (zurückholen: Anpassen).
+- Neue Kachel **Gewohnheiten & Check-in** („Routinen“): Check-in für Energie und Stimmung (5 Stufen, freiwillig, Wochen-Durchschnitt) und bis zu 12 kleine Routinen mit „n von 7 Tagen“. Keine Serien, keine Strafe, vergangene Tage lassen sich nachtragen. Nur auf diesem Gerät (`<KEY>.gewohnheiten`).
+- Tests: neu `tests/gewohnheiten-test.js`; `feature-test.js`, `finanzguru-test.js`, `alltag-test.js` angepasst
+
 ## Dev (13.12.2026) – Fokus: Timer, „Was mache ich jetzt?“, Aufgabe zerlegen (Dev-Patch 99q, Live unverändert)
 - Neue Kachel **Fokus** (Mehr, Suche, Schnellmenü): ein Timer-Block mit 15, 25, 45 oder 60 Minuten und optionalem Titel. Pause, Weiter, Fertig, Abbrechen; läuft auch beim App-Wechsel weiter, Hinweis beim Ablauf. „Heute: n Blöcke“ ohne Serien und ohne Strafe.
 - **Was mache ich jetzt?** (auch als Startfrage im KI-Chat): die KI wählt aus Aufgaben, Terminen und Uhrzeit genau eine nächste Aufgabe mit einem Mini-Schritt. Dafür wird der Überblick mitgeschickt (sichtbarer Haken im Chat).
