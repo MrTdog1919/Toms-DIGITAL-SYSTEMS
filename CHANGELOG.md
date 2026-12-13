@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (13.12.2026) – Freunde-Beta mit eigenem Bankabruf und Feedback an Tom (Dev-Patch 99s, Live unverändert)
+- Neuer Ordner **freund/** (https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/freund/), gebaut mit `tools/build-freund.mjs` aus denselben Patches wie Dev. Eigener Speicher (`centpilot.freund.v1`), Schalter `window.CP_FREUND`.
+- **Willkommen** zur Beta, **Einrichtungs-Assistent** (Mehr → Sync & Bank, 6 Schritte) für einen EIGENEN Supabase-Server und eigene Enable-Banking-App, mit „SQL kopieren“, „Code kopieren“ und Verbindungsprüfung. Ohne eigenen Server geht die App nie auf Toms Server (ungültige Adresse als Sperre).
+- **Feedback an Tom** (Mehr → Feedback): Art (Fehler, Idee, Lob, Frage), Text, Vorname freiwillig → Server-Funktion `beta-feedback` → Tabelle `cp2_feedback`. Nur Text, Art, Seite, Version, Gerätetyp. Bei Fehler: „Text kopieren“.
+- Ohne Baukasten, Verbindungen und KI-Tab (laufen über Toms Schlüssel).
+- Doku `docs/freund/ANLEITUNG.md`. Tests: neu `tests/freund-test.js` (prüft auch, dass nie Toms Bankabruf, KI oder Kalender angesprochen werden) und `tests/beta-feedback-test.mjs`
+
 ## Dev (13.12.2026) – Übersichtlicher + Gewohnheiten & Check-in (Dev-Patch 99r, Live unverändert)
 - **Mehr übersichtlicher:** Kacheln jetzt 3 pro Reihe (nur Name, Seite ca. 30 % kürzer); umstellbar auf 2 pro Reihe (Einstellungen → Aussehen → „Kacheln unter Mehr“). Kürzere Namen: „Dienste“ (Verbindungen), „Optionen“ (Einstellungen), „Routinen“. Schulden und Statistik wandern einmalig unter „Weitere“ (zurückholen: Anpassen).
 - Neue Kachel **Gewohnheiten & Check-in** („Routinen“): Check-in für Energie und Stimmung (5 Stufen, freiwillig, Wochen-Durchschnitt) und bis zu 12 kleine Routinen mit „n von 7 Tagen“. Keine Serien, keine Strafe, vergangene Tage lassen sich nachtragen. Nur auf diesem Gerät (`<KEY>.gewohnheiten`).
