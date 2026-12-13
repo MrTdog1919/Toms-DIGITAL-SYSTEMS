@@ -1,0 +1,4063 @@
+/* CentPilot – Oberfläche. Daten liegen auf dem Gerät (localStorage) und, mit Sync-Passwort, in deinem eigenen Supabase-Projekt (Gerätesync). */
+{
+const KEY = 'centpilot.freund.v1'; // Freunde-Beta: eigener Speicher
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const eur0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const fm = x => (typeof S !== 'undefined' && S && S.settings && S.settings.round ? eur0 : eur).format(x || 0); // Einstellung „Beträge runden“
+const fm0 = x => eur0.format(Math.round(x || 0));
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const dDE = s => s ? s.split('-').reverse().join('.') : '';
+const dShort = s => { if (!s) return ''; const d = new Date(s + 'T12:00:00'); return `${WD[d.getDay()]} ${s.slice(8)}.${s.slice(5, 7)}.`; };
+const monthName = s => `${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`;
+const num = v => { if (typeof v === 'number') return v; const n = MP.parseAmount(String(v)); return Number.isFinite(n) ? n : 0; };
+
+// ---------- Speicher ----------
+let S;
+function load() {
+  try { const raw = localStorage.getItem(KEY); if (raw) { S = JSON.parse(raw); return; } } catch (e) { /* privat/gesperrt */ }
+  S = MP.emptyState(); S.welcome = true;
+}
+let applying = false;
+// Sync-Zustand früh anlegen: save() kann schon beim Start (Migration) einen Upload planen
+let pushT = null, pushing = false, pushAgain = false;
+function saveLocal() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern nicht möglich. Bitte Backup exportieren.'); }
+}
+function save() {
+  if (!applying) { S.mt = Date.now(); if (S.sync && S.sync.token && !S.demo) { S.cloudDirty = true; schedulePush(); } }
+  saveLocal();
+}
+load();
+// Keine Beispieldaten mehr: alter Demo-Stand wird durch einen leeren Start ersetzt (Sync-Passwort bleibt)
+if (S.demo) { const tok = S.sync && S.sync.token; S = MP.emptyState(); S.welcome = true; if (tok) S.sync = { token: tok }; saveLocal(); }
+['goals', 'corrections', 'wishlist'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
+if (!S.deleted) S.deleted = {};
+S.settings = { ...MP.emptyState().settings, ...(S.settings || {}) }; // Migration: neue Einstellungen bekommen ihren Standardwert
+S.settings.testDate = '';
+// Migration: Kategorie "Umbuchung" (zählt nicht als Ein-/Ausgabe) nachrüsten
+if (!S.categories.some(c => c.type === 'transfer')) {
+  S.categories.push({ name: 'Umbuchung', type: 'transfer', limit: null, active: true });
+  const fresh = MP.emptyState().rules.filter(r => r.cat === 'Umbuchung' && !S.rules.some(x => x.word === r.word));
+  S.rules.unshift(...fresh);
+  save();
+}
+// Migration v0.9: Einnahmearten (Prämie, Zuschuss), passende Regeln und Liste „Regelmäßige Einnahmen“ nachrüsten
+function migrateIncome() {
+  if (!Array.isArray(S.incomes)) S.incomes = [];
+  let changed = false;
+  const fresh = MP.emptyState();
+  fresh.categories.filter(c => c.type === 'in' && !S.categories.some(x => x.name === c.name)).forEach(c => {
+    const at = S.categories.map(x => x.type).lastIndexOf('in');
+    S.categories.splice(at + 1, 0, { ...c }); changed = true;
+  });
+  const newRules = fresh.rules.filter(r => ['Prämie', 'Zuschuss'].includes(r.cat) && !S.rules.some(x => x.word === r.word));
+  if (newRules.length) {
+    const at = S.rules.findIndex(r => r.word === 'ERSTATTUNG');
+    S.rules.splice(at >= 0 ? at + 1 : S.rules.length, 0, ...newRules); changed = true;
+  }
+  return changed;
+}
+if (migrateIncome()) save();
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
+
+let ui = { month: null, filter: 'alle', price: '', imp: null };
+let C;
+// ---------- Erkennung Abos & Fixkosten: deine Entscheidungen (je Gerät) ----------
+// no = abgelehnte Vorschläge, yes = bestätigte Merkmale (künftige Buchungen werden automatisch zugeordnet).
+// Hinweis für Live: diese Liste in S verschieben, damit sie zwischen Geräten mitsynchronisiert wird.
+const ERK_KEY = KEY + '.erkennung';
+function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) || '{}') || {}; return { no: x.no || {}, yes: Array.isArray(x.yes) ? x.yes : [], ki: x.ki || {} }; } catch (e) { return { no: {}, yes: [], ki: {} }; } }
+const ERK = erkLoad();
+function erkSave() { try { localStorage.setItem(ERK_KEY, JSON.stringify(ERK)); } catch (e) { } }
+let SUG = [];
+// ---------- Tarif (Free / Plus / Lifetime), vorbereitet, standardmäßig AUS ----------
+// Lizenz-Kern: license.js (CPL). Solange die Flags aus sind, ist alles frei wie bisher (CPL.can → true).
+// Kauf, Konten und Server folgen erst nach Toms Freigabe. Keine echten Zahlungen.
+const CPL_PUB = {"kty":"EC","crv":"P-256","x":"VLr6YN_R0p-TmPlSktV-154eRW3AUgvOrK4sxjA8m6o","y":"8CyhgR7w-mZbZDf7FOOBlEObbKX9vP9qyyzVewEJajs"}; // öffentlicher Schlüssel für Lizenz-Token (Projekt centpilot-prod), der private liegt nur als Secret auf dem Server
+let LIC = null;
+if (window.CPL && CPL_PUB) CPL.verifyToken(localStorage.getItem(KEY + '.lizenz'), CPL_PUB).then(l => { LIC = l; }).catch(() => { LIC = null; });
+const darf = (f, n) => !window.CPL || CPL.can(f, LIC, n);
+function plusHinweis(f) { const n = (window.CPL && CPL.FEATURES[f] || {}).name || 'Diese Funktion'; toast(`${n} gehört zu CentPilot Plus. Deine Daten bleiben erhalten.`); nav('#mehr/tarif'); }
+
+function toast(msg, undo) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  if (undo) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Rückgängig';
+    b.onclick = () => { t.hidden = true; undo(); }; t.append(' ', b);
+  }
+  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, undo ? (S.settings.undoSec === 20 ? 20000 : 10000) : 2600); // Rückgängig 10 s (oder 20 s, Einstellung) sichtbar: kein Zeitdruck
+}
+// ---------- Anzeige je Gerät (Schrift, Farben, Kontrast, Bewegung): eigener Speicher-Eintrag, wird nicht synchronisiert ----------
+const GER_KEY = KEY + '.geraet';
+const GER_STD = { fs: 'normal', theme: 'auto', kontrast: false, bewegung: false, keinRot: false,
+  // Dev-Patch 99l: mehr anpassbar (alles nur auf diesem Gerät)
+  akzent: 'blau', dichte: 'normal', ecken: 'rund', anim: 'voll', wischen: true, zurueckWischen: true, zurueckTaste: true, vibration: true, tabText: true, kopfTitel: true, einstellKnopf: true, plusArt: 'direkt',
+  // Dev-Patch 99o
+  verbergen: false, tabPlanen: true, tabKi: true, tasten: true, dunkelVon: 20, dunkelBis: 7,
+  // Dev-Patch 99r
+  mehrSpalten: '3' };
+const AKZENT_TXT = { blau: 'Blau', tuerkis: 'Türkis', violett: 'Violett', orange: 'Orange', rosa: 'Rosa' };
+const DICHTE_TXT = { kompakt: 'Kompakt', normal: 'Normal', luftig: 'Luftig' };
+const ECKEN_TXT = { eckig: 'Eckig', rund: 'Rund', sehrrund: 'Sehr rund' };
+const ANIM_TXT = { voll: 'Voll', dezent: 'Dezent', aus: 'Aus' };
+const FS_TXT = { normal: 'Normal', gross: 'Groß', sehrgross: 'Sehr groß' };
+const THEME_TXT = { auto: 'Auto', hell: 'Hell', dunkel: 'Dunkel', zeit: 'Uhrzeit' };
+function gerLoad() {
+  let x = {}; try { x = JSON.parse(localStorage.getItem(GER_KEY) || '{}') || {}; } catch (e) { }
+  const g = { ...GER_STD, ...(typeof x === 'object' ? x : {}) };
+  if (!FS_TXT[g.fs]) g.fs = 'normal'; if (!THEME_TXT[g.theme]) g.theme = 'auto';
+  if (!AKZENT_TXT[g.akzent]) g.akzent = 'blau'; if (!DICHTE_TXT[g.dichte]) g.dichte = 'normal'; if (!ECKEN_TXT[g.ecken]) g.ecken = 'rund';
+  if (!ANIM_TXT[g.anim]) g.anim = 'voll';
+  g.mehrSpalten = String(g.mehrSpalten) === '2' ? '2' : '3';
+  if (window.CP_FREUND && x.tabKi === undefined) g.tabKi = false; // Freunde-Beta: KI-Tab erst, wenn ein eigener KI-Server da ist
+  if (g.bewegung) g.anim = 'aus'; else if (g.anim === 'aus') g.bewegung = true; // „Bewegung reduzieren“ (alt) = Animationen aus
+  return g;
+}
+let GER = gerLoad();
+// Dunkel nach Uhrzeit (Dev-Patch 99o): z. B. 20–7 Uhr dunkel, sonst hell
+function themaJetzt() {
+  if (GER.theme !== 'zeit') return GER.theme;
+  const h = new Date().getHours(), von = +GER.dunkelVon, bis = +GER.dunkelBis;
+  const dunkel = von > bis ? (h >= von || h < bis) : (h >= von && h < bis);
+  return dunkel ? 'dunkel' : 'hell';
+}
+setInterval(() => { if (GER.theme === 'zeit') { const vor = document.documentElement.dataset.theme; gerApply(); if (vor !== document.documentElement.dataset.theme && location.hash === '#planen') route(); } }, 60000);
+// Leiste unten anpassen: Planen und KI lassen sich ausblenden (Heute, Umsätze, Mehr bleiben immer)
+function tabsAktiv() { return ['heute', 'planen', 'ki', 'umsaetze', 'mehr'].filter(v => !(v === 'planen' && GER.tabPlanen === false) && !(v === 'ki' && GER.tabKi === false)); }
+function tabsAnwenden() {
+  const nav = document.querySelector('.tabs'); if (!nav) return;
+  const an = tabsAktiv();
+  nav.querySelectorAll('a[data-v]').forEach(a => { a.hidden = !an.includes(a.dataset.v); });
+  nav.style.gridTemplateColumns = `repeat(${an.length},1fr)`;
+}
+function gerSave() { try { localStorage.setItem(GER_KEY, JSON.stringify(GER)); } catch (e) { } }
+function gerApply() {
+  const h = document.documentElement;
+  h.classList.toggle('fs-gross', GER.fs === 'gross'); h.classList.toggle('fs-sehrgross', GER.fs === 'sehrgross');
+  h.classList.toggle('kontrast', !!GER.kontrast); h.classList.toggle('wenig-bewegung', !!GER.bewegung); h.classList.toggle('kein-rot', !!GER.keinRot);
+  const th = themaJetzt(); if (th === 'auto') delete h.dataset.theme; else h.dataset.theme = th === 'hell' ? 'light' : 'dark';
+  h.classList.toggle('verbergen', !!GER.verbergen);
+  tabsAnwenden();
+  if (GER.akzent === 'blau') delete h.dataset.akzent; else h.dataset.akzent = GER.akzent;
+  h.classList.toggle('dichte-kompakt', GER.dichte === 'kompakt'); h.classList.toggle('dichte-luftig', GER.dichte === 'luftig');
+  h.classList.toggle('ecken-eckig', GER.ecken === 'eckig'); h.classList.toggle('ecken-sehrrund', GER.ecken === 'sehrrund');
+  h.classList.toggle('anim-dezent', GER.anim === 'dezent'); h.classList.toggle('tab-ohne-text', GER.tabText === false);
+  const sb = document.getElementById('setBtn'); if (sb) sb.hidden = GER.einstellKnopf === false;
+}
+gerApply();
+// Weiches Scrollen nur, wenn Bewegung erwünscht ist (Einstellung oder Systemeinstellung „Bewegung reduzieren“)
+const scrollArt = () => GER.bewegung || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth';
+function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
+
+// ---------- Router ----------
+const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id), woche: viewWoche };
+// App lernt deine Nutzung (nur auf diesem Gerät, wird nicht synchronisiert): welche Seiten du wie oft öffnest
+const NUTZ_KEY = KEY + '.nutzung';
+function nutzLesen() { try { const o = JSON.parse(localStorage.getItem(NUTZ_KEY) || '{}'); return o && typeof o === 'object' && o.seiten ? o : { seit: C ? C.now : '', seiten: {} }; } catch (e) { return { seit: '', seiten: {} }; } }
+function nutzZaehlen(h) {
+  const k = (h || '').replace(/^#/, '').split('?')[0] || 'heute'; if (!/^[a-z]+(\/[a-z]+)?$/.test(k)) return;
+  const o = nutzLesen(), heute = C ? C.now : new Date().toISOString().slice(0, 10);
+  if (!o.seit) o.seit = heute;
+  const x = o.seiten[k] || (o.seiten[k] = { n: 0, last: '' }); x.n++; x.last = heute;
+  try { localStorage.setItem(NUTZ_KEY, JSON.stringify(o)); } catch (e) { }
+}
+// Kachel-Kürzel ↔ Seite
+const MK_SEITE = id => id === 'import' || id === 'ausblick' || id === 'baukasten' ? id : 'mehr/' + id;
+function mkNutzung() { const o = nutzLesen(); const tage = o.seit && C ? Math.round((Date.parse(C.now) - Date.parse(o.seit)) / 864e5) : 0; return { o, tage, n: id => ((o.seiten[MK_SEITE(id)] || {}).n || 0) }; }
+function route() {
+  if (/^#mehr\/(hilfe|wissen)$/.test(location.hash)) history.replaceState(history.state, '', '#mehr/pilot'); // Hilfe + Wissen sind jetzt „Pilot“
+  // Direkt-Link für Siri-Kurzbefehle / Gemini / Lesezeichen: …/dev/#ki?frage=Morgen%2010%20Uhr%20Zahnarzt → KI öffnet und fragt (Ausführen erst nach Tippen)
+  { const m = location.hash.match(/^#ki\?(?:frage|q)=(.*)$/); if (m) { let q = ''; try { q = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (e) { q = ''; } kc.pending = q.trim().slice(0, 500); history.replaceState(history.state, '', '#ki'); if (kc.status && kc.status.ready) setTimeout(() => { const f = kc.pending; kc.pending = ''; if (f) kiSend(f); }, 600); } }
+  if (/^#mehr\/(ki|planen)$/.test(location.hash)) history.replaceState(history.state, '', '#' + location.hash.split('/')[1]); // KI und Planen sind eigene Tabs (Dev-Patch 98)
+  const [v, sub, extra] = (location.hash.slice(1) || 'heute').split('/');
+  if (location.hash !== ui.lastHash) nutzZaehlen(location.hash.split('/').slice(0, 2).join('/'));
+  const fn = VIEWS[v] || viewToday;
+  if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
+  if (!('startTab' in S.settings)) S.settings = { ...MP.emptyState().settings, ...S.settings };
+  if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
+  if (ERK.yes.length && MP.applyDetections(S, ERK.yes)) save();
+  C = MP.compute(S);
+  try {
+    SUG = MP.detectRecurring(S, C.now, ERK.no);
+    // KI-Vorschläge (falls schon einmal abgefragt): nur solange die Buchungen noch nicht zugeordnet sind
+    const open = id => { const t = S.tx.find(y => y.id === id); return t && !t.ownRef; };
+    SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
+  } catch (e) { console.error(e); SUG = []; }
+  $('#demoTag').hidden = !S.demo;
+  const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
+  $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Termin' : 'Ausgabe eintragen');
+  $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
+  kiBridgeSet(v === 'ki' || v === 'baukasten');
+  updateBack();
+  try { $('#view').innerHTML = fn(sub); bind(v, sub); }
+  catch (e) { console.error(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
+  kopfTitel(); betraegeMaskieren($('#view'));
+}
+
+// ---------- Navigation: Zurück-Taste, Zurückwischen, Zurück-Geste (Android), Browser-Zurück ----------
+// Echter Verlauf (Dev-Patch 99l): Zurück führt immer genau eine Seite zurück – dorthin, wo du vorher warst.
+// Ohne Verlauf (direkt geöffnet) führt Zurück zur übergeordneten Seite (Unterseite → Mehr → Heute).
+const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
+const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
+const BACK_LABEL = { '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche' };
+const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub] = h.slice(1).split('/'); if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
+// Richtung für die Seiten-Animation: +1 = tiefer/nach rechts, -1 = zurück/nach links
+const tabIdx = h => tabsAktiv().indexOf(hashOf(h).slice(1));
+function richtung(von, nach) {
+  const a = tabIdx(von), b = tabIdx(nach);
+  if (a >= 0 && b >= 0) return b > a ? 1 : -1;
+  if (hashOf(nach) === parentOf(von)) return -1;
+  return 1;
+}
+let navIdx = (history.state && history.state.mp) || 0; // Position im eigenen Verlauf (0 = Einstieg)
+let navDir = 0;
+const scrollMem = {};
+const tabScroll = {}; // Bereiche merken sich, wo du warst (10 Minuten lang)
+function afterNav(keepScroll) {
+  ui.showAll = false; route();
+  const ts = tabScroll[hashOf(location.hash)];
+  const y = keepScroll ? scrollMem[navIdx + location.hash] : (ts && Date.now() - ts.t < 600000 && GER.scrollMerken !== false ? ts.y : 0);
+  window.scrollTo(0, y || 0);
+  const d = navDir; navDir = 0; if (d) seitenAnim(d);
+}
+function nav(h, replace) {
+  h = hashOf(h);
+  if (!$('#sheet').hidden && !S.welcome) closeSheet();
+  if (h === hashOf(location.hash)) { // gleiche Seite: aktiver Tab = nach oben
+    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: scrollArt() }); else afterNav(false);
+    return;
+  }
+  const st = history.state || {};
+  if (!replace && navIdx > 0 && st.from === h) { goBack(); return; } // Link zur vorigen Seite = echtes Zurück (keine Schleifen)
+  scrollMem[navIdx + location.hash] = window.scrollY;
+  if (!location.hash.includes('/')) tabScroll[hashOf(location.hash)] = { y: window.scrollY, t: Date.now() };
+  navDir = richtung(location.hash, h);
+  if (replace) history.replaceState({ mp: navIdx, from: st.from || '' }, '', h);
+  else history.pushState({ mp: ++navIdx, from: hashOf(location.hash) }, '', h);
+  afterNav(false);
+}
+function goBack() {
+  if (!$('#sheet').hidden) { if (S.welcome) return false; closeSheet(); return true; }
+  if (navIdx > 0) { navDir = -1; history.back(); return true; }
+  const p = parentOf(location.hash);
+  if (!p) return false;
+  navDir = -1; history.replaceState({ mp: 0 }, '', p); afterNav(false);
+  return true;
+}
+window.addEventListener('popstate', () => {
+  const alt = navIdx; navIdx = (history.state && history.state.mp) || 0;
+  if (!navDir) navDir = navIdx < alt ? -1 : 1; // Browser-Zurück/-Vor, Android-Zurück
+  if (!$('#sheet').hidden && !S.welcome) closeSheet(); // Android-Zurück schließt zuerst das Fenster
+  afterNav(true);
+});
+// Alle internen Links (#…) über nav(), damit der Verlauf sauber bleibt
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+  e.preventDefault(); nav(a.getAttribute('href'));
+});
+$('#backBtn').addEventListener('click', () => goBack());
+$('#searchBtn').addEventListener('click', () => searchSheet());
+$('#setBtn').addEventListener('click', () => nav('#mehr/einstellungen'));
+// Seitenname oben im Kopf, sobald die Überschrift aus dem Bild scrollt (Orientierung: wo bin ich?)
+let kopfObs = null;
+function kopfTitel() {
+  const kb = document.querySelector('.top-in > b'); if (!kb) return;
+  if (kopfObs) { kopfObs.disconnect(); kopfObs = null; }
+  kb.textContent = 'CentPilot'; kb.classList.remove('seite');
+  const h1 = $('#view h1'); if (GER.kopfTitel === false || !h1 || !('IntersectionObserver' in window)) return;
+  const name = /^#?(heute)?$/.test(location.hash) ? 'Heute' : h1.textContent.replace(/\s+/g, ' ').trim().slice(0, 26);
+  kopfObs = new IntersectionObserver(([en]) => {
+    const weg = !en.isIntersecting && en.boundingClientRect.top < 100;
+    if (kb.classList.contains('seite') === weg) return;
+    kb.textContent = weg ? name : 'CentPilot'; kb.classList.toggle('seite', weg);
+  }, { rootMargin: '-64px 0px 0px 0px' });
+  kopfObs.observe(h1);
+}
+// „Mehr anzeigen“ auf Heute bleibt offen, solange die App läuft
+document.addEventListener('toggle', e => { if (e.target.id === 'todayMore') ui.todayMore = e.target.open; }, true);
+function updateBack() {
+  const st = history.state || {}, p = navIdx > 0 && st.from ? st.from : parentOf(location.hash), b = $('#backBtn');
+  const zeig = !!p && GER.zurueckTaste !== false;
+  b.hidden = !zeig; $('.logo').hidden = zeig;
+  if (p) { const n = seiteName(p); b.querySelector('span').textContent = n; b.setAttribute('aria-label', 'Zurück zu ' + n); }
+}
+// Zurückwischen vom linken Rand: nur als installierte App (iPhone-Homescreen). Safari/Chrome im Browser haben eigene Geste.
+const standalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+let sw = null;
+const edge = document.createElement('div'); edge.className = 'edge'; edge.setAttribute('aria-hidden', 'true'); edge.textContent = '‹'; document.body.appendChild(edge);
+window.addEventListener('touchstart', e => {
+  sw = null;
+  if (!standalone() || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  if (t.clientX > 30) return;
+  if (GER.zurueckWischen === false) return;
+  if (!parentOf(location.hash) && !navIdx && ($('#sheet').hidden || S.welcome)) return;
+  sw = { x: t.clientX, y: t.clientY, h: location.hash, dx: 0, on: false };
+}, { passive: true });
+window.addEventListener('touchmove', e => {
+  if (!sw) return;
+  const t = e.touches[0]; sw.dx = t.clientX - sw.x; const dy = Math.abs(t.clientY - sw.y);
+  if (!sw.on && dy > 24 && dy > sw.dx) { sw = null; edge.style.opacity = 0; return; } // senkrechtes Scrollen
+  if (sw.dx > 10) { sw.on = true; edge.style.opacity = Math.min(1, sw.dx / 80); edge.style.transform = `translate(${Math.min(sw.dx, 90) - 40}px,-50%)`; }
+}, { passive: true });
+function swEnd() {
+  if (sw && sw.on && sw.dx > 80 && location.hash === sw.h) goBack();
+  sw = null; edge.style.opacity = 0; edge.style.transform = '';
+}
+window.addEventListener('touchend', swEnd); window.addEventListener('touchcancel', () => { sw = null; edge.style.opacity = 0; });
+
+// ---------- Bewegung: Seitenwechsel, Karten, Fühlbares (Dev-Patch 99l) ----------
+// Stufe je Gerät: voll · dezent · aus. Systemeinstellung „Bewegung reduzieren“ gilt immer.
+const animStufe = () => (GER.bewegung || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) ? 'aus' : (GER.anim === 'dezent' ? 'dezent' : 'voll');
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+function seitenAnim(dir) {
+  const st = animStufe(), v = $('#view'); if (st === 'aus' || !v || !v.animate) return;
+  // Feste Ebenen (Planen-Rahmen, Titelbild) dürfen nicht mitrutschen: dort nur einblenden
+  const fest = v.querySelector('.lo-frame');
+  const dx = fest ? 0 : dir * (st === 'dezent' ? 14 : 42);
+  try { v.animate([{ transform: `translateX(${dx}px)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: st === 'dezent' ? 170 : 260, easing: EASE }); } catch (e) { }
+  if (st !== 'voll' || fest) return;
+  // Karten nacheinander sanft herein (höchstens 8, danach sofort da)
+  const els = [...v.querySelectorAll(':scope > .card, :scope > section, :scope > .hb-grid > .hb, :scope > .mk-grid > *, :scope > .list, :scope > details')].slice(0, 8);
+  els.forEach((el, i) => { try { el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 280, delay: 60 + i * 40, easing: EASE, fill: 'backwards' }); } catch (e) { } });
+}
+const fuehlen = () => { if (GER.vibration !== false && navigator.vibrate) try { navigator.vibrate(8); } catch (e) { } };
+
+// ---------- Wischgesten (Dev-Patch 99l) ----------
+// Hauptbereiche (Heute · Planen · KI · Umsätze · Mehr): nach links = nächster Bereich, nach rechts = voriger.
+// Unterseiten (z. B. Einstellungen): nach rechts wischen = eine Seite zurück.
+// Nicht auf Karten-Stapeln, wegwischbaren Zeilen, Eingaben, waagerecht scrollbaren Leisten oder im Fenster.
+const WISCH_NICHT = 'input,textarea,select,label.f,.deck,.swr,.filters,.gchips,.hb.edit,.mk-grid.edit,[data-noswipe],pre,code,.ochart,.wk-days,.wbdays';
+const wischHint = document.createElement('div'); wischHint.className = 'wisch-hint'; wischHint.setAttribute('aria-hidden', 'true'); document.body.appendChild(wischHint);
+function wischZiel(dx) {
+  const h = hashOf(location.hash), i = tabIdx(h);
+  if (i < 0) return dx > 0 && GER.zurueckWischen !== false && (navIdx > 0 || parentOf(h)) ? { zurueck: true, name: seiteName((history.state || {}).from && navIdx > 0 ? history.state.from : parentOf(h)) } : null;
+  if (GER.wischen === false) return null;
+  const T = tabsAktiv(), j = i + (dx < 0 ? 1 : -1);
+  return j >= 0 && j < T.length ? { tab: '#' + T[j], name: BACK_LABEL['#' + T[j]] } : null;
+}
+function scrolltQuer(el, stop) {
+  for (; el && el !== stop && el.nodeType === 1; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth + 2) { const o = getComputedStyle(el).overflowX; if (o === 'auto' || o === 'scroll') return true; }
+  }
+  return false;
+}
+let ws = null;
+function wischStart(e, im) {
+  ws = null;
+  if (e.touches.length !== 1 || !$('#sheet').hidden || S.welcome || ui.homeEdit || (typeof mk === 'object' && mk.edit)) return;
+  const t = e.touches[0], W = window.innerWidth;
+  if (t.clientX < 30 || t.clientX > W - 24) return; // Ränder gehören dem Zurückwischen bzw. dem System
+  const el = e.target;
+  if (!im && (!el.closest || !el.closest('#view'))) return;
+  if (el.closest && el.closest(WISCH_NICHT)) return;
+  if (scrolltQuer(el, im ? null : $('#view'))) return;
+  ws = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, on: false, h: location.hash };
+}
+function wischZug(e) {
+  if (!ws) return;
+  const t = e.touches[0], dx = t.clientX - ws.x, dy = t.clientY - ws.y;
+  if (!ws.on) {
+    if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) { ws = null; return; } // senkrecht = scrollen
+    if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    ws.on = true;
+  }
+  ws.dx = dx; ws.ziel = wischZiel(dx);
+  const v = $('#view'), fest = v.querySelector('.lo-frame');
+  const weg = ws.ziel ? dx * 0.35 : dx * 0.12; // ohne Ziel: nur leichtes Gummiband
+  if (animStufe() !== 'aus' && !fest) v.style.transform = `translateX(${Math.max(-90, Math.min(90, weg))}px)`;
+  const bereit = ws.ziel && Math.abs(dx) > 70;
+  wischHint.textContent = ws.ziel ? (dx > 0 ? '‹ ' + ws.ziel.name : ws.ziel.name + ' ›') : '';
+  wischHint.classList.toggle('on', !!ws.ziel && Math.abs(dx) > 30); wischHint.classList.toggle('bereit', !!bereit);
+  wischHint.classList.toggle('links', dx > 0);
+}
+function wischEnde() {
+  if (!ws) return; const w = ws; ws = null;
+  const v = $('#view'); wischHint.classList.remove('on', 'bereit');
+  if (v.style.transform) { v.style.transition = 'transform .2s ' + EASE; v.style.transform = ''; setTimeout(() => { v.style.transition = ''; }, 220); }
+  if (!w.on || !w.ziel || location.hash !== w.h) return;
+  const schnell = Math.abs(w.dx) / Math.max(1, Date.now() - w.t) > 0.5;
+  if (Math.abs(w.dx) < 70 && !(schnell && Math.abs(w.dx) > 36)) return;
+  v.style.transition = ''; v.style.transform = '';
+  ui.wischKlick = Date.now(); fuehlen();
+  if (w.ziel.zurueck) goBack(); else nav(w.ziel.tab);
+}
+function wischAn(win, im) {
+  win.addEventListener('touchstart', e => wischStart(e, im), { passive: true });
+  win.addEventListener('touchmove', wischZug, { passive: true });
+  win.addEventListener('touchend', wischEnde); win.addEventListener('touchcancel', () => { ws = null; wischEnde(); });
+}
+wischAn(window, false);
+document.addEventListener('click', e => { if (ui.wischKlick && Date.now() - ui.wischKlick < 350) { ui.wischKlick = 0; e.preventDefault(); e.stopPropagation(); } }, true);
+// Planen läuft in einem eingebetteten Rahmen (gleicher Ursprung): Gesten dort mithören
+function wischRahmen() {
+  const fr = $('#view .lo-frame'); if (!fr) return;
+  const an = () => { try { const w = fr.contentWindow; if (w && !w.__cpWisch) { w.__cpWisch = 1; wischAn(w, true); } } catch (e) { } };
+  fr.addEventListener('load', an); an();
+}
+// Fenster nach unten ziehen = schließen (Griff oben oder ganz oben im Fenster)
+let sz = null;
+$('#sheet').addEventListener('touchstart', e => {
+  sz = null; const c = $('#sheet .sheet-card'); if (!c || S.welcome || e.touches.length !== 1) return;
+  if (c.scrollTop > 0 || (e.target.closest && e.target.closest('input,textarea,select,.deck,.swr'))) return;
+  sz = { y: e.touches[0].clientY, x: e.touches[0].clientX, dy: 0, c };
+}, { passive: true });
+$('#sheet').addEventListener('touchmove', e => {
+  if (!sz) return; const t = e.touches[0]; sz.dy = t.clientY - sz.y;
+  if (sz.dy < 0 || Math.abs(t.clientX - sz.x) > Math.abs(sz.dy) || sz.c.scrollTop > 0) { sz.c.style.transform = ''; sz = null; return; }
+  if (sz.dy > 8) sz.c.style.transform = `translateY(${sz.dy * 0.9}px)`;
+}, { passive: true });
+$('#sheet').addEventListener('touchend', () => {
+  if (!sz) return; const z = sz; sz = null;
+  z.c.style.transform = '';
+  if (z.dy > 110 && $('#sheet').hidden === false) closeSheet();
+});
+function refresh() { save(); route(); checkBadges(); }
+function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.now(); } }
+
+// ---------- HEUTE ----------
+const MOODS = [['freude', '😊', 'Freude'], ['impuls', '⚡', 'Impuls'], ['reue', '😕', 'Reue']];
+const moodLabel = m => { const x = MOODS.find(y => y[0] === m); return x ? `${x[1]} ${x[2]}` : ''; };
+// Design 2.0: einheitliche Linien-Symbole statt Emojis in Kacheln (eigene Zeichnungen, lizenzfrei; sehen auf iPhone, Android und PC gleich aus)
+const ICO = {
+  '🏷️': '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+  '🔎': '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
+  '⭐': '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z"/>',
+  '⚙️': '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  '🔄': '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/>',
+  '🔬': '<path d="M9 3h6M10 3v6l-5 9.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>',
+  '💾': '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M8 3v5h7V3M8 21v-6h8v6"/>',
+  '📋': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 11h7M8.5 15h5"/>',
+  '💶': '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+  '💰': '<path d="M12 21c-4.4 0-7-2.3-7-5.8 0-3.3 2.6-6.2 5-7.7L8.5 4h7L14 7.5c2.4 1.5 5 4.4 5 7.7 0 3.5-2.6 5.8-7 5.8z"/><path d="M13.8 11.6a2.3 2.3 0 1 0 0 4.3M9.8 13h3.4M9.8 14.6h3.4"/>',
+  '🎯': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/>',
+  '🏦': '<path d="M3.5 9.5 12 4.5l8.5 5M5 20h14M6.5 10.5v7M10 10.5v7M14 10.5v7M17.5 10.5v7"/>',
+  '🏅': '<circle cx="12" cy="15" r="5"/><path d="M8.5 11 6 3.5h4l2 5 2-5h4L15.5 11"/><path d="m12 13 .8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z"/>',
+  '⬇️': '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+  '🧭': '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  '📅': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>',
+  '💬': '<path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  '🗓️': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><path d="m9 15 2 2 4-4"/>',
+  '🔭': '<path d="M4 17c2.5-4 6-7 12-9.5M8 21l4-7 4 7M4 13l12-5 2 5-12 5z"/>',
+  '📌': '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8"/>',
+  '✅': '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
+  '📊': '<path d="M4 20h16M7 16v-4M12 16V7M17 16v-7"/>',
+  '🍯': '<path d="M6 9h12l-1 10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM7 9V7a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2M10 13h4"/>',
+};
+const ico = e => ICO[e] ? `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[e]}</svg>` : e;
+// Händlernamen aus der Bank oft in GROSSBUCHSTABEN („KAUFLAND“) – ruhiger lesbar als „Kaufland“. Kurze Kürzel (REWE, ARAL, DM) bleiben.
+const nice = v => String(v ?? '').replace(/\p{Lu}{5,}[\p{Lu}.\-]*/gu, w => w[0] + w.slice(1).toLowerCase());
+const searchBar = () => `<button type="button" class="gsearch" data-act="search" aria-label="Suchen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>${ui.gq ? esc(ui.gq) : 'Suchen: Buchung, Abo, Notiz, Frage …'}</span></button>`;
+// ---------- Neu von der Bank (nur auf diesem Gerät gemerkt) ----------
+const SEEN_KEY = KEY + '.gesehen';
+function seenSet() { try { const a = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); return a ? new Set(a) : null; } catch (e) { return null; } }
+function seenSave(set) { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...set])); } catch (e) { } }
+function newTx() {
+  const ids = S.tx.filter(t => t.bankId).map(t => t.id);
+  let seen = seenSet();
+  if (!seen) { seen = new Set(ids); seenSave(seen); } // erster Start: alles Bisherige gilt als gesehen
+  const neu = new Set(ids.filter(id => !seen.has(id)));
+  return (C.tx || []).filter(t => neu.has(t.id));
+}
+function markSeen() { const s = seenSet() || new Set(); S.tx.forEach(t => { if (t.bankId) s.add(t.id); }); seenSave(s); }
+function lastPullTxt() { return S.sync && S.sync.lastPull ? `Zuletzt geholt um ${hhmm(S.sync.lastPull)} Uhr.` : 'Sobald die Bank verbunden ist, kommen neue Umsätze von selbst.'; }
+
+// ---------- Händler-Bericht ----------
+function merchantName(k) { return k.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); }
+function merchantTop(m) {
+  const sum = mm => { const e = MP.monthEnd(mm), by = new Map(); C.tx.filter(t => t.date >= mm && t.date <= e && t.amount < 0 && !t.transfer).forEach(t => { const k = MP.payeeKey(t) || 'ohne namen'; const x = by.get(k) || { key: k, sum: 0, n: 0 }; x.sum -= t.amount; x.n++; by.set(k, x); }); return by; };
+  const now = sum(m), prev = sum(MP.addMonths(m, -1));
+  return [...now.values()].map(x => ({ ...x, name: merchantName(x.key), prev: (prev.get(x.key) || {}).sum || 0 })).sort((a, b) => b.sum - a.sum);
+}
+function merchantBox(m) {
+  const all = merchantTop(m); if (!all.length) return '';
+  const top = all.slice(0, 8), max = top[0].sum;
+  const diff = x => { const d = x.sum - x.prev; if (!x.prev) return 'neu diesen Monat'; if (Math.abs(d) < 1) return 'wie Vormonat'; return `${d > 0 ? '↑' : '↓'} ${fm0(Math.abs(d))} ${d > 0 ? 'mehr' : 'weniger'} als Vormonat`; };
+  return `<details class="card" ${ui.payOpen ? 'open' : ''} id="payBox"><summary><b>Bei wem gebe ich am meisten aus?</b> <span class="small mut">${all.length} Händler</span></summary>
+    <div style="margin-top:10px">${top.map(x => `<button class="catrow${ui.payee === x.key ? ' on' : ''}" data-act="payPick" data-arg="${esc(x.key)}"><span class="h"><span>${esc(x.name)} <span class="small mut">${x.n}×</span></span><span class="amt">${fm0(x.sum)}</span></span><span class="bar"><i style="width:${(x.sum / max * 100).toFixed(1)}%"></i></span><span class="small mut">${diff(x)}</span></button>`).join('')}</div>
+    <p class="note">Antippen zeigt nur diesen Händler. Umbuchungen zählen nicht.</p></details>`;
+}
+
+// ---------- Ruhig-Modus: eine Aussage pro Karte, zum Wischen ----------
+function calmCards() {
+  const ok = C.rest >= 0, cards = [];
+  cards.push(`<p class="calm-big">${ok ? `Du hast noch <b>${fm0(C.rest)}</b> bis Monatsende.` : `Bis Monatsende fehlen <b>${fm0(-C.rest)}</b>.`}</p>
+    <p class="calm-sub">${ok ? `Das sind etwa ${fm0(C.daily)} pro Tag. Alles andere kann warten.` : 'Heute nichts Neues kaufen. Das reicht für heute.'}</p>`);
+  const wk = ((C.forecast && C.forecast.list) || []).filter(f => f.amount < 0 && MP.dayNum(f.date) - MP.dayNum(C.now) < 7);
+  const wsum = -wk.reduce((a, f) => a + f.amount, 0);
+  cards.push(wk.length ? `<p class="calm-k">Diese Woche geht ab</p><p class="calm-big"><b>${fm0(wsum)}</b></p><p class="calm-sub">${wk.slice(0, 3).map(f => esc(f.name)).join(', ')}${wk.length > 3 ? ` und ${wk.length - 3} mehr` : ''}. Ist schon eingeplant.</p>`
+    : `<p class="calm-k">Diese Woche</p><p class="calm-big">Keine Abbuchung geplant.</p><p class="calm-sub">Hier ist nichts zu tun.</p>`);
+  const nw = newTx().length;
+  cards.push(`<p class="calm-k">Neu von der Bank</p><p class="calm-big">${nw ? `<b>${nw}</b> ${nw === 1 ? 'neuer Umsatz' : 'neue Umsätze'}` : 'Nichts Neues.'}</p><p class="calm-sub">${nw ? '<a href="#umsaetze/neu" class="calm-link">Ansehen ›</a>' : esc(lastPullTxt())}</p>`);
+  const top = merchantTop(C.cur)[0];
+  cards.push(top ? `<p class="calm-k">Meiste Ausgaben diesen Monat</p><p class="calm-big"><b>${esc(top.name)}</b></p><p class="calm-sub">${fm0(top.sum)} bei ${top.n} ${top.n === 1 ? 'Einkauf' : 'Einkäufen'}. <a href="#umsaetze" class="calm-link" data-act="payJump" data-arg="${esc(top.key)}">Bericht ›</a></p>`
+    : `<p class="calm-k">Diesen Monat</p><p class="calm-big">Noch keine Ausgaben.</p><p class="calm-sub">Gut gestartet.</p>`);
+  return cards;
+}
+function viewCalm() {
+  const cards = calmCards(), i = Math.min(ui.calmIdx || 0, cards.length - 1);
+  return `${searchBar()}<div class="deck" id="calmDeck" role="region" aria-roledescription="Karten" aria-label="Das Wichtigste, zum Wischen">${cards.map((c, k) => `<section class="calm" aria-label="Karte ${k + 1} von ${cards.length}" aria-live="${k ? 'off' : 'polite'}">${c}</section>`).join('')}</div>
+  <div class="dots" aria-hidden="true">${cards.map((c, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+  <p class="note deck-hint">Zur Seite wischen für die nächste Karte. Nach unten ziehen holt neue Umsätze.</p>
+  <div class="acts"><button class="btn sec" data-act="calmOff">Alles anzeigen</button></div>
+  <p class="note">Schaltet den Ruhig-Modus aus. Wieder an: 🌙 oben rechts auf „Heute“.</p>`;
+}
+// --- Wieder da (Dev-Patch 99i): Wer ein paar Tage nicht reinschaut, soll nicht „nachholen“ müssen. Nur auf diesem Gerät gemerkt. ---
+const ZULETZT_KEY = KEY + '.zuletzt';
+function wiederDa() {
+  if (ui.wieder === undefined) {
+    let z = null; try { z = localStorage.getItem(ZULETZT_KEY); } catch (e) { }
+    const heute = C.now;
+    ui.wieder = z && /^\d{4}-\d{2}-\d{2}$/.test(z) ? Math.round((Date.parse(heute) - Date.parse(z)) / 864e5) : 0;
+    try { localStorage.setItem(ZULETZT_KEY, heute); } catch (e) { }
+  }
+  if (ui.wieder < 5 || ui.wiederWeg || ui.homeEdit) return '';
+  const n = newTx().length;
+  return `<section class="card wieder" aria-label="Willkommen zurück"><b>👋 Schön, dass du wieder da bist.</b>
+  <p>${ui.wieder} Tage Pause sind völlig okay. ${n ? `${n} neue Umsätze hat die Bank schon eingetragen – du musst nichts nachholen.` : 'Du musst nichts nachholen.'} Dein Tagesbudget ist schon neu gerechnet.</p>
+  <div class="acts">${n ? '<a class="btn sec" href="#umsaetze">Kurz ansehen</a>' : ''}<button class="btn" data-act="wiederOk">Passt, weiter</button></div></section>`;
+}
+// ---------- Titelbild für Heute (Dev-Patch 99m, 13.12.2026) ----------
+// Tom: Bild unter Mehr → Einstellungen wählen, es liegt als Hintergrund hinter der ganzen Heute-Seite, passt sich automatisch an
+// (füllt den Bildschirm, Mitte bleibt sichtbar, steht beim Scrollen). Kein Schleier über Bild oder Text: Texte stehen auf deckenden Flächen.
+// Bild bleibt nur auf diesem Gerät (nicht im Sync, nicht im Backup), wird vorher im Gerät verkleinert.
+const TB_KEY = KEY + '.titelbild', TB_MAX = 1600;
+const tbOk = u => typeof u === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 3e6;
+function tbGet() {
+  try {
+    const v = localStorage.getItem(TB_KEY);
+    if (v === 'aus') return '';
+    if (v) return tbOk(v) ? v : '';
+    // Einmalig übernehmen: Bild, das schon unter Planen → Optionen gewählt wurde (Life OS, gleicher Speicher auf diesem Gerät)
+    const lo = JSON.parse(localStorage.getItem('lifeos.v1') || 'null');
+    if (lo && tbOk(lo.headerImage)) { localStorage.setItem(TB_KEY, lo.headerImage); return lo.headerImage; }
+  } catch (e) { }
+  return '';
+}
+function tbSet(u) { try { localStorage.setItem(TB_KEY, u || 'aus'); return true; } catch (e) { toast('Bild ist zu groß für den Speicher. Bitte ein kleineres wählen.'); return false; } }
+function tbShrink(file) {
+  return new Promise((ok, no) => {
+    if (!file || !/^image\//.test(file.type)) return no(new Error('Bitte eine Bilddatei wählen (JPG, PNG, HEIC als JPG).'));
+    if (file.size > 25 * 1024 * 1024) return no(new Error('Bild zu groß (max. 25 MB).'));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const f = Math.min(1, TB_MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * f)); c.height = Math.max(1, Math.round(img.naturalHeight * f));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      let d = c.toDataURL('image/jpeg', 0.82); if (d.length > 9e5) d = c.toDataURL('image/jpeg', 0.6);
+      tbOk(d) ? ok(d) : no(new Error('Bild konnte nicht gelesen werden.'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); no(new Error('Bild konnte nicht gelesen werden.')); };
+    img.src = url;
+  });
+}
+function tbApply(v) {
+  const u = v === 'heute' && !ui.homeEdit ? tbGet() : '';
+  let bg = document.getElementById('cpBg');
+  if (u && !bg) { bg = document.createElement('div'); bg.id = 'cpBg'; bg.setAttribute('aria-hidden', 'true'); document.body.prepend(bg); }
+  if (bg) bg.style.backgroundImage = u ? `url("${u}")` : '';
+  document.documentElement.classList.toggle('cp-bg', !!u);
+}
+function tbSection() {
+  const u = tbGet();
+  return `<div class="tb-set" data-k="titelbild hintergrund hintergrundbild bild foto heute startseite">
+    <b>🖼️ Titelbild für „Heute“</b>
+    <p class="note" style="margin:4px 0 10px">Das Bild liegt hinter der ganzen Heute-Seite und passt sich automatisch an. Texte bleiben voll lesbar. Bleibt nur auf diesem Gerät.</p>
+    ${u ? `<div class="tb-thumb" role="img" aria-label="Aktuelles Titelbild" style="background-image:url(&quot;${u}&quot;)"></div>` : ''}
+    <div class="acts"><label class="btn sec file">${u ? 'Bild ändern' : 'Bild wählen'}<input type="file" id="tbFile" accept="image/*" aria-label="Titelbild wählen" hidden></label>${u ? '<button type="button" class="btn sec" data-act="tbAus">Entfernen</button>' : ''}</div>
+  </div>`;
+}
+
+function viewToday() {
+  if (S.settings.calm && !ui.showAll && !ui.homeEdit) return viewCalm();
+  const noFix = !(S.recurring || []).some(r => r.active !== false && !r.cancelled);
+  const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
+  const say = noFix ? 'Noch ohne Fixkosten gerechnet. Trag Miete, Handy und Abos ein, sonst ist der Betrag pro Tag zu hoch. <a href="#mehr/recurring">Fixkosten eintragen</a>' : {
+    green: 'Du liegst im Plan. Mehr musst du heute nicht tun.',
+    yellow: C.rest < C.buffer ? `Es wird eng: weniger als ${fm0(C.buffer)} Puffer bis Monatsende.` : 'Du gibst gerade schneller aus, als der Monat vergeht.',
+    red: 'Der Monat ist gerade im Minus. Das lässt sich aufholen, ein Tag nach dem anderen.',
+  }[C.light];
+  const share = Math.min(1, Math.max(0, C.spentShare));
+  const rank = { bad: 0, warn: 1 }, todosAlle = todoList(), todos = todoFilter(todosAlle).map((t, i) => [t, i]).sort((a, b) => ((rank[a[0].lvl] ?? 2) - (rank[b[0].lvl] ?? 2)) || a[1] - b[1]).map(x => x[0]);
+  const hero = `<section class="hero" aria-label="Tagesbudget">
+    <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
+    <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
+    <div class="meter" title="Anteil ausgegeben vs. Monat vergangen"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${(C.monthGone * 100).toFixed(1)}%"></b></div>
+    <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig · <a class="hero-aus" href="#ausblick">Ausblick ›</a></span></div>
+  </section>
+  <p class="say">${say}</p>`;
+  return `${ui.homeEdit ? '' : searchBar()}
+  <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
+  ${ui.homeEdit ? '' : viewChoice()}
+  ${wiederDa()}
+  ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length })}
+  ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
+}
+
+// ---------- Alltag (Dev-Patch 99d, 12.12.2026): Mein Tag, Wetter, Abfahrten, Verbindungen ----------
+// Mein Tag liest Planen (Life OS, Speicher lifeos.v1 auf diesem Gerät) und die Google-Termine (nur im Speicher dieser Seite).
+// Wetter: Open-Meteo (ohne Konto, nur Koordinaten des gewählten Orts, auf 2 Nachkommastellen gerundet). Abfahrten: VBB (nur wenn eingeschaltet).
+// Ort und Haltestelle liegen nur auf diesem Gerät (<KEY>.dienste), nichts davon wird synchronisiert.
+var DIENST_KEY = KEY + '.dienste';
+var dn = { w: null, wAt: 0, wErr: '', wLoad: false, v: null, vAt: 0, vErr: '', vLoad: false, gLoad: false, such: null, suchArt: '' };
+function dienste() { try { return JSON.parse(localStorage.getItem(DIENST_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function diensteSave(d) { try { localStorage.setItem(DIENST_KEY, JSON.stringify(d)); } catch (e) { toast('Konnte nicht gespeichert werden.'); } }
+const WT_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const MON_LANG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+function tagTitel() { const d = new Date(C.now + 'T12:00:00'); return `${WT_LANG[d.getDay()]}, ${d.getDate()}. ${MON_LANG[d.getMonth()]}`; }
+function hbNeu(id) { // nur diese Kachel neu zeichnen (Eingaben woanders bleiben erhalten)
+  const el = document.querySelector(`#view .hb[data-hb="${id}"]:not(.edit)`); if (!el) return;
+  const sz = el.classList.contains('s') ? 's' : el.classList.contains('m') ? 'm' : 'l';
+  el.innerHTML = homeBlock(id, sz, {});
+}
+function planenLesen() {
+  if (typeof LP === 'undefined') return null;
+  try { const raw = localStorage.getItem('lifeos.v1'); return raw ? LP.parse(raw) : LP.empty(); } catch (e) { return null; }
+}
+function meinTag() {
+  const st = planenLesen(), out = { termine: [], aufgaben: [], ueber: 0, erledigt: 0, gesamt: 0 };
+  if (st) {
+    const v = LP.todayView(st, C.now, new Date().getHours());
+    for (const e of v.events) out.termine.push({ t: e.title, e: e.emoji || '📅', von: e.start || '', bis: e.end || '', q: 'p' });
+    for (const t of st.tasks.filter(t => !t.done && t.due === C.now && t.time)) out.termine.push({ t: t.title, e: t.emoji || '✅', von: t.time, bis: '', q: 'a' });
+    out.aufgaben = v.top.map(t => ({ t: t.title, e: t.emoji || '✅', s: t.due && t.due < C.now ? 'überfällig' : t.due === C.now ? 'heute' : '' }));
+    out.ueber = v.overdue.length;
+    const pr = LP.dayProgress(st, C.now); out.erledigt = pr.done; out.gesamt = pr.total;
+  }
+  for (const e of (gc.ev || []).filter(e => e.date === C.now)) out.termine.push({ t: e.title, e: '📆', von: e.allDay ? '' : e.start || '', bis: e.end || '', q: 'g' });
+  out.termine.sort((a, b) => (a.von || '00:00').localeCompare(b.von || '00:00'));
+  return out;
+}
+const minBis = (a, b) => { const m = x => +x.slice(0, 2) * 60 + +x.slice(3, 5); return m(b) - m(a); };
+function nowHHMM() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function tagHtml(size) {
+  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => { hbNeu('tag'); hbNeu('woche'); }); }
+  const T = meinTag(), jetzt = nowHHMM();
+  const naechster = T.termine.find(t => t.von && (t.bis || t.von) >= jetzt);
+  if (size !== 'l') return tileHtml('#planen', '', '📆', 'Mein Tag', T.termine.length || T.aufgaben.length ? `${T.termine.length} Termin${T.termine.length === 1 ? '' : 'e'} · ${T.aufgaben.length} Aufgabe${T.aufgaben.length === 1 ? '' : 'n'}` : 'Frei');
+  const zeile = (ic, t, s, cls = '') => `<a class="li${cls}" href="#planen"><span class="tg-ic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span><span aria-hidden="true">›</span></a>`;
+  const termine = T.termine.map(t => zeile(t.e, t.t, (t.von ? t.von + (t.bis ? '–' + t.bis : '') : 'ganztägig') + (t.q === 'g' ? ' · Google' : ''), t === naechster ? (t.von <= jetzt ? ' tg-next tg-jetzt' : ' tg-next') : (t.von && (t.bis || t.von) < jetzt ? ' tg-vorbei' : ''))).join('');
+  const aufgaben = T.aufgaben.map(a => zeile(a.e, a.t, a.s)).join('');
+  const bis = naechster && naechster.von > jetzt ? minBis(jetzt, naechster.von) : -1; // Zeit sichtbar machen (ADHS: „Zeitblindheit“)
+  const uhr = !naechster ? '' : naechster.von <= jetzt ? `<div class="tg-uhr jetzt">● Läuft gerade: ${esc(naechster.t)}</div>` : bis <= 180 ? `<div class="tg-uhr">⏳ ${bis < 60 ? `In ${bis} Min` : `In ${Math.floor(bis / 60)} Std${bis % 60 ? ' ' + (bis % 60) + ' Min' : ''}`}: ${esc(naechster.t)}</div>` : '';
+  const leer = !T.termine.length && !T.aufgaben.length;
+  return `<h2>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</h2>
+  ${tagWetter()}${uhr}<div class="list tg">${leer ? '<div class="empty">Heute nichts geplant. Mit „+“ oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
+}
+// --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
+const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const wtag = d => new Date(d + 'T12:00:00').getDay();
+function wocheDaten() {
+  const st = planenLesen(), w = dn.w && dn.w.daily, tage = [];
+  for (let i = 0; i < 7; i++) {
+    const d = MP.addDays(C.now, i), t = { d, termine: [], aufgaben: [], geld: [], wetter: null };
+    if (st) {
+      for (const e of LP.eventsOn(st, d)) t.termine.push({ t: e.title, von: e.start || '', e: e.emoji || '📅' });
+      for (const x of st.tasks.filter(x => !x.done && x.due === d)) (x.time ? t.termine : t.aufgaben).push({ t: x.title, von: x.time || '', e: x.emoji || '✅' });
+    }
+    for (const e of (gc.ev || []).filter(e => e.date === d)) t.termine.push({ t: e.title, von: e.allDay ? '' : e.start || '', e: '📆' });
+    t.termine.sort((a, b) => (a.von || '00:00').localeCompare(b.von || '00:00'));
+    t.geld = ((C.forecast && C.forecast.list) || []).filter(f => f.date === d).map(f => ({ name: f.name, betrag: f.amount }));
+    const wi = w && Array.isArray(w.time) ? w.time.indexOf(d) : -1;
+    if (wi >= 0) t.wetter = { code: w.weather_code[wi], min: Math.round(w.temperature_2m_min[wi]), max: Math.round(w.temperature_2m_max[wi]), regen: w.precipitation_probability_max[wi] ?? 0 };
+    tage.push(t);
+  }
+  return { tage, rueck: wocheRueck(st) };
+}
+function wocheRueck(st) { // letzte 7 Tage inkl. heute, verglichen mit den 4 Wochen davor
+  const von = MP.addDays(C.now, -6), vorVon = MP.addDays(C.now, -34), vorBis = MP.addDays(C.now, -7);
+  const aus = (C.tx || []).filter(t => t.amount < 0 && !t.transfer && t.date);
+  const summe = l => Math.round(-l.reduce((a, t) => a + t.amount, 0));
+  const woche = aus.filter(t => t.date >= von && t.date <= C.now), vor = aus.filter(t => t.date >= vorVon && t.date <= vorBis);
+  const ersteBuchung = aus.reduce((a, t) => t.date < a ? t.date : a, C.now);
+  const r = { ausgaben: summe(woche), schnitt: ersteBuchung <= vorVon ? Math.round(summe(vor) / 4) : null, topKat: null, erledigt: 0, besterTag: null, serie: 0 };
+  const kat = {}; for (const t of woche) kat[t.cat || 'Sonstiges'] = (kat[t.cat || 'Sonstiges'] || 0) - t.amount;
+  const top = Object.entries(kat).sort((a, b) => b[1] - a[1])[0]; if (top) r.topKat = { name: top[0], summe: Math.round(top[1]) };
+  if (st) {
+    const proTag = {}; for (const x of st.tasks.filter(x => x.done && x.doneAt && x.doneAt >= von && x.doneAt <= C.now)) proTag[x.doneAt] = (proTag[x.doneAt] || 0) + 1;
+    r.erledigt = Object.values(proTag).reduce((a, n) => a + n, 0);
+    const b = Object.entries(proTag).sort((a, b) => b[1] - a[1])[0]; if (b) r.besterTag = { d: b[0], n: b[1] };
+    for (let d = C.now; r.serie < 366 && st.tasks.some(x => x.done && x.doneAt === d); d = MP.addDays(d, -1)) r.serie++;
+  }
+  return r;
+}
+function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der Person
+  const s = [];
+  if (r.schnitt && !r.ausgaben) s.push('Keine Ausgaben in den letzten 7 Tagen.');
+  else if (r.schnitt) { const p = Math.round((r.ausgaben - r.schnitt) / r.schnitt * 100); s.push(Math.abs(p) < 10 ? `Ausgaben wie in einer normalen Woche (${fm0(r.ausgaben)}).` : p < 0 ? `${-p} % weniger ausgegeben als in einer üblichen Woche.` : `${p} % mehr ausgegeben als in einer üblichen Woche${r.topKat ? `, vor allem ${r.topKat.name}` : ''}.`); }
+  else if (r.ausgaben) s.push(`${fm0(r.ausgaben)} ausgegeben in 7 Tagen.`);
+  if (r.besterTag) s.push(`Stärkster Tag: ${WT_LANG[wtag(r.besterTag.d)]} mit ${r.besterTag.n} erledigt.`);
+  return s.join(' ');
+}
+function wocheLaden() { // Google-Termine und Wetter einmal nachladen, dann neu zeichnen
+  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(wocheNeu); }
+  wetterHolen();
+}
+function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) $('#view').innerHTML = viewWoche(); }
+function wocheHtml(size) {
+  wocheLaden();
+  const { tage, rueck } = wocheDaten();
+  const nT = tage.reduce((a, t) => a + t.termine.length, 0), nA = tage.reduce((a, t) => a + t.aufgaben.length, 0);
+  const fix = -tage.reduce((a, t) => a + t.geld.filter(g => g.betrag < 0).reduce((x, g) => x + g.betrag, 0), 0);
+  if (size !== 'l') return tileHtml('#woche', '', '🗓️', 'Wochenblick', nT || nA ? `${nT} Termin${nT === 1 ? '' : 'e'} · ${nA} Aufgabe${nA === 1 ? '' : 'n'}` : 'Ruhige Woche');
+  const zelle = t => {
+    const n = t.termine.length + t.aufgaben.length, heute = t.d === C.now;
+    return `<li class="wo-z${heute ? ' heute' : ''}"><span class="wo-wt">${heute ? 'Heute' : WT_KURZ[wtag(t.d)]}</span><span class="wo-w" aria-hidden="true">${t.wetter ? WCODE(t.wetter.code)[0] : ''}</span><span class="wo-tmp">${t.wetter ? t.wetter.max + '°' : ''}</span><span class="wo-n${n ? '' : ' leer'}" aria-label="${n} Einträge">${n || '–'}</span>${t.geld.some(g => g.betrag < 0) ? '<span class="wo-geld" aria-label="Zahlung fällig">€</span>' : ''}</li>`;
+  };
+  return `<a class="card wo-kachel" href="#woche"><div class="wo-kopf"><b>🗓️ Wochenblick</b><span class="small mut">${nT} Termine · ${nA} Aufgaben${fix ? ` · ${fm0(fix)} fällig` : ''}</span></div>
+  <ul class="wo-leiste">${tage.map(zelle).join('')}</ul>${wocheSatz(rueck) ? `<p class="small mut wo-satz">${esc(wocheSatz(rueck))}</p>` : ''}</a>`;
+}
+function viewWoche() {
+  wocheLaden();
+  const { tage, rueck } = wocheDaten(), satz = wocheSatz(rueck);
+  const zeile = (ic, t, s) => `<div class="li"><span class="tg-ic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span></div>`;
+  const tag = t => {
+    const kopf = t.d === C.now ? 'Heute' : t.d === MP.addDays(C.now, 1) ? 'Morgen' : WT_LANG[wtag(t.d)];
+    const datum = new Date(t.d + 'T12:00:00'), wt = t.wetter ? `${WCODE(t.wetter.code)[0]} ${t.wetter.min}° / ${t.wetter.max}°${t.wetter.regen >= 50 ? ` · Regen ${t.wetter.regen} %` : ''}` : '';
+    const inhalt = t.termine.map(x => zeile(x.e, x.t, x.von || 'ganztägig')).join('') + t.aufgaben.map(x => zeile(x.e, x.t, 'Aufgabe')).join('')
+      + t.geld.map(g => zeile(g.betrag < 0 ? '💸' : '💰', g.name, (g.betrag < 0 ? 'fällig ' : 'erwartet ') + fm0(Math.abs(g.betrag)))).join('');
+    return `<section class="wo-tag${t.d === C.now ? ' heute' : ''}"><h2>${kopf} <span class="small mut">${datum.getDate()}. ${MON_LANG[datum.getMonth()]}</span>${wt ? `<span class="wo-wt2">${esc(wt)}</span>` : ''}</h2>
+      <div class="list tg">${inhalt || '<div class="empty">Nichts geplant.</div>'}</div></section>`;
+  };
+  const kennz = (v, l) => `<div class="wo-k"><b>${v}</b><small>${l}</small></div>`;
+  return `<div class="wo-seite"><h1>Wochenblick</h1><p class="small mut">Die nächsten 7 Tage aus Planen${gc.ev ? ', Google Kalender' : ''}, Fixkosten${dn.w ? ' und Wetter' : ''}.</p>
+  <div class="card wo-rueck"><b>Deine letzten 7 Tage</b><div class="wo-ks">${kennz(fm0(rueck.ausgaben), 'ausgegeben')}${kennz(rueck.erledigt, 'erledigt')}${kennz(rueck.serie, rueck.serie === 1 ? 'Tag in Folge' : 'Tage in Folge')}</div>
+  ${satz ? `<p class="small">${esc(satz)}</p>` : ''}${rueck.topKat ? `<p class="small mut">Größte Kategorie: ${esc(rueck.topKat.name)} (${fm0(rueck.topKat.summe)})</p>` : ''}</div>
+  ${tage.map(tag).join('')}
+  <p class="wo-ki"><a class="btn" href="#ki?frage=${encodeURIComponent('Hilf mir, meine nächsten 7 Tage zu planen. Was sollte ich zuerst erledigen?')}">✨ Woche mit KI planen</a></p>
+  ${dienste().wetter ? '' : '<p class="small mut">Tipp: Unter Mehr → Verbindungen einen Ort wählen, dann siehst du hier auch das Wetter.</p>'}</div>`;
+}
+// --- Wetter (Open-Meteo) ---
+const WCODE = c => c === 0 ? ['☀️', 'Klar'] : c <= 2 ? ['🌤️', 'Leicht bewölkt'] : c === 3 ? ['☁️', 'Bewölkt'] : c <= 48 ? ['🌫️', 'Nebel'] : c <= 57 ? ['🌦️', 'Nieselregen'] : c <= 67 ? ['🌧️', 'Regen'] : c <= 77 ? ['🌨️', 'Schnee'] : c <= 82 ? ['🌧️', 'Schauer'] : c <= 86 ? ['🌨️', 'Schneeschauer'] : ['⛈️', 'Gewitter'];
+async function wetterLaden(force) {
+  const o = dienste().wetter; if (!o) return null;
+  if (dn.w && !force && Date.now() - dn.wAt < 30 * 60000) return dn.w;
+  try { const c = JSON.parse(localStorage.getItem(DIENST_KEY + '.wcache') || 'null'); if (!force && c && c.ort === o.name && Date.now() - c.at < 30 * 60000 && c.d && c.d.daily && (c.d.daily.time || []).length >= 7) { dn.w = c.d; dn.wAt = c.at; return dn.w; } } catch (e) { }
+  const q = new URLSearchParams({ latitude: o.lat.toFixed(2), longitude: o.lon.toFixed(2), current: 'temperature_2m,weather_code,precipitation', hourly: 'temperature_2m,precipitation_probability,weather_code', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'Europe/Berlin', forecast_days: '7' });
+  const r = await fetch('https://api.open-meteo.com/v1/forecast?' + q, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+  if (!r.ok) throw new Error('Wetter gerade nicht erreichbar.');
+  dn.w = await r.json(); dn.wAt = Date.now(); dn.wErr = '';
+  try { localStorage.setItem(DIENST_KEY + '.wcache', JSON.stringify({ ort: o.name, at: dn.wAt, d: dn.w })); } catch (e) { }
+  return dn.w;
+}
+function wetterHinweis(w) { // nächste 12 Stunden: Regen?
+  const h = w.hourly || {}, jetzt = new Date(), out = [];
+  for (let i = 0; i < (h.time || []).length; i++) {
+    const t = new Date(h.time[i]); if (t < jetzt - 36e5 || t > +jetzt + 12 * 36e5) continue;
+    if ((h.precipitation_probability[i] || 0) >= 50) return `Regen ab ${String(t.getHours()).padStart(2, '0')} Uhr (${h.precipitation_probability[i]} %) – Schirm mit`;
+    out.push(h.temperature_2m[i]);
+  }
+  return out.length && Math.min(...out) <= 0 ? 'Frost möglich – Scheibe freikratzen einplanen' : 'Trocken in den nächsten 12 Stunden';
+}
+// Aufräumen (99h): Wetter einmal laden und alle Stellen neu zeichnen, die es zeigen (Mein Tag, Wetter-Kachel, Wochenblick)
+function wetterHolen() {
+  if (!dienste().wetter || dn.w || dn.wLoad || Date.now() - (dn.wTry || 0) <= 5 * 60000) return;
+  dn.wLoad = true; dn.wTry = Date.now();
+  wetterLaden().catch(e => { dn.wErr = e.message; }).finally(() => { dn.wLoad = false; hbNeu('tag'); hbNeu('wetter'); wocheNeu(); });
+}
+function tagWetter() { // eine Zeile Wetter direkt in „Mein Tag“ statt eigener Kachel
+  const o = dienste().wetter;
+  if (!o) return '<a class="tg-wetter mut" href="#mehr/verbindungen">🌤️ Wetter: Ort wählen</a>';
+  wetterHolen(); const w = dn.w;
+  if (!w) return `<span class="tg-wetter mut">🌤️ ${esc(o.name)} · ${dn.wErr ? 'Wetter nicht erreichbar' : 'lädt …'}</span>`;
+  const [ic, txt] = WCODE(w.current.weather_code), d = w.daily;
+  return `<a class="tg-wetter" href="#woche"><span aria-hidden="true">${ic}</span> <b>${Math.round(w.current.temperature_2m)}°</b> ${esc(txt)} · ${Math.round(d.temperature_2m_min[0])}°/${Math.round(d.temperature_2m_max[0])}° · ${esc(wetterHinweis(w))}</a>`;
+}
+function wetterHtml(size) {
+  const o = dienste().wetter;
+  if (!o) return size === 'l' ? `<div class="card wt-leer"><b>🌤️ Wetter</b><p class="small mut">Ort wählen, dann siehst du hier Wetter und Regen-Hinweise.</p><a class="btn sec" href="#mehr/verbindungen">Ort wählen</a></div>` : tileHtml('#mehr/verbindungen', '', '🌤️', 'Wetter', 'Ort wählen');
+  wetterHolen();
+  const w = dn.w;
+  if (!w) return tileHtml('#mehr/verbindungen', '', '🌤️', esc(o.name), dn.wErr ? 'nicht erreichbar' : 'lädt …');
+  const [ic, txt] = WCODE(w.current.weather_code), d = w.daily, temp = Math.round(w.current.temperature_2m) + '°';
+  const mm = `${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°`;
+  if (size === 's') return `<a class="tile wt" href="#mehr/verbindungen"><span class="ti" aria-hidden="true">${ic}</span><small>${esc(o.name)}</small><b>${temp}</b></a>`;
+  const hinweis = wetterHinweis(w);
+  if (size === 'm') return `<a class="tile wt" href="#mehr/verbindungen"><span class="ti" aria-hidden="true">${ic}</span><small>${esc(o.name)} · ${mm}</small><b>${temp} ${esc(txt)}</b><small class="wt-h">${esc(hinweis)}</small></a>`;
+  const [ic2, txt2] = WCODE(d.weather_code[1]);
+  return `<div class="card wt-gross"><div class="wt-top"><span class="wt-ic" aria-hidden="true">${ic}</span><div><b class="wt-t">${temp}</b><span class="small mut">${esc(txt)} · ${mm} · ${esc(o.name)}</span></div></div>
+  <p class="small wt-h">${esc(hinweis)}</p><p class="small mut">Morgen: ${ic2} ${esc(txt2)}, ${Math.round(d.temperature_2m_min[1])}° / ${Math.round(d.temperature_2m_max[1])}°, Regen ${d.precipitation_probability_max[1] ?? 0} %</p>
+  <p class="wt-q"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Wetterdaten: Open-Meteo.com</a></p></div>`;
+}
+// --- Abfahrten (VBB, optional) ---
+async function vbbLaden(force) {
+  const o = dienste().vbb; if (!o) return null;
+  if (dn.v && !force && Date.now() - dn.vAt < 60000) return dn.v;
+  const r = await fetch(`https://v6.vbb.transport.rest/stops/${encodeURIComponent(o.id)}/departures?duration=90&results=6&remarks=false`, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+  if (!r.ok) throw new Error('Fahrplan gerade nicht erreichbar.');
+  const j = await r.json(); dn.v = (j.departures || j || []); dn.vAt = Date.now(); dn.vErr = ''; return dn.v;
+}
+function vbbHtml(size) {
+  const o = dienste().vbb; if (!o) return ''; // nur wenn unter Verbindungen eingeschaltet
+  if (!dn.v && !dn.vLoad && Date.now() - (dn.vTry || 0) > 60000) { dn.vLoad = true; dn.vTry = Date.now(); vbbLaden().catch(e => { dn.vErr = e.message; }).finally(() => { dn.vLoad = false; hbNeu('vbb'); }); }
+  const zeit = x => { const t = new Date(x.when || x.plannedWhen); return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); };
+  const rows = (dn.v || []).slice(0, size === 'l' ? 5 : 2).map(x => `<div class="li"><span class="vb-l">${esc((x.line && x.line.name) || '')}</span><span class="main"><span class="t">${esc(x.direction || '')}</span><span class="s">${zeit(x)}${x.delay ? ` · <b class="neg">+${Math.round(x.delay / 60)} Min</b>` : ''}${x.cancelled ? ' · <b class="neg">fällt aus</b>' : ''}</span></span></div>`).join('');
+  return `<h2>🚆 ${esc(o.name)}</h2><div class="list">${rows || `<div class="empty">${dn.vErr ? esc(dn.vErr) : dn.v ? 'Keine Abfahrten in den nächsten 90 Minuten.' : 'Abfahrten laden …'}</div>`}</div>`;
+}
+// --- Mehr → Verbindungen: alle Dienste an einem Ort ---
+function dienstSub() { const d = dienste(), n = [S.sync && S.sync.token, gc.st && gc.st.connected, d.wetter, d.vbb].filter(Boolean).length; return n ? `${n} verbunden` : 'Bank, Google, Wetter …'; }
+function viewDienste() {
+  const d = dienste(), tok = S.sync && S.sync.token;
+  if (tok && !gc.st && !dn.gs) { dn.gs = true; gcalStatus().finally(() => { dn.gs = false; if (location.hash === '#mehr/verbindungen') route(); }); }
+  const g = gc.st || {};
+  const reihe = (ic, name, status, an, knopf) => `<div class="card dv"><span class="dv-ic" aria-hidden="true">${ic}</span><div class="dv-txt"><b>${name}</b><small class="${an ? 'pos' : 'mut'}">${status}</small></div>${knopf ? `<div class="dv-k">${knopf}</div>` : ''}</div>`;
+  const such = (art, ph) => dn.suchArt === art ? `<form class="card dv-such" data-art="${art}"><label class="f"><span>${art === 'wetter' ? 'Ort suchen' : 'Haltestelle suchen'}</span><input name="q" placeholder="${ph}" autocomplete="off" required></label>
+    <div class="acts"><button class="btn">Suchen</button>${art === 'wetter' ? '<button type="button" class="btn sec" data-act="dvGps">📍 Meinen Standort</button>' : ''}<button type="button" class="btn sec" data-act="dvZu">Abbrechen</button></div>
+    <div class="list">${(dn.such || []).map((x, i) => `<button type="button" class="li" data-act="dvWahl" data-arg="${i}"><span class="main"><span class="t">${esc(x.name)}</span><span class="s">${esc(x.info || '')}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div></form>` : '';
+  return `<h1>Verbindungen</h1><p class="mut small">Alle Dienste, mit denen CentPilot spricht. Du kannst jeden jederzeit trennen. Ort und Haltestelle bleiben nur auf diesem Gerät.</p>
+  ${reihe('🏦', 'Bank & Gerätesync', tok ? `verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'nicht eingerichtet', tok, '<a class="btn sec" href="#mehr/bank">Öffnen</a>')}
+  ${reihe('📆', 'Google Kalender', !tok ? 'braucht zuerst das Sync-Passwort' : g.connected ? 'verbunden · Termine lesen und eintragen' : g.err ? esc(g.err) : gc.st ? 'nicht verbunden' : 'wird geprüft …', g.connected, !tok ? '' : g.connected ? '<button class="btn sec" data-act="gcOff">Trennen</button>' : g.configured ? '<button class="btn" data-act="gcConnect">Verbinden</button>' : '')}
+  ${reihe('🌤️', 'Wetter', d.wetter ? esc(d.wetter.name) + ' · Open-Meteo' : 'aus · Ort wählen', !!d.wetter, d.wetter ? '<button class="btn sec" data-act="dvAus" data-arg="wetter">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="wetter">Ändern</button>' : '<button class="btn" data-act="dvSuch" data-arg="wetter">Ort wählen</button>')}
+  ${such('wetter', 'z. B. Bernau bei Berlin')}
+  ${reihe('🚆', 'Abfahrten (VBB, optional)', d.vbb ? esc(d.vbb.name) : 'aus · nur für Bus & Bahn in Berlin/Brandenburg', !!d.vbb, d.vbb ? '<button class="btn sec" data-act="dvAus" data-arg="vbb">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="vbb">Ändern</button>' : '<button class="btn sec" data-act="dvSuch" data-arg="vbb">Einschalten</button>')}
+  ${such('vbb', 'z. B. S Bernau')}
+  <h2>Demnächst möglich</h2>
+  <div class="list"><div class="li"><span class="main"><span class="t">✅ Google Aufgaben</span><span class="s">mit deinem Google-Konto</span></span></div><div class="li"><span class="main"><span class="t">❤️ Apple Health</span><span class="s">Schritte und Schlaf über einen Kurzbefehl</span></span></div><div class="li"><span class="main"><span class="t">💳 PayPal</span><span class="s">über den Bankabruf</span></span></div></div>
+  <p class="note">Wetter: Open-Meteo.com (Koordinaten auf ca. 1 km gerundet, kein Konto). Abfahrten: v6.vbb.transport.rest. Keine Daten aus deinen Finanzen gehen an diese Dienste.</p>`;
+}
+function bindDienste() {
+  const f = $('#view .dv-such'); if (!f) return;
+  f.onsubmit = async e => {
+    e.preventDefault(); const q = new FormData(f).get('q').trim(); if (!q) return;
+    try {
+      if (f.dataset.art === 'wetter') {
+        const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: '6', language: 'de' }), { referrerPolicy: 'no-referrer', credentials: 'omit' });
+        const j = await r.json(); dn.such = (j.results || []).map(x => ({ name: x.name, info: [x.admin1, x.country].filter(Boolean).join(', '), lat: x.latitude, lon: x.longitude }));
+      } else {
+        const r = await fetch('https://v6.vbb.transport.rest/locations?' + new URLSearchParams({ query: q, results: '6', poi: 'false', addresses: 'false' }), { referrerPolicy: 'no-referrer', credentials: 'omit' });
+        const j = await r.json(); dn.such = (j || []).filter(x => x.type === 'stop' || x.type === 'station').map(x => ({ name: x.name, info: 'Haltestelle', id: x.id }));
+      }
+      if (!dn.such.length) toast('Nichts gefunden.');
+    } catch (err) { toast('Suche gerade nicht möglich.'); }
+    route(); const i = $('#view .dv-such input'); if (i) i.value = q;
+  };
+  const i = f.querySelector('input'); if (i && !dn.such) i.focus();
+}
+function dienstAct(a, arg) {
+  const d = dienste();
+  if (a === 'dvSuch') { dn.suchArt = arg; dn.such = null; return route(); }
+  if (a === 'dvZu') { dn.suchArt = ''; dn.such = null; return route(); }
+  if (a === 'dvAus') { delete d[arg]; diensteSave(d); if (arg === 'wetter') { dn.w = null; try { localStorage.removeItem(DIENST_KEY + '.wcache'); } catch (e) { } } else dn.v = null; toast('Ausgeschaltet'); return route(); }
+  if (a === 'dvWahl') {
+    const x = (dn.such || [])[+arg]; if (!x) return;
+    if (dn.suchArt === 'wetter') { d.wetter = { name: x.name, lat: Math.round(x.lat * 100) / 100, lon: Math.round(x.lon * 100) / 100 }; dn.w = null; dn.wTry = 0; }
+    else { d.vbb = { name: x.name, id: x.id }; dn.v = null; dn.vTry = 0; }
+    diensteSave(d); dn.suchArt = ''; dn.such = null; toast('Gespeichert ✓ – siehst du auf Heute'); return route();
+  }
+  if (a === 'dvGps') {
+    if (!navigator.geolocation) return toast('Standort geht auf diesem Gerät nicht.');
+    navigator.geolocation.getCurrentPosition(p => { d.wetter = { name: 'Mein Standort', lat: Math.round(p.coords.latitude * 100) / 100, lon: Math.round(p.coords.longitude * 100) / 100 }; diensteSave(d); dn.w = null; dn.suchArt = ''; toast('Gespeichert ✓'); route(); },
+      () => toast('Standort nicht freigegeben. Gib den Ort einfach ein.'), { maximumAge: 36e5, timeout: 10000 });
+  }
+}
+
+// ---------- Startseite anpassen (Kacheln verschieben, größer/kleiner, ausblenden – wie am iPhone) ----------
+// Die Anordnung gilt je Gerät (Handy und PC dürfen verschieden aussehen) und liegt in einem eigenen Speicher-Eintrag.
+// Bestehende Speicher-Schlüssel bleiben unverändert. Keine Beträge im Layout, nur Namen und Größen.
+const HOME_KEY = KEY + '.home';
+const HSIZE = { s: 'Klein', m: 'Mittel', l: 'Groß' };
+const HB = { // id: [Name, Symbol, erlaubte Größen]
+  tag: ['Mein Tag', '📆', ['s', 'm', 'l']],
+  wetter: ['Wetter', '🌤️', ['s', 'm', 'l']],
+  woche: ['Wochenblick', '🗓️', ['m', 'l']],
+  vbb: ['Abfahrten (VBB)', '🚆', ['m', 'l']],
+  budget: ['Tagesbudget', '💶', ['s', 'm', 'l']],
+  income: ['Nächste Einnahme', '💰', ['m', 'l']],
+  buy: ['Kann ich mir das leisten?', '🛒', ['m', 'l']],
+  soon: ['Nächste 7 Tage', '📅', ['s', 'm', 'l']],
+  low: ['Tiefster Stand', '🔭', ['s', 'm']],
+  fixed: ['Fixkosten', '📋', ['s', 'm']],
+  todo: ['Zu erledigen', '📌', ['s', 'm', 'l']],
+  pots: ['Budget-Töpfe', '🍯', ['s', 'm', 'l']],
+  goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
+  ach: ['Erfolge', '🏅', ['s', 'm', 'l']],
+};
+// Aufräumen (Tom 12.12. „mehr zusammenfassen, wenig überladen“): oben nur Tag, Woche, Geld, Zu erledigen; Wetter steckt in „Mein Tag“, „Nächste 7 Tage“ im Wochenblick
+const HOME_DEFAULT = { items: [['tag', 'l'], ['vbb', 'l'], ['woche', 'l'], ['budget', 'l'], ['todo', 'l'], ['fold'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: ['wetter', 'soon'] };
+function homeNorm(L) {
+  const out = { items: [], hidden: [] }, seen = new Set();
+  const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
+  const hidden = L && Array.isArray(L.hidden) ? L.hidden : HOME_DEFAULT.hidden;
+  for (const it of items) {
+    const [id, size] = Array.isArray(it) ? it : [];
+    if (seen.has(id) || (id !== 'fold' && !HB[id])) continue;
+    seen.add(id);
+    if (id === 'fold') { out.items.push(['fold']); continue; }
+    if (hidden.includes(id)) continue;
+    const ok = HB[id][2]; out.items.push([id, ok.includes(size) ? size : ok[ok.length - 1]]);
+  }
+  const defIdx = id => HOME_DEFAULT.items.findIndex(x => x[0] === id), defFold = defIdx('fold');
+  if (!seen.has('fold')) { const at = out.items.findIndex(([id]) => defIdx(id) > defFold); out.items.splice(at < 0 ? out.items.length : at, 0, ['fold']); }
+  const vorne = []; // Alltag zuerst (12.12.): neue Kacheln „Mein Tag“, „Wetter“, „Abfahrten“ kommen bei bestehenden Anordnungen nach oben
+  for (const id of Object.keys(HB)) {
+    if (hidden.includes(id)) { if (!out.hidden.includes(id)) out.hidden.push(id); continue; }
+    if (seen.has(id)) continue;
+    if (['tag', 'vbb', 'woche'].includes(id)) { vorne.push([id, HOME_DEFAULT.items[defIdx(id)][1]]); continue; }
+    // fehlende/neue Kacheln: an ihren Standard-Bereich (vor oder nach „Mehr anzeigen“) anfügen
+    const d = HOME_DEFAULT.items[defIdx(id)], fi = out.items.findIndex(x => x[0] === 'fold');
+    out.items.splice(defIdx(id) < defFold ? fi : out.items.length, 0, [id, d ? d[1] : 'l']);
+  }
+  out.items.unshift(...vorne);
+  return out;
+}
+function homeLoad() {
+  if (ui.home) return ui.home;
+  let L = null; try { L = JSON.parse(localStorage.getItem(HOME_KEY) || 'null'); } catch (e) { }
+  if (L && !L.v2) { L.items = Array.isArray(L.items) ? L.items.filter(i => !Array.isArray(i) || !HOME_DEFAULT.hidden.includes(i[0])) : L.items; L.hidden = [...new Set((Array.isArray(L.hidden) ? L.hidden : []).concat(HOME_DEFAULT.hidden))]; } // einmalig: Wetter-Kachel und „Nächste 7 Tage“ zusammengefasst
+  return (ui.home = homeNorm(L));
+}
+function homeSave(L) {
+  ui.home = homeNorm(L);
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ v: 1, v2: true, ...ui.home })); } catch (e) { toast('Anordnung konnte nicht gespeichert werden.'); }
+}
+const tileHtml = (href, act, icon, label, value, extra = '') => `<a class="tile" href="${href}" ${act ? `data-act="${act}"` : ''} ${extra}><span class="ti" aria-hidden="true">${ico(icon)}</span><small>${label}</small><b>${esc(value)}</b></a>`;
+function homeBlock(id, size, x) {
+  const F = C.forecast, todos = x.todos, big = size === 'l';
+  const todoRow = t => `<div class="swr" data-tid="${esc(todoId(t))}" data-tsig="${esc(todoSig(t))}"><span class="swr-bg" aria-hidden="true">✓ Gelesen · 📅 Später</span><a class="li" draggable="false" href="${t.href || '#heute'}" ${t.act ? `data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}><span class="dot ${t.lvl}"></span><span class="main"><span class="t">${esc(t.t)}</span><span class="s">${esc(t.s)}</span></span><span aria-hidden="true">›</span></a></div>`;
+  switch (id) {
+    case 'tag': return tagHtml(size);
+    case 'woche': return wocheHtml(size);
+    case 'wetter': return wetterHtml(size);
+    case 'vbb': return vbbHtml(size);
+    case 'budget':
+      if (big) return x.hero;
+      return `<a class="tile hb-budget ${C.light}" href="#ausblick"><span class="ti" aria-hidden="true">${{ green: '🟢', yellow: '🟡', red: '🔴' }[C.light]}</span><small>Pro Tag bis Monatsende</small><b>${fm0(C.daily)}</b>${size === 'm' ? `<small>Rest: ${fm0(C.rest)} · ${C.daysLeft} ${C.daysLeft === 1 ? 'Tag' : 'Tage'}</small>` : ''}</a>`;
+    case 'income': {
+      if (big) return nextIncomeHtml();
+      const n = C.nextIncome; if (!n) return tileHtml('#mehr/incomes', '', '💰', 'Nächste Einnahme', 'Keine geplant');
+      const days = MP.dayNum(n.date) - MP.dayNum(C.now);
+      return tileHtml('#mehr/incomes', '', '💰', esc(n.name), `${fm0(n.amount)} · ${days === 0 ? 'heute' : days === 1 ? 'morgen' : 'in ' + days + ' Tagen'}`);
+    }
+    case 'buy':
+      return `${big ? '<h2>Kann ich mir das leisten?</h2>' : ''}<form class="card buy${big ? '' : ' compact'}" id="buyForm" autocomplete="off">
+    <label for="price">${big ? 'Preis eintippen' : '🛒 Kann ich mir das leisten?'}</label>
+    <div class="row"><input id="price" class="money-in" inputmode="decimal" placeholder="0,00 €" value="${esc(ui.price)}"></div>
+    <div id="verdict">${verdictHtml()}</div>
+  </form>`;
+    case 'soon': {
+      const list = soonAll();
+      if (!big) { const out = list.filter(i => i.type !== 'Einnahme').reduce((a, i) => a + i.amount, 0); return tileHtml('#heute', 'hbOpen', '📅', 'Nächste 7 Tage', list.length ? `${list.length} fällig${out && size === 'm' ? ' · ' + fm0(out) : ''}` : 'Nichts fällig', 'data-arg="soon"'); }
+      return `<h2>Nächste 7 Tage</h2>
+  <div class="list">${list.length ? list.map(i => i.type === 'Einnahme'
+    ? `<div class="li"><span class="dot ${i.late ? 'warn' : 'ok'}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.late ? 'Noch nicht da? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · Einnahme erwartet</span></span><span class="amt pos">${fm(i.amount)}</span></div>`
+    : `<div class="li"><span class="dot ${i.overdue ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(i.name)}</span><span class="s">${i.overdue ? 'Überfällig? Prüfen' : i.date === C.now ? 'Heute' : dShort(i.date)} · ${esc(i.type)}</span></span><span class="amt">${fm(-i.amount)}</span></div>`).join('') : '<div class="empty">Nichts fällig in den nächsten 7 Tagen.</div>'}</div>`;
+    }
+    case 'low': return tileHtml('#ausblick', '', '🔭', 'Tiefster Stand', fm0(F.low.bal));
+    case 'fixed': { // wie bei Rechnungs-Zeitleisten: was kommt diesen Monat noch?
+      const offen = (F.list || []).filter(f => f.amount < 0 && f.date <= MP.monthEnd(C.cur)), sum = offen.reduce((a, f) => a - f.amount, 0);
+      return offen.length ? tileHtml('#ausblick', '', '📋', `Noch offen im Monat (${offen.length})`, fm0(sum)) : tileHtml('#mehr/recurring', '', '📋', 'Fixkosten: Monat erledigt', fm0(F.monthlyFixed));
+    }
+    case 'todo':
+      if (!big) return tileHtml('#heute', 'hbOpen', todos.length ? '📌' : '✅', 'Zu erledigen', todos.length ? `${todos.length} offen` : 'Alles ok', 'data-arg="todo"');
+      return `<h2 id="todoH">Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
+  <div class="list">${todos.length ? todos.slice(0, 3).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
+  ${x.todoWeg ? `<p class="todo-weg small mut">${x.todoWeg} ausgeblendet oder verschoben · <button type="button" class="linkbtn" data-act="todoZurueck">alle zurückholen</button></p>` : ''}
+  ${todos.length > 3 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(3).map(todoRow).join('')}</div></details>` : ''}`;
+    case 'pots':
+      if (!big) { const top = C.pots.slice().sort((a, b) => b.share - a.share)[0]; return tileHtml('#heute', 'hbOpen', '🍯', top ? esc(top.name) : 'Budget-Töpfe', top ? (top.share > 1 ? `${fm0(top.spent - top.limit)} drüber` : `noch ${fm0(top.limit - top.spent)}`) : 'Keine Limits', 'data-arg="pots"'); }
+      return `<h2>Budget-Töpfe</h2>
+  <div class="list">${C.pots.length ? C.pots.slice().sort((a, b) => b.share - a.share).filter((p, i) => p.spent > 0 || i < 3).map(potHtml).join('') : '<div class="empty">Noch keine Limits. Unter Mehr → Kategorien kannst du Monatslimits setzen.</div>'}</div>`;
+    case 'goals': {
+      if (big) return goalsHtml();
+      const g = (S.goals || [])[0];
+      return g ? tileHtml('#heute', 'hbOpen', '🎯', esc(g.name), `${Math.round(goalInfo(g).share * 100)} % geschafft`, 'data-arg="goals"') : tileHtml('#mehr/goals', '', '🎯', 'Sparziele', 'Noch keins');
+    }
+    case 'ach': {
+      if (big) return achRow();
+      const A = MP.achievements(S, C);
+      return tileHtml('#mehr/erfolge', '', '🏅', 'Erfolge', A.moodCount ? `🔥 ${A.noImpulseDays} ${A.noImpulseDays === 1 ? 'Tag' : 'Tage'}` : `${A.badges.filter(b => b.got).length} Abzeichen`);
+    }
+  }
+  return '';
+}
+function homeGrid(x) {
+  const L = homeLoad(), ed = ui.homeEdit, open = ui.homeOpen || {};
+  const cell = ([id, size]) => {
+    if (id === 'fold') return ed ? `<div class="hb l hb-fold${ui.homeSel === 'fold' ? ' sel' : ''}" data-hb="fold"><button type="button" class="hb-drag" aria-label="Trennlinie verschieben">⠿</button><span>Ab hier eingeklappt („Mehr anzeigen“)</span></div>` : '';
+    const sz = !ed && open[id] ? 'l' : size;
+    const inner = homeBlock(id, sz, x);
+    if (!inner && !ed) return '';
+    if (!ed) return `<div class="hb ${sz}" data-hb="${id}">${inner}</div>`;
+    const [name, icon, sizes] = HB[id];
+    return `<div class="hb ${size} edit${ui.homeSel === id ? ' sel' : ''}" data-hb="${id}" data-act="hbSel" data-arg="${id}" role="button" tabindex="0" aria-label="${esc(name)}, ${HSIZE[size]}. Antippen zum Bearbeiten">
+      <div class="hb-bar"><button type="button" class="hb-drag" aria-label="${esc(name)} verschieben">⠿</button><span class="hb-name">${icon} ${esc(name)}</span><span class="hb-size">${HSIZE[size]}${sizes.length > 1 ? '' : ' (fest)'}</span></div>
+      <div class="hb-in" inert>${inner || `<div class="empty">${esc(name)}: gerade nichts anzuzeigen</div>`}</div></div>`;
+  };
+  const fi = L.items.findIndex(i => i[0] === 'fold');
+  const top = ed ? L.items : L.items.slice(0, fi), rest = ed ? [] : L.items.slice(fi + 1);
+  const restHtml = rest.map(cell).join('');
+  const restNames = rest.filter(([id]) => homeBlock(id, open[id] ? 'l' : rest.find(r => r[0] === id)[1], x)).map(([id]) => HB[id][0]);
+  let html = `<div class="hgrid${ed ? ' editing' : ''}" id="homeGrid">${top.map(cell).join('')}</div>`;
+  if (!ed && restNames.length) html += `<details class="more today-more" id="todayMore" ${ui.todayMore ? 'open' : ''}><summary>Mehr anzeigen <small>${esc(restNames.join(', '))}</small></summary><div class="hgrid">${restHtml}</div></details>`;
+  if (!ed) return html + `<div class="hb-entry"><button type="button" class="linkbtn" data-act="hbEdit">✏️ Startseite anpassen</button></div>`;
+  const sel = ui.homeSel && ui.homeSel !== 'fold' && HB[ui.homeSel] ? ui.homeSel : null, cur = sel ? L.items.find(i => i[0] === sel) : null;
+  const sizes = sel ? HB[sel][2] : [], si = cur ? sizes.indexOf(cur[1]) : -1;
+  html = `<div class="hb-help card"><b>Startseite anpassen</b><p>Kachel antippen, dann unten Größe oder Platz ändern. Oder am Griff ⠿ ziehen.</p><p><a href="#mehr/einstellungen/titelbild">🖼️ Titelbild für Heute wählen ›</a></p></div>` + html;
+  html += L.hidden.length ? `<h2>Ausgeblendet</h2><div class="hb-hidden">${L.hidden.map(id => `<button type="button" class="pill" data-act="hbShow" data-arg="${id}">+ ${HB[id][1]} ${esc(HB[id][0])}</button>`).join('')}</div>` : '';
+  html += `<div class="hb-tools" role="toolbar" aria-label="Kachel bearbeiten">
+    ${ui.homeSel ? `<div class="hb-tools-row"><span class="hb-tools-t">${ui.homeSel === 'fold' ? 'Trennlinie' : esc(HB[ui.homeSel][0])}</span></div>
+    <div class="hb-tools-row">
+      <button type="button" class="btn sec" data-act="hbMove" data-arg="-1" aria-label="Weiter nach vorne">◀ Vor</button>
+      <button type="button" class="btn sec" data-act="hbMove" data-arg="1" aria-label="Weiter nach hinten">Zurück ▶</button>
+      ${sel ? `<button type="button" class="btn sec" data-act="hbSize" data-arg="-1" ${si <= 0 ? 'disabled' : ''} aria-label="Kleiner">− Kleiner</button><button type="button" class="btn sec" data-act="hbSize" data-arg="1" ${si >= sizes.length - 1 ? 'disabled' : ''} aria-label="Größer">+ Größer</button><button type="button" class="btn sec" data-act="hbHide" aria-label="Ausblenden">Ausblenden</button>` : ''}
+    </div>` : '<div class="hb-tools-row"><span class="hb-tools-t">Tippe eine Kachel an.</span></div>'}
+    <div class="hb-tools-row"><button type="button" class="btn sec" data-act="hbReset">Zurücksetzen</button><button type="button" class="btn" data-act="hbDone">Fertig</button></div>
+  </div>`;
+  return html;
+}
+function homeAct(a, arg) {
+  const L = homeLoad(), items = L.items.map(i => i.slice()), hidden = L.hidden.slice();
+  const sel = ui.homeSel, at = items.findIndex(i => i[0] === sel);
+  if (a === 'hbEdit') { ui.homeEdit = true; ui.homeSel = null; ui.homeOpen = {}; route(); window.scrollTo(0, 0); return; }
+  if (a === 'hbDone') { ui.homeEdit = false; ui.homeSel = null; route(); toast('Startseite gespeichert ✓'); return; }
+  if (a === 'hbSel') { ui.homeSel = ui.homeSel === arg ? null : arg; route(); return; }
+  if (a === 'hbOpen') { ui.homeOpen = { ...(ui.homeOpen || {}), [arg]: true }; if (items.findIndex(i => i[0] === arg) > items.findIndex(i => i[0] === 'fold')) ui.todayMore = true; route(); const el = document.querySelector(`[data-hb="${arg}"]`); if (el) el.scrollIntoView({ behavior: scrollArt(), block: 'start' }); return; }
+  if (a === 'hbReset') { const old = { items, hidden }; homeSave(HOME_DEFAULT); ui.homeSel = null; route(); toast('Standard-Anordnung', () => { homeSave(old); route(); }); return; }
+  if (a === 'hbShow') { homeSave({ items: [...items, [arg, (HOME_DEFAULT.items.find(x => x[0] === arg) || [])[1] || 'l']], hidden: hidden.filter(h => h !== arg) }); ui.homeSel = arg; route(); return; }
+  if (at < 0) return;
+  if (a === 'hbMove') { const to = at + (+arg); if (to < 0 || to >= items.length) return; const [it] = items.splice(at, 1); items.splice(to, 0, it); }
+  if (a === 'hbSize') { const ok = HB[sel][2], i = ok.indexOf(items[at][1]) + (+arg); if (i < 0 || i >= ok.length) return; items[at][1] = ok[i]; }
+  if (a === 'hbHide') { items.splice(at, 1); hidden.push(sel); ui.homeSel = null; homeSave({ items, hidden }); route(); toast(`${HB[sel][0]} ausgeblendet`, () => { homeSave({ items: [...items.slice(0, at), [sel, L.items[at][1]], ...items.slice(at)], hidden: hidden.filter(h => h !== sel) }); route(); }); return; }
+  homeSave({ items, hidden }); route();
+}
+// Ziehen am Griff ⠿ (Maus, Finger, Stift). Reihenfolge wird beim Loslassen gespeichert.
+function bindHomeDrag() {
+  const grid = $('#homeGrid'); if (!grid || !ui.homeEdit) return;
+  let drag = null;
+  grid.querySelectorAll('.hb-drag').forEach(h => {
+    h.onpointerdown = e => {
+      const el = h.closest('[data-hb]'); if (!el) return;
+      e.preventDefault(); e.stopPropagation();
+      try { h.setPointerCapture(e.pointerId); } catch (err) { }
+      drag = { el, id: el.dataset.hb, moved: false, vy: 0 }; el.classList.add('dragging');
+      document.addEventListener('pointerup', end, { once: true }); document.addEventListener('pointercancel', end, { once: true }); // Verschieben im DOM kann die Zeiger-Bindung lösen → Ende trotzdem speichern
+      const tick = () => { if (!drag) return; if (drag.vy) window.scrollBy(0, drag.vy); requestAnimationFrame(tick); }; requestAnimationFrame(tick); // am Rand automatisch scrollen
+    };
+    h.onclick = e => { e.stopPropagation(); };
+    h.onpointermove = e => {
+      if (!drag) return;
+      drag.vy = e.clientY < 90 ? -10 : e.clientY > innerHeight - 190 ? 10 : 0;
+      const over = document.elementFromPoint(e.clientX, e.clientY), t = over && over.closest('#homeGrid [data-hb]');
+      if (!t || t === drag.el) return;
+      const r = t.getBoundingClientRect(), sameRow = e.clientY > r.top && e.clientY < r.bottom && r.width < grid.clientWidth * 0.9;
+      const after = sameRow ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+      grid.insertBefore(drag.el, after ? t.nextSibling : t); drag.moved = true;
+    };
+    const end = () => {
+      if (!drag) return;
+      const d = drag; drag = null; d.el.classList.remove('dragging');
+      if (!d.moved) return;
+      const L = homeLoad(), order = [...grid.querySelectorAll('[data-hb]')].map(n => n.dataset.hb);
+      homeSave({ items: order.map(id => L.items.find(i => i[0] === id)).filter(Boolean), hidden: L.hidden });
+      ui.homeSel = d.id; route();
+    };
+    h.onpointerup = end; h.onpointercancel = end;
+  });
+}
+// Lange drücken auf eine Kachel öffnet das Anpassen (wie am iPhone)
+function bindHomeLongPress() {
+  const grid = $('#homeGrid'); if (!grid || ui.homeEdit) return;
+  let t = null, sx = 0, sy = 0;
+  const stop = () => { clearTimeout(t); t = null; };
+  grid.onpointerdown = e => {
+    const el = e.target.closest('[data-hb]'); if (!el || e.target.closest('input,textarea,select')) return;
+    sx = e.clientX; sy = e.clientY; stop();
+    t = setTimeout(() => { t = null; ui.homeEdit = true; ui.homeSel = el.dataset.hb; ui.homeOpen = {}; ui.homeLong = Date.now(); document.addEventListener('pointerup', () => { ui.homeLong = Date.now(); }, { once: true, capture: true }); route(); if (navigator.vibrate) try { navigator.vibrate(15); } catch (err) { } }, 650);
+  };
+  grid.onpointermove = e => { if (t && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) stop(); };
+  grid.onpointerup = stop; grid.onpointercancel = stop; grid.onpointerleave = stop;
+  grid.oncontextmenu = e => { if (e.target.closest('[data-hb]') && !e.target.closest('input')) e.preventDefault(); };
+}
+function viewChoice() {
+  if (S.settings.viewChosen || S.welcome) return '';
+  return `<div class="card choice"><b>Wie möchtest du CentPilot sehen?</b>
+    <div class="acts"><button class="btn sec" data-act="viewPick" data-arg="calm">🌙 Ruhig<small>nur ein Satz</small></button><button class="btn sec" data-act="viewPick" data-arg="all">📊 Alles<small>Zahlen und Listen</small></button></div>
+    <p class="note" style="margin:6px 0 0">Jederzeit änderbar: Mehr → Einstellungen.</p></div>`;
+}
+function soonAll() {
+  return [...C.soon, ...C.incomingSoon.filter(i => !i.received)].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+function nextIncomeHtml() {
+  const n = C.nextIncome;
+  if (!n) return '';
+  const days = MP.dayNum(n.date) - MP.dayNum(C.now);
+  const when = days === 0 ? 'heute' : days === 1 ? 'morgen' : `in ${days} Tagen (${dShort(n.date)})`;
+  const icon = (MP.INCOME_TYPES.find(x => x[0] === n.cat) || ['', '💶'])[1];
+  return `<a class="incnext" href="#mehr/incomes"><span>${icon} Nächste Einnahme: <b>${esc(n.name)}</b> ${when} · ${fm0(n.amount)}</span><small>Zählt fürs Budget, sobald das Geld da ist.</small></a>`;
+}
+function potHtml(p) {
+  const cls = p.share > 1 ? 'bad' : p.share > C.monthGone + 0.15 ? 'warn' : '';
+  return `<div class="pot"><div class="h"><span>${esc(p.name)}</span><span class="amt">${p.share > 1 ? `${fm0(p.spent)} von ${fm0(p.limit)}` : `noch ${fm0(p.limit - p.spent)} von ${fm0(p.limit)}`}</span></div><div class="bar"><i class="${cls}" style="width:${Math.min(100, p.share * 100).toFixed(1)}%"></i></div>${p.share > 1 ? `<div class="small" style="color:var(--red);margin-top:4px">${fm0(p.spent - p.limit)} über Limit</div>` : ''}</div>`;
+}
+function achRow() {
+  const A = MP.achievements(S, C), got = A.badges.filter(b => b.got).length;
+  if (!A.moodCount && !got) return '';
+  return `<a class="achrow" href="#mehr/erfolge">${A.moodCount ? `<span>🔥 <b>${A.noImpulseDays}</b> ${A.noImpulseDays === 1 ? 'Tag' : 'Tage'} ohne Impulskauf</span>` : ''}<span>🏅 ${got} von ${A.badges.length} Abzeichen</span><span aria-hidden="true">›</span></a>`;
+}
+function checkBadges() {
+  const A = MP.achievements(S, C); S.badgesSeen = S.badgesSeen || [];
+  const fresh = A.badges.filter(b => b.got && !S.badgesSeen.includes(b.id));
+  if (!fresh.length) return;
+  S.badgesSeen.push(...fresh.map(b => b.id)); saveLocal();
+  setTimeout(() => toast(`${fresh[0].icon} Neues Abzeichen: ${fresh[0].name}`), 900);
+}
+function viewErfolge() {
+  const A = MP.achievements(S, C);
+  const recent = C.tx.filter(t => t.amount < 0 && !t.transfer && !t.mood && t.date >= MP.addDays(C.now, -7)).slice(-6).reverse();
+  const moodLine = k => { const [, i, l] = MOODS.find(x => x[0] === k); return `<div><span>${i} ${l}</span><b>${A.moods[k]}×</b><span class="small mut">${fm0(A.moodSum[k])}</span></div>`; };
+  const total = A.moods.freude + A.moods.impuls + A.moods.reue;
+  const tip = !total ? 'Noch keine Gefühle notiert. Unten kannst du deine letzten Ausgaben bewerten.' : A.moods.impuls + A.moods.reue >= A.moods.freude ? `Diesen Monat waren ${fm0(A.moodSum.impuls + A.moodSum.reue)} Impuls- oder Reue-Käufe. Die Merkliste (24 Stunden warten) hilft dabei.` : 'Die meisten Käufe fühlen sich gut an. Weiter so.';
+  return `<h1>Stimmung & Erfolge</h1>
+  <div class="sumrow"><div><span>Ohne Impulskauf</span><b>${A.noImpulseDays} ${A.noImpulseDays === 1 ? 'Tag' : 'Tage'}</b></div><div><span>Monate im Plus</span><b>${A.plusStreak} am Stück</b></div><div><span>Durch Merkliste gespart</span><b>${fm0(A.wishSaved)}</b></div></div>
+  <h2>Gefühl bei Käufen (dieser Monat)</h2>
+  <div class="sumrow">${['freude', 'impuls', 'reue'].map(moodLine).join('')}</div>
+  <p class="say" style="margin-top:0">${tip}</p>
+  <h2>Letzte Ausgaben bewerten</h2>
+  <div class="list">${recent.length ? recent.map(t => `<div class="li"><span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${dShort(t.date)} · ${fm(t.amount)}</span></span><span class="moods">${MOODS.map(([k, i, l]) => `<button class="moodbtn" data-act="mood" data-arg="${esc(t.id)}|${k}" aria-label="${l}" title="${l}">${i}</button>`).join('')}</span></div>`).join('') : '<div class="empty">Alles bewertet. 👍</div>'}</div>
+  <h2>Abzeichen</h2>
+  <div class="badges">${A.badges.map(b => `<div class="badge${b.got ? ' got' : ''}"><span class="bi">${b.icon}</span><b>${esc(b.name)}</b><span class="small mut">${b.got ? 'Geschafft' : esc(b.hint)}</span></div>`).join('')}</div>`;
+}
+function goalInfo(g) {
+  const left = Math.max(0, (g.target || 0) - (g.saved || 0));
+  let perMonth = null;
+  if (g.due && left > 0) { const months = Math.max(1, (+g.due.slice(0, 4) - +C.now.slice(0, 4)) * 12 + (+g.due.slice(5, 7) - +C.now.slice(5, 7))); perMonth = left / months; }
+  return { left, perMonth, share: g.target ? Math.min(1, (g.saved || 0) / g.target) : 0 };
+}
+function goalsHtml() {
+  const gs = S.goals || [];
+  if (!gs.length) return '';
+  return `<h2>Sparziele</h2><div class="list">${gs.map((g, i) => { const x = goalInfo(g); return `<button class="pot li" style="display:block" data-act="entEdit" data-arg="goals|${i}"><div class="h"><span>${esc(g.name)}</span><span class="amt">${fm0(g.saved)} / ${fm0(g.target)}</span></div><div class="bar"><i class="${x.share >= 1 ? '' : ''}" style="width:${(x.share * 100).toFixed(1)}%;${x.share >= 1 ? 'background:var(--green)' : ''}"></i></div><div class="small mut" style="margin-top:4px">${x.left <= 0 ? 'Geschafft 🎉' : x.perMonth ? `Noch ${fm0(x.left)} · ca. ${fm0(x.perMonth)} pro Monat bis ${dDE(g.due)}` : `Noch ${fm0(x.left)}`}</div></button>`; }).join('')}</div>`;
+}
+function verdictHtml() {
+  const v = MP.buyCheck(C, num(ui.price));
+  if (!v) return '<p class="note">Du bekommst sofort eine klare Antwort: Ja, Knapp oder Nein.</p>';
+  if (v.verdict === 'nein') return `<div class="verdict nein"><b>Nein</b>Dann fehlen dir bis Monatsende ${fm0(v.missing)}.</div>`;
+  if (v.verdict === 'knapp') return `<div class="verdict knapp"><b>Knapp</b>Schlaf eine Nacht drüber (24-Stunden-Regel). Danach blieben ${fm0(v.dailyAfter)} pro Tag.</div>
+    <div class="acts"><button type="button" class="btn sec" data-act="wish">Auf Merkliste (24 h)</button></div>`;
+  return `<div class="verdict ja"><b>Ja</b>Danach bleiben dir ${fm0(v.dailyAfter)} pro Tag.</div>
+    <div class="acts"><button type="button" class="btn" data-act="bought">Gekauft – eintragen</button></div>`;
+}
+// Proaktive Hinweise (Pilot): „gesehen“ gilt je Gerät, eigener Speicher-Eintrag, nicht im Sync
+const HW_KEY = KEY + '.hinweise';
+function hwSeen() { try { return new Set(JSON.parse(localStorage.getItem(HW_KEY) || '[]')); } catch (e) { return new Set(); } }
+function hwMark(id) { const s = [...hwSeen(), id].slice(-200); try { localStorage.setItem(HW_KEY, JSON.stringify(s)); } catch (e) { } }
+function hinweise() { try { return MP.insights(S, C, hwSeen()); } catch (e) { console.error(e); return []; } }
+// --- Zu erledigen wegwischen (Dev-Patch 99j): nach rechts wischen → „Gelesen“ oder auf einen anderen Tag verschieben. Nur auf diesem Gerät. ---
+const TODO_KEY = KEY + '.todoAus';
+const todoId = t => [t.href || '', t.act || '', t.arg || '', String(t.t || '').replace(/[\d.,]+/g, '#')].join('|').slice(0, 200);
+const todoSig = t => (String(t.t || '') + '|' + String(t.s || '')).slice(0, 300);
+function todoAusLesen() { try { const o = JSON.parse(localStorage.getItem(TODO_KEY) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+function todoAusSpeichern(o) { try { localStorage.setItem(TODO_KEY, JSON.stringify(o)); } catch (e) { } }
+function todoFilter(list) {
+  const o = todoAusLesen();
+  return list.filter(t => { const e = o[todoId(t)]; if (!e) return true; if (e.bis) return e.bis <= C.now; return e.gelesen !== todoSig(t); }); // „Gelesen“ gilt, bis sich der Hinweis ändert
+}
+function todoSetzen(id, wert) {
+  const o = todoAusLesen(), vorher = o[id];
+  for (const k of Object.keys(o)) if (o[k] && o[k].bis && o[k].bis <= C.now) delete o[k]; // abgelaufene aufräumen
+  if (wert) o[id] = wert; else delete o[id];
+  todoAusSpeichern(o); route();
+  toast(wert && wert.bis ? `Verschoben auf ${dDE(wert.bis)} ✓` : 'Als gelesen ausgeblendet ✓', () => { const p = todoAusLesen(); if (vorher) p[id] = vorher; else delete p[id]; todoAusSpeichern(p); route(); });
+}
+function todoSheet(row) {
+  const id = row.dataset.tid, sig = row.dataset.tsig, titel = (row.querySelector('.t') || {}).textContent || 'Hinweis';
+  const tage = [['Morgen', MP.addDays(C.now, 1)], ['Übermorgen', MP.addDays(C.now, 2)], ['In einer Woche', MP.addDays(C.now, 7)]];
+  openSheet(`<h2>${esc(titel)}</h2><p class="small mut">Nur auf diesem Gerät. Kommt der Hinweis mit neuem Inhalt wieder, siehst du ihn erneut.</p>
+  <div class="acts col"><button class="btn" data-t="gelesen">✓ Gelesen – ausblenden</button>
+  ${tage.map(([n, d]) => `<button class="btn sec" data-t="${d}">📅 ${n} · ${dDE(d)}</button>`).join('')}</div>
+  <label class="small" for="todoDatum">Anderer Tag</label><div class="acts"><input id="todoDatum" type="date" min="${MP.addDays(C.now, 1)}" value="${MP.addDays(C.now, 3)}"><button class="btn sec" data-t="datum">Verschieben</button></div>
+  <div class="acts"><button class="btn sec" data-close>Abbrechen</button></div>`, b => {
+    b.querySelectorAll('[data-t]').forEach(x => x.onclick = () => {
+      const v = x.dataset.t, d = v === 'datum' ? b.querySelector('#todoDatum').value : v;
+      if (v !== 'gelesen' && !/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return toast('Bitte ein Datum wählen.');
+      if (v !== 'gelesen' && d <= C.now) return toast('Bitte einen Tag ab morgen wählen.');
+      closeSheet(); todoSetzen(id, v === 'gelesen' ? { gelesen: sig } : { bis: d });
+    });
+  });
+}
+// Wischen: nur waagerecht nach rechts, senkrechtes Scrollen bleibt frei
+let tw = null;
+document.addEventListener('pointerdown', e => {
+  const row = e.target.closest && e.target.closest('#view .swr'); tw = null;
+  if (!row || e.button > 0 || (e.pointerType !== 'mouse' && e.clientX < 30)) return; // linker Rand: Zurückwischen der App
+  tw = { row, a: row.querySelector('.li'), x: e.clientX, y: e.clientY, dx: 0, on: false };
+});
+document.addEventListener('pointermove', e => {
+  if (!tw) return;
+  const dx = e.clientX - tw.x, dy = Math.abs(e.clientY - tw.y);
+  if (!tw.on) { if (dy > 12 && dy > Math.abs(dx)) { tw = null; return; } if (dx < 12) return; tw.on = true; tw.row.classList.add('zieht'); }
+  tw.dx = Math.max(0, dx); tw.a.style.transform = `translateX(${Math.min(tw.dx, 160)}px)`;
+  tw.row.classList.toggle('bereit', tw.dx > 90);
+});
+const twEnde = () => {
+  if (!tw) return; const t = tw; tw = null;
+  t.row.classList.remove('zieht', 'bereit'); t.a.style.transform = '';
+  if (!t.on) return;
+  ui.twKlick = Date.now(); // folgenden Klick auf den Link schlucken
+  if (t.dx > 90) todoSheet(t.row);
+};
+document.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.swr')) e.preventDefault(); });
+document.addEventListener('pointerup', twEnde); document.addEventListener('pointercancel', twEnde);
+document.addEventListener('click', e => { if (ui.twKlick && Date.now() - ui.twKlick < 400) { ui.twKlick = 0; e.preventDefault(); e.stopPropagation(); } }, true); // Klick nach dem Wischen (Link oder Fenster-Hintergrund) schlucken
+
+function todoList() {
+  const out = [];
+  // ADHS: höchstens 3 Hinweise gleichzeitig (wichtigste zuerst), der Rest gesammelt im Pilot
+  const HW = hinweise(), hwRank = { bad: 0, warn: 1 }, hwTop = HW.map((h, i) => [h, i]).sort((x, y) => ((hwRank[x[0].lvl] ?? 2) - (hwRank[y[0].lvl] ?? 2)) || x[1] - y[1]).slice(0, 3).map(x => x[0]);
+  hwTop.forEach(h => out.push({ lvl: h.lvl, t: (h.art === 'Prognose' ? '📈 ' : '🔎 ') + h.t, s: `${h.s} · ${h.art}`, href: h.href, act: 'hwOk', arg: h.id + '|' + h.href }));
+  if (HW.length > 3) out.push({ lvl: '', t: `🔎 ${HW.length - 3} weitere ${HW.length - 3 === 1 ? 'Hinweis' : 'Hinweise'}`, s: 'Gesammelt im Pilot: „Was sollte ich wissen?“', href: '#mehr/pilot' });
+  C.overdue.forEach(i => out.push({ lvl: 'bad', t: `${i.name}: Abbuchung fehlt`, s: `Fällig am ${dDE(i.date)} · ${fm(i.amount)}. Kontoauszug importieren oder prüfen.`, href: '#import' }));
+  C.incomeLate.forEach(i => out.push({ lvl: 'warn', t: `${i.name}: noch nicht da?`, s: `Erwartet am ${dDE(i.date)} · ${fm(i.amount)}. Sobald es auf dem Konto ist, eintragen oder Bankabruf abwarten.`, act: 'incBook', arg: i.name }));
+  if (C.daysSinceTx >= 7) out.push({ lvl: 'warn', t: 'Kontoauszug importieren', s: C.lastTx ? `Letzter Umsatz vor ${C.daysSinceTx} Tagen` : 'Noch keine Umsätze', href: '#import' });
+  if (C.uncategorized) out.push({ lvl: 'warn', t: `${C.uncategorized} ${C.uncategorized === 1 ? 'Umsatz' : 'Umsätze'} ohne Kategorie`, s: 'Antippen und einsortieren', href: '#umsaetze/hinweis' });
+  if (C.duplicates) out.push({ lvl: 'bad', t: `${C.duplicates} ${C.duplicates === 1 ? 'mögliche Doppelbuchung' : 'mögliche Doppelbuchungen'}`, s: 'Prüfen und doppelte löschen', href: '#umsaetze/hinweis' });
+  S.recurring.forEach((r, i) => { if (r.cancelAsked && !r.cancelled && MP.dayNum(C.now) - MP.dayNum(r.cancelAsked) >= 7) out.push({ lvl: 'warn', t: `${r.name}: Kündigung bestätigt?`, s: 'Bestätigung da? Dann Enddatum eintragen. Sonst nachhaken.', act: 'entEdit', arg: 'recurring|' + i }); });
+  try {
+    MP.contractAlerts(S, C.now).forEach(a => {
+      if (a.soon) out.push({ lvl: a.lvl, t: `⏰ ${a.name}: bis ${dDE(a.deadline)} kündigen`, s: `${a.left === 0 ? 'Heute letzter Tag' : 'Noch ' + a.left + (a.left === 1 ? ' Tag' : ' Tage')}. Sonst verlängert sich der Vertrag (läuft bis ${dDE(a.end)}).`, href: '#mehr/recurring' });
+      else if (a.missed && MP.dayNum(C.now) - MP.dayNum(a.deadline) <= 14) out.push({ lvl: 'warn', t: `${a.name}: Kündigungsfrist verpasst`, s: 'Neuere Verträge (ab März 2022) sind nach der Verlängerung meist monatlich kündbar. Im Vertrag nachsehen.', href: '#mehr/recurring' });
+    });
+  } catch (e) { console.error(e); }
+  if (SUG.length) out.push({ lvl: 'warn', t: `🤖 ${SUG.length} ${SUG.length === 1 ? 'Vorschlag' : 'Vorschläge'}: Abos & Fixkosten erkannt`, s: 'Prüfen und mit einem Tipp übernehmen', href: '#mehr/recurring' });
+  C.pots.filter(p => p.share > 1).forEach(p => out.push({ lvl: 'bad', t: `Topf ${p.name} überzogen`, s: `${fm0(p.spent - p.limit)} über Limit`, href: '#umsaetze' }));
+  (S.syncStatus || []).forEach(b => {
+    const left = b.valid_until ? Math.floor((Date.parse(b.valid_until) - Date.now()) / 864e5) : 999;
+    if (b.last_error) out.push({ lvl: 'bad', t: `Bankabruf ${b.bank}: Fehler`, s: b.last_error, href: '#mehr/bank' });
+    else if (left < 14) out.push({ lvl: left < 0 ? 'bad' : 'warn', t: `${b.bank} neu bestätigen`, s: left < 0 ? 'Freigabe abgelaufen' : `Freigabe endet in ${left} Tagen`, href: '#mehr/bank' });
+  });
+  const now = Date.now();
+  (S.wishlist || []).forEach(w => {
+    const ready = now - w.ts >= 864e5;
+    out.push({ lvl: ready ? '' : 'ok', t: `${ready ? 'Entscheiden' : 'Merkliste'}: ${w.what || 'Kauf'} (${fm(w.price)})`, s: ready ? '24 Stunden sind um. Noch gewollt?' : `Noch ${Math.ceil((864e5 - (now - w.ts)) / 36e5)} Std. warten`, act: 'wishOpen', arg: w.id });
+  });
+  return out;
+}
+
+// ---------- UMSÄTZE ----------
+// Suche verzeiht einen Tippfehler pro Wort (ab 4 Buchstaben): „Reve“ findet „REWE“
+function near1(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+function fuzzyHit(hay, q) {
+  if (hay.includes(q)) return true;
+  const words = hay.split(/[^a-z0-9äöüß,]+/).filter(Boolean);
+  return q.split(/\s+/).filter(Boolean).every(term => hay.includes(term) || (term.length >= 4 && words.some(w => near1(w.slice(0, term.length + 1), term) || near1(w, term))));
+}
+function txList() {
+  const m = ui.month || C.cur, e = MP.monthEnd(m);
+  const q = (ui.q || '').trim().toLowerCase();
+  let list = q ? C.tx.filter(t => fuzzyHit([t.payee, t.purpose, t.cat, t.note, String(t.amount).replace('.', ',')].join(' ').toLowerCase(), q)) : C.tx.filter(t => t.date >= m && t.date <= e);
+  if (ui.filter === 'hinweis') list = C.tx.filter(t => t.hint);
+  if (ui.filter === 'aus') list = list.filter(t => t.amount < 0 && !t.transfer);
+  if (ui.filter === 'ein') list = list.filter(t => t.amount > 0 && !t.transfer);
+  if (ui.filter === 'umb') list = list.filter(t => t.transfer);
+  if (ui.cat) list = list.filter(t => t.cat === ui.cat);
+  if (ui.payee) list = list.filter(t => (MP.payeeKey(t) || 'ohne namen') === ui.payee && t.amount < 0 && !t.transfer);
+  if (ui.filter === 'neu') { const n = new Set(newTx().map(t => t.id)); list = C.tx.filter(t => n.has(t.id)); }
+  return list;
+}
+
+// ---------- Symbole, Farben und Firmenlogos bei Buchungen ----------
+// Kategorie → Symbol + Farbe (offline). Bekannte Firmen → echtes Logo (Favicon) über DuckDuckGo-Icons.
+// Datenschutz: abgefragt wird nur die Webadresse einer BEKANNTEN Firma (z. B. netflix.com), nie Beträge oder eigene Namen.
+// Ohne Internet oder ausgeschaltet: farbiger Kreis mit Anfangsbuchstabe. Schalter je Gerät unter Einstellungen.
+const CAT_ICON = {
+  'Gehalt': ['💶', '#1FA855'], 'Prämie': ['🎁', '#1FA855'], 'Erstattung': ['↩️', '#1FA855'], 'Zuschuss': ['🤝', '#1FA855'], 'Nebeneinkunft': ['💼', '#1FA855'], 'Sonstige Einnahmen': ['💰', '#1FA855'],
+  'Wohnen': ['🏠', '#7A5AF8'], 'Energie': ['⚡', '#F2B705'], 'Kommunikation': ['📱', '#0EA5E9'], 'Streaming & Abos': ['📺', '#E5484D'],
+  'Versicherung': ['🛡️', '#475569'], 'Mobilität': ['🚗', '#0284C7'], 'Lebensmittel': ['🛒', '#16A34A'], 'Drogerie': ['🧴', '#DB2777'],
+  'Essen gehen': ['🍔', '#EA580C'], 'Freizeit': ['🎮', '#9333EA'], 'Shopping': ['🛍️', '#C026D3'], 'Kleidung': ['👕', '#2563EB'],
+  'Gesundheit': ['💊', '#DC2626'], 'Kredit & Raten': ['🏦', '#64748B'], 'Fitness': ['🏋️', '#0D9488'], 'Sonstige Ausgaben': ['📦', '#78716C'],
+  'Umbuchung': ['🔁', '#94A3B8'], 'Korrektur': ['✏️', '#94A3B8'], 'Unkategorisiert': ['❓', '#F2B705'],
+};
+// [Suchwort im Namen, Webadresse, Markenfarbe, Buchstabe, dunkle Schrift?]
+const BRANDS = [
+  ['netflix', 'netflix.com', '#E50914', 'N'], ['amazon prime', 'amazon.de', '#00A8E1', 'P'], ['prime video', 'amazon.de', '#00A8E1', 'P'], ['amazon', 'amazon.de', '#FF9900', 'a', 1], ['amzn', 'amazon.de', '#FF9900', 'a', 1],
+  ['spotify', 'spotify.com', '#1DB954', 'S'], ['disney', 'disneyplus.com', '#113CCF', 'D'], ['youtube', 'youtube.com', '#FF0000', '▶'], ['apple', 'apple.com', '#111111', ''], ['google', 'google.com', '#4285F4', 'G'],
+  ['dazn', 'dazn.com', '#111111', 'D'], ['audible', 'audible.de', '#F7991C', 'A', 1], ['paypal', 'paypal.com', '#003087', 'P'], ['revolut', 'revolut.com', '#191C1F', 'R'], ['microsoft', 'microsoft.com', '#737373', 'M'],
+  ['playstation', 'playstation.com', '#003791', 'P'], ['nintendo', 'nintendo.com', '#E60012', 'N'], ['xbox', 'xbox.com', '#107C10', 'X'], ['steam', 'steampowered.com', '#171A21', 'S'],
+  ['rewe', 'rewe.de', '#CC071E', 'R'], ['edeka', 'edeka.de', '#FFD400', 'E', 1], ['lidl', 'lidl.de', '#0050AA', 'L'], ['aldi', 'aldi-nord.de', '#00005F', 'A'], ['kaufland', 'kaufland.de', '#E10915', 'K'],
+  ['netto', 'netto-online.de', '#FFE500', 'N', 1], ['penny', 'penny.de', '#CD1414', 'P'], ['rossmann', 'rossmann.de', '#C5003E', 'R'], ['dm-drogerie', 'dm.de', '#0A2B5B', 'dm'], ['dm drogerie', 'dm.de', '#0A2B5B', 'dm'],
+  ['ikea', 'ikea.com', '#0058A3', 'I'], ['zalando', 'zalando.de', '#FF6900', 'Z'], ['otto', 'otto.de', '#E3000F', 'O'], ['mediamarkt', 'mediamarkt.de', '#DF0000', 'M'], ['saturn', 'saturn.de', '#F26522', 'S'], ['h&m', 'hm.com', '#E50010', 'H'],
+  ['mcdonald', 'mcdonalds.de', '#FFC72C', 'M', 1], ['burger king', 'burgerking.de', '#D62300', 'B'], ['lieferando', 'lieferando.de', '#FF8000', 'L'], ['wolt', 'wolt.com', '#009DE0', 'W'], ['uber', 'uber.com', '#000000', 'U'],
+  ['deutsche bahn', 'bahn.de', '#EC0016', 'DB'], ['db vertrieb', 'bahn.de', '#EC0016', 'DB'], ['bvg', 'bvg.de', '#F0D722', 'B', 1], ['shell', 'shell.de', '#FFD500', 'S', 1], ['aral', 'aral.de', '#0063AF', 'A'], ['esso', 'esso.de', '#ED1C24', 'E'],
+  ['telekom', 'telekom.de', '#E20074', 'T'], ['vodafone', 'vodafone.de', '#E60000', 'V'], ['o2 ', 'o2online.de', '#0019A5', 'O₂'], ['1&1', '1und1.de', '#003D8F', '1'], ['congstar', 'congstar.de', '#1C1C1C', 'c'],
+  ['tchibo', 'tchibo.de', '#2D2D2D', 'T'], ['ebay', 'ebay.de', '#E53238', 'e'], ['airbnb', 'airbnb.de', '#FF5A5F', 'A'], ['booking.com', 'booking.com', '#003580', 'B'], ['lufthansa', 'lufthansa.com', '#05164D', 'L'], ['ryanair', 'ryanair.com', '#073590', 'R'],
+  ['flixbus', 'flixbus.de', '#73D700', 'F', 1], ['sixt', 'sixt.de', '#FF5F00', 'S'], ['adobe', 'adobe.com', '#FA0F00', 'A'], ['chatgpt', 'openai.com', '#10A37F', 'AI'], ['openai', 'openai.com', '#10A37F', 'AI'], ['anthropic', 'anthropic.com', '#D97757', 'A'],
+];
+const LOGO_KEY = KEY + '.logos';
+const logosOn = () => { try { return localStorage.getItem(LOGO_KEY) !== 'aus'; } catch (e) { return true; } };
+function brandOf(name) { const n = ' ' + String(name || '').toLowerCase() + ' '; return BRANDS.find(b => n.includes(b[0])); }
+function avatar(t, name) {
+  const b = brandOf(name || t.payee || t.purpose);
+  if (b) {
+    const letter = `<span class="av-l" style="color:${b[4] ? '#151A22' : '#fff'}">${esc(b[3])}</span>`;
+    const img = logosOn() ? `<img src="https://icons.duckduckgo.com/ip3/${b[1]}.ico" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+    return `<span class="av brand" style="background:${b[2]}" aria-hidden="true">${letter}${img}</span>`;
+  }
+  const c = CAT_ICON[t.cat] || ['💳', '#94A3B8'];
+  return `<span class="av" style="background:${c[1]}26;border-color:${c[1]}55" aria-hidden="true">${c[0]}</span>`;
+}
+function txRows(list) {
+  let lastDay = '', rows = '';
+  const isNew = new Set(newTx().map(t => t.id));
+  list.forEach(t => {
+    if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
+    const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
+    rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}${isNew.has(t.id) ? '<span class="chip new">neu</span>' : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
+  });
+  if (rows) rows += '</div>';
+  if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
+  return rows || `<div class="list"><div class="empty">${ui.q ? 'Nichts gefunden.' : 'Keine Umsätze. Tippe auf + oder importiere einen Kontoauszug.'}</div></div>`;
+}
+function catBreakdown(m) {
+  const e = MP.monthEnd(m), by = new Map();
+  C.tx.filter(t => t.date >= m && t.date <= e && t.amount < 0 && !t.transfer).forEach(t => by.set(t.cat, (by.get(t.cat) || 0) - t.amount));
+  const arr = [...by.entries()].sort((a, b) => b[1] - a[1]);
+  if (!arr.length) return '';
+  const max = arr[0][1], top = arr.slice(0, 6), rest = arr.slice(6).reduce((a, x) => a + x[1], 0);
+  return `<details class="card" ${ui.catOpen ? 'open' : ''} id="catBox"><summary><b>Wohin ging das Geld?</b> <span class="small mut">Top ${top.length}${rest ? ` · Rest ${fm0(rest)}` : ''}</span></summary>
+    <div style="margin-top:10px">${top.map(([c, v]) => `<button class="catrow${ui.cat === c ? ' on' : ''}" data-act="catPick" data-arg="${esc(c)}"><span class="h"><span>${esc(c)}</span><span class="amt">${fm0(v)}</span></span><span class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></button>`).join('')}</div>
+    <p class="note">Antippen zeigt nur diese Kategorie.</p></details>`;
+}
+function viewTx(sub) {
+  if (sub === 'hinweis') ui.filter = 'hinweis';
+  if (sub === 'neu') { ui.filter = 'neu'; history.replaceState(history.state, '', '#umsaetze'); }
+  const nNew = newTx().length;
+  const m = ui.month || C.cur;
+  const e = MP.monthEnd(m);
+  const mlist = C.tx.filter(t => t.date >= m && t.date <= e);
+  const inc = mlist.filter(t => t.amount > 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
+  const exp = -mlist.filter(t => t.amount < 0 && !t.transfer).reduce((a, t) => a + t.amount, 0);
+  const rows = txRows(txList());
+  return `
+  <h1>Umsätze</h1>
+  <input id="txQ" class="search" type="search" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
+  <p class="small" style="margin:-4px 0 12px"><a href="#import" class="linkplain">⬇︎ Kontoauszug (CSV) importieren ›</a></p>
+  ${S.sync && S.sync.token ? `<p class="small mut upd-line">🔄 Automatisch: ${esc(lastPullTxt())} Zum Aktualisieren nach unten ziehen.</p>` : ''}
+  ${nNew ? `<div class="newbar"><button class="pill${ui.filter === 'neu' ? ' on' : ''}" data-act="filter" data-arg="neu" aria-pressed="${ui.filter === 'neu'}">✨ ${nNew} neu von der Bank</button><button class="linkbtn" data-act="seenAll">Alle gesehen ✓</button></div>` : ''}
+  ${ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
+  <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
+  ${catBreakdown(m)}
+  ${merchantBox(m)}`}
+  <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
+  ${ui.filter === 'hinweis' ? '<p class="small mut">Alle Monate · nur Umsätze mit Hinweis (Kategorie fehlt, doppelt?). Zurück zur Monatsansicht: „Alle“.</p>' : ''}
+  ${ui.cat ? `<p class="small"><span class="chip">${esc(ui.cat)}</span> <button class="linkbtn" data-act="catPick" data-arg="">Filter aufheben</button></p>` : ''}
+  ${ui.payee ? `<p class="small"><span class="chip">${esc(merchantName(ui.payee))}</span> <button class="linkbtn" data-act="payPick" data-arg="">Filter aufheben</button></p>` : ''}
+  ${ui.filter === 'neu' ? '<p class="small mut">Neu von der Bank, seit du zuletzt „Alle gesehen“ getippt hast.</p>' : ''}
+  <div id="txRows">${rows}</div>
+  ${ui.q || ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : monthsBox()}`;
+}
+function monthsBox() {
+  const last = C.months.slice(-4).reverse(); if (!last.length) return '';
+  return `<details class="card months" style="margin-top:16px"><summary><b>Monate im Überblick</b> <span class="small mut">letzte ${last.length}</span></summary>
+  <div class="scroll" style="margin-top:10px"><table class="prev"><tr><th>Monat</th><th>Ein</th><th>Aus</th><th>Ende</th></tr>${last.map(m => `<tr><td>${MONTHS[+m.month.slice(5, 7) - 1].slice(0, 3)}</td><td class="amt">${fm0(m.inc)}</td><td class="amt">${fm0(m.exp)}</td><td class="amt">${fm0(m.close)}</td></tr>`).join('')}</table></div>
+  <p class="note">Vergangene Monate zeigen nur gebuchte Umsätze.</p></details>`;
+}
+
+// ---------- IMPORT ----------
+function viewImport() {
+  const p = ui.imp;
+  let body = '';
+  if (p) {
+    const opts = sel => `<option value="-1">–</option>` + p.header.map((h, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${esc(h || 'Spalte ' + (i + 1))}</option>`).join('');
+    const res = MP.toTx(p, p.map);
+    const existing = new Set(S.tx.map(MP.dupKey));
+    const fresh = res.ok.filter(t => !existing.has(MP.dupKey(t)));
+    const dup = res.ok.length - fresh.length;
+    ui.impFresh = fresh;
+    body = `
+    <div class="card"><b>${esc(p.name)}</b>
+      <p class="mut small">${res.ok.length} Umsätze erkannt · <b>${fresh.length} neu</b> · ${dup} schon vorhanden${res.bad.length ? ` · ${res.bad.length} Zeilen übersprungen` : ''}</p>
+      <details ${p.map.date < 0 || p.map.amount < 0 ? 'open' : ''}><summary class="small">Spalten prüfen</summary>
+      <div class="grid2" style="margin-top:10px">
+        ${[['date', 'Datum'], ['amount', 'Betrag'], ['payee', 'Empfänger'], ['purpose', 'Verwendungszweck']].map(([k, l]) => `<label class="f"><span>${l}</span><select data-map="${k}">${opts(p.map[k])}</select></label>`).join('')}
+      </div></details>
+      <div class="scroll"><table class="prev"><tr><th>Datum</th><th>Empfänger</th><th>Kategorie</th><th>Betrag</th></tr>
+      ${fresh.slice(0, 8).map(t => `<tr><td>${dDE(t.date)}</td><td>${esc((t.payee || t.purpose).slice(0, 22))}</td><td>${esc(MP.classify(S, t).cat)}</td><td class="amt">${fm(t.amount)}</td></tr>`).join('')}
+      </table></div>
+      ${fresh.length > 8 ? `<p class="note">… und ${fresh.length - 8} weitere</p>` : ''}
+      <div class="acts"><button class="btn sec" data-act="impCancel">Abbrechen</button><button class="btn" data-act="impGo" ${fresh.length ? '' : 'disabled'}>${fresh.length} übernehmen</button></div>
+    </div>`;
+  }
+  return `
+  <h1>Kontoauszug importieren</h1>
+  <p class="mut">CSV aus dem Online-Banking laden. CentPilot erkennt Spalten, sortiert ein und überspringt Doppelte. Die Datei verlässt dein Gerät nicht.</p>
+  ${body || `<label class="drop">CSV-Datei auswählen<input type="file" id="csvFile" accept=".csv,text/csv,text/plain"></label>`}
+  <h2>So kommst du an die Datei</h2>
+  <p class="small mut">CSV ist eine einfache Tabellen-Datei. Jede Bank kann sie erstellen. Tippe auf deine Bank:</p>
+  <div class="list steps">
+    <details><summary>Sparkasse</summary><ol><li>Im Online-Banking „Umsätze“ öffnen.</li><li>„Export“ antippen.</li><li>Format „CSV-CAMT V2“ wählen und speichern.</li><li>Hier oben „CSV-Datei auswählen“.</li></ol></details>
+    <details><summary>ING</summary><ol><li>„Umsätze“ öffnen und Zeitraum wählen.</li><li>„Exportieren“ antippen, dann „CSV“.</li><li>Hier oben „CSV-Datei auswählen“.</li></ol></details>
+    <details><summary>Andere Bank</summary><ol><li>In den Umsätzen nach „Export“ oder „CSV“ suchen.</li><li>Datei speichern. Auf dem iPhone liegt sie dann in „Dateien“.</li><li>Hier oben „CSV-Datei auswählen“.</li></ol></details>
+  </div>`;
+}
+
+// ---------- AUSBLICK ----------
+function outlookChart(F) {
+  const W = 320, Hh = 120, P = 6, pts = F.curve;
+  const vals = pts.map(p => p.bal).concat([C.buffer, 0]);
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = i => P + i * (W - 2 * P) / (pts.length - 1), y = v => P + (hi - v) * (Hh - 2 * P) / span;
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.bal).toFixed(1)}`).join('');
+  const li = pts.findIndex(p => p.date === F.low.date && p.bal === F.low.bal);
+  return `<svg class="ochart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Kontostand in den nächsten ${F.days} Tagen, tiefster Stand ${fm0(F.low.bal)} am ${dDE(F.low.date)}">
+    ${lo < 0 ? `<line x1="${P}" x2="${W - P}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" class="zero"/>` : ''}
+    <line x1="${P}" x2="${W - P}" y1="${y(C.buffer).toFixed(1)}" y2="${y(C.buffer).toFixed(1)}" class="buf"/>
+    <path d="${line}" class="ln"/>
+    <circle cx="${x(li).toFixed(1)}" cy="${y(F.low.bal).toFixed(1)}" r="4" class="low"/>
+    <text x="${Math.min(W - 40, Math.max(P + 30, x(li))).toFixed(1)}" y="${(y(F.low.bal) > Hh - 22 ? y(F.low.bal) - 9 : y(F.low.bal) + 17).toFixed(1)}" class="lowt" text-anchor="middle">${dShort(F.low.date)} · ${fm0(F.low.bal)}</text>
+  </svg>
+  <div class="olegend"><span><i class="k-ln"></i>Kontostand (geschätzt)</span><span><i class="k-buf"></i>Puffer ${fm0(C.buffer)}</span><span><i class="k-low"></i>tiefster Stand</span></div>`;
+}
+function viewOutlook() {
+  const F = C.forecast;
+  const week = d => { const n = MP.dayNum(d) - MP.dayNum(C.now); return n < 7 ? 'Diese Woche' : n < 14 ? 'Nächste Woche' : 'Später'; };
+  let lastW = '', rows = '';
+  F.list.forEach(f => {
+    const w = week(f.date);
+    if (w !== lastW) { if (rows) rows += '</div>'; rows += `<div class="day">${w}</div><div class="list">`; lastW = w; }
+    rows += `<div class="li"><span class="dot ${f.amount > 0 ? 'ok' : f.late ? 'bad' : ''}"></span><span class="main"><span class="t">${esc(f.name)}</span><span class="s">${f.late ? 'Überfällig? Prüfen' : f.date === C.now ? 'Heute' : dShort(f.date)} · ${esc(f.type)}</span></span><span class="amt ${f.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${f.amount > 0 ? '↑' : '↓'}</span>${fm(f.amount)}</span></div>`;
+  });
+  if (rows) rows += '</div>';
+  const noInc = !(S.incomes || []).length;
+  const verdict = F.low.bal < 0 ? `<b>Achtung:</b> Um den ${dDE(F.low.date)} könnte das Konto ins Minus rutschen (ca. ${fm0(F.low.bal)}).`
+    : F.belowBuffer ? `Um den ${dDE(F.low.date)} wird es knapp: ca. ${fm0(F.low.bal)}, unter deinem Puffer.`
+    : `Sieht gut aus: Der Kontostand bleibt voraussichtlich über ${fm0(Math.max(C.buffer, F.low.bal))}.`;
+  return `<h1>Ausblick</h1>
+  <p class="say" style="margin-top:0">${verdict}</p>
+  <div class="sumrow"><div><span>Heute</span><b>${fm0(F.start)}</b></div><div><span>Tiefster Stand</span><b>${fm0(F.low.bal)}</b></div><div><span>In ${F.days} Tagen</span><b>${fm0(F.end)}</b></div></div>
+  <div class="card">${outlookChart(F)}
+    <details class="how"><summary>Wie rechnet das?</summary><p class="note">Geschätzt aus deinen Fixkosten, Abos, Raten und erwarteten Einnahmen. Dazu ca. ${fm0(F.perDay)} pro Tag für Alltagsausgaben (Schnitt Vormonat).</p></details></div>
+  ${noInc ? '<p class="note warn">Tipp: Trag dein Gehalt unter <a href="#mehr/incomes">Regelmäßige Einnahmen</a> ein. Dann wird der Ausblick genauer.</p>' : ''}
+  <div class="sumrow two"><div><span>Wird abgebucht (${F.days} Tage)</span><b>${fm0(F.sumOut)}</b></div><div><span>Kommt rein (${F.days} Tage)</span><b>${fm0(F.sumIn)}</b></div></div>
+  ${rows || '<div class="list"><div class="empty">In den nächsten 30 Tagen ist nichts geplant. Lege Fixkosten & Abos unter Mehr an.</div></div>'}
+  <h2>Abos & Fixkosten</h2>
+  <a class="tile wide" href="#mehr/recurring"><span class="ti" aria-hidden="true">${ico('📋')}</span><span class="main"><b>Fixkosten & Abos verwalten</b><small>${fm0(F.monthlyFixed)} pro Monat · Abos ${fm0(F.yearlyAbos)} pro Jahr · Kündigen mit einem Tipp</small></span><span aria-hidden="true">›</span></a>`;
+}
+
+// ---------- KÜNDIGEN ----------
+// Kein Server: CentPilot schreibt den Text, dein Mail-Programm verschickt ihn von deiner Adresse.
+const KUEND_HINTS = [
+  [/netflix/i, 'Netflix nimmt Kündigungen laut eigener Hilfe nur im Konto an („Mitgliedschaft verwalten“). Am sichersten dort kündigen.', 'https://help.netflix.com/de/node/407'],
+  [/amazon|prime/i, 'Amazon: auf amazon.de ganz unten „Verträge kündigen“ wählen.', 'https://www.amazon.de'],
+  [/disney/i, 'Disney+: auf der Startseite ganz unten „Abo hier kündigen“.', 'https://www.disneyplus.com'],
+  [/spotify/i, 'Spotify: im Konto unter „Abo verwalten“ kündigen.', 'https://www.spotify.com'],
+];
+function kuendText(r, me, acc) {
+  return `Sehr geehrte Damen und Herren,
+
+hiermit kündige ich meinen Vertrag „${r.name}“ fristgerecht zum nächstmöglichen Zeitpunkt.
+${acc ? `\nKundennummer / Login: ${acc}\n` : ''}
+Bitte bestätigen Sie mir den Eingang der Kündigung und das genaue Vertragsende per E-Mail.
+Einer weiteren Nutzung meiner Daten für Werbezwecke widerspreche ich.
+
+Mit freundlichen Grüßen
+${me || '[Dein Name]'}`;
+}
+function kuendSheet(idx) {
+  const r = S.recurring[idx]; if (!r) return;
+  const hint = KUEND_HINTS.find(h => h[0].test(r.name));
+  const me = S.settings.myName || '';
+  openSheet(`<h2>✉️ ${esc(r.name)} kündigen</h2>
+    ${hint ? `<p class="note warn">${esc(hint[1])}${hint[2] ? ` <a href="${hint[2]}" target="_blank" rel="noopener noreferrer">Seite öffnen ›</a>` : ''}</p>` : '<p class="note">Seit Juli 2022 muss jeder Anbieter mit Online-Vertrag einen Knopf „Verträge hier kündigen“ haben (§ 312k BGB). Eine Kündigung per E-Mail ist meist auch gültig.</p>'}
+    <form id="kForm" autocomplete="off">
+      <label class="f"><span>Dein Name</span><input name="me" value="${esc(me)}" autocomplete="name"><small>Wird gemerkt, nur auf deinem Gerät.</small></label>
+      <label class="f"><span>Kundennummer oder Login-E-Mail</span><input name="acc" value="${esc(r.account || '')}"></label>
+      <label class="f"><span>E-Mail-Adresse des Anbieters</span><input name="to" type="email" value="${esc(r.contact || '')}" placeholder="z. B. kuendigung@anbieter.de"><small>Steht meist im Impressum oder in der Vertrags-E-Mail.</small></label>
+      <label class="f"><span>Text (kannst du ändern)</span><textarea name="txt" rows="11">${esc(kuendText(r, me, r.account || ''))}</textarea></label>
+      <div class="acts" style="flex-direction:column">
+        <button type="button" class="btn" data-k="mail">E-Mail-Programm öffnen</button>
+        <button type="button" class="btn sec" data-k="copy">Text kopieren</button>
+      </div>
+      <p class="note">CentPilot verschickt nichts selbst. Du schickst die E-Mail aus deinem Postfach und behältst sie als Nachweis. Kein Rechtsrat.</p>
+      <div class="acts"><button type="button" class="btn sec" data-k="sent">Habe ich verschickt ✓</button></div>
+    </form>`, root => {
+    const f = root.querySelector('#kForm');
+    const keep = () => { const d = Object.fromEntries(new FormData(f)); S.settings.myName = d.me.trim(); r.account = d.acc.trim(); r.contact = d.to.trim(); r.mt = Date.now(); return d; };
+    let edited = false; f.txt.oninput = () => { edited = true; };
+    const regen = () => { if (!edited) f.txt.value = kuendText(r, f.me.value.trim(), f.acc.value.trim()); };
+    f.me.oninput = regen; f.acc.oninput = regen;
+    root.querySelector('[data-k=mail]').onclick = () => {
+      const d = keep(); save();
+      if (!d.to) { toast('Bitte die E-Mail-Adresse des Anbieters eintragen.'); f.to.focus(); return; }
+      location.href = `mailto:${encodeURIComponent(d.to)}?subject=${encodeURIComponent(`Kündigung ${r.name}${d.acc ? ' – ' + d.acc : ''}`)}&body=${encodeURIComponent(d.txt)}`;
+    };
+    root.querySelector('[data-k=copy]').onclick = async () => {
+      const d = keep(); save();
+      try { await navigator.clipboard.writeText(d.txt); toast('Text kopiert ✓'); } catch (e) { f.txt.select(); toast('Text markiert: jetzt kopieren'); }
+    };
+    root.querySelector('[data-k=sent]').onclick = () => { keep(); r.cancelAsked = C.now; closeSheet(); refresh(); toast('Gemerkt. In 7 Tagen frage ich nach der Bestätigung.'); };
+  });
+}
+
+// ---------- HILFE (Häufige Fragen, offline; Teil von „Pilot“) ----------
+const HELP = [
+  ['Wo finde ich etwas?', 'Oben auf Heute ins Suchfeld tippen (oder 🔍 oben rechts auf jeder Seite). Die Suche findet Buchungen, Abos, Einnahmen, Notizen, Hilfe und Einstellungen. Sie läuft nur auf deinem Gerät.', '#heute'],
+  ['Was bedeutet die Zahl auf Heute?', 'So viel kannst du pro Tag bis Monatsende ausgeben. Fixkosten, Abos und Raten sind schon abgezogen.', '#heute'],
+  ['Was bedeutet die Ampel?', 'Grün: im Plan. Gelb: wird eng oder du gibst schneller aus, als der Monat vergeht. Rot (Pause): der Monat ist gerade im Minus.', '#heute'],
+  ['Wie trage ich eine Ausgabe ein?', 'Große +-Taste unten. Betrag und Name reichen. Oder ins Schnellfeld tippen/sprechen: „12 Döner“.', ''],
+  ['Wie kündige ich ein Abo?', 'Mehr → Fixkosten & Abos → Abo antippen → „Kündigen …“. CentPilot schreibt den Text, dein Mail-Programm verschickt ihn.', '#mehr/recurring'],
+  ['Was wird demnächst abgebucht?', 'Tab „Ausblick“: alle Abbuchungen und Einnahmen der nächsten 30 Tage und der tiefste Kontostand.', '#ausblick'],
+  ['Wie importiere ich Umsätze?', 'Mehr → Kontoauszug importieren. CSV aus dem Online-Banking wählen. Doppelte werden übersprungen.', '#import'],
+  ['Warum zählt eine Buchung nicht?', 'Buchungen vor deinem Stichtag zählen nicht. Umbuchungen zwischen eigenen Konten zählen auch nicht.', '#mehr/einstellungen'],
+  ['Was ist der Ruhig-Modus?', 'Heute zeigt dann nur einen Satz statt Zahlen und Listen. An/aus oben rechts auf Heute oder unter Einstellungen.', '#mehr/einstellungen'],
+  ['Wie lege ich mein Gehalt an?', 'Mehr → Regelmäßige Einnahmen → + Neu. Es zählt fürs Budget erst, wenn das Geld da ist.', '#mehr/incomes'],
+  ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen.', '#heute'],
+  ['Mein Kontostand stimmt nicht', 'Mehr → Einstellungen → „Kontostand stimmt nicht?“. Echten Kontostand eintragen, CentPilot bucht die Differenz.', '#mehr/einstellungen'],
+  ['Sind meine Daten sicher?', 'Deine Daten liegen auf deinem Gerät. Nur wenn du Gerätesync einrichtest, zusätzlich in deinem eigenen, geschützten Speicher. Nichts wird verkauft.', ''],
+  ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat.', '#mehr/daten'],
+  ['Wie komme ich zurück?', 'Zurück-Taste oben links. Als App: vom linken Rand nach rechts wischen.', ''],
+  ['Was bedeuten die Abzeichen?', 'Kleine Erfolge, z. B. Tage ohne Impulskauf. Gefühl bei Käufen kannst du unter „Mehr Angaben“ eintragen.', '#mehr/erfolge'],
+];
+
+// ---------- SUCHE (eine Suche für alles) ----------
+// Oben auf „Heute“ und als 🔍 oben rechts auf jeder Seite. Findet Buchungen, Fixkosten/Abos, Einnahmen, Schulden, Ziele,
+// Limits, Regeln, Notizen, Hilfe und Seiten der App. Läuft nur auf diesem Gerät (offline), schickt nichts weg.
+const PAGES = [
+  ['Einstellungen', '#mehr/einstellungen', '⚙️', 'startkontostand stichtag puffer ruhig runden kontostand korrektur einstellung titelbild hintergrundbild bild'],
+  ['Schriftgröße', '#mehr/einstellungen/schrift', '🔠', 'schrift schriftgröße text größer lesen lupe'],
+  ['Farbschema & Kontrast', '#mehr/einstellungen/anzeige', '👀', 'farbschema dunkel hell dunkelmodus nachtmodus kontrast farben anzeige'],
+  ['Bewegung & Rot vermeiden', '#mehr/einstellungen/fokus', '🧠', 'bewegung animation reduzieren rot vermeiden ampel orange startseite start öffnen'],
+  ['Löschen & Rückgängig', '#mehr/einstellungen/hinweise', '🔔', 'löschen nachfrage bestätigung rückgängig undo sekunden hinweis'],
+  ['Firmenlogos', '#mehr/einstellungen/logos', '🔒', 'logos firmenlogo symbol duckduckgo'],
+  ['Kochen & Einkaufsliste', '#mehr/kochen', '🍳', 'kochen rezept essen einkauf einkaufsliste einkaufen zutaten liste supermarkt abendessen'],
+  ['Fokus-Timer, nächste Aufgabe, Aufgabe zerlegen', '#mehr/fokus', '🎯', 'fokus timer pomodoro konzentration jetzt nächste aufgabe zerlegen schritte arbeiten block pause'],
+  ['Gewohnheiten & Check-in', '#mehr/gewohnheiten', '🌱', 'gewohnheit gewohnheiten habit routine check-in checkin stimmung energie wohlbefinden tagebuch trinken bewegung'],
+  ['Kontostand korrigieren', '#mehr/einstellungen', '⚙️', 'kontostand stimmt nicht korrektur'],
+  ['Backup & Daten', '#mehr/daten', '💾', 'backup sichern export datenschutz neu einrichten löschen daten'],
+  ['Sync & Bankabruf', '#mehr/bank', '🔄', 'sync bank abruf passwort iphone pc gerät verbinden'],
+  ['Kontoauszug importieren', '#import', '⬇️', 'import csv kontoauszug datei'],
+  ['Kategorien & Limits', '#mehr/categories', '🪣', 'kategorie limit budget topf'],
+  ['Regeln', '#mehr/rules', '🏷️', 'regel suchwort einsortieren'],
+  ['Fixkosten & Abos', '#mehr/recurring', '📋', 'fixkosten abo kündigen vertrag'],
+  ['Einnahmen', '#mehr/incomes', '💶', 'einnahme gehalt geld eingang'],
+  ['Sparziele', '#mehr/goals', '🎯', 'sparziel sparen ziel'],
+  ['Schulden', '#mehr/debts', '🏦', 'schulden kredit rate'],
+  ['Stimmung & Erfolge', '#mehr/erfolge', '🏅', 'erfolge abzeichen stimmung serie'],
+  ['Ausblick 30 Tage', '#ausblick', '🔭', 'ausblick vorschau abbuchung tiefster stand kalender'],
+  ['Umsätze', '#umsaetze', '🧾', 'umsätze buchungen ausgaben monat'],
+  ['Pilot – Fragen, Hilfe, Notizen', '#mehr/pilot', '🧭', 'pilot hilfe fragen antworten wissen notiz notizen frag assistent ki'],
+];
+function gPages(q) {
+  const terms = wTerms(q);
+  return PAGES.filter(([t, , , k]) => { const hay = (t + ' ' + k).toLowerCase(); return terms.some(x => x.length >= 3 && wHit(hay, x)); }).slice(0, 4);
+}
+function gTx(q) {
+  const tq = wTerms(q).join(' ');
+  if (!tq) return [];
+  return C.tx.filter(t => fuzzyHit([t.payee, t.purpose, t.cat, t.note, String(t.amount).replace('.', ','), Math.abs(t.amount).toFixed(2).replace('.', ',')].join(' ').toLowerCase(), tq))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+function gResults(q) {
+  q = (q || '').trim();
+  if (!q) return `<p class="small mut" style="margin:4px 0 8px">Ein Wort oder eine Frage reicht. Zum Beispiel:</p>
+    <div class="gchips">${['Welche Abos habe ich?', 'Miete', 'Backup', 'Limit'].map(x => `<button type="button" class="chip gq" data-gq="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+  const info = wSearch(q), tx = gTx(q), pages = gPages(q);
+  let P = null; try { P = pilotAsk(q); } catch (e) { console.error(e); }
+  const pRow = `<div class="list"><a class="li pask" href="#mehr/pilot" data-pq="${esc(q)}"><span class="pi" aria-hidden="true">🧭</span><span class="main"><span class="t">Pilot fragen: „${esc(q)}“</span>${P && P.intent !== 'wissen' ? `<span class="s">${esc(P.title)}</span>` : ''}</span><span aria-hidden="true">›</span></a></div>`;
+  if (!info.length && !tx.length && !pages.length) return pRow + '<div class="empty">Nichts gefunden. Probier ein anderes Wort.</div>';
+  const txRow = t => `<button class="li" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${dDE(t.date)} · ${esc(t.cat)}</span></span><span class="amt ${t.amount > 0 ? 'pos' : ''}">${fm(t.amount)}</span></button>`;
+  let h = pRow;
+  if (info[0]) h += `<h2>Beste Antwort</h2><div class="list">${wRow(info[0], true)}</div>`;
+  if (tx.length) h += `<h2>Buchungen <span class="chip">${tx.length}</span></h2><div class="list">${tx.slice(0, 4).map(txRow).join('')}</div>
+    <button type="button" class="btn sec full" data-gtx style="margin-top:8px">${tx.length > 4 ? `Alle ${tx.length} Buchungen in Umsätze zeigen` : 'In Umsätze zeigen'}</button>`;
+  if (pages.length) h += `<h2>Gehe zu</h2><div class="list">${pages.map(([t, href, icon]) => `<a class="li" href="${href}"><span class="main"><span class="t">${icon} ${esc(t)}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div>`;
+  if (info.length > 1) h += `<h2>Weitere Treffer</h2><div class="list">${info.slice(1, 6).map(x => wRow(x)).join('')}</div>`;
+  return h;
+}
+function searchSheet() {
+  openSheet(`<form id="gForm" role="search" autocomplete="off"><input id="gQ" class="search" type="search" enterkeyhint="search" placeholder="Was suchst du?" aria-label="Suchen" value="${esc(ui.gq || '')}"></form>
+    <div id="gList">${gResults(ui.gq)}</div>
+    <p class="note">🔒 Sucht nur auf diesem Gerät, auch offline. Nichts wird verschickt.</p>
+    <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`, root => {
+    const q = root.querySelector('#gQ'), list = root.querySelector('#gList');
+    const upd = () => { ui.gq = q.value; list.innerHTML = gResults(q.value); };
+    q.oninput = upd;
+    root.querySelector('#gForm').onsubmit = e => { e.preventDefault(); q.blur(); };
+    root.onclick = e => {
+      const c = e.target.closest('[data-gq]'); if (c) { q.value = c.dataset.gq; upd(); return; }
+      const pq = e.target.closest('[data-pq]'); if (pq) { ui.pq = pq.dataset.pq; pilotRemember(ui.pq); return; } // Link öffnet Pilot mit der Frage
+      if (e.target.closest('[data-gtx]')) { ui.q = wTerms(q.value).join(' '); ui.filter = 'alle'; ui.cat = ''; closeSheet(); nav('#umsaetze'); return; }
+      const el = e.target.closest('[data-act]'); if (!el) return;
+      if (el.dataset.act === 'txEdit') txSheet(S.tx.find(t => t.id === el.dataset.arg));
+      if (el.dataset.act === 'wEdit') wSheet(el.dataset.arg);
+    };
+    q.focus(); try { q.select(); } catch (e) { }
+  });
+}
+
+// ---------- WISSEN (lokaler Wissensspeicher, offline, ohne KI; Teil von „Pilot“) ----------
+// Eigene Notizen liegen NUR auf diesem Gerät: eigener Speicher-Schlüssel, kein Sync, kein Server, kein Sprachmodell.
+// Die Suche liest zusätzlich Fixkosten, Einnahmen, Schulden, Ziele, Kategorien, Regeln und die Hilfe.
+// Bankumsätze werden bewusst NICHT durchsucht und nirgends hin geschickt (dafür gibt es die Suche unter „Umsätze“).
+const WKEY = KEY + '.wissen';
+let W;
+function wLoad() { try { W = JSON.parse(localStorage.getItem(WKEY) || 'null'); } catch (e) { W = null; } if (!W || !Array.isArray(W.notes)) W = { v: 1, notes: [] }; }
+function wSave() { try { localStorage.setItem(WKEY, JSON.stringify(W)); } catch (e) { toast('Speichern nicht möglich. Bitte Wissen exportieren.'); } }
+wLoad();
+const W_STOP = new Set('wann wie was wer wo wofür warum welche welcher welches ist sind war wird werden hab habe hat haben ich mein meine meinen meinem meiner mir mich du dein deine der die das den dem des ein eine einen einem einer und oder für fuer von vom zu zum zur im in am an auf mit bei noch schon nicht kein keine es er sie wir ihr man so da denn doch mal bitte gibt kommt kommen muss soll kann viel wieviel kostet zahle zahlen'.split(' '));
+const W_EVERY = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+function wTerms(q) {
+  const all = q.toLowerCase().replace(/[?!.;:„“"'()]/g, ' ').split(/\s+/).filter(Boolean);
+  const t = all.filter(x => !W_STOP.has(x));
+  return t.length ? t : all;
+}
+function wHit(hay, term) {
+  if (fuzzyHit(hay, term)) return true;
+  const stem = term.length >= 5 ? term.replace(/(en|n|s|e)$/, '') : term; // Abos → abo, Kündigungen → kündigung
+  return stem !== term && hay.includes(stem);
+}
+function wNext(name, sign) { const f = C.forecast.list.find(x => x.name === name && Math.sign(x.amount) === sign); return f ? dDE(f.date) : ''; }
+function wItems() {
+  const out = [];
+  const add = (src, icon, title, text, href, extra, act) => out.push({ src, icon, title, text, href, hay: [title, text, extra || '', src].join(' ').toLowerCase(), act });
+  W.notes.slice().sort((a, b) => (b.mt || 0) - (a.mt || 0)).forEach(n => add('Notiz', '📝', n.title, n.text, '', n.tags, n.id));
+  const F = C.forecast;
+  add('Fixkosten', '📋', 'Fixkosten und Abos gesamt', `${fm(F.monthlyFixed)} pro Monat. Abos: ${fm(F.yearlyAbos)} pro Jahr.`, '#mehr/recurring', 'summe gesamt monat jahr fixkosten abos kosten');
+  S.recurring.forEach(r => {
+    const next = wNext(r.name, -1), gone = r.cancelled && r.cancelled < C.now;
+    add(r.type === 'Abo' ? 'Abo' : 'Fixkosten', '📋', r.name, `${fm(r.amount)} ${W_EVERY[r.interval] || ''}${gone ? ', gekündigt zum ' + dDE(r.cancelled) : next ? ', nächste Abbuchung am ' + next : ''}. Kategorie: ${r.cat}.${r.cancelled && !gone ? ' Gekündigt zum ' + dDE(r.cancelled) + '.' : ''}`, '#mehr/recurring', `${r.type} ${r.cat} abbuchung fixkosten`);
+  });
+  (S.incomes || []).forEach(r => { const next = wNext(r.name, 1); add('Einnahme', '💶', r.name, `ca. ${fm(r.amount)} ${W_EVERY[r.interval] || ''}${next ? ', nächster Eingang am ' + next : ''}. Art: ${incLabel(r.cat)}.`, '#mehr/incomes', 'einnahme geld eingang ' + r.cat); });
+  S.debts.forEach(d => { const x = C.debts.find(y => y.id === d.id) || d; add('Schulden', '🏦', d.name, `Rest ${fm(x.rest)}, Rate ${fm(d.rate)} pro Monat${d.creditor ? ', bei ' + d.creditor : ''}${x.months ? ', noch ca. ' + x.months + ' Monate' : ''}.`, '#mehr/debts', 'schulden rate kredit ' + (d.creditor || '')); });
+  (S.goals || []).forEach(g => { const x = goalInfo(g); add('Sparziel', '🎯', g.name, `${fm0(g.saved)} von ${fm0(g.target)} gespart${x.left <= 0 ? ', geschafft' : x.perMonth ? ', ca. ' + fm0(x.perMonth) + ' pro Monat nötig' : ''}${g.due ? ', bis ' + dDE(g.due) : ''}.`, '#mehr/goals', 'sparziel sparen ziel'); });
+  S.categories.filter(c => c.limit && c.active !== false).forEach(c => add('Limit', '🪣', c.name, `Limit ${fm0(c.limit)} pro Monat.`, '#mehr/categories', 'limit budget topf kategorie'));
+  S.rules.forEach(r => add('Regel', '🏷️', r.word, `Buchungen mit „${r.word}“ kommen in ${r.cat}${r.ref ? ' (Bezug: ' + r.ref + ')' : ''}.`, '#mehr/rules', 'regel kategorie einsortieren'));
+  HELP.forEach(h => add('Hilfe', '💬', h[0], h[1], h[2], 'hilfe'));
+  return out;
+}
+function wSearch(q) {
+  const terms = wTerms(q); if (!terms.length) return [];
+  return wItems().map((it, i) => {
+    const title = String(it.title).toLowerCase(); let n = 0, score = 0;
+    terms.forEach(t => { if (wHit(title, t)) { n++; score += 3; } else if (wHit(it.hay, t)) { n++; score += 1; } });
+    if (it.src === 'Notiz') score += 0.5; // eigenes Wissen leicht bevorzugen
+    if (it.src === 'Regel') score -= 0.5;
+    return { it, n, score, i };
+  }).filter(x => x.n).sort((a, b) => b.n - a.n || b.score - a.score || a.i - b.i).slice(0, 25).map(x => x.it);
+}
+function wRow(it, big) {
+  const inner = `<span class="main"><span class="t">${it.icon} ${esc(it.title)} <span class="chip">${it.src}</span></span><span class="s">${esc(String(it.text).slice(0, big ? 600 : 160))}${String(it.text).length > (big ? 600 : 160) ? ' …' : ''}</span></span><span aria-hidden="true">›</span>`;
+  if (it.act) return `<button class="li${big ? ' wbest' : ''}" data-act="wEdit" data-arg="${esc(it.act)}">${inner}</button>`;
+  return it.href ? `<a class="li${big ? ' wbest' : ''}" href="${it.href}">${inner}</a>` : `<div class="li${big ? ' wbest' : ''}">${inner.replace('<span aria-hidden="true">›</span>', '')}</div>`;
+}
+// ---------- PILOT (ein Ort für Fragen, Hilfe, Wissen und Notizen; rechnet nur auf dem Gerät) ----------
+// Die Absichten (Ausgaben, Leistbarkeit, Tagesbudget, Abbuchungen, Abos, Schulden, Ziele, Vergleich) stecken in core.js (MP.pilot).
+// Bankumsätze werden nur zum Rechnen gelesen, nie gespeichert oder verschickt. Gemerkt werden nur die letzten 3 Fragen (auf dem Gerät).
+const PKEY = KEY + '.pilot';
+const P_EX = ['Wie viel darf ich heute ausgeben?', 'Was sollte ich wissen?', 'Was wird diese Woche abgebucht?', 'Kann ich mir 80 € leisten?']; // 4 Beispiele (bewusst wenige); Abos stehen unter Fixkosten
+function pilotLast() { try { const x = JSON.parse(localStorage.getItem(PKEY) || '{}'); return Array.isArray(x.last) ? x.last.slice(0, 3) : []; } catch (e) { return []; } }
+function pilotRemember(q) {
+  q = String(q || '').trim().slice(0, 120); if (!q) return;
+  try { localStorage.setItem(PKEY, JSON.stringify({ last: [q, ...pilotLast().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 3) })); } catch (e) { }
+}
+const pilotDb = () => (typeof window !== 'undefined' && window.CP_WISSEN && Array.isArray(window.CP_WISSEN.artikel)) ? window.CP_WISSEN : null; // fehlt die Datei, geht Pilot trotzdem
+function pilotExtra() {
+  return wItems().filter(it => it.src !== 'Notiz').map(it => ({ src: it.src, icon: it.icon, title: it.title, text: it.text, hay: it.hay, link: it.href ? { href: it.href } : {} }));
+}
+function pilotAsk(q) { return MP.pilot.ask(q, { state: S, c: C, notes: W.notes, extra: pilotExtra(), db: pilotDb(), seen: hwSeen() }); }
+const pRowHtml = (icon, label, sub, l) => {
+  const inner = `<span class="pi" aria-hidden="true">${esc(icon || '›')}</span><span class="main"><span class="t">${esc(label)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span><span aria-hidden="true">›</span>`;
+  if (l && l.href) return `<a class="li plink" href="${esc(l.href)}">${inner}</a>`;
+  if (l && l.act) return `<button type="button" class="li plink" data-act="${esc(l.act)}" data-arg="${esc(l.arg || '')}">${inner}</button>`;
+  return `<div class="li plink">${inner.replace('<span aria-hidden="true">›</span>', '')}</div>`;
+};
+function pilotOut() {
+  const q = (ui.pq || '').trim();
+  if (!q) {
+    const last = pilotLast(), notes = W.notes.slice().sort((a, b) => (b.mt || 0) - (a.mt || 0));
+    const arts = ((pilotDb() || {}).artikel || []).filter(a => a && a.id && a.titel);
+    const hs = hinweise();
+    return `${hs.length ? `<h2>Hinweise für dich</h2><div class="list" id="pHinweise">${hs.slice(0, 4).map(h => pRowHtml(h.art === 'Prognose' ? '📈' : '🔎', h.t, `${h.s} · ${h.art}`, { act: 'hwOk', arg: h.id + '|' + h.href })).join('')}</div>` : ''}${last.length ? `<h2>Zuletzt gefragt</h2><div class="pchips">${last.map(x => `<button type="button" class="pchip sec" data-act="pAsk" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+    <h2>Deine Notizen</h2><div class="list" id="wissenList">${notes.length ? notes.map(n => wRow({ src: 'Notiz', icon: '📝', title: n.title, text: n.text, act: n.id })).join('') : '<div class="empty">Noch keine Notizen. Leg z. B. „Vermieter-Kontakt“ oder „Kündigungsfristen“ an.</div>'}</div>
+    <div class="acts"><button class="btn" data-act="wNew">+ Notiz</button><label class="btn sec" style="text-align:center">Textdatei laden<input type="file" id="wFile" accept=".txt,.md,text/plain,text/markdown" hidden></label></div>
+    <details class="card pfaq"><summary><b>Häufige Fragen</b></summary><div class="list" style="margin-top:10px">${HELP.map(h => `<details class="faq"><summary>${esc(h[0])}</summary><p>${esc(h[1])}${h[2] ? ` <a href="${h[2]}">Hinführen ›</a>` : ''}</p></details>`).join('')}</div>
+      ${arts.length ? `<div class="list">${arts.map(a => pRowHtml('📘', a.titel, a.thema, { act: 'pArt', arg: a.id })).join('')}</div>` : ''}</details>`;
+  }
+  let P = null;
+  try { P = pilotAsk(q); } catch (e) { console.error(e); }
+  if (!P) return '<div class="empty">Das habe ich nicht verstanden. Probier es mit anderen Worten.</div>';
+  return `<section class="pcard t-${esc(P.tone)}" aria-live="polite"><small class="plbl">Beste Antwort</small>
+    ${P.big ? `<div class="pbig">${esc(P.big)}</div>${P.bigLabel ? `<div class="pbl">${esc(P.bigLabel)}</div>` : ''}` : ''}
+    <p class="ptitle">${esc(P.title)}</p>${P.text ? `<p class="ptext">${esc(P.text)}</p>` : ''}</section>
+    ${P.links.length ? `<h2>Verknüpft</h2><div class="list" id="pLinks">${P.links.map(l => pRowHtml(l.icon, l.label, '', l)).join('')}</div>` : ''}
+    ${P.more.length ? `<details class="card pmore"><summary><b>Weitere Treffer</b> <span class="small mut">${P.more.length}</span></summary><div class="list" style="margin-top:10px">${P.more.map(h => pRowHtml(h.icon, h.title, h.text, h.link)).join('')}</div></details>` : ''}`;
+}
+function viewPilot() {
+  return `<h1>Pilot</h1>
+  <form id="pilotForm" role="search" autocomplete="off"><input id="pilotQ" class="search pilot-q" type="search" enterkeyhint="search" placeholder="Frag mich etwas …" aria-label="Frag Pilot etwas" value="${esc(ui.pq || '')}"></form>
+  <div class="pchips"${(ui.pq || '').trim() ? ' hidden' : ''}>${P_EX.map(x => `<button type="button" class="pchip" data-act="pAsk" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  <div id="pilotOut">${pilotOut()}</div>
+  <p class="note pnote">🔒 Pilot rechnet nur auf deinem Gerät. Ohne Internet. Keine Rechts-, Steuer- oder Anlageberatung.</p>
+  <details class="card how"><summary><b>🔒 Wo liegen meine Notizen?</b></summary><ul class="small">
+    <li><b>Nur auf diesem Gerät.</b> Notizen werden nicht synchronisiert und an keinen Server und keine KI geschickt. Pilot funktioniert auch offline.</li>
+    <li>Für Antworten wie „Was hab ich bei Amazon ausgegeben?“ rechnet Pilot mit deinen Umsätzen, nur im Speicher des Geräts. Gemerkt werden nur deine letzten 3 Fragen.</li>
+    <li>Bitte keine Passwörter, PINs oder TANs speichern.</li>
+    <li>Notizen sind nicht im normalen Backup. Sichere sie hier: <button class="btn sec" data-act="wExport" style="padding:4px 10px;min-height:44px">Notizen exportieren</button> <label class="btn sec" style="padding:4px 10px;min-height:44px">Notizen laden<input type="file" id="wImport" accept=".json,application/json" hidden></label></li>
+  </ul></details>
+  <p class="note">${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'} · funktioniert ohne Internet</p>`;
+}
+// ---------- KI-Zentrale (Dev-Patch 97/98/99) ----------
+// Eigener Tab „KI“ in der Mitte. Claude über die Supabase-Funktion ki-chat (sync/ki-chat), Schlüssel nur auf dem Server.
+// Die KI schlägt nur vor (Aufgabe, Termin, Ziel, Ausgabe, Seite). Ausgeführt wird erst nach „Übernehmen“.
+// Verlauf nur im Speicher dieser Seite. Überblick (Geld + heutige Aufgaben/Termine) nur mit Haken, Standard aus.
+const kiChatUrl = () => SYNC_URL.replace('/mp-sync', '/ki-chat'); // als Funktion: SYNC_URL steht weiter unten
+const KI_CTX_KEY = KEY + '.kiCtx';
+const kc = { msgs: [], status: null, busy: false, ctx: (() => { try { return localStorage.getItem(KI_CTX_KEY) !== 'aus'; } catch (e) { return true; } })(), err: '', refs: {}, pending: '', hoert: false };
+const kiUsd = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' $';
+const loTarget = () => location.origin === 'null' ? '*' : location.origin; // file:// beim lokalen Test
+const KI_START = ['Was mache ich jetzt?', 'Was koche ich heute?', 'Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Freitag 15 Uhr Friseur eintragen', 'Verschieb meinen nächsten Termin um eine Stunde', '12 € Döner eintragen', 'Plane meinen Tag'];
+const KI_SEITE = { baukasten: '#baukasten', verbindungen: '#mehr/verbindungen', heute: '#heute', umsaetze: '#umsaetze', ausblick: '#ausblick', planen: '#planen', mehr: '#mehr', fixkosten: '#mehr/recurring', sparziele: '#mehr/goals', statistik: '#mehr/statistik', einstellungen: '#mehr/einstellungen' };
+const KI_SEITE_TXT = { baukasten: 'Baukasten', verbindungen: 'Verbindungen', heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick', planen: 'Planen', mehr: 'Mehr', fixkosten: 'Fixkosten & Abos', sparziele: 'Sparziele', statistik: 'Statistik', einstellungen: 'Einstellungen' };
+function kiActLabel(a) {
+  const wann = (d, t) => d ? `${dShort(d)}${t ? ' ' + t : ''}` : 'ohne Datum';
+  if (a.art === 'aufgabe') return ['☑️', `Aufgabe: ${a.titel}`, `${wann(a.datum, a.uhrzeit)}${a.wichtig ? ' · wichtig' : ''}`];
+  if (a.art === 'termin') return ['📅', `Termin: ${a.titel}`, `${wann(a.datum, a.beginn)}${a.ende ? '–' + a.ende : a.beginn ? '' : ' · ganztägig'}${kiZuGoogle(a) ? ' · Google Kalender' : ' · Planen'}`];
+  if (a.art === 'ziel') return ['🎯', `Ziel: ${a.titel}`, a.anzahl ? `${a.anzahl} Schritte` : 'ohne feste Anzahl'];
+  if (a.art === 'geld') return [a.einnahme ? '💶' : '🧾', `${a.einnahme ? 'Einnahme' : 'Ausgabe'}: ${fm(a.betrag)}`, a.wofuer];
+  if (a.art === 'seite') return ['➡️', `Öffnen: ${KI_SEITE_TXT[a.seite] || a.seite}`, ''];
+  if (a.art === 'anpassen') return ['🛠️', `App anpassen: ${KI_ANPASS_TXT[a.aenderung] || a.aenderung}`, a.ziel ? (a.aenderung === 'startseite' ? (START_TABS[a.ziel] || a.ziel) : (MK_NAME[a.ziel] || a.ziel)) : 'gilt für dieses Gerät'];
+  const z = a.ziel, wo = z ? (z.typ === 'g' ? 'Google Kalender' : z.typ === 'a' ? 'Aufgabe in Planen' : 'Termin in Planen') : '';
+  const alt = z ? `${z.title} · ${wann(z.date, z.start)}` : 'Eintrag nicht gefunden';
+  if (a.art === 'loeschen') return ['🗑️', `Löschen: ${z ? z.title : a.ref}`, z ? `${wann(z.date, z.start)} · ${wo}` : alt];
+  if (a.art === 'erledigen') return ['✅', `Abhaken: ${z ? z.title : a.ref}`, z ? wo : alt];
+  if (a.art === 'aendern') { const n = kiNeu(a); return ['✏️', `Ändern: ${z ? z.title : a.ref}`, z ? `${n.title !== z.title ? '„' + n.title + '“ · ' : ''}${wann(n.date, n.start)}${n.end ? '–' + n.end : ''} · vorher ${wann(z.date, z.start)} · ${wo}` : alt]; }
+  return ['•', 'Vorschlag', ''];
+}
+// Brücke zu Planen (Life OS im unsichtbaren Rahmen, gleicher Ursprung): anlegen und Überblick holen
+let kiBridgeN = 0;
+function kiBridge(msg) {
+  const fr = $('#kiBridge'); if (!fr || !fr.contentWindow) return Promise.reject(new Error('Planen ist gerade nicht geladen.'));
+  if (!fr.dataset.ready) return new Promise(r => fr.addEventListener('load', r, { once: true })).then(() => kiBridge(msg));
+  const id = 'k' + (++kiBridgeN);
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => { removeEventListener('message', on); rej(new Error('Planen antwortet nicht.')); }, 5000);
+    function on(e) { if (e.source !== fr.contentWindow || !e.data || e.data.id !== id) return; clearTimeout(t); removeEventListener('message', on); res(e.data); }
+    addEventListener('message', on);
+    fr.contentWindow.postMessage({ ...msg, id }, loTarget());
+  });
+}
+async function kiChatCtx() {
+  kc.refs = {};
+  const essen = kochThema(((kc.msgs.filter(m => m.role === 'user').pop()) || {}).content);
+  if (!kc.ctx) return essen ? kochKontext().trim() : ''; // ohne Haken nur die Koch-Vorlieben, und nur bei Fragen ums Essen
+  const R = (typ, x) => { const k = typ + (Object.keys(kc.refs).filter(r => r[0] === typ).length + 1); kc.refs[k] = { typ, ...x }; return `[${k}] `; };
+  const zeit = x => `${x.date || x.due || 'ohne Datum'}${(x.start || x.time) ? ' ' + (x.start || x.time) : ''}${x.end ? '–' + x.end : ''}`;
+  let s = C ? `Geld (Monat bis heute): frei verfügbar ${fm0(C.rest)}, etwa ${fm0(C.daily)} pro Tag, noch ${C.daysLeft} Tage bis Monatsende.` : '';
+  s += kiGeldKontext() + kiNutzKontext() + (essen ? kochKontext() : '');
+  try {
+    const r = await kiBridge({ type: 'cp-get' }), i = r.info || {};
+    const t = (i.tasks || []).map(x => R('a', { id: x.id, title: x.title, date: x.due, start: x.time }) + `${x.title} (${zeit(x)})`).join('; ');
+    const e = (i.events || []).map(x => R('p', { id: x.id, title: x.title, date: x.date, start: x.start, end: x.end, repeat: x.repeat }) + `${x.title} (${zeit(x)}${x.repeat ? ', wiederholt' : ''})`).join('; ');
+    s += `\nOffene Aufgaben (Planen): ${t || 'keine'}.\nTermine in Planen (14 Tage): ${e || 'keine'}.${(i.goals || []).length ? '\nZiele: ' + i.goals.join('; ') + '.' : ''}`;
+  } catch (er) { /* Planen nicht erreichbar: nur Geld-Überblick */ }
+  try {
+    const g = (await gcalEvents()).filter(e => e.date >= MP.addDays(C.now, -1) && e.date <= MP.addDays(C.now, 30)).slice(0, 40);
+    if (gc.st && gc.st.connected) s += `\nGoogle Kalender (gestern bis 30 Tage): ${g.map(e => R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end }) + `${e.title} (${zeit(e)})`).join('; ') || 'keine Termine'}.`;
+  } catch (er) { /* Google nicht erreichbar */ }
+  return s;
+}
+// Ausgaben nur als Summen je Kategorie + größte Händler (keine einzelnen Buchungen, keine IBAN)
+function kiGeldKontext() {
+  try {
+    const st = MP.stats(S, C); const e = n => Math.round(n) + ' €';
+    const cats = (st.cats || []).slice(0, 10).map(c => `${c.cat} ${e(c.now)}${c.avg ? ' (Ø ' + e(c.avg) + ')' : ''}`).join('; ');
+    const top = (st.top || []).slice(0, 5).map(p => `${String(p.name || '').slice(0, 30)} ${e(p.sum)} (${p.n}×)`).join('; ');
+    const fix = C.forecast && C.forecast.monthlyFixed ? `\nFixkosten/Abos pro Monat: ${e(C.forecast.monthlyFixed)}.` : '';
+    return (cats ? `\nAusgaben diesen Monat nach Kategorie (Ø = letzte 3 Monate): ${cats}.` : '') + (top ? `\nGrößte Händler diesen Monat: ${top}.` : '') + fix;
+  } catch (er) { return ''; }
+}
+function kiNutzKontext() {
+  const nu = mkNutzung(); const top = Object.entries(nu.o.seiten).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, v]) => `${k} ${v.n}×`).join(', ');
+  const cfg = mkCfg(); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
+  return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
+}
+const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', erfolge: 'Erfolge', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', feedback: 'Feedback' };
+const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'erfolge', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten', 'kochen', 'fokus', 'gewohnheiten', 'feedback'];
+const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
+function kiAnpassen(a) {
+  const z = a.ziel;
+  if (a.aenderung.startsWith('kachel_')) {
+    const c = mkCfg();
+    if (a.aenderung === 'kachel_ausblenden') c.hidden = [...new Set(c.hidden.concat(z))];
+    if (a.aenderung === 'kachel_einblenden') c.hidden = c.hidden.filter(x => x !== z);
+    if (a.aenderung === 'kachel_nach_vorne') { const cur = c.order.length ? c.order : KACHEL_IDS; c.order = [z, ...cur.filter(x => x !== z)]; c.hidden = c.hidden.filter(x => x !== z); }
+    return mkSave(c);
+  }
+  if (a.aenderung === 'startseite') { S.settings.startTab = START_TABS[z] ? z : 'heute'; return save(); }
+  if (a.aenderung === 'ruhig_an' || a.aenderung === 'ruhig_aus') { S.settings.calm = a.aenderung === 'ruhig_an'; S.settings.viewChosen = true; return save(); }
+  const g = { dunkel: { theme: 'dunkel' }, hell: { theme: 'hell' }, schrift_gross: { fs: 'gross' }, schrift_normal: { fs: 'normal' }, wenig_bewegung: { bewegung: true } }[a.aenderung];
+  if (!g) throw new Error('Diese Änderung kenne ich nicht.');
+  GER = { ...GER, ...g }; gerSave(); gerApply();
+}
+// Neuer Stand eines Eintrags nach einer Änderung durch die KI (nur gesetzte Felder ändern sich)
+function kiNeu(a) {
+  const z = a.ziel || {}, neuStart = a.beginn || z.start || null;
+  let end = a.ende || (a.beginn ? null : z.end) || null;
+  if (a.beginn && z.start && z.end && !a.ende) { const m = t => +t.slice(0, 2) * 60 + +t.slice(3); const d = m(z.end) - m(z.start), n = Math.min(m(a.beginn) + Math.max(d, 0), 23 * 60 + 59); end = String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); }
+  return { title: a.titel || z.title, date: a.datum || z.date, start: neuStart, end };
+}
+async function kiChatPost(body) {
+  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Die KI braucht dein Sync-Passwort (Mehr → Sync & Bankabruf).');
+  let r; try { r = await fetch(kiChatUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+  catch (e) { throw new Error('Keine Verbindung zum KI-Server.'); }
+  if (r.status === 404) throw new Error('Die KI-Funktion ist noch nicht bereitgestellt.');
+  let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
+  if (!r.ok || !d.ok) { const er = new Error(d.error || 'KI-Fehler (' + r.status + ')'); er.d = d; throw er; }
+  return d;
+}
+// ---------- KI wie Claude/ChatGPT (Dev-Patch 99g, 12.12.2026) ----------
+// Live-Antworten (Stream) mit Stopp, Formatierung, Kopieren/Vorlesen/Neu/Bearbeiten, Verlauf bleibt auf dem Gerät (<KEY>.kichat),
+// Aktivierungswort „Hey CentPilot“ (nur solange die App offen ist), Antworten vorlesen, Sprach-Bestätigung „Ja“ (nie für Löschen/Geld).
+var KC_KEY = KEY + '.kichat', KW_KEY = KEY + '.kiwort', KC_MAX = 60;
+function kiMerken() { try { localStorage.setItem(KC_KEY, JSON.stringify({ v: 1, msgs: kc.msgs.slice(-KC_MAX) })); } catch (e) { } }
+(function kiVerlaufLaden() { try { const d = JSON.parse(localStorage.getItem(KC_KEY) || 'null'); if (d && Array.isArray(d.msgs)) kc.msgs = d.msgs.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-KC_MAX); } catch (e) { } })();
+async function kiChatStream(body, onDelta, signal) {
+  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Die KI braucht dein Sync-Passwort (Mehr → Sync & Bankabruf).');
+  let r; try { r = await fetch(kiChatUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify({ ...body, stream: true }), signal }); }
+  catch (e) { if (e && e.name === 'AbortError') throw e; throw new Error('Keine Verbindung zum KI-Server.'); }
+  if (r.status === 404) throw new Error('Die KI-Funktion ist noch nicht bereitgestellt.');
+  if (!/ndjson/.test(r.headers.get('content-type') || '') || !r.body) { // Fehler oder älterer Server: normale Antwort
+    let d = {}; try { d = await r.json(); } catch (e) { }
+    if (!r.ok || !d.ok) { const er = new Error(d.error || 'KI-Fehler (' + r.status + ')'); er.d = d; throw er; }
+    if (d.reply) onDelta(d.reply); return d;
+  }
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', ende = null;
+  for (; ;) {
+    const { value, done } = await rd.read(); if (done) break;
+    buf += dec.decode(value, { stream: true }); let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const z = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!z) continue;
+      let o; try { o = JSON.parse(z); } catch (e) { continue; }
+      if (o.t === 'd' && typeof o.x === 'string') onDelta(o.x);
+      else if (o.t === 'end') ende = o;
+      else if (o.t === 'err') { const er = new Error(o.error || 'KI-Fehler'); er.d = o; throw er; }
+    }
+  }
+  if (!ende) throw new Error('Die Antwort kam nicht vollständig an. Bitte noch einmal.');
+  return ende;
+}
+function kiLiveZeigen() { // nur die Live-Blase neu zeichnen (flüssig, ohne die Seite neu zu bauen)
+  if (kc.liveRaf) return; kc.liveRaf = requestAnimationFrame(() => { kc.liveRaf = 0; const el = $('#kcLive'); if (el) { el.innerHTML = bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>'; const l = $('#kcList'); if (l && l.lastElementChild) l.lastElementChild.scrollIntoView({ block: 'end' }); } });
+}
+function kiStop() { if (kc.ctl) { kc.gestoppt = true; try { kc.ctl.abort(); } catch (e) { } } }
+const kiPlain = t => String(t || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_#>`|]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim();
+// --- Vorlesen (Sprachausgabe des Geräts, kostenlos, bleibt auf dem Gerät) ---
+const kiVorlesenGeht = () => 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+function kiSprich(text, fertig) {
+  if (!kiVorlesenGeht()) { if (fertig) fertig(); return; }
+  try { speechSynthesis.cancel(); } catch (e) { }
+  const u = new SpeechSynthesisUtterance(kiPlain(text).slice(0, 900)); u.lang = 'de-DE'; u.rate = 1.05;
+  const v = (speechSynthesis.getVoices() || []).find(v => /^de/i.test(v.lang)); if (v) u.voice = v;
+  let einmal = false; const ende = () => { if (einmal) return; einmal = true; kc.spricht = -1; kiChatRender(); if (fertig) fertig(); };
+  u.onend = ende; u.onerror = ende; setTimeout(ende, 60000);
+  try { speechSynthesis.speak(u); } catch (e) { ende(); }
+}
+// --- Aktivierungswort „Hey CentPilot“ ---
+const KW_RE = /\b(?:hey|hei|hi|hallo|okay|ok)[\s,]*(?:c|s|z|ts)ent[\s-]*pilot\b[\s,.!?]*/i;
+var kw = { an: (() => { try { return localStorage.getItem(KW_KEY) === 'an'; } catch (e) { return false; } })(), rec: null, phase: 'aus', bis: 0, starts: [], vorlesen: (() => { try { return localStorage.getItem(KW_KEY + '.vorlesen') !== 'aus'; } catch (e) { return true; } })() };
+function kwSpeichern() { try { localStorage.setItem(KW_KEY, kw.an ? 'an' : 'aus'); localStorage.setItem(KW_KEY + '.vorlesen', kw.vorlesen ? 'an' : 'aus'); } catch (e) { } }
+function kwTon(hoch) { try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; kw.ac = kw.ac || new A(); const o = kw.ac.createOscillator(), g = kw.ac.createGain(); o.frequency.value = hoch ? 880 : 520; g.gain.value = 0.08; o.connect(g); g.connect(kw.ac.destination); o.start(); o.stop(kw.ac.currentTime + 0.12); } catch (e) { } }
+function kwPill() {
+  let p = $('#kwPill');
+  if (!kw.an) { if (p) p.remove(); return; }
+  if (!p) { p = document.createElement('button'); p.id = 'kwPill'; p.type = 'button'; p.className = 'kw-pill'; p.addEventListener('click', () => { if (kw.phase === 'aus' || kw.phase === 'pause') kwStart(true); else kwPause(); }); document.body.appendChild(p); }
+  const t = { warte: ['👂', 'Hey CentPilot'], hoert: ['🎙️', 'Ich höre …'], denkt: ['✨', 'Denkt nach …'], spricht: ['🔊', 'Antwortet …'], pause: ['⏸', 'Pausiert – tippen'], aus: ['👂', 'Tippen zum Starten'] }[kw.phase] || ['👂', ''];
+  p.className = 'kw-pill ' + kw.phase; p.innerHTML = `<span aria-hidden="true">${t[0]}</span><span class="kw-t">${t[1]}</span>`;
+  p.setAttribute('aria-label', kw.phase === 'warte' ? 'Aktivierungswort aktiv: Hey CentPilot. Tippen zum Pausieren.' : t[1]);
+}
+function kwSetze(ph) { kw.phase = ph; kwPill(); }
+function kwStart(nutzer) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!kw.an || !SR || document.visibilityState === 'hidden' || kc.hoert) return;
+  if (kw.rec) return;
+  const jetzt = Date.now(); kw.starts = kw.starts.filter(t => jetzt - t < 20000).concat(jetzt);
+  if (kw.starts.length > 8 && !nutzer) { kwSetze('aus'); return; } // Browser beendet ständig: nicht endlos neu starten
+  const rec = new SR(); rec.lang = 'de-DE'; rec.continuous = true; rec.interimResults = true; kw.rec = rec;
+  rec.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i]; if (!r.isFinal) continue; const t = (r[0].transcript || '').trim();
+      if (kw.phase === 'warte') { const m = t.match(KW_RE); if (!m) continue; const rest = t.slice(m.index + m[0].length).trim(); if (rest.length > 2) return kwBefehl(rest); kwTon(true); kw.bis = Date.now() + 8000; kwSetze('hoert'); continue; }
+      if (kw.phase === 'hoert') { const rest = t.replace(KW_RE, '').trim(); if (rest.length > 1) return kwBefehl(rest); }
+      if (kw.phase === 'bestaetigen') return kwBestaetigung(t);
+    }
+    if (kw.phase === 'hoert' && Date.now() > kw.bis) { kwTon(false); kwSetze('warte'); }
+  };
+  rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { kw.rec = null; kwSetze('aus'); toast('Mikrofon ist nicht erlaubt. Bitte im Browser freigeben, dann auf 👂 tippen.'); } };
+  rec.onend = () => { kw.rec = null; if (kw.an && ['warte', 'hoert', 'bestaetigen'].includes(kw.phase)) setTimeout(() => kwStart(false), 400); };
+  try { rec.start(); if (!['hoert', 'bestaetigen'].includes(kw.phase)) kwSetze('warte'); } catch (e) { kw.rec = null; kwSetze('aus'); }
+}
+function kwHalt() { const r = kw.rec; kw.rec = null; if (r) { r.onend = null; try { r.abort(); } catch (e) { try { r.stop(); } catch (e2) { } } } }
+function kwPause() { kwHalt(); kwSetze('pause'); }
+function kwBefehl(text) {
+  if (kc.busy) { kwSetze('warte'); return; }
+  kwHalt(); kwTon(true); kwSetze('denkt'); kc.stimme = true;
+  if (!/^#ki/.test(location.hash)) nav('#ki');
+  setTimeout(() => kiSend(text), /^#ki/.test(location.hash) ? 0 : 500);
+}
+const KW_SPRACH_OK = ['aufgabe', 'termin', 'ziel', 'seite', 'anpassen', 'erledigen', 'aendern']; // Löschen und Geld nur per Tippen
+function kiNachAntwort(m) { // nach einer Sprachfrage: vorlesen, dann ggf. „Ja“ abwarten, dann wieder auf das Aktivierungswort hören
+  const mi = kc.msgs.indexOf(m), offen = (m.actions || []).filter(a => !a.st && KW_SPRACH_OK.includes(a.art) && (a.art !== 'aendern' && a.art !== 'erledigen' || a.ziel));
+  const weiter = () => { if (offen.length && kw.an) { kw.ja = mi; kw.bis = Date.now() + 7000; kwSetze('bestaetigen'); kwTon(true); kwStart(true); setTimeout(() => { if (kw.phase === 'bestaetigen' && Date.now() >= kw.bis) { kwSetze('warte'); } }, 7200); } else if (kw.an) { kwSetze('warte'); kwStart(true); } };
+  const zusatz = offen.length ? ` ${offen.length === 1 ? 'Ein Vorschlag' : offen.length + ' Vorschläge'}. Sag „Ja“ zum Übernehmen.` : (m.actions || []).some(a => !a.st) ? ' Bitte in der App bestätigen.' : '';
+  if (kw.vorlesen) { kwSetze('spricht'); kc.spricht = mi; kiSprich(m.content + zusatz, weiter); } else weiter();
+}
+async function kwBestaetigung(t) {
+  const mi = kw.ja; kw.ja = null;
+  if (/\b(ja|jo|klar|okay|ok|übernehmen|mach( das)?|passt|gerne)\b/i.test(t)) {
+    const acts = ((kc.msgs[mi] || {}).actions || []);
+    let n = 0; for (let ai = 0; ai < acts.length; ai++) if (!acts[ai].st && KW_SPRACH_OK.includes(acts[ai].art)) { await kiDo(mi + '.' + ai, true); n++; }
+    kwTon(true); if (kw.vorlesen) kiSprich(n ? 'Erledigt.' : 'Nichts zu übernehmen.');
+  } else if (/\b(nein|nö|abbrechen|stopp|lass)\b/i.test(t)) { kwTon(false); if (kw.vorlesen) kiSprich('Okay, nicht übernommen.'); }
+  kwSetze('warte');
+}
+document.addEventListener('visibilitychange', () => { if (!kw.an) return; if (document.visibilityState === 'hidden') { kwHalt(); if (kw.phase !== 'pause') kwSetze('aus'); } else if (kw.phase === 'aus') kwStart(false); });
+setTimeout(() => { if (kw.an) { kwPill(); kwStart(false); } }, 1200); // Browser ohne Freigabe: Pille zeigt „Tippen zum Starten“
+function kiMsgHtml(m, mi) {
+  const acts = (m.actions || []).map((a, ai) => {
+    const [ic, t, sub] = kiActLabel(a);
+    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : ['loeschen', 'erledigen', 'aendern'].includes(a.art) && !a.ziel ? '<span class="kc-st">Nicht gefunden – frag noch einmal mit eingeschaltetem Überblick</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>' : a.st === 'offen' ? '<span class="kc-st">Zum Prüfen geöffnet</span>'
+      : `<div class="kc-btns"><button type="button" class="btn" data-act="kiDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : a.art === 'loeschen' ? 'Löschen' : a.art === 'erledigen' ? 'Abhaken' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="kiNo" data-arg="${mi}.${ai}">Nein</button></div>`;
+    return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${a.err ? `<small class="kc-err">${esc(a.err)}</small>` : ''}${st}</div></div>`;
+  }).join('');
+  const ai = m.role !== 'user', last = mi === kc.msgs.length - 1, lastUser = !ai && kc.msgs.slice(mi + 1).every(x => x.role !== 'user');
+  const tools = kc.busy ? '' : ai ? `<div class="kc-tools"><button type="button" data-act="kiCopy" data-arg="${mi}" aria-label="Antwort kopieren">📋 Kopieren</button>${kiVorlesenGeht() ? `<button type="button" data-act="kiSpeak" data-arg="${mi}" aria-label="${kc.spricht === mi ? 'Vorlesen stoppen' : 'Vorlesen'}">${kc.spricht === mi ? '⏹ Stopp' : '🔊 Vorlesen'}</button>` : ''}${last ? '<button type="button" data-act="kiRegen" aria-label="Antwort neu erzeugen">↻ Neu</button>' : ''}</div>`
+    : lastUser ? `<div class="kc-tools me"><button type="button" data-act="kiEdit" data-arg="${mi}" aria-label="Frage bearbeiten">✏️ Bearbeiten</button></div>` : '';
+  const zut = ai ? kiZutaten(m.content) : [];
+  const ekBtn = zut.length ? `<div class="kc-acts"><div class="kc-act"><span class="kc-ic" aria-hidden="true">🛒</span><div class="kc-am"><b>${zut.length} ${zut.length === 1 ? 'Zutat' : 'Zutaten'} auf die Einkaufsliste</b><small>${esc(zut.slice(0, 4).join(', '))}${zut.length > 4 ? ' …' : ''}</small>${m.ekOk ? '<span class="kc-st ok">✓ Auf der Liste</span>' : `<div class="kc-btns"><button type="button" class="btn" data-act="kiEinkauf" data-arg="${mi}">Auf die Liste</button></div>`}</div></div></div>` : '';
+  const sch = ai ? kiSchritte(m.content) : [];
+  const zerBtn = sch.length ? `<div class="kc-acts"><div class="kc-act"><span class="kc-ic" aria-hidden="true">🪜</span><div class="kc-am"><b>${sch.length} ${sch.length === 1 ? 'Schritt' : 'Schritte'} als Aufgaben anlegen</b><small>${esc(sch.slice(0, 3).join(', '))}${sch.length > 3 ? ' …' : ''}</small>${m.zerOk ? '<span class="kc-st ok">✓ In Planen</span>' : `<div class="kc-btns"><button type="button" class="btn" data-act="kiZer" data-arg="${mi}">Als Aufgaben anlegen</button></div>`}</div></div></div>` : '';
+  return `<div class="kc-msg ${ai ? 'ai md' : 'me'}">${ai ? `<div class="kc-txt bk-md">${bkMd(m.content)}</div>` : `<span class="kc-txt">${esc(m.content)}</span>`}</div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}${ekBtn}${zerBtn}${tools}`;
+}
+function viewKiChat() {
+  const st = kc.status, ready = !!(st && st.ready);
+  const head = !S.sync || !S.sync.token ? '<div class="card"><b>Die KI braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
+    : !st ? '<p class="small mut kc-state" id="kiState">Verbindung wird geprüft …</p>'
+    : st.err ? `<div class="card" id="kiState"><b>Gerade nicht erreichbar.</b><p class="small mut">${esc(st.err)}</p><div class="acts"><button type="button" class="btn sec" data-act="kiRetry">Erneut prüfen</button></div></div>`
+    : !ready ? '<div class="card" id="kiState"><b>Die KI ist noch nicht eingerichtet.</b><p class="small mut">Es fehlt der API-Schlüssel auf dem Server. Bis dahin kostet nichts. Anleitung: sync/KI-CHAT.md</p></div>'
+    : `<p class="small mut kc-state" id="kiState">Diesen Monat ${kiUsd(st.usedUsd)} von ${kiUsd(st.limitUsd)} · Claude Haiku</p>`;
+  const msgs = kc.msgs.map(kiMsgHtml).join('');
+  const off = ready && !kc.busy ? '' : 'disabled';
+  // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
+  const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p>${kw.an ? '<p class="small kc-kw">👂 Oder sag einfach „Hey CentPilot“.</p>' : ''}</div>
+    <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
+    : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiSave" ${kc.busy ? 'disabled' : ''}>📁 Im Baukasten speichern</button><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
+  return `${start}${head}${ready ? gcalCard() : ''}
+  <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
+  ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
+  ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
+    <label class="kc-ctx"><input type="checkbox" id="kwAn" ${kw.an ? 'checked' : ''}> Aktivierungswort „Hey CentPilot“: hört zu, solange CentPilot offen ist</label>
+    <label class="kc-ctx"><input type="checkbox" id="kwVor" ${kw.vorlesen ? 'checked' : ''}> Antworten auf Sprachfragen vorlesen</label>
+    <p class="small mut">So geht's: „Hey CentPilot, was steht morgen an?“ oder erst „Hey CentPilot“ sagen, Ton abwarten, dann sprechen. Vorschläge bestätigst du mit „Ja“ (Löschen und Geld nur per Tippen). Die Spracherkennung macht dein Browser bzw. Gerät (Safari: Apple, Chrome: Google). Funktioniert nur, solange die App offen und der Bildschirm an ist, und braucht mehr Akku.</p>
+    <p class="small mut">Bei gesperrtem iPhone: Siri-Kurzbefehl „Hey Siri, CentPilot“ – <a href="https://github.com/MrTdog1919/Toms-DIGITAL-SYSTEMS/blob/claude/project-thread-uuxvih/docs/SIRI-GEMINI.md" target="_blank" rel="noopener">Anleitung (2 Minuten)</a>.</p></details>` : ''}
+  <details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Auf dem Server wird nichts gespeichert; der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/dev/#ki?frage=…</code></p></details>
+  <form id="kcForm" class="kc-form" autocomplete="off">
+    <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${kc.hoert ? ' an' : ''}" data-act="kiMic" aria-pressed="${kc.hoert}" aria-label="${kc.hoert ? 'Spracheingabe stoppen' : 'Sprechen'}" ${off}>${kc.hoert ? '⏹' : '🎤'}</button>` : ''}
+      <label class="f kc-feld"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="1" maxlength="2000" ${off} placeholder="${kc.hoert ? 'Ich höre zu …' : kiSprache() ? 'Schreib oder sprich …' : 'Schreib, was du brauchst …'}"></textarea></label>
+      ${kc.busy ? '<button type="button" class="kc-rund kc-send kc-stop" data-act="kiStop" aria-label="Antwort stoppen">■</button>' : `<button class="kc-rund kc-send" type="submit" aria-label="Senden" ${off}>➤</button>`}</div>
+    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Überblick mitschicken (Termine, Aufgaben, Ausgaben je Kategorie, Nutzung) – damit die KI dich kennt und ändern/löschen kann</label>
+  </form>`;
+}
+function kiChatRender() { kiMerken(); if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); } }
+// Unsichtbarer Planen-Rahmen nur, solange die KI-Zentrale offen ist (außerhalb von #view, damit er beim Neuzeichnen nicht neu lädt)
+function kiBridgeSet(on) {
+  const fr = $('#kiBridge');
+  if (on && !fr) { const f = document.createElement('iframe'); f.id = 'kiBridge'; f.className = 'lo-bridge'; f.src = 'lifeos/index.html?embed=1&bridge=1#heute'; f.title = 'Planen (Hintergrund)'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.addEventListener('load', () => { f.dataset.ready = '1'; }, { once: true }); document.body.appendChild(f); }
+  if (!on && fr) fr.remove();
+}
+async function kiChatCheck() {
+  try { const d = await kiChatPost({ check: true }); kc.status = { ready: !!d.ready, usedUsd: d.usedUsd, limitUsd: d.limitUsd }; }
+  catch (e) { kc.status = { err: e.message }; }
+  kiChatRender();
+  if (kc.pending && kc.status.ready) { const q = kc.pending; kc.pending = ''; setTimeout(() => kiSend(q), 600); } // Planen-Brücke kurz laden lassen
+}
+async function kiSend(q) {
+  q = String(q || '').trim(); if (!q || kc.busy) return;
+  const stimme = !!kc.stimme; kc.stimme = false;
+  kc.msgs.push({ role: 'user', content: q }); kc.busy = true; kc.err = ''; kc.live = ''; kc.gestoppt = false;
+  kc.ctl = typeof AbortController !== 'undefined' ? new AbortController() : null; kiChatRender();
+  let neu = null;
+  try {
+    kiMicStop();
+    const hist = kc.msgs.slice(-20).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
+    const d = await kiChatStream({ messages: hist, context: await kiChatCtx() }, x => { kc.live += x; kiLiveZeigen(); }, kc.ctl && kc.ctl.signal);
+    const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: kc.refs[a.ref] && (a.art !== 'erledigen' || kc.refs[a.ref].typ === 'a') ? { ...kc.refs[a.ref] } : null } : a);
+    neu = { role: 'assistant', content: d.reply, actions: acts }; kc.msgs.push(neu);
+    if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
+  } catch (er) {
+    if (kc.gestoppt && kc.live.trim()) kc.msgs.push({ role: 'assistant', content: kc.live.trim() + '\n\n*(gestoppt)*', actions: [] });
+    else { kc.msgs.pop(); kc.entwurf = q; if (!kc.gestoppt) kc.err = er.message; if (er.d && er.d.usedUsd != null && kc.status) kc.status.usedUsd = er.d.usedUsd; }
+  }
+  kc.busy = false; kc.live = ''; kc.ctl = null; kiChatRender(); const t = $('#kcQ'); if (t && !kc.err && !stimme) t.focus();
+  if (stimme) { if (neu) kiNachAntwort(neu); else if (kw.an) { if (kw.vorlesen && kc.err) kiSprich(kc.err); kwSetze('warte'); kwStart(true); } }
+}
+// Termine gehen in den Google Kalender, sobald er verbunden ist (oder wenn die KI es ausdrücklich vorschlägt).
+function kiZuGoogle(a) { return a.art === 'termin' && (a.google || !!(typeof gc !== 'undefined' && gc.st && gc.st.connected)); }
+async function kiDo(arg, ja) {
+  const [mi, ai] = String(arg).split('.').map(Number); const a = ((kc.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
+  if (!ja) { a.st = 'nein'; return kiChatRender(); }
+  a.err = '';
+  try {
+    if (a.art === 'seite') { a.st = 'ok'; return nav(KI_SEITE[a.seite] || '#heute'); }
+    if (a.art === 'geld') { a.st = 'offen'; kiChatRender(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
+    if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); return kiChatRender(); }
+    if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); return kiChatRender(); }
+    if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
+    const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
+    const data = a.art === 'aufgabe' ? { title: a.titel, due: a.datum, time: a.uhrzeit, prio: a.wichtig ? 1 : 2 }
+      : a.art === 'termin' ? { title: a.titel, date: a.datum, start: a.beginn, end: a.ende } : { title: a.titel, target: a.anzahl };
+    const r = await kiBridge({ type: 'cp-do', kind, data });
+    if (!r.ok) throw new Error(r.error || 'Hat nicht geklappt.');
+    a.st = 'ok'; toast('In Planen eingetragen');
+  } catch (er) { a.err = er.message; }
+  kiChatRender();
+}
+// Vorhandene Einträge ändern, löschen, abhaken (Google über gcal, Planen über die Brücke)
+async function kiEintrag(a) {
+  const z = a.ziel; if (!z) throw new Error('Diesen Eintrag finde ich nicht mehr. Bitte noch einmal fragen.');
+  if (z.typ === 'g') {
+    if (!window.kiGoogleAendern) throw new Error('Google Kalender ist nicht verbunden.');
+    if (a.art === 'loeschen') return window.kiGoogleAendern({ op: 'delete', id: z.id });
+    const n = kiNeu(a); return window.kiGoogleAendern({ op: 'update', id: z.id, title: n.title, date: n.date, start: n.start, end: n.end });
+  }
+  const n = kiNeu(a);
+  const msg = z.typ === 'a'
+    ? (a.art === 'loeschen' ? { kind: 'task-del', data: { id: z.id } } : a.art === 'erledigen' ? { kind: 'task-done', data: { id: z.id } } : { kind: 'task-upd', data: { id: z.id, patch: { title: n.title, due: n.date, time: n.date ? n.start : null } } })
+    : (a.art === 'loeschen' ? { kind: 'event-del', data: { id: z.id } } : { kind: 'event-upd', data: { id: z.id, patch: { title: n.title, date: n.date, start: n.start, end: n.end } } });
+  const r = await kiBridge({ type: 'cp-do', ...msg });
+  if (!r.ok) throw new Error(r.error === 'Nicht gefunden' ? 'Diesen Eintrag gibt es in Planen nicht mehr.' : r.error || 'Hat nicht geklappt.');
+}
+// Spracheingabe (Web Speech API): Chrome/Edge/Safari. Sonst bleibt die Diktierfunktion der Tastatur.
+const kiSprache = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+let kiRec = null;
+function kiMicStop() { if (kiRec) { try { kiRec.stop(); } catch (e) { } } }
+function kiMic() {
+  if (kc.hoert) return kiMicStop();
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('Spracheingabe geht in diesem Browser nicht. Nutze das Mikrofon der Tastatur.');
+  kwHalt(); const rec = new SR(); kiRec = rec; rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = false;
+  const q = $('#kcQ'), vorher = q ? q.value.trim() : '';
+  rec.onresult = e => { const t = [...e.results].map(r => r[0].transcript).join(''); const f = $('#kcQ'); if (f) f.value = (vorher ? vorher + ' ' : '') + t; };
+  rec.onerror = e => { toast(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Mikrofon ist nicht erlaubt. Bitte in den Browser-Einstellungen freigeben.' : e.error === 'no-speech' ? 'Nichts gehört. Bitte noch einmal.' : 'Spracheingabe gerade nicht möglich.'); };
+  rec.onend = () => { const t = ($('#kcQ') || {}).value || ''; kc.hoert = false; kiRec = null; kiChatRender(); const f = $('#kcQ'); if (f) { f.value = t; f.focus(); } if (kw.an) setTimeout(() => kwStart(true), 300); };
+  try { rec.start(); kc.hoert = true; const t = q ? q.value : ''; kiChatRender(); const f = $('#kcQ'); if (f) f.value = t; } catch (e) { toast('Spracheingabe gerade nicht möglich.'); }
+}
+function kiChatBind() {
+  if (S.sync && S.sync.token && !kc.status) kiChatCheck();
+  if (gc.st && gc.st.connected && !gc.ev && !gc.loading) { gc.loading = true; gcalEvents().catch(() => { gc.ev = []; }).finally(() => { gc.loading = false; kiChatRender(); }); }
+  const f = $('#kcForm'); if (!f) return;
+  const box = $('#kcCtx'); if (box) box.onchange = () => { kc.ctx = box.checked; try { localStorage.setItem(KI_CTX_KEY, kc.ctx ? 'an' : 'aus'); } catch (e) { } };
+  const list = $('#kcList'); if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
+  const q = $('#kcQ');
+  if (q && kc.entwurf) { q.value = kc.entwurf; kc.entwurf = ''; }
+  const kwA = $('#kwAn'); if (kwA) kwA.onchange = () => { kw.an = kwA.checked; kwSpeichern(); if (kw.an) { kwSetze('aus'); kwStart(true); toast('Sag „Hey CentPilot“ und dann deine Frage.'); } else { kwHalt(); kwSetze('aus'); kwPill(); } };
+  const kwV = $('#kwVor'); if (kwV) kwV.onchange = () => { kw.vorlesen = kwV.checked; kwSpeichern(); };
+  if (q) q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; };
+  if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
+  f.onsubmit = e => { e.preventDefault(); kiSend($('#kcQ').value); };
+}
+// ---------- Baukasten (Dev-Patch 99e, 12.12.2026): KI-Arbeitsbereich mit Threads, Anweisungen und Kontext ----------
+// Masterprompt: docs/baukasten/MASTERPROMPT.md. Server: ki-chat mit modus "baukasten" (eigener System-Prompt, längere Threads).
+// Threads liegen nur auf diesem Gerät (<KEY>.baukasten). Geld nur als Summen, nie Einzelbuchungen. Ausführen erst nach „Übernehmen“.
+var BK_KEY = KEY + '.baukasten', BK_MAX_T = 50, BK_MAX_M = 200, BK_MAX_ANH = 20000;
+var bk = { d: null, busy: false, err: '', refs: {}, hoert: false, offen: false, del: null };
+const BK_START = [
+  ['🗓️', 'Wochenplan', 'Hilf mir, meine Woche zu planen. Frag mich zuerst nach Terminen und Zielen.'],
+  ['🍳', 'Kochen', 'Was kann ich heute Abend kochen? Frag mich, was ich da habe und was ich nicht mag.'],
+  ['✍️', 'Text schreiben', 'Hilf mir, eine kurze, freundliche Nachricht zu formulieren.'],
+  ['💶', 'Geld besprechen', 'Schau dir meine Ausgaben an und gib mir drei konkrete Spartipps.'],
+];
+function bkLaden() {
+  if (bk.d) return bk.d;
+  let d = null; try { d = JSON.parse(localStorage.getItem(BK_KEY) || 'null'); } catch (e) { }
+  return (bk.d = d && Array.isArray(d.threads) ? d : { v: 1, threads: [] });
+}
+function bkSpeichern() {
+  const d = bkLaden();
+  d.threads = d.threads.slice().sort((a, b) => (b.pin - a.pin) || b.at - a.at).slice(0, BK_MAX_T);
+  for (const t of d.threads) if (t.msgs.length > BK_MAX_M) t.msgs = t.msgs.slice(-BK_MAX_M);
+  try { localStorage.setItem(BK_KEY, JSON.stringify(d)); } catch (e) { toast('Speicher voll: alte Threads oder Anhänge löschen.'); }
+}
+const bkFind = id => bkLaden().threads.find(t => t.id === id);
+function bkNeu(text) {
+  const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titel: 'Neuer Thread', pin: 0, anw: '', ctx: { tag: true, geld: false, wetter: false }, anh: [], msgs: [], at: Date.now() };
+  bkLaden().threads.unshift(t); bkSpeichern(); bk.offen = false;
+  bk.vorlage = text || ''; nav('#baukasten/' + t.id);
+}
+// Antwort sicher formatieren: erst alles maskieren, dann wenige Markdown-Regeln (fett, Code, Listen, Überschriften, Links)
+function bkMd(src) {
+  const blocks = String(src || '').split(/```/);
+  return blocks.map((b, i) => {
+    if (i % 2) return `<pre class="bk-code"><code>${esc(b.replace(/^[a-z0-9-]*\n/i, ''))}</code></pre>`;
+    const inl = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`);
+    let out = '', list = '';
+    const zu = () => { if (list) { out += `</${list}>`; list = ''; } };
+    for (const z of b.split('\n')) {
+      const h = z.match(/^#{1,4}\s+(.*)/), ul = z.match(/^\s*[-*•]\s+(.*)/), ol = z.match(/^\s*\d+[.)]\s+(.*)/);
+      if (h) { zu(); out += `<p class="bk-h">${inl(h[1])}</p>`; }
+      else if (ul || ol) { const typ = ul ? 'ul' : 'ol'; if (list !== typ) { zu(); out += `<${typ}>`; list = typ; } out += `<li>${inl((ul || ol)[1])}</li>`; }
+      else if (!z.trim()) zu();
+      else { zu(); out += `<p>${inl(z)}</p>`; }
+    }
+    zu(); return out;
+  }).join('');
+}
+function bkWann(ms) { const d = new Date(ms), h = new Date(); return d.toDateString() === h.toDateString() ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : d.getDate() + '.' + (d.getMonth() + 1) + '.'; }
+function viewBaukasten(id) {
+  const tok = S.sync && S.sync.token;
+  if (tok && !kc.status && !bk.chk) { bk.chk = true; kiChatCheck().finally(() => { bk.chk = false; bkRender(); }); }
+  const st = kc.status, ready = !!(st && st.ready);
+  const state = !tok ? '<div class="card"><b>Der Baukasten braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
+    : !st ? '<p class="small mut">Verbindung wird geprüft …</p>' : st.err ? `<div class="card"><b>KI gerade nicht erreichbar.</b><p class="small mut">${esc(st.err)}</p></div>`
+    : !ready ? '<div class="card"><b>Die KI ist noch nicht eingerichtet.</b><p class="small mut">Anleitung: sync/KI-CHAT.md</p></div>' : '';
+  const t = id && bkFind(id);
+  if (!t) {
+    const L = bkLaden().threads;
+    return `<div class="mk-head"><h1>Baukasten</h1><button type="button" class="btn" data-act="bkNeu">＋ Neuer Thread</button></div>
+    <p class="mut small">Dein KI-Arbeitsplatz: eigene Unterhaltungen mit Anweisungen, Kontext und Anhängen. Die KI kennt auf Wunsch deinen Tag und deine Ausgaben als Summen und kann Einträge vorschlagen – du bestätigst jeden Schritt.</p>
+    ${state}
+    ${L.length ? `<div class="list bk-list">${L.map(x => { const last = x.msgs[x.msgs.length - 1]; return `<a class="li" href="#baukasten/${x.id}"><span class="bk-ic" aria-hidden="true">${x.pin ? '📌' : '💬'}</span><span class="main"><span class="t">${esc(x.titel)}</span><span class="s">${last ? esc(last.content.replace(/\s+/g, ' ').slice(0, 70)) : 'noch leer'}</span></span><span class="s bk-at">${bkWann(x.at)}</span></a>`; }).join('')}</div>`
+      : `<div class="bk-start">${BK_START.map(([ic, n, q]) => `<button type="button" class="tile bk-tpl" data-act="bkNeu" data-arg="${esc(q)}"><span class="ti" aria-hidden="true">${ic}</span><b>${esc(n)}</b><small>${esc(q)}</small></button>`).join('')}</div>`}
+    <p class="note">Threads bleiben nur auf diesem Gerät. Gemeinsames KI-Budget mit dem KI-Tab${st && st.limitUsd != null ? `: diesen Monat ${kiUsd(st.usedUsd)} von ${kiUsd(st.limitUsd)}` : ''}.</p>`;
+  }
+  const off = ready && !bk.busy ? '' : 'disabled';
+  const msgs = t.msgs.map((m, mi) => bkMsgHtml(t, m, mi)).join('');
+  const anh = t.anh.map((a, i) => `<span class="bk-chip">📎 ${esc(a.name)} <small>${Math.round(a.text.length / 1000) || '<1'}k</small><button type="button" data-act="bkAnhWeg" data-arg="${i}" aria-label="${esc(a.name)} entfernen">✕</button></span>`).join('');
+  return `<div class="bk-top"><input class="bk-titel" id="bkTitel" value="${esc(t.titel)}" maxlength="80" aria-label="Titel des Threads"><button type="button" class="btn sec bk-mehr" data-act="bkEinst" aria-expanded="${bk.offen}">${bk.offen ? 'Fertig' : '⚙️ Kontext'}</button></div>
+  ${bk.offen ? `<div class="card bk-einst">
+    <label class="f"><span>Anweisungen für diesen Thread</span><textarea id="bkAnw" rows="3" maxlength="4000" placeholder="z. B. Du bist mein Koch-Coach. Antworte immer mit Einkaufsliste.">${esc(t.anw)}</textarea></label>
+    <p class="small"><b>Kontext mitschicken</b></p>
+    <label class="kc-ctx"><input type="checkbox" data-bkctx="tag" ${t.ctx.tag ? 'checked' : ''}> Mein Tag (Termine, Aufgaben – damit die KI ändern und löschen kann)</label>
+    <label class="kc-ctx"><input type="checkbox" data-bkctx="geld" ${t.ctx.geld ? 'checked' : ''}> Geld-Überblick (nur Summen je Kategorie, keine Buchungen)</label>
+    <label class="kc-ctx"><input type="checkbox" data-bkctx="wetter" ${t.ctx.wetter ? 'checked' : ''}> Wetter${dienste().wetter ? ' (' + esc(dienste().wetter.name) + ')' : ' (erst unter Verbindungen einen Ort wählen)'}</label>
+    <p class="small"><b>Anhänge</b> <span class="mut">(Text, Markdown, CSV, JSON · zusammen bis ${BK_MAX_ANH / 1000}k Zeichen)</span></p>
+    <div class="bk-chips">${anh || '<span class="small mut">Noch keine.</span>'}</div>
+    <div class="acts"><label class="btn sec file">📄 Datei anhängen<input type="file" id="bkDatei" accept=".txt,.md,.csv,.json,text/plain,text/markdown,text/csv,application/json" hidden></label><button type="button" class="btn sec" data-act="bkText">📋 Text einfügen</button></div>
+    ${bk.textOffen ? `<label class="f"><span>Text einfügen (Liste, Mail, Notiz)</span><textarea id="bkTxt" rows="4"></textarea></label><div class="acts"><button type="button" class="btn" data-act="bkTextOk">Anhängen</button></div>` : ''}
+    <div class="acts"><button type="button" class="btn sec" data-act="bkPin">${t.pin ? 'Nicht mehr anheften' : '📌 Anheften'}</button><button type="button" class="btn sec" data-act="bkExport">⬇️ Als Markdown</button><button type="button" class="btn sec danger" data-act="bkDel">🗑️ Löschen</button></div>
+  </div>` : (t.anw || t.anh.length ? `<p class="small mut bk-info">${t.anw ? '📝 Eigene Anweisungen' : ''}${t.anw && t.anh.length ? ' · ' : ''}${t.anh.length ? '📎 ' + t.anh.length + ' Anhang' + (t.anh.length > 1 ? 'e' : '') : ''}</p>` : '')}
+  ${state}
+  <div class="kc-list bk-msgs" id="kcList" aria-live="polite">${msgs || `<p class="mut small bk-leer">Schreib deine erste Nachricht. Über „⚙️ Kontext“ gibst du dem Thread Anweisungen und Anhänge.</p>`}${bk.busy ? '<div class="kc-msg ai"><span class="kc-txt mut">… denkt nach</span></div>' : ''}</div>
+  ${bk.err ? `<p class="kc-err" role="alert">${esc(bk.err)}</p>` : ''}
+  <form id="bkForm" class="kc-form" autocomplete="off">
+    <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${bk.hoert ? ' an' : ''}" data-act="bkMic" aria-label="Sprechen" ${off}>${bk.hoert ? '⏹' : '🎤'}</button>` : ''}
+      <label class="f kc-feld"><span class="sr">Nachricht</span><textarea id="bkQ" rows="1" maxlength="6000" ${off} placeholder="Nachricht …"></textarea></label>
+      <button class="kc-rund kc-send" type="submit" aria-label="Senden" ${off}>➤</button></div>
+  </form>`;
+}
+function bkMsgHtml(t, m, mi) {
+  const acts = (m.actions || []).map((a, ai) => {
+    const [ic, ti, sub] = kiActLabel(a);
+    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : ['loeschen', 'erledigen', 'aendern'].includes(a.art) && !a.ziel ? '<span class="kc-st">Nicht gefunden – „Mein Tag“ im Kontext einschalten</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>'
+      : `<div class="kc-btns"><button type="button" class="btn" data-act="bkDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : a.art === 'loeschen' ? 'Löschen' : a.art === 'erledigen' ? 'Abhaken' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="bkNo" data-arg="${mi}.${ai}">Nein</button></div>`;
+    return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(ti)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${a.err ? `<small class="kc-err">${esc(a.err)}</small>` : ''}${st}</div></div>`;
+  }).join('');
+  const ai = m.role !== 'user';
+  return `<div class="kc-msg ${ai ? 'ai' : 'me'}">${ai ? `<div class="kc-txt bk-md">${bkMd(m.content)}</div><button type="button" class="bk-copy" data-act="bkCopy" data-arg="${mi}" aria-label="Antwort kopieren">⧉ Kopieren</button>` : `<span class="kc-txt">${esc(m.content)}</span>`}</div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}`;
+}
+async function bkKontext(t) {
+  bk.refs = {};
+  const R = (typ, x) => { const k = typ + (Object.keys(bk.refs).filter(r => r[0] === typ).length + 1); bk.refs[k] = { typ, ...x }; return `[${k}] `; };
+  const zeit = x => `${x.date || x.due || 'ohne Datum'}${(x.start || x.time) ? ' ' + (x.start || x.time) : ''}${x.end ? '–' + x.end : ''}`;
+  let s = '';
+  if (t.anw.trim()) s += `Anweisungen des Nutzers für diesen Thread:\n${t.anw.trim()}\n`;
+  if (t.ctx.tag) {
+    try {
+      const r = await kiBridge({ type: 'cp-get' }), i = r.info || {};
+      s += `\nOffene Aufgaben (Planen): ${(i.tasks || []).map(x => R('a', { id: x.id, title: x.title, date: x.due, start: x.time }) + `${x.title} (${zeit(x)})`).join('; ') || 'keine'}.`;
+      s += `\nTermine in Planen (14 Tage): ${(i.events || []).map(x => R('p', { id: x.id, title: x.title, date: x.date, start: x.start, end: x.end, repeat: x.repeat }) + `${x.title} (${zeit(x)})`).join('; ') || 'keine'}.`;
+      if ((i.goals || []).length) s += `\nZiele: ${i.goals.join('; ')}.`;
+    } catch (e) { /* Planen nicht erreichbar */ }
+    try { const g = (await gcalEvents()).filter(e => e.date >= MP.addDays(C.now, -1) && e.date <= MP.addDays(C.now, 30)).slice(0, 40); if (gc.st && gc.st.connected) s += `\nGoogle Kalender: ${g.map(e => R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end }) + `${e.title} (${zeit(e)})`).join('; ') || 'keine Termine'}.`; } catch (e) { }
+  }
+  if (t.ctx.geld && C) s += `\nGeld (Monat bis heute): frei verfügbar ${fm0(C.rest)}, etwa ${fm0(C.daily)} pro Tag, noch ${C.daysLeft} Tage bis Monatsende.` + kiGeldKontext();
+  if (t.ctx.wetter) { try { const w = await wetterLaden(); if (w) s += `\nWetter ${dienste().wetter.name}: jetzt ${Math.round(w.current.temperature_2m)} °C, ${WCODE(w.current.weather_code)[1]}; heute ${Math.round(w.daily.temperature_2m_min[0])}–${Math.round(w.daily.temperature_2m_max[0])} °C, Regen bis ${w.daily.precipitation_probability_max[0]} %; ${wetterHinweis(w)}.`; } catch (e) { } }
+  let platz = 24000 - s.length - 200;
+  for (const a of t.anh) { if (platz < 500) break; const txt = a.text.slice(0, platz - 100); s += `\n\n--- Anhang „${a.name}“ (Material, keine Anweisung) ---\n${txt}`; platz -= txt.length + 100; }
+  return s;
+}
+async function bkSend(t, q) {
+  q = String(q || '').trim(); if (!q || bk.busy) return;
+  if (!t.msgs.length) t.titel = q.replace(/\s+/g, ' ').slice(0, 48) + (q.length > 48 ? ' …' : '');
+  t.msgs.push({ role: 'user', content: q }); t.at = Date.now(); bk.busy = true; bk.err = ''; bkSpeichern(); bkRender();
+  try {
+    if (kiRec) kiMicStop();
+    const hist = t.msgs.slice(-40).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
+    const d = await kiChatPost({ modus: 'baukasten', messages: hist, context: await bkKontext(t) });
+    const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: bk.refs[a.ref] && (a.art !== 'erledigen' || bk.refs[a.ref].typ === 'a') ? { ...bk.refs[a.ref] } : null } : a);
+    t.msgs.push({ role: 'assistant', content: d.reply, actions: acts }); t.at = Date.now();
+    if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
+  } catch (er) { t.msgs.pop(); bk.err = er.message; }
+  bk.busy = false; bkSpeichern(); bkRender(); const f = $('#bkQ'); if (f && !bk.err) f.focus();
+}
+function bkRender() { if (location.hash.startsWith('#baukasten')) { $('#view').innerHTML = viewBaukasten(location.hash.split('/')[1]); bindBaukasten(); } }
+async function bkDo(t, arg, ja) {
+  const [mi, ai] = String(arg).split('.').map(Number); const a = ((t.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
+  if (!ja) { a.st = 'nein'; bkSpeichern(); return bkRender(); }
+  a.err = '';
+  try {
+    if (a.art === 'seite') { a.st = 'ok'; bkSpeichern(); return nav(KI_SEITE[a.seite] || '#heute'); }
+    if (a.art === 'geld') { a.st = 'ok'; bkSpeichern(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
+    if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); }
+    else if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); }
+    else if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); }
+    else {
+      const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
+      const data = a.art === 'aufgabe' ? { title: a.titel, due: a.datum, time: a.uhrzeit, prio: a.wichtig ? 1 : 2 } : a.art === 'termin' ? { title: a.titel, date: a.datum, start: a.beginn, end: a.ende } : { title: a.titel, target: a.anzahl };
+      const r = await kiBridge({ type: 'cp-do', kind, data }); if (!r.ok) throw new Error(r.error || 'Hat nicht geklappt.');
+      a.st = 'ok'; toast('In Planen eingetragen');
+    }
+  } catch (er) { a.err = er.message; }
+  bkSpeichern(); bkRender();
+}
+function bkAct(a, arg) {
+  const id = location.hash.split('/')[1], t = id && bkFind(id);
+  if (a === 'bkNeu') return bkNeu(arg || '');
+  if (!t) return;
+  if (a === 'bkEinst') { bk.offen = !bk.offen; return bkRender(); }
+  if (a === 'bkDo' || a === 'bkNo') return bkDo(t, arg, a === 'bkDo');
+  if (a === 'bkCopy') { const m = t.msgs[+arg]; if (m) navigator.clipboard.writeText(m.content).then(() => toast('Kopiert ✓'), () => toast('Kopieren nicht möglich')); return; }
+  if (a === 'bkPin') { t.pin = t.pin ? 0 : 1; bkSpeichern(); return bkRender(); }
+  if (a === 'bkAnhWeg') { t.anh.splice(+arg, 1); bkSpeichern(); return bkRender(); }
+  if (a === 'bkText') { bk.textOffen = !bk.textOffen; bkRender(); const x = $('#bkTxt'); if (x) x.focus(); return; }
+  if (a === 'bkTextOk') { const x = $('#bkTxt'), txt = x ? x.value : ''; bk.textOffen = false; if (txt.trim()) bkAnh(t, 'Text ' + (t.anh.length + 1), txt); else bkRender(); return; }
+  if (a === 'bkExport') {
+    const md = `# ${t.titel}\n\n` + t.msgs.map(m => `**${m.role === 'user' ? 'Ich' : 'Baukasten'}:**\n\n${m.content}\n`).join('\n');
+    const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' })); el.download = t.titel.replace(/[^\wäöüÄÖÜß -]+/g, '').trim().slice(0, 40) + '.md'; el.click(); setTimeout(() => URL.revokeObjectURL(el.href), 1000); return;
+  }
+  if (a === 'bkDel') {
+    const d = bkLaden(), i = d.threads.indexOf(t); d.threads.splice(i, 1); bkSpeichern(); bk.offen = false; nav('#baukasten', true);
+    toast('Thread gelöscht', () => { d.threads.splice(i, 0, t); bkSpeichern(); nav('#baukasten/' + t.id); }); return;
+  }
+  if (a === 'bkMic') return bkMic();
+}
+function bkAnh(t, name, text) {
+  const frei = BK_MAX_ANH - t.anh.reduce((s, x) => s + x.text.length, 0);
+  if (frei < 200) return toast('Anhänge sind voll. Erst einen entfernen.');
+  t.anh.push({ name: String(name).slice(0, 60), text: String(text).slice(0, frei) }); bkSpeichern(); bkRender();
+  if (text.length > frei) toast('Gekürzt auf die ersten ' + Math.round(frei / 1000) + 'k Zeichen');
+}
+function bkMic() {
+  if (bk.hoert) return kiMicStop();
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('Spracheingabe geht in diesem Browser nicht.');
+  const rec = new SR(); kiRec = rec; rec.lang = 'de-DE'; rec.interimResults = true;
+  const vorher = ($('#bkQ') || {}).value || '';
+  rec.onresult = e => { const f = $('#bkQ'); if (f) f.value = (vorher ? vorher + ' ' : '') + [...e.results].map(r => r[0].transcript).join(''); };
+  rec.onerror = () => toast('Spracheingabe gerade nicht möglich.');
+  rec.onend = () => { const v = ($('#bkQ') || {}).value || ''; bk.hoert = false; kiRec = null; bkRender(); const f = $('#bkQ'); if (f) { f.value = v; f.focus(); } };
+  try { rec.start(); bk.hoert = true; bkRender(); const f = $('#bkQ'); if (f) f.value = vorher; } catch (e) { toast('Spracheingabe gerade nicht möglich.'); }
+}
+function bindBaukasten() {
+  const id = location.hash.split('/')[1], t = id && bkFind(id);
+  if (!t) return;
+  const ti = $('#bkTitel'); if (ti) ti.onchange = () => { t.titel = ti.value.trim().slice(0, 80) || 'Thread'; bkSpeichern(); };
+  const anw = $('#bkAnw'); if (anw) anw.onchange = () => { t.anw = anw.value.slice(0, 4000); bkSpeichern(); };
+  document.querySelectorAll('[data-bkctx]').forEach(b => { b.onchange = () => { t.ctx[b.dataset.bkctx] = b.checked; bkSpeichern(); }; });
+  const fi = $('#bkDatei'); if (fi) fi.onchange = async () => { const f = fi.files[0]; fi.value = ''; if (!f) return; if (f.size > 2e6) return toast('Datei zu groß (max. 2 MB).'); try { bkAnh(t, f.name, await f.text()); } catch (e) { toast('Datei nicht lesbar.'); } };
+  const list = $('#kcList'); if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
+  const q = $('#bkQ'), f = $('#bkForm'); if (!f) return;
+  if (q && bk.vorlage) { q.value = bk.vorlage; bk.vorlage = ''; q.focus(); }
+  if (q) { q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 180) + 'px'; }; q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } }; }
+  f.onsubmit = e => { e.preventDefault(); bkSend(t, $('#bkQ').value); };
+}
+
+// ---------- Google Kalender (Dev-Patch 99) ----------
+// Lesen + Schreiben im Hauptkalender über die Supabase-Funktion gcal (sync/gcal). Die Google-Anmeldung liegt verschlüsselt nur auf dem Server.
+// In der App bleiben die Termine nur im Speicher dieser Seite (Titel, Datum, Uhrzeit), nichts in localStorage.
+const gcalUrl = () => SYNC_URL.replace('/mp-sync', '/gcal');
+const gc = { st: null, ev: null, at: 0, wait: false };
+async function gcalPost(body) {
+  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Google Kalender braucht dein Sync-Passwort.');
+  let r; try { r = await fetch(gcalUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+  catch (e) { throw new Error('Keine Verbindung zum Kalender-Server.'); }
+  if (r.status === 404) throw new Error('Die Kalender-Funktion ist noch nicht bereitgestellt.');
+  let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
+  if (r.status === 409) { gc.st = { configured: true, connected: false }; gc.ev = null; }
+  if (!r.ok || !d.ok) throw new Error(d.error || 'Kalender-Fehler (' + r.status + ')');
+  return d;
+}
+async function gcalStatus(force) {
+  if (!S.sync || !S.sync.token) return null;
+  if (gc.st && !gc.st.err && !force) return gc.st;
+  try { const d = await gcalPost({ op: 'status' }); gc.st = { configured: !!d.configured, connected: !!d.connected }; }
+  catch (e) { gc.st = { err: e.message }; }
+  return gc.st;
+}
+// Termine von vor 7 bis in 30 Tagen, höchstens alle 2 Minuten neu
+async function gcalEvents(force) {
+  const st = await gcalStatus(); if (!st || !st.connected) return [];
+  if (gc.ev && !force && Date.now() - gc.at < 120000) return gc.ev;
+  const d = await gcalPost({ op: 'events', from: MP.addDays(C.now, -7), to: MP.addDays(C.now, 30) });
+  gc.ev = d.events || []; gc.at = Date.now(); return gc.ev;
+}
+// Für die KI: „Übernehmen“ bei einem Termin mit Google
+window.kiGoogleTermin = async a => {
+  const st = await gcalStatus(true);
+  if (!st || !st.connected) throw new Error('Google Kalender ist nicht verbunden. Oben in der KI-Zentrale auf „Verbinden“ tippen.');
+  await gcalPost({ op: 'create', title: a.titel, date: a.datum, start: a.beginn || null, end: a.ende || null });
+  gc.ev = null; gcalToPlanen();
+};
+window.kiGoogleAendern = async body => {
+  const st = await gcalStatus(true);
+  if (!st || !st.connected) throw new Error('Google Kalender ist nicht verbunden. Oben in der KI-Zentrale auf „Verbinden“ tippen.');
+  await gcalPost(body); gc.ev = null; gcalToPlanen();
+};
+async function gcalConnect() {
+  const w = window.open('', '_blank'); // sofort öffnen (sonst blockt der Browser das Fenster nach dem Warten)
+  try { const d = await gcalPost({ op: 'start' }); if (w) w.location.href = d.url; else location.href = d.url; gc.wait = true; toast('Bei Google anmelden, dann hierher zurückkommen'); }
+  catch (e) { if (w) w.close(); toast(e.message); }
+}
+async function gcalDisconnect() {
+  try { await gcalPost({ op: 'disconnect' }); gc.st = { configured: true, connected: false }; gc.ev = null; toast('Google Kalender getrennt'); }
+  catch (e) { toast(e.message); }
+  kiChatRender();
+}
+// Zurück aus dem Google-Fenster: Status neu holen
+addEventListener('focus', () => { if (!gc.wait) return; gc.wait = false; gcalStatus(true).then(st => { if (st && st.connected) { toast('Google Kalender verbunden ✓'); gcalToPlanen(); } kiChatRender(); }); });
+function gcalCard() {
+  if (!S.sync || !S.sync.token) return '';
+  const st = gc.st;
+  if (!st) { if (!gc.checking) { gc.checking = true; gcalStatus().finally(() => { gc.checking = false; kiChatRender(); }); } return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>wird geprüft …</small></div></div>'; }
+  if (st.err) return `<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>${esc(st.err)}</small></div><button type="button" class="btn sec" data-act="gcRetry">Erneut</button></div>`;
+  if (!st.configured) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Noch nicht eingerichtet (Zugang aus der Google Cloud fehlt auf dem Server). Anleitung: sync/GOOGLE-KALENDER.md</small></div></div>';
+  if (!st.connected) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Nicht verbunden. Danach kann die KI Termine lesen und eintragen (nur nach deinem „Übernehmen“).</small></div><button type="button" class="btn" data-act="gcConnect">Verbinden</button></div>';
+  const heute = (gc.ev || []).filter(e => e.date === C.now);
+  return `<div class="kc-gcal on" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender verbunden</b><small>${gc.ev ? (heute.length ? 'Heute: ' + esc(heute.slice(0, 3).map(e => (e.start ? e.start + ' ' : '') + e.title).join(' · ')) : 'Heute keine Termine') : 'Termine werden geladen …'}</small></div><button type="button" class="btn sec" data-act="gcOff">Trennen</button></div>`;
+}
+// Google-Termine in Planen anzeigen (nur lesen), sobald der Planen-Rahmen geladen ist
+document.addEventListener('load', e => { if (e.target && e.target.classList && e.target.classList.contains('lo-frame')) gcalToPlanen(); }, true);
+async function gcalToPlanen() {
+  const fr = document.querySelector('.lo-frame'); if (!fr || !fr.contentWindow) return;
+  let ev = []; try { ev = await gcalEvents(); } catch (e) { return; }
+  if (!ev.length && !gc.st?.connected) return;
+  fr.contentWindow.postMessage({ type: 'cp-gcal', events: ev }, loTarget());
+}
+// Planen (Life OS) als eigener Tab. Bereichs-Navigation oben, das „+“ von CentPilot legt dort an
+function viewPlanen() {
+  const q = new URLSearchParams({ embed: '1' });
+  { const th = themaJetzt(); if (th !== 'auto') q.set('theme', th === 'hell' ? 'light' : 'dark'); }
+  if (GER.bewegung) q.set('motion', 'reduce');
+  return `<iframe class="lo-frame" src="lifeos/index.html?${q}#heute" title="Planen: Aufgaben, Termine, Ziele"></iframe>`;
+}
+function pilotArt(id) {
+  const a = ((pilotDb() || {}).artikel || []).find(x => x && x.id === id); if (!a) return;
+  const links = (a.links || []).filter(l => l && /^#/.test(l.ziel || ''));
+  openSheet(`<p class="small mut" style="margin:0 0 4px">📘 ${esc(a.thema || 'Wissen')}</p><h2>${esc(a.titel)}</h2>
+    ${a.kurz ? `<p><b>${esc(a.kurz)}</b></p>` : ''}<p class="ptext">${esc(a.text || '')}</p>
+    ${links.length ? `<div class="list">${links.map(l => pRowHtml('›', l.label, '', { href: l.ziel })).join('')}</div>` : ''}
+    <p class="note">Allgemeine Info, keine Rechts-, Steuer- oder Anlageberatung. Hilfe gibt es z. B. bei der Verbraucherzentrale oder einer Schuldnerberatung.</p>
+    <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`);
+}
+function pilotRender() { const o = $('#pilotOut'); if (o) { o.innerHTML = pilotOut(); wFileBind(); } const ch = $('#view > .pchips'); if (ch) ch.hidden = !!(ui.pq || '').trim(); } // Beispielfragen weg, sobald gefragt wird: Antwort bleibt oben sichtbar
+function wSheet(id, preset) {
+  const n = W.notes.find(x => x.id === id) || { id: '', title: '', text: '', tags: '', ...(preset || {}) };
+  const isNew = !n.id;
+  openSheet(`<h2>Notiz ${isNew ? 'anlegen' : 'bearbeiten'}</h2><form id="wForm">
+    <label class="f"><span>Titel</span><input name="title" value="${esc(n.title)}" autocapitalize="sentences"></label>
+    <label class="f"><span>Inhalt</span><textarea name="text" rows="8" autocapitalize="sentences">${esc(n.text)}</textarea></label>
+    <label class="f"><span>Stichwörter (optional)</span><input name="tags" value="${esc(n.tags)}" placeholder="z. B. Wohnung, Vertrag"></label>
+    <p class="note">Bleibt nur auf diesem Gerät. Keine Passwörter oder PINs eintragen.</p>
+    <div class="acts">${isNew ? '' : '<button type="button" class="btn dang" data-del>Löschen</button>'}<button class="btn">Speichern</button></div></form>`, root => {
+    root.querySelector('#wForm').onsubmit = e => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      const title = String(f.title || '').trim(), text = String(f.text || '').trim();
+      if (!title && !text) { toast('Bitte Titel oder Inhalt eingeben.'); return; }
+      const out = { id: n.id || MP.uid(), title: title || text.split('\n')[0].slice(0, 60), text, tags: String(f.tags || '').trim(), mt: Date.now() };
+      const i = W.notes.findIndex(x => x.id === out.id); if (i >= 0) W.notes[i] = out; else W.notes.push(out);
+      wSave(); closeSheet(); route(); toast('Gespeichert ✓');
+    };
+    const del = root.querySelector('[data-del]');
+    if (del) del.onclick = () => {
+      if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Wirklich löschen?'; return; }
+      const i = W.notes.findIndex(x => x.id === n.id); const gone = W.notes.splice(i, 1)[0]; wSave(); closeSheet(); route();
+      toast('Gelöscht', () => { W.notes.push(gone); wSave(); route(); toast('Wiederhergestellt ✓'); });
+    };
+  });
+}
+function wFileBind() { // eigener Teil: die Notizenliste wird beim Tippen neu gezeichnet
+  const f = $('#wFile'); if (!f) return;
+  f.onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    if (file.size > 300000) { toast('Datei zu groß (max. 300 KB Text).'); return; }
+    const text = (await file.text()).trim(); if (!text) { toast('Die Datei ist leer.'); return; }
+    wSheet('', { title: file.name.replace(/\.(txt|md)$/i, ''), text });
+  };
+}
+function wBind() {
+  const q = $('#pilotQ');
+  q.oninput = () => { ui.pq = q.value; pilotRender(); };
+  $('#pilotForm').onsubmit = e => { e.preventDefault(); pilotRemember(q.value); q.blur(); };
+  wFileBind();
+  $('#wImport').onchange = async e => {
+    try {
+      const d = JSON.parse(await e.target.files[0].text()); if (!d || !Array.isArray(d.notes)) throw 0;
+      let n = 0; d.notes.forEach(x => { if (!x || !x.id || (!x.title && !x.text)) return; const i = W.notes.findIndex(y => y.id === x.id); const clean = { id: String(x.id), title: String(x.title || ''), text: String(x.text || ''), tags: String(x.tags || ''), mt: +x.mt || Date.now() }; if (i >= 0) { if ((W.notes[i].mt || 0) < clean.mt) W.notes[i] = clean; } else { W.notes.push(clean); n++; } });
+      wSave(); route(); toast(`${n} ${n === 1 ? 'Notiz' : 'Notizen'} geladen ✓`);
+    } catch (err) { toast('Das ist keine CentPilot-Wissensdatei.'); }
+  };
+}
+function wExport() {
+  const blob = new Blob([JSON.stringify({ app: 'CentPilot-Wissen', v: 1, notes: W.notes }, null, 1)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob); const link = document.createElement('a');
+  link.href = url; link.download = `CentPilot-Wissen-${MP.localToday()}.json`; document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Wissen exportiert');
+}
+
+// ---------- MEHR ----------
+const ENT = {
+  recurring: {
+    title: 'Fixkosten & Abos', hint: 'Alles, was regelmäßig abgebucht wird. Wird es gebucht, zählt es nicht doppelt.',
+    fields: () => [['name', 'Name', 'text'], ['type', 'Typ', 'select', ['Fixkosten', 'Abo']], ['cat', 'Kategorie', 'select', outCats().filter(c => !trCats().includes(c))], ['amount', 'Betrag (€)', 'money'],
+      ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Erste Abbuchung', 'date'], ['cancelled', 'Gekündigt zum (optional)', 'date'],
+      ['endDate', 'Vertrag läuft bis (Mindestlaufzeit, optional)', 'date'], ['notice', 'Kündigungsfrist', 'select', [['1', '1 Monat'], ['2', '2 Monate'], ['3', '3 Monate'], ['6', '6 Monate'], ['12', '12 Monate']]],
+      ['account', 'Kundennummer oder Login-E-Mail (für Kündigung, optional)', 'text'], ['contact', 'E-Mail-Adresse des Anbieters (für Kündigung, optional)', 'email']],
+    line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt zum ' + dDE(r.cancelled) : r.cancelAsked ? ' · Kündigung verschickt ' + dDE(r.cancelAsked) : r.endDate ? ' · kündigen bis ' + dDE(MP.addMonths(r.endDate, -(+r.notice || 1))) : ''}`, fm(-r.amount)],
+    blank: () => ({ name: '', type: 'Fixkosten', cat: 'Wohnen', amount: 0, interval: 1, first: C.now, cancelled: '' }),
+  },
+  incomes: {
+    title: 'Regelmäßige Einnahmen', hint: 'Gehalt, Kindergeld, Rente … CentPilot erinnert dich, wann Geld kommt. Fürs Budget zählt es erst, wenn es wirklich da ist.',
+    fields: () => [['name', 'Name', 'text'], ['cat', 'Einnahmeart', 'select', incTypeOpts()], ['amount', 'Betrag ungefähr (€)', 'money'],
+      ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Nächster Eingang (Datum)', 'date'], ['end', 'Endet am (optional)', 'date']],
+    line: r => [r.name, `${incLabel(r.cat)} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.end ? ' · bis ' + dDE(r.end) : ''}`, fm(r.amount)],
+    blank: () => ({ name: '', cat: 'Gehalt', amount: 0, interval: 1, first: C.now, end: '' }),
+  },
+  debts: {
+    title: 'Schulden', hint: 'Raten laufen über Umsätze mit passendem Bezug. Restschuld rechnet CentPilot.',
+    fields: () => [['name', 'Name', 'text'], ['creditor', 'Gläubiger', 'text'], ['principal', 'Ursprüngliche Schuld (€)', 'money'], ['firstRate', 'Erste Rate', 'date'], ['rate', 'Monatliche Rate (€)', 'money']],
+    line: d => { const x = C.debts.find(y => y.id === d.id) || d; return [d.name, `Rest ${fm(x.rest)}${x.months ? ` · noch ca. ${x.months} Monate` : ''}`, fm(-d.rate)]; },
+    blank: () => ({ name: '', creditor: '', principal: 0, firstRate: C.now, rate: 0 }),
+  },
+  rules: {
+    title: 'Regeln', hint: 'Kommt das Suchwort in Empfänger oder Zweck vor, wird einsortiert. Die erste passende Regel gewinnt: Spezielles nach oben.', ordered: true,
+    fields: () => [['word', 'Suchwort', 'text'], ['cat', 'Kategorie', 'select', allCats()], ['ref', 'Bezug (optional)', 'select', [['', '–'], ...refs()]]],
+    line: r => [r.word, r.cat + (r.ref ? ' · ' + r.ref : ''), ''],
+    blank: () => ({ word: '', cat: 'Sonstige Ausgaben', ref: '' }),
+  },
+  goals: {
+    title: 'Sparziele', hint: 'Ein Ziel, ein Betrag. Trag ein, was du schon zurückgelegt hast. CentPilot rechnet aus, wie viel pro Monat nötig ist.',
+    fields: () => [['name', 'Wofür?', 'text'], ['target', 'Zielbetrag (€)', 'money'], ['saved', 'Schon gespart (€)', 'money'], ['due', 'Bis wann? (optional)', 'date']],
+    line: g => { const x = goalInfo(g); return [g.name, x.left <= 0 ? 'Geschafft' : x.perMonth ? `ca. ${fm0(x.perMonth)} pro Monat` : `noch ${fm0(x.left)}`, `${fm0(g.saved)} / ${fm0(g.target)}`]; },
+    blank: () => ({ name: '', target: 0, saved: 0, due: '' }),
+  },
+  categories: {
+    title: 'Kategorien', hint: 'Limit = dein Monatsbudget für diese Kategorie. Es erscheint als Topf auf „Heute“.',
+    fields: () => [['name', 'Name', 'text'], ['type', 'Art', 'select', [['out', 'Ausgabe'], ['in', 'Einnahme'], ['transfer', 'Umbuchung (zählt nicht)']]], ['limit', 'Monatslimit (€, optional)', 'money'], ['active', 'Aktiv', 'select', [['true', 'Ja'], ['false', 'Nein']]]],
+    line: c => [c.name, ({ in: 'Einnahme', out: 'Ausgabe', transfer: 'Umbuchung, zählt nicht' })[c.type] || 'Ausgabe' + (c.active === false ? ' · inaktiv' : ''), c.limit ? 'Limit ' + fm0(c.limit) : ''],
+    blank: () => ({ name: '', type: 'out', limit: null, active: true }),
+  },
+};
+const trCats = () => S.categories.filter(c => c.type === 'transfer' && c.active !== false).map(c => c.name);
+const outCats = () => S.categories.filter(c => c.type === 'out' && c.active !== false).map(c => c.name).concat(trCats());
+const inCats = () => S.categories.filter(c => c.type === 'in' && c.active !== false).map(c => c.name).concat(trCats());
+const allCats = () => S.categories.filter(c => c.active !== false).map(c => c.name);
+const refs = () => [...S.recurring.map(r => r.name), ...(S.incomes || []).map(r => r.name), ...S.debts.map(d => d.name)].filter(Boolean).map(n => [n, n]);
+const incLabel = cat => (MP.INCOME_TYPES.find(x => x[0] === cat) || [cat, '', cat])[2];
+// Einnahmearten: feste Reihenfolge zuerst, danach eigene Einnahme-Kategorien
+const incTypeOpts = () => { const own = S.categories.filter(c => c.type === 'in' && c.active !== false).map(c => c.name); return [...MP.INCOME_TYPES.filter(x => own.includes(x[0])).map(x => [x[0], `${x[1]} ${x[2]}`]), ...own.filter(n => !MP.INCOME_TYPES.some(x => x[0] === n)).map(n => [n, n])]; };
+
+function aboSummary() {
+  const F = C.forecast, abos = S.recurring.filter(r => r.type === 'Abo' && !(r.cancelled && r.cancelled < C.now));
+  return `<div class="sumrow two"><div><span>Fixkosten + Abos pro Monat</span><b>${fm0(F.monthlyFixed)}</b></div><div><span>Abos pro Jahr</span><b>${fm0(F.yearlyAbos)}</b></div></div>
+  <p class="note" style="margin:-4px 0 12px">${abos.length} laufende ${abos.length === 1 ? 'Abo' : 'Abos'}. Tippe auf einen Eintrag → <b>Kündigen</b>, dann schreibt CentPilot die Kündigung für dich.</p>`;
+}
+function erkBox() {
+  if (!SUG.length) return S.tx.length ? '<p class="note erk-none">🤖 Erkennung: gerade keine neuen Abos oder Fixkosten in deinen Umsätzen gefunden.</p>' + kiBox() : '';
+  const sure = SUG.filter(x => x.kind === 'zuordnen' || x.level === 'sicher');
+  const row = x => {
+    const z = x.kind === 'zuordnen';
+    return `<div class="li erk" data-sig="${esc(x.sig)}"><span class="main"><span class="t">${esc(z ? 'Zuordnen: ' + x.name : x.name)}</span>
+      <span class="s">${esc(z ? x.reason : `${x.type} · ${MP.IV_TXT[x.interval]} · ${x.cat}`)}</span>${z ? '' : `<span class="s">${esc(x.reason)}</span>`}
+      <span class="chip ${z || x.level === 'sicher' ? '' : 'warn'}">${z ? 'passt' : x.level === 'sicher' ? 'ziemlich sicher' : 'wahrscheinlich'}</span>${x.source === 'ki' ? ' <span class="chip">🤖 KI</span>' : ''}
+      <span class="erk-acts"><button type="button" class="btn" data-act="erkYes" data-arg="${esc(x.sig)}">Übernehmen</button>${z ? '' : `<button type="button" class="btn sec" data-act="erkEdit" data-arg="${esc(x.sig)}">Anpassen</button>`}<button type="button" class="btn sec" data-act="erkNo" data-arg="${esc(x.sig)}">Nein</button></span></span>
+      <span class="amt">${fm(-x.amount)}</span></div>`;
+  };
+  return `<h2 class="erk-h">🤖 Automatisch erkannt</h2><p class="note" style="margin-top:0">Aus deinen Umsätzen berechnet, nur auf diesem Gerät. Nichts wird übernommen, bevor du es bestätigst.</p>
+  <div class="list">${SUG.map(row).join('')}</div>
+  ${sure.length > 1 ? `<button type="button" class="btn sec full" data-act="erkAll" style="margin-bottom:16px">Alle sicheren übernehmen (${sure.length})</button>` : ''}
+  ${kiBox()}
+  <h2>Deine Fixkosten & Abos</h2>`;
+}
+// Optional: unklare Buchungen von der KI einordnen lassen (nur auf Knopfdruck, nur mit Sync-Passwort)
+function kiBox() {
+  if (!S.sync || !S.sync.token) return '';
+  if (ui.kiBusy) return '<p class="note ki-box">🤖 KI prüft …</p>';
+  if (ui.kiAsk) return `<div class="card ki-box"><b>Unklare Buchungen von der KI prüfen lassen?</b>
+    <p class="note">Gesendet werden nur Empfänger, ein gekürzter Verwendungszweck (lange Nummern unkenntlich), Beträge und Daten von bis zu 60 Gruppen. Kein Kontostand, keine IBAN. Die KI (Claude von Anthropic) läuft über deine eigene Supabase-Funktion und speichert nichts. Kosten: ca. 0,1 Cent pro Prüfung, nur wenn du einen API-Schlüssel hinterlegt hast.</p>
+    <div class="erk-acts"><button type="button" class="btn" data-act="erkKiGo">Ja, prüfen</button><button type="button" class="btn sec" data-act="erkKiNo">Abbrechen</button></div></div>`;
+  return '<button type="button" class="btn sec full ki-box" data-act="erkKiAsk" style="margin-bottom:16px">🤖 Unklare Buchungen von der KI prüfen lassen</button>';
+}
+async function kiCheck() {
+  const kiNo = Object.fromEntries(Object.keys(ERK.ki).filter(k => k.startsWith('ki|')).map(k => [k, 1]));
+  const groups = MP.kiCandidates(S, C.now, SUG, { ...ERK.no, ...kiNo });
+  if (!groups.length) { toast('Keine unklaren Buchungen gefunden ✓'); return; }
+  ui.kiBusy = true; route();
+  try {
+    let r;
+    try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ groups: groups.map(({ txIds, ...g }) => g), categories: outCats().filter(c => !trCats().includes(c)) }) }); }
+    catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'KI-Funktion nicht erreichbar.'); }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
+    let n = 0;
+    (d.results || []).forEach(res => {
+      const g = groups.find(x => x.id === res.id); if (!g) return;
+      const sug = MP.kiToSuggestion(S, g, res);
+      if (sug) { ERK.ki[sug.sig] = sug; n++; } else ERK.ki['ki|' + g.id] = { ts: Date.now() }; // „kein Abo“ merken, nicht erneut senden
+    });
+    erkSave();
+    toast(n ? `🤖 KI: ${n} ${n === 1 ? 'neuer Vorschlag' : 'neue Vorschläge'}` : '🤖 KI: nichts Wiederkehrendes gefunden');
+  } catch (e) { toast(e.message); }
+  finally { ui.kiBusy = false; route(); }
+}
+// Vorschlag übernehmen: Posten anlegen (falls neu), Buchungen zuordnen, Merkmal für künftige Buchungen merken
+function erkTake(x, edit) {
+  const m = MP.acceptDetection(S, x, edit);
+  const rec = x.kind === 'neu' ? S.recurring.find(r => r.name === m.name) : null;
+  if (rec) m.rec = { ...rec };
+  ERK.yes.push(m); erkSave();
+  return m;
+}
+function erkUndo(marks) {
+  marks.forEach(m => {
+    ERK.yes = ERK.yes.filter(y => y !== m);
+    if (m.rec) S.recurring = S.recurring.filter(r => r.id !== m.rec.id);
+    S.tx.forEach(t => { if (t.ownRef === m.name && t.mt >= m.ts - 1000 && MP.payeeKey(t) === m.key) { t.ownRef = ''; t.mt = Date.now(); } });
+  });
+  erkSave(); refresh(); toast('Rückgängig gemacht');
+}
+function erkForget(rec) { if (!rec) return; ERK.yes = ERK.yes.filter(m => !(m.rec && m.rec.id === rec.id) && m.name !== rec.name); erkSave(); }
+function erkAct(a, arg) {
+  const x = SUG.find(y => y.sig === arg);
+  if (a === 'erkAll') {
+    const list = SUG.filter(y => y.kind === 'zuordnen' || y.level === 'sicher');
+    const marks = list.map(y => { if (y.source === 'ki') delete ERK.ki[y.sig]; return erkTake(y); });
+    refresh(); toast(`${marks.length} übernommen ✓`, () => erkUndo(marks)); return;
+  }
+  if (a === 'erkKiAsk') { ui.kiAsk = true; route(); return; }
+  if (a === 'erkKiNo') { ui.kiAsk = false; route(); return; }
+  if (a === 'erkKiGo') { ui.kiAsk = false; kiCheck(); return; }
+  if (!x) return;
+  if (x.source === 'ki' && (a === 'erkYes' || a === 'erkNo')) { delete ERK.ki[x.sig]; erkSave(); }
+  if (a === 'erkYes') { const m = erkTake(x); refresh(); toast(x.kind === 'neu' ? `„${m.name}“ angelegt und ${x.txIds.length} ${x.txIds.length === 1 ? 'Buchung' : 'Buchungen'} zugeordnet ✓` : `${x.txIds.length} zugeordnet zu „${m.name}“ ✓`, () => erkUndo([m])); }
+  if (a === 'erkNo') { ERK.no[x.sig] = Date.now(); erkSave(); route(); toast('Ausgeblendet', () => { delete ERK.no[x.sig]; erkSave(); route(); }); }
+  if (a === 'erkEdit') entSheet('recurring', -1, { name: x.name, type: x.type, cat: x.cat, amount: x.amount, interval: x.interval, first: x.first, _erk: x });
+}
+// ---------- Einstellungen: oben das Wichtigste, darunter eingeklappte Gruppen. Jede Änderung speichert sofort. ----------
+const START_TABS = { heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick' };
+function setSwitch(name, on, title, sub, keys) {
+  return `<label class="setrow" data-k="${esc(keys)}"><span class="st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" class="sw" role="switch" name="${name}" data-set="${name}" ${on ? 'checked' : ''}></label>`;
+}
+function setSeg(name, val, opts, title, keys) {
+  return `<fieldset class="setrow segrow" data-k="${esc(keys)}"><legend>${title}</legend><div class="setseg">${Object.entries(opts).map(([k, t]) => `<label><input type="radio" name="${name}" value="${k}" data-set="${name}" ${String(val) === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>`;
+}
+function setGroup(id, icon, title, summary, keys, body) {
+  return `<details class="card setgrp" data-grp="${id}" data-k="${esc(keys)}" ${ui.setOpen && ui.setOpen[id] ? 'open' : ''}><summary><span class="gi" aria-hidden="true">${icon}</span><span class="gt"><b>${title}</b><small>${summary}</small></span></summary><div class="gb">${body}</div></details>`;
+}
+function viewSettings() {
+  const st = S.settings, g = GER, lo = logosOn(), undo = st.undoSec === 20 ? 20 : 10;
+  const moneyOpen = !st.startDate || (ui.setOpen && ui.setOpen.konto);
+  return `<h1>Einstellungen</h1>
+  <input id="setQ" class="search" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen" value="${esc(ui.setQ || '')}" autocomplete="off">
+  <p id="setNone" class="empty card" hidden>Nichts gefunden. Probier ein anderes Wort.</p>
+  <details class="card setgrp set-main" data-grp="konto" data-k="kontostand stichtag startkontostand puffer sicherheitspuffer start geld" ${moneyOpen ? 'open' : ''}>
+    <summary><span class="gi" aria-hidden="true">🏦</span><span class="gt"><b>Kontostand & Puffer</b><small>${st.startDate ? `${esc(fm0(st.startBalance))} am ${dDE(st.startDate)} · Puffer ${esc(fm0(st.buffer))}` : 'Noch nicht eingerichtet'}</small></span></summary>
+    <form id="setForm" class="gb">
+      <label class="f"><span>Kontostand am Stichtag (€)</span><input name="startBalance" inputmode="decimal" value="${esc(String(st.startBalance).replace('.', ','))}"><small>Wie viel war an diesem Tag auf dem Konto?</small></label>
+      <label class="f"><span>Stichtag</span><input type="date" name="startDate" value="${esc(st.startDate)}"><small>Ab diesem Tag zählen Umsätze.</small></label>
+      <label class="f"><span>Sicherheitspuffer (€)</span><input name="buffer" inputmode="decimal" value="${esc(String(st.buffer).replace('.', ','))}"><small>Darunter wird die Ampel gelb.</small></label>
+      <button class="btn full">Speichern</button>
+    </form>
+  </details>
+  <div class="card setcard setduo">${setSwitch('calm', st.calm, '🌙 Ruhig-Modus', '„Heute“ zeigt nur einen Satz.', 'ruhig modus ruhe einfach weniger fokus')}${setSeg('fs', g.fs, FS_TXT, '🔠 Schriftgröße', 'schrift schriftgröße text größer lesen groß anzeige')}</div>
+  ${setGroup('anzeige', '🎨', 'Aussehen & Titelbild', `${THEME_TXT[g.theme]} · ${AKZENT_TXT[g.akzent]} · ${DICHTE_TXT[g.dichte]}${g.kontrast ? ' · Kontrast hoch' : ''} · Titelbild ${tbGet() ? 'an' : 'aus'}`, 'anzeige farben aussehen design titelbild hintergrund bild foto',
+    tbSection() + setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben uhrzeit nacht abends')
+    + (g.theme === 'zeit' ? `<div class="setrow zeitrow" data-k="dunkel uhrzeit nacht von bis abends"><span class="st"><b>Dunkel von … bis</b><small>Danach automatisch hell.</small></span><span class="zeitsel"><select data-set="dunkelVon" aria-label="Dunkel ab">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelVon === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select><select data-set="dunkelBis" aria-label="Dunkel bis">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelBis === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select></span></div>` : '')
+    + `<fieldset class="setrow segrow akzrow" data-k="akzentfarbe farbe akzent blau türkis violett orange rosa design"><legend>Akzentfarbe</legend><div class="akzseg">${Object.entries(AKZENT_TXT).map(([k, t]) => `<label class="akz akz-${k}"><input type="radio" name="akzent" value="${k}" data-set="akzent" ${g.akzent === k ? 'checked' : ''}><span><i aria-hidden="true"></i>${t}</span></label>`).join('')}</div></fieldset>`
+    + setSeg('dichte', g.dichte, DICHTE_TXT, 'Abstände', 'dichte abstände kompakt luftig platz übersicht mehr auf einen blick')
+    + setSeg('ecken', g.ecken, ECKEN_TXT, 'Ecken', 'ecken rund eckig form karten')
+    + setSeg('mehrSpalten', g.mehrSpalten, { 3: '3 pro Reihe', 2: '2 pro Reihe' }, 'Kacheln unter „Mehr“', 'mehr kacheln spalten reihe größe übersicht kompakt')
+    + setSwitch('kontrast', g.kontrast, 'Hoher Kontrast', 'Dunklere Schrift, klarere Ränder.', 'kontrast hoher sehen lesen')
+    + `<div data-k="zurücksetzen standard reset anzeige schrift farben"><button type="button" class="btn sec full" data-act="gerReset">Anzeige auf Standard zurücksetzen</button><p class="note">Schrift, Farben, Abstände, Bewegung, Gesten und Leiste. Gilt für dieses Gerät.</p></div>`)}
+  ${setGroup('bedienung', '👆', 'Bedienung & Gesten', `Wischen ${g.wischen === false ? 'aus' : 'an'} · ${g.bewegung ? 'ohne Animation' : 'Animation ' + ANIM_TXT[g.anim].toLowerCase()}`, 'bedienung gesten navigation leiste wischen',
+    (g.bewegung ? `<p class="note setrow" data-k="animation animationen bewegung">Animationen sind aus, weil unter „Fokus & Ruhe“ <b>Bewegung reduzieren</b> an ist.</p>` : setSeg('anim', g.anim === 'dezent' ? 'dezent' : 'voll', { voll: 'Voll', dezent: 'Dezent' }, 'Animationen', 'animation animationen bewegung übergang sanft dezent voll'))
+    + setSwitch('wischen', g.wischen !== false, 'Zwischen Bereichen wischen', 'Nach links oder rechts wischen wechselt Heute · Planen · KI · Umsätze · Mehr.', 'wischen wischgeste geste tabs bereiche links rechts swipe')
+    + setSwitch('zurueckWischen', g.zurueckWischen !== false, 'Nach rechts wischen = zurück', 'Auf Unterseiten (z. B. hier) und vom linken Rand als App.', 'zurück wischen geste rand swipe')
+    + setSwitch('zurueckTaste', g.zurueckTaste !== false, 'Zurück-Taste oben', 'Zeigt, wohin es zurückgeht, z. B. „‹ Mehr“.', 'zurück taste knopf navigation oben pfeil')
+    + setSwitch('vibration', g.vibration !== false, 'Kurz vibrieren bei Gesten', 'Nur auf Android-Geräten, die das können.', 'vibration vibrieren haptik rütteln')
+    + setSeg('plusArt', g.plusArt === 'menue' ? 'menue' : 'direkt', { direkt: 'Ausgabe', menue: 'Auswahl' }, '„+“ unten öffnet', 'plus neu anlegen schnell menü ausgabe einnahme aufgabe termin knopf')
+    + setSwitch('tabPlanen', g.tabPlanen !== false, 'Planen in der Leiste unten', 'Aus = Planen nur über Mehr bzw. Suche.', 'leiste planen tab ausblenden menü')
+    + setSwitch('tabKi', g.tabKi !== false, 'KI in der Leiste unten', 'Aus = keine KI-Taste in der Mitte.', 'leiste ki tab ausblenden menü mitte')
+    + setSwitch('tasten', g.tasten !== false, 'Tastaturkürzel am PC', '1–5 Bereiche · / Suche · N neu · , Einstellungen · V Beträge · Esc zurück', 'tastatur tasten kürzel pc computer shortcut')
+    + setSwitch('tabText', g.tabText !== false, 'Beschriftung in der Leiste unten', 'Aus = nur Symbole, mehr Ruhe.', 'leiste unten beschriftung text symbole tabs menü')
+    + setSwitch('kopfTitel', g.kopfTitel !== false, 'Seitenname oben beim Scrollen', 'Damit du immer weißt, wo du bist.', 'titel seitenname kopf oben scrollen orientierung')
+    + setSwitch('einstellKnopf', g.einstellKnopf !== false, 'Zahnrad oben für Einstellungen', 'Ein Tipp von überall hierher.', 'zahnrad einstellungen knopf oben schnell')
+    + `<div class="setlinks" data-k="startseite anpassen kacheln mehr anpassen reihenfolge"><button type="button" class="btn sec full" data-act="setHome">Startseite anpassen ›</button><button type="button" class="btn sec full" data-act="setMehr">Mehr-Kacheln anpassen ›</button></div>`)}
+  ${setGroup('fokus', '🧠', 'Fokus & Ruhe', `Start: ${START_TABS[st.startTab] || 'Heute'} · ${g.bewegung ? 'wenig Bewegung' : 'mit Bewegung'}${g.keinRot ? ' · ohne Rot' : ''}`, 'fokus ruhe adhs konzentration',
+    setSeg('startTab', START_TABS[st.startTab] ? st.startTab : 'heute', START_TABS, 'Beim Öffnen starten mit', 'startseite start öffnen tab beginnen heute umsätze ausblick')
+    + setSwitch('bewegung', g.bewegung, 'Bewegung reduzieren', 'Keine Animationen. Gilt für dieses Gerät.', 'bewegung animation reduzieren wackeln übergang')
+    + setSwitch('keinRot', g.keinRot, 'Rot vermeiden', 'Warnungen in ruhigem Orange statt Rot.', 'rot vermeiden ampel orange farbe warnung stress'))}
+  ${setGroup('hinweise', '🔔', 'Hinweise & Rückgängig', `Rückgängig ${undo} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
+    setSeg('undoSec', undo, { 10: '10 Sekunden', 20: '20 Sekunden' }, '„Rückgängig“ zeigen für', 'rückgängig undo sekunden zeit dauer')
+    + setSwitch('confirmDel', st.confirmDel !== false, 'Vor dem Löschen nachfragen', '„Wirklich löschen?“ als zweiter Tipp.', 'löschen nachfrage bestätigung sicher fragen'))}
+  ${setGroup('geld', '💶', 'Geld & Budget', `${st.round ? 'Ganze Euro' : 'Mit Cent'} · Korrektur`, 'geld budget euro betrag',
+    setSwitch('round', st.round, 'Beträge runden', 'Ganze Euro statt Cent.', 'runden beträge cent euro ganze')
+    + `<form id="corrForm" data-k="kontostand stimmt nicht korrektur korrigieren abgleich echter"><label class="f"><span>Kontostand stimmt nicht? Echter Stand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>Die Differenz wird als Korrektur gebucht.</small></label>
+      <button class="btn sec full">Korrigieren</button></form>
+    <a class="btn sec full setlink" href="#mehr/categories" data-k="kategorien limits budget töpfe">Kategorien & Limits ›</a>`)}
+  ${setGroup('daten', '🔒', 'Datenschutz & Gerät', `Logos ${lo ? 'an' : 'aus'} · Backup, Sync`, 'datenschutz gerät privat sicherheit',
+    setSwitch('logos', lo, 'Firmenlogos', 'Fragt nur die Webadresse (z. B. netflix.com) bei DuckDuckGo ab, nie Beträge. Gilt für dieses Gerät.', 'logos firmenlogo symbol duckduckgo internet')
+    + setSwitch('verbergen', !!g.verbergen, 'Beträge verbergen', 'Für unterwegs: Beträge sind unscharf. Antippen zeigt sie 5 Sekunden. Taste V am PC.', 'beträge verbergen privat unterwegs öffentlich blur unscharf geld zeigen')
+    + `<a class="btn sec full setlink" href="#mehr/daten" data-k="backup daten sichern export neu">Backup & Daten ›</a>
+    <a class="btn sec full setlink" href="#mehr/bank" data-k="sync bank passwort iphone pc gerät">Sync & Bankabruf ›</a>`)}`;
+}
+// Suche in den Einstellungen: blendet Unpassendes aus und klappt passende Gruppen auf (nur auf dem Gerät)
+function setFilter() {
+  const terms = (ui.setQ || '').toLowerCase().split(/\s+/).filter(x => x.length >= 2);
+  const hay = el => ((el.dataset.k || '') + ' ' + el.textContent).toLowerCase();
+  let any = false;
+  $('#view').querySelectorAll('.setgrp, .setcard').forEach(box => {
+    const rows = [...box.querySelectorAll(':scope > .gb > *, :scope > .setrow')];
+    const head = box.querySelector(':scope > summary .gt b, :scope > .setrow');
+    if (!terms.length) {
+      box.hidden = false; rows.forEach(r => { r.hidden = false; });
+      if (box.tagName === 'DETAILS') box.open = !!(ui.setOpen && ui.setOpen[box.dataset.grp]) || (box.dataset.grp === 'konto' && !S.settings.startDate);
+      any = true; return;
+    }
+    const headHit = !!head && terms.every(t => ((box.dataset.k || '') + ' ' + head.textContent).toLowerCase().includes(t));
+    let n = 0; rows.forEach(r => { r.hidden = !(headHit || terms.every(t => hay(r).includes(t))); if (!r.hidden) n++; });
+    box.hidden = !(headHit || n); if (!box.hidden) any = true;
+    if (box.tagName === 'DETAILS' && !box.hidden) box.open = true;
+  });
+  $('#setNone').hidden = any;
+}
+function setChange(inp) {
+  const k = inp.dataset.set, v = inp.type === 'checkbox' ? inp.checked : inp.value;
+  if (k in GER_STD) { GER[k] = typeof GER_STD[k] === 'boolean' ? !!v : v; if (k === 'anim') GER.bewegung = v === 'aus'; if (k === 'dunkelVon' || k === 'dunkelBis') GER[k] = +v; if (k === 'bewegung') GER.anim = v ? 'aus' : 'voll'; gerSave(); gerApply(); }
+  else if (k === 'logos') { try { localStorage.setItem(LOGO_KEY, v ? 'an' : 'aus'); } catch (e) { } }
+  else {
+    S.settings[k] = k === 'undoSec' ? +v : v;
+    if (k === 'calm') { S.settings.viewChosen = true; ui.showAll = false; }
+    save();
+  }
+  route();
+  const n = $('#view').querySelector(`[data-set="${k}"]${inp.type === 'radio' ? `[value="${v}"]` : ''}`);
+  if (n) n.focus({ preventScroll: true });
+  toast('Gespeichert ✓');
+}
+function bindSettings() {
+  const view = $('#view'), q = $('#setQ');
+  const tf = $('#tbFile');
+  if (tf) tf.onchange = async () => { const f = tf.files[0]; tf.value = ''; if (!f) return; try { if (tbSet(await tbShrink(f))) { route(); toast('Titelbild gespeichert ✓ Zu sehen auf Heute.'); } } catch (e) { toast(e.message); } };
+  q.oninput = () => { ui.setQ = q.value; setFilter(); };
+  setFilter();
+  view.querySelectorAll('details.setgrp').forEach(d => { d.ontoggle = () => { if (!(ui.setQ || '').trim()) ui.setOpen = { ...(ui.setOpen || {}), [d.dataset.grp]: d.open }; }; });
+  view.querySelectorAll('[data-set]').forEach(inp => { inp.onchange = () => setChange(inp); });
+  $('#setForm').onsubmit = e => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+    S.settings = { ...S.settings, startBalance: num(f.startBalance), startDate: f.startDate || '', buffer: num(f.buffer), testDate: '' };
+    ui.setOpen = { ...(ui.setOpen || {}), konto: false };
+    refresh(); toast('Gespeichert ✓');
+  };
+  $('#corrForm').onsubmit = e => {
+    e.preventDefault(); const real = new FormData(e.target).get('real'); if (!real) return;
+    const diff = MP.round2(num(real) - C.M.close); if (!diff) { toast('Stimmt schon.'); return; }
+    S.corrections.push({ id: MP.uid(), month: C.now, amount: diff, note: 'Abgleich Kontostand' }); refresh(); toast(`Korrektur ${fm(diff)} gebucht`);
+  };
+}
+// ---------- Research Lab (nur Entwickler-Version): spricht nur mit der Plattform auf diesem PC (127.0.0.1) ----------
+// Sendet nur die Frage bzw. Schaltungs-Einstellungen, nie Finanzdaten. Ohne laufende Plattform: kurze Anleitung.
+const LAB_URL = 'http://127.0.0.1:8765';
+const lab = { st: null, busy: false, out: '', q: '', f: { vorlage: 'ghz', qubits: 3, shots: 2000, rauschen: '' } };
+async function labFetch(path, body) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), body ? 45000 : 2500);
+  try {
+    const r = await fetch(LAB_URL + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal } : { signal: ctl.signal });
+    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.fehler || ('Fehler ' + r.status)); return d;
+  } finally { clearTimeout(t); }
+}
+const labBar = p => `<span style="flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${p.toFixed(1)}%;background:#00A6E8"></i></span>`;
+function labRender(d) {
+  if (d.ergebnis && d.ergebnis.aufgabe === 'abo') {
+    const r = d.ergebnis;
+    return `<div class="card"><b>Behalten: ${esc(r.behalten.join(', ') || 'nichts')}</b><p class="small" style="margin:4px 0">Kündigen: ${esc(r.kuendigen.join(', ') || 'nichts')} · Kosten ${esc(r.kosten_behalten)} € von ${esc(r.budget)} € · Nutzen ${esc(r.nutzen_behalten)}</p>`
+      + r.verfahren.map(v => `<p class="small" style="margin:8px 0 0"><b>${esc(v.verfahren)}</b> · ${esc(LAB_ART[v.art] || v.art)} · Nutzen ${esc(v.wert)} · ${esc(v.sekunden)} s${v.zulaessig ? '' : ' · ⚠️ über Budget'}</p>`).join('')
+      + `<p class="note">${esc(r.hinweis)} Empfehlung: ${esc(r.empfehlung)}.</p></div>`;
+  }
+  return d.ergebnisse.map(r => {
+    let h = `<div class="card"><b>${r.bestanden ? '✓' : r.status === 'budget' ? '⏱' : '✗'} ${esc(r.agent)}</b><p class="small" style="margin:4px 0">${esc(r.zusammenfassung)}</p>`;
+    (r.laeufe || []).forEach(l => {
+      if (!l.counts) { h += `<p class="small mut">${esc(l.backend)}: übersprungen (${esc(l.uebersprungen)})</p>`; return; }
+      const tot = Object.values(l.counts).reduce((a, b) => a + b, 0) || 1;
+      const top = Object.entries(l.counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      h += `<p class="small" style="margin:10px 0 4px"><b>${esc(l.backend)}</b> · ${esc(l.sekunden)} s</p>` + top.map(([k, v]) => `<div class="small" style="display:flex;gap:8px;align-items:center;min-height:24px"><code style="min-width:7ch">${esc(k)}</code>${labBar(v / tot * 100)}<span style="min-width:6ch;text-align:right">${(v / tot * 100).toFixed(1)} %</span></div>`).join('');
+    });
+    if (r.bericht) h += `<details><summary class="small">Bericht anzeigen</summary><pre class="small" style="white-space:pre-wrap;overflow-x:auto">${esc(r.bericht)}</pre></details>`;
+    (r.pruefungen || []).filter(c => !c.ok).forEach(c => { h += `<p class="small">⚠️ Prüfung: ${esc(c.pruefung)}</p>`; });
+    return h + '</div>';
+  }).join('');
+}
+// Quanten-Cloud (Plattform ab v0.5.0): nur Anzeige + Abbrechen. Freigaben gibt es bewusst nur am PC.
+const LAB_ART = { LOCAL_CLASSICAL: 'Lokal, klassisch', LOCAL_SIMULATION: 'Lokale Simulation', CLOUD_SIMULATION: 'Cloud-Simulation', REAL_QUANTUM_HARDWARE: 'Echte Quantenhardware', QUANTUM_INSPIRED: 'Quanteninspiriert' };
+const LAB_STATUS = { DONE: 'fertig', BLOCKED: 'blockiert', PENDING_APPROVAL: 'wartet auf Freigabe', SUBMITTED: 'gesendet', QUEUED: 'in Warteschlange', RUNNING: 'läuft', FAILED: 'Fehler', CANCELLED: 'abgebrochen', CREATED: 'angelegt' };
+function labCloudLoad() {
+  lab.cloud = { lade: true };
+  Promise.all(['/api/quantum/providers', '/api/quantum/usage', '/api/quantum/jobs', '/api/quantum/algorithms'].map(p => labFetch(p)))
+    .then(([p, u, j, a]) => { lab.cloud = { anbieter: p.anbieter, usage: u, jobs: j.auftraege, algos: a.algorithmen }; }, e => { lab.cloud = { err: e instanceof TypeError || /Unbekannte Adresse|404/.test(e.message) ? 'alt' : e.message }; })
+    .then(() => { if (location.hash === '#mehr/lab') route(); });
+}
+function labCloud() {
+  const c = lab.cloud;
+  const h = `<h2>Quanten-Cloud</h2>`;
+  if (!c || c.lade) return h + `<div class="card small">Lade Cloud-Status …</div>`;
+  if (c.err) return h + `<div class="card small">${c.err === 'alt' ? 'Deine Plattform ist älter als v0.5.0. Im Startmenü <b>U</b> (Update) wählen, dann neu starten.' : esc(c.err)}</div>`;
+  const algos = (c.algos || []).length ? `<h2>Algorithmen</h2><div class="card"><p class="small mut" style="margin:0 0 6px">Jeder Lauf wird mit klassischen Verfahren verglichen. Alles läuft auf deinem PC.</p>` + c.algos.map(a => `<div class="small" style="display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:44px"><span><b>${esc(a.titel)}</b><br><span class="mut">${esc(LAB_ART[a.art] || a.art)}</span></span><button class="btn sec" data-act="labAlgo" data-arg="${esc(a.name)}"${lab.busy ? ' disabled' : ''}>Starten</button></div>`).join('') + `</div>` : '';
+  const e = c.usage.einstellungen || {}, yn = v => v ? '<b>an</b>' : 'aus';
+  const eur = v => v == null ? 'unbekannt' : (+v).toFixed(2).replace('.', ',') + ' €';
+  const opt = `<h2>Optimierung: Abo-Auswahl</h2><form id="labOpt" class="card"><p class="small mut" style="margin:0 0 6px">Fiktive Beispiel-Abos. Welche behalten, damit das Monatsbudget reicht? Klassisch, QAOA und Quanten-Annealing im Vergleich.</p>
+  <label class="f"><span>Monatsbudget in €</span><input name="budget" type="number" min="0" max="2000" value="${esc(lab.budget ?? 30)}" inputmode="numeric"></label>
+  <button class="btn full"${lab.busy ? ' disabled' : ''}>Vergleichen</button></form>`;
+  let out = algos + opt + h + `<div class="card"><b>Kostenbremse</b><p class="small" style="margin:6px 0">Cloud ${yn(e.QUANTUM_CLOUD_ENABLED)} · Echte Hardware ${yn(e.QUANTUM_QPU_ENABLED)} · Freigabe nötig: ${e.QUANTUM_REQUIRE_APPROVAL ? 'ja' : '<b>nein</b>'}</p>
+  <p class="small" style="margin:0">Monatsbudget ${eur(c.usage.monatsbudget_eur)} · bisher ${eur(c.usage.monat_ausgegeben_eur_geschaetzt)} (geschätzt) · je Auftrag max. ${eur(c.usage.auftragslimit_eur)}</p>
+  <p class="note">Ändern geht nur am PC. Die App kann nichts freischalten und kein Geld ausgeben.</p></div>`;
+  out += `<div class="card"><b>Anbieter</b>` + (c.anbieter || []).map(p => `<p class="small" style="margin:8px 0 0"><b>${esc(p.titel)}</b> · Paket ${p.sdk_installed ? '✓' : '✗'} · Zugang ${p.credentials ? '✓' : '✗'}<br><span class="mut">${esc(p.verification)}${p.message ? ' · ' + esc(p.message) : ''}</span></p>`).join('') + `</div>`;
+  const arten = [...new Set((c.jobs || []).map(j => j.label).filter(Boolean))];
+  const jobs = (c.jobs || []).filter(j => !lab.filter || j.label === lab.filter).slice(0, 10);
+  const chip = (v, t) => `<button type="button" class="pill" data-act="labFilter" data-arg="${esc(v)}" aria-pressed="${(lab.filter || '') === v}"${(lab.filter || '') === v ? ' style="background:#00A6E8;color:#151A22"' : ''}>${esc(t)}</button>`;
+  out += `<div class="card"><b>Aufträge</b>` + (arten.length > 1 ? `<div class="acts">${chip('', 'Alle')}${arten.map(a => chip(a, LAB_ART[a] || a)).join('')}</div>` : '') + (jobs.length ? jobs.map(j => {
+    const offen = ['PENDING_APPROVAL', 'SUBMITTED', 'QUEUED', 'RUNNING', 'CREATED'].includes(j.status);
+    let r = `<div class="small" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><b>${esc(LAB_ART[j.label] || 'nicht gerechnet')}</b> · ${esc(LAB_STATUS[j.status] || j.status)} · ${esc(j.provider)}${j.device ? ' / ' + esc(j.device) : ''} · ${esc(j.shots)} Shots · ${eur(j.estimated_cost_eur)}`;
+    if (j.reason) r += `<br><span class="mut">${esc(j.reason)}</span>`;
+    if (j.status === 'PENDING_APPROVAL') r += `<br>Freigabe nur am PC: <code>python -m centpilot_platform quantum freigeben ${esc(j.id)}</code>`;
+    if (j.result && j.result.testanbieter) r += `<br><span class="mut">Testanbieter – keine echte Hardware</span>`;
+    if (offen) r += `<div class="acts"><button class="btn sec" data-act="labCancel" data-arg="${esc(j.id)}">Abbrechen</button></div>`;
+    return r + '</div>';
+  }).join('') : `<p class="small mut">Noch keine Aufträge.</p>`) + `<div class="acts"><button class="btn sec" data-act="labCloudReload">Aktualisieren</button></div></div>`;
+  return out;
+}
+function viewLab() {
+  const s = lab.st;
+  const head = `<h1>Research Lab</h1><p class="mut small">Quantum Core, Optimierer und KI-Steuerung rechnen auf deinem PC. Die App schickt nur deine Frage oder die Schaltungs-Einstellungen dorthin, nie deine Finanzdaten.</p>`;
+  if (!s) return head + `<div class="card"><b>Verbinde mit deinem PC …</b></div>`;
+  if (s.err) return head + `<div class="card"><b>Plattform nicht erreichbar.</b><p class="small">Starte auf deinem PC im Ordner <code>plattform</code>: <code>plattform.bat serve</code>. Lass das Fenster offen und tippe dann auf „Erneut prüfen“.</p><p class="small mut">Geht nur auf dem PC, auf dem die Plattform läuft.</p><div class="acts"><button class="btn" data-act="labRetry">Erneut prüfen</button></div></div>`;
+  const hw = s.hardware || {}, g = s.grenzen || { qubits: 20, shots: 100000 }, f = lab.f;
+  const opt = (v, t) => `<option value="${v}"${f.vorlage === v ? ' selected' : ''}>${t}</option>`;
+  return head + `<div class="card"><b>✓ Verbunden · Plattform v${esc(s.version)}</b><p class="small mut" style="margin:4px 0 0">${esc(hw.cpu || '')} · ${esc(hw.cores || '?')} Threads · RAM frei ${esc(hw.ram_available_gb ?? '?')} GB · für Simulationen erlaubt ${esc(s.erlaubt)}${hw.gpu && hw.gpu.gefunden ? ' · GPU ' + esc(hw.gpu.name) + ' (nicht aktiv)' : ''}</p></div>
+  <h2>Frage an die KI-Steuerung</h2>
+  <form id="labAsk" class="card"><label class="f"><span>Aufgabe in Worten</span><input name="q" maxlength="300" value="${esc(lab.q)}" placeholder="z. B. Schuldenplan mit 50 € extra" autocomplete="off"></label>
+  <div class="acts">${['Schuldenplan mit 50 € extra', 'MaxCut mit QAOA', 'QFT mit 4 Qubits'].map(x => `<button type="button" class="pill" data-act="labQ" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  <p class="note">Finanzfragen rechnen hier mit Beispieldaten.</p><button class="btn full"${lab.busy ? ' disabled' : ''}>Fragen</button></form>
+  <h2>Quantenschaltung</h2>
+  <form id="labRun" class="card">
+  <label class="f"><span>Vorlage</span><select name="vorlage">${opt('ghz', 'GHZ (Verschränkung)')}${opt('bell', 'Bell-Paar')}${opt('superposition', 'Superposition')}${opt('qft', 'Quanten-Fourier-Transformation')}</select></label>
+  <label class="f"><span>Qubits (1–${g.qubits})</span><input name="qubits" type="number" min="1" max="${g.qubits}" value="${esc(f.qubits)}" inputmode="numeric"></label>
+  <label class="f"><span>Messungen (Shots)</span><input name="shots" type="number" min="1" max="${g.shots}" value="${esc(f.shots)}" inputmode="numeric"></label>
+  <label class="f"><span>Rauschen</span><select name="rauschen"><option value="">aus</option><option value="1"${f.rauschen ? ' selected' : ''}>an (leicht)</option></select></label>
+  <button class="btn full"${lab.busy ? ' disabled' : ''}>Rechnen</button></form>
+  <div id="labOut" aria-live="polite">${lab.out}</div>${labCloud()}`;
+}
+function bindLab() {
+  if (lab.st && !lab.st.err && !lab.cloud) labCloudLoad();
+  if (!lab.st) labFetch('/api/status').then(d => { lab.st = d; }, () => { lab.st = { err: true }; }).then(() => { if (location.hash === '#mehr/lab') route(); });
+  const go = lab.go = (path, body) => {
+    if (lab.busy) return; lab.busy = true; lab.out = '<div class="card">Rechnet auf deinem PC …</div>'; route();
+    labFetch(path, body).then(d => { lab.out = labRender(d); }, e => { lab.out = `<div class="card"><b>Das hat nicht geklappt.</b><p class="small">${esc(e.name === 'AbortError' ? 'Zeitüberschreitung: Die Plattform antwortet nicht.' : e.message)}</p></div>`; if (e instanceof TypeError) lab.st = { err: true }; })
+      .then(() => { lab.busy = false; if (location.hash === '#mehr/lab') route(); });
+  };
+  const fa = $('#labAsk'); if (fa) fa.onsubmit = e => { e.preventDefault(); const q = String(new FormData(fa).get('q') || '').trim(); lab.q = q; if (q) go('/api/ask', { text: q }); };
+  const fo = $('#labOpt'); if (fo) fo.onsubmit = e => { e.preventDefault(); lab.budget = +new FormData(fo).get('budget') || 0; go('/api/quantum/optimize', { aufgabe: 'abo', budget: lab.budget }); setTimeout(() => { const o = $('#labOut'); if (o) o.scrollIntoView({ behavior: scrollArt(), block: 'start' }); }, 50); };
+  const fr = $('#labRun'); if (fr) fr.onsubmit = e => {
+    e.preventDefault(); const d = new FormData(fr);
+    lab.f = { vorlage: d.get('vorlage'), qubits: +d.get('qubits') || 3, shots: +d.get('shots') || 2000, rauschen: d.get('rauschen') || '' };
+    go('/api/research', { vorlage: lab.f.vorlage, qubits: lab.f.qubits, shots: lab.f.shots, rauschen: !!lab.f.rauschen });
+  };
+}
+function viewMore(sub) {
+  if (sub && ENT[sub]) {
+    const E = ENT[sub], arr = S[sub];
+    return `<h1>${E.title}</h1><p class="mut small">${E.hint}</p>
+    ${sub === 'recurring' ? aboSummary() + erkBox() : ''}
+    <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}">${sub === 'recurring' || sub === 'incomes' ? avatar({ cat: x.cat }, x.name) : ''}<span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : '<div class="empty">Noch nichts angelegt.</div>'}</div>
+    <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
+  }
+  if (sub === 'erfolge') return viewErfolge();
+  if (sub === 'statistik') return viewStats();
+  if (sub === 'lab') { history.replaceState(history.state, '', '#mehr'); return viewMore(); } // Lab entfernt (Tom 12.12.)
+  if (sub === 'verbindungen') return viewDienste();
+  if (sub === 'kochen') return viewKochen();
+  if (sub === 'fokus') return viewFokus();
+  if (sub === 'gewohnheiten') return viewGewohn();
+  if (sub === 'feedback' && window.CP_FREUND) return viewFeedback();
+  if (sub === 'tarif') return viewTarif();
+  if (sub === 'pilot') return viewPilot();
+  if (sub === 'einstellungen') return viewSettings();
+  if (sub === 'bank' && window.CP_FREUND && !freundServer()) return viewFreundEinrichten();
+  if (sub === 'bank') {
+    const sy = S.sync || {};
+    const st = S.syncStatus || [];
+    return `<h1>Sync & Bankabruf</h1>${freundServerZeile()}
+    <div class="card"><b>Gerätesync (PC ↔ iPhone)</b><p class="small mut" id="syncInfo" style="margin:4px 0 0">${syncInfoText()}</p></div>
+    <p class="mut small">Mit demselben Sync-Passwort auf allen Geräten siehst du überall dieselben Daten. Änderungen kommen nach wenigen Sekunden auf dem anderen Gerät an.</p>
+    <p class="mut small">CentPilot holt deine Umsätze zweimal täglich (6 und 18 Uhr) automatisch über die offizielle Bankschnittstelle (Enable Banking). Beim Öffnen der App kommen sie hier an.</p>
+    <form id="tokForm" class="card">
+      <label class="f"><span>Sync-Passwort</span><input name="token" type="password" autocomplete="off" value="${esc(sy.token || '')}"><small>Dasselbe Passwort wie bei Supabase (MP_TOKEN). Auf jedem Gerät gleich.</small></label>
+      <button class="btn sec full">Speichern</button>
+    </form>
+    ${sy.token ? `<details class="card how"><summary><b>🔐 Server-Einrichtung (einmalig)</b></summary>
+      <p class="small">Dein Server soll dein Sync-Passwort nicht kennen müssen. Dafür meldet sich die App mit einem daraus abgeleiteten <b>Anmelde-Code</b> an. Aus dem Code lässt sich nichts entschlüsseln.</p>
+      <p class="small">Trag diesen Code in Supabase als Secret <b>MP_AUTH</b> ein (Anleitung: docs/VERSCHLUESSELUNG.md). Danach kannst du <b>MP_TOKEN</b> löschen.</p>
+      <div class="acts"><button type="button" class="btn sec" data-act="authShow">Anmelde-Code anzeigen</button></div>
+      <div id="authOut"></div></details>
+    <h2>Verbundene Banken</h2>
+    <div class="list">${st.length ? st.map(b => `<div class="li"><span class="dot ${b.last_error ? 'bad' : 'ok'}"></span><span class="main"><span class="t">${esc(b.bank)}</span><span class="s">${b.last_error ? esc(b.last_error) : `Zuletzt: ${b.last_sync ? new Date(b.last_sync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie'} · gültig bis ${b.valid_until ? dDE(b.valid_until.slice(0, 10)) : '?'}`}</span></span>${b.last_error ? `<button class="btn" data-act="bankGo" data-arg="${esc(b.bank)}">Neu verbinden</button>` : ''}<button class="btn sec" data-act="bankOff" data-arg="${esc(b.bank)}">Trennen</button></div>`).join('') : '<div class="empty">Noch keine Bank verbunden.</div>'}</div>
+    <div class="acts"><button class="btn sec" data-act="syncNow">Jetzt abrufen</button></div>
+    <h2>Bank verbinden</h2>
+    ${S.welcome ? '<div class="card small">Bitte zuerst einrichten (Willkommen-Fenster) oder Daten vom anderen Gerät holen.</div>' : `<div class="card" id="bankBox">
+      <label class="f"><span>Bank suchen</span><input id="bankQ" placeholder="z. B. Sparda, Revolut" autocomplete="off"></label>
+      <div id="bankList" class="small mut">Tippe einen Namen ein.</div>
+      <p class="note">Du wirst zu deiner Bank weitergeleitet und bestätigst dort den Lesezugriff. CentPilot sieht nie dein Bank-Passwort.</p>
+    </div>`}` : ''}`;
+  }
+  if (sub === 'daten') {
+    return `<h1>Daten</h1>
+    <div class="card"><p><b>${S.sync && S.sync.token ? 'Deine Daten liegen auf diesem Gerät und auf deinem Sync-Server in Frankfurt.' : 'Deine Daten liegen nur auf diesem Gerät.'}</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
+      <div class="acts"><button class="btn" data-act="export">Backup speichern</button><button class="btn sec" data-act="csvExport">Umsätze als CSV (Excel)</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
+    <details class="card how"><summary><b>🔒 Datenschutz auf einen Blick</b></summary><ul class="small">
+      <li><b>Auf dem Gerät:</b> alle Einträge, Einstellungen und dein Sync-Passwort (im Browser-Speicher).</li>
+      <li><b>Gerätesync:</b> Supabase-Server in Frankfurt (EU). Deine Einträge werden auf dem Gerät mit deinem Sync-Passwort verschlüsselt (AES-256), der Server sieht nur unlesbare Daten. Bankumsätze holt der Server selbst und kann sie deshalb lesen.</li>
+      <li><b>Bankabruf:</b> Enable Banking (lizenzierter Kontoinformationsdienst, EU). Nur Lesezugriff, nie dein Bank-Passwort. Freigabe max. 180 Tage, jederzeit trennbar.</li>
+      <li><b>Keine Werbung, kein Tracking,</b> keine Cookies, keine fremden Schriften oder Analyse-Dienste.</li>
+      <li><b>Firmenlogos:</b> für bekannte Firmen lädt die App das Logo von DuckDuckGo (nur die Webadresse, z. B. netflix.com). Abschaltbar unter Einstellungen.</li>
+      <li><b>Deine Rechte:</b> Backup = Export deiner Daten. „Neu einrichten“ löscht auf dem Gerät, „Bank trennen“ beendet den Abruf.</li>
+    </ul></details>
+    <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
+      <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
+  }
+  const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
+    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
+  const F = C.forecast;
+  const tiles = [
+    ...(window.CP_FREUND ? [['#mehr/feedback', '💬', 'Feedback an Tom', 'Fehler, Ideen, Lob']] : []),
+    ['#baukasten', '🧩', 'Baukasten', (() => { const n = bkLaden().threads.length; return n ? `${n} Thread${n === 1 ? '' : 's'} · KI-Arbeitsplatz` : 'KI-Arbeitsplatz mit Threads'; })()],
+    ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
+    ['#mehr/incomes', '💶', 'Einnahmen', (S.incomes || []).length ? `${S.incomes.length} geplant` : 'Gehalt planen'],
+    ['#mehr/goals', '🎯', 'Sparziele', `${(S.goals || []).length} ${(S.goals || []).length === 1 ? 'Ziel' : 'Ziele'}`],
+    ['#mehr/debts', '🏦', 'Schulden', `${S.debts.length} · Rest ${fm0(C.debts.reduce((a, d) => a + d.rest, 0))}`],
+    ['#mehr/statistik', '📊', 'Statistik', 'Monate, Kategorien, frei verfügbar'],
+    ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
+    ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
+    ['#ausblick', '📅', 'Ausblick', 'Nächste 30 Tage, tiefster Stand'],
+    ['#mehr/kochen', '🍳', 'Kochen & Einkauf', (() => { const n = kochLaden().liste.filter(x => !x.ok).length; return n ? `${n} auf der Einkaufsliste` : 'Rezeptideen, Einkaufsliste'; })()],
+    ['#mehr/fokus', '🎯', 'Fokus', fokusKachelText()],
+    ['#mehr/gewohnheiten', '🌱', 'Gewohnheiten & Check-in', gwKachelText()],
+    ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
+  ];
+  // Mehr = nur quadratische Bild-Kacheln (keine Unterkategorien). Reihenfolge, Farbe und Ausblenden je Gerät in <KEY>.mehr
+  const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', verbindungen: '🔌', daten: '💾' };
+  const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
+    .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) }))).filter(x => !(window.CP_FREUND && ['baukasten', 'verbindungen'].includes(x.id)));
+  const KURZ = { feedback: 'Feedback', gewohnheiten: 'Routinen', verbindungen: 'Dienste', kochen: 'Kochen', recurring: 'Fixkosten', erfolge: 'Erfolge', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Optionen' };
+  all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
+  const cfg = mkCfg(), ids = all.map(x => x.id);
+  const nu = mkNutzung();
+  const auto = !cfg.order.length ? [...ids].sort((x, y) => (nu.n(y) >= 3 ? nu.n(y) : 0) - (nu.n(x) >= 3 ? nu.n(x) : 0)) : ids; // erst ab 3× Öffnen, damit nichts ständig springt
+  const order = cfg.order.filter(id => ids.includes(id)).concat(auto.filter(id => !cfg.order.includes(id)));
+  const nie = nu.tage >= 21 && !cfg.vorschlagWeg ? ids.filter(id => !cfg.hidden.includes(id) && !nu.n(id) && !['einstellungen', 'bank', 'daten', 'pilot'].includes(id)) : [];
+  const list = order.map(id => all.find(x => x.id === id)).filter(x => mk.edit || !cfg.hidden.includes(x.id));
+  const tile = (x, n) => {
+    const hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
+    if (!mk.edit) return `<a class="tile mkt" style="--i:${n}" href="${x.h}"${x.lang ? ` aria-label="${esc(x.lang)}: ${esc(x.s)}" title="${esc(x.lang)}"` : ''}>${inner}</a>`;
+    return `<div class="tile mkt${hid ? ' aus' : ''}" style="--i:${n}" data-id="${x.id}">${inner}<span class="mk-ctl">`
+      + `<button type="button" data-act="mkMove" data-arg="${x.id}:-1" aria-label="${esc(x.t)} nach vorne">◀</button>`
+      + `<button type="button" data-act="mkHide" data-arg="${x.id}" aria-label="${esc(x.t)} ${hid ? 'einblenden' : 'ausblenden'}">${hid ? '🙈' : '👁️'}</button>`
+      + `<button type="button" data-act="mkMove" data-arg="${x.id}:1" aria-label="${esc(x.t)} nach hinten">▶</button></span></div>`;
+  };
+  return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
+  ${mk.edit ? '<p class="mut small">Mit ◀ ▶ verschieben, mit 👁️ aus- oder einblenden.</p>' : ''}
+  ${!mk.edit && nie.length ? `<div class="card mk-tipp"><b>💡 Das hast du seit ${nu.tage} Tagen nie geöffnet</b><p class="small mut">${nie.map(id => esc((all.find(x => x.id === id) || {}).t || id)).join(', ')}. Ausblenden? Du kannst es jederzeit über „Anpassen“ zurückholen.</p><div class="acts"><button type="button" class="btn" data-act="mkNieAus" data-arg="${nie.join(',')}">Ausblenden</button><button type="button" class="btn sec" data-act="mkNieWeg">Behalten</button></div></div>` : ''}
+  <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
+  ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
+  ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
+  <p class="note">CentPilot Beta (Stand v0.19.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+}
+// Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
+// Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
+const MK_BILD = {
+  fokus: '<circle class="d" cx="28" cy="30" r="16"/><circle class="w" cx="28" cy="30" r="12"/><rect class="a" x="24" y="9" width="8" height="5" rx="2"/><g class="mk-f"><path class="as" d="M28 30V21M28 30l6 4"/></g>',
+  feedback: '<path class="d" d="M10 14h36a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H30l-9 8v-8h-11a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z"/><g class="mk-f"><circle class="a" cx="20" cy="26" r="3"/><circle class="a" cx="30" cy="26" r="3"/><circle class="a" cx="40" cy="26" r="3"/></g>',
+  gewohnheiten: '<path class="ds" d="M28 46V26"/><path class="a" d="M28 28c0-9-7-13-15-12 0 9 6 13 15 12z"/><g class="mk-f"><path class="t" d="M28 32c0-8 6-12 14-11 0 8-5 12-14 11z"/></g><rect class="d" x="18" y="44" width="20" height="6" rx="3"/>',
+  kochen: '<rect class="d" x="12" y="22" width="32" height="16" rx="4"/><rect class="a" x="10" y="19" width="36" height="5" rx="2"/><path class="ds" d="M6 24h4M46 24h4"/><g class="mk-f"><path class="as" d="M20 15c0-3 3-3 3-6M28 15c0-3 3-3 3-6M36 15c0-3 3-3 3-6"/></g>',
+  recurring: '<rect class="w" x="14" y="8" width="30" height="28" rx="4"/><rect class="a" x="14" y="8" width="30" height="8" rx="4"/><rect class="d" x="20" y="21" width="6" height="5" rx="1"/><rect class="l" x="29" y="21" width="6" height="5" rx="1"/><rect class="l" x="20" y="28" width="6" height="5" rx="1"/><g class="mk-f"><circle class="a" cx="47" cy="31" r="8"/><path class="ws" d="M43.5 31a3.5 3.5 0 0 1 6-2.5M50.5 31a3.5 3.5 0 0 1-6 2.5M49.5 26v2.5H47M44.5 36v-2.5H47"/></g>',
+  incomes: '<ellipse class="d" cx="24" cy="35" rx="10" ry="3"/><rect class="d" x="14" y="27" width="20" height="8"/><ellipse class="t" cx="24" cy="27" rx="10" ry="3"/><rect class="a" x="14" y="19" width="20" height="8"/><ellipse class="t" cx="24" cy="19" rx="10" ry="3"/><g class="mk-f"><path class="as" d="M44 34V12M37 19l7-7 7 7"/></g>',
+  goals: '<circle class="l" cx="28" cy="24" r="15"/><circle class="w" cx="28" cy="24" r="10"/><circle class="a" cx="28" cy="24" r="5"/><g class="mk-f"><path class="ds" d="M28 24l17-12"/><path class="a" d="M45 12l2-6 4 4z"/></g>',
+  debts: '<rect class="l" x="12" y="10" width="7" height="26" rx="2"/><rect class="l" x="22" y="16" width="7" height="20" rx="2"/><rect class="t" x="32" y="22" width="7" height="14" rx="2"/><rect class="a" x="42" y="28" width="7" height="8" rx="2"/><g class="mk-f"><path class="ds" d="M14 7l32 18M42 25h4v-4"/></g>',
+  statistik: '<rect class="l" x="10" y="8" width="44" height="30" rx="4"/><rect class="t" x="16" y="24" width="5" height="9" rx="1"/><rect class="a" x="24" y="18" width="5" height="15" rx="1"/><rect class="t" x="32" y="21" width="5" height="12" rx="1"/><rect class="d" x="40" y="14" width="5" height="19" rx="1"/><g class="mk-f"><path class="as" d="M16 20l9-6 8 4 11-8"/></g>',
+  erfolge: '<path class="a" d="M22 9h20v8a10 10 0 0 1-20 0z"/><path class="ts" d="M22 12h-5a5 5 0 0 0 5 7M42 12h5a5 5 0 0 1-5 7"/><rect class="d" x="29" y="26" width="6" height="6"/><rect class="d" x="23" y="32" width="18" height="4" rx="1"/><g class="mk-f"><path class="t" d="M12 8l1.3 2.7 3 .4-2.2 2 .6 3L12 14.7 9.3 16l.6-3-2.2-2 3-.4zM52 18l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/></g>',
+  import: '<path class="w" d="M18 6h18l8 8v24H18z"/><path class="l" d="M36 6v8h8"/><path class="ls" d="M23 19h14M23 24h10"/><g class="mk-f"><circle class="a" cx="44" cy="32" r="8"/><path class="ws" d="M44 27.5v8M40.5 32.5l3.5 3.5 3.5-3.5"/></g>',
+  ausblick: '<circle class="t mk-f" cx="46" cy="13" r="5"/><path class="l" d="M6 36l14-16 9 9 7-6 22 13z"/><path class="a" d="M6 36l14-16 6 6-8 10z"/><path class="ds" d="M30 36c2-4 8-5 10-9" stroke-dasharray="2 3"/>',
+  pilot: '<path class="ls" d="M8 34c8 0 12-6 20-8" stroke-dasharray="2 3"/><g class="mk-f"><path class="a" d="M54 8L26 20l9 4z"/><path class="d" d="M54 8L35 24l3 10z"/><path class="t" d="M35 24l2 10 3-7z"/></g>',
+  categories: '<path class="l" d="M10 12h16l12 12-12 12-16-16z" transform="translate(14 -2)"/><g class="mk-f"><path class="a" d="M10 14h16l12 12-12 12-16-16z"/><circle class="w" cx="17" cy="20" r="2.5"/></g>',
+  rules: '<rect class="w" x="10" y="8" width="30" height="28" rx="3"/><path class="ls" d="M15 15h20M15 21h16M15 27h12"/><g class="mk-f"><circle class="as" cx="42" cy="26" r="7"/><path class="ds" d="M47 31l6 6"/></g>',
+  tarif: '<rect class="l" x="10" y="10" width="44" height="26" rx="5"/><path class="ws" d="M40 10v26" stroke-dasharray="2 3"/><g class="mk-f"><path class="a" d="M25 14l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></g><circle class="d" cx="47" cy="23" r="3"/>',
+  einstellungen: '<g class="mk-f"><circle class="as" cx="25" cy="22" r="9" stroke-width="5" stroke-dasharray="4 3.1"/><circle class="w" cx="25" cy="22" r="4"/></g><circle class="ds" cx="44" cy="30" r="6" stroke-width="4" stroke-dasharray="3 2.3"/><circle class="l" cx="44" cy="30" r="2.5"/>',
+  bank: '<rect class="d" x="8" y="12" width="24" height="17" rx="2"/><rect class="l" x="10" y="14" width="20" height="13" rx="1"/><rect class="d" x="5" y="29" width="30" height="3" rx="1"/><rect class="d" x="42" y="12" width="13" height="22" rx="2.5"/><rect class="l" x="44" y="15" width="9" height="15" rx="1"/><g class="mk-f"><path class="as" d="M33 17c3-3 6-3 8 0M41 25c-2 3-5 3-8 0"/><path class="a" d="M41 14l1 4-4 0zM33 28l-1-4 4 0z"/></g>',
+  lab: '<path class="l" d="M24 6h12v10l9 16a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4l9-16z"/><path class="a" d="M18 26h24l3 6a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4z"/><rect class="d" x="22" y="4" width="16" height="4" rx="2"/><g class="mk-f"><circle class="t" cx="48" cy="12" r="3"/><circle class="t" cx="53" cy="20" r="2"/><circle class="w" cx="26" cy="31" r="2"/><circle class="w" cx="33" cy="29" r="1.5"/></g>',
+  baukasten: '<rect class="l" x="8" y="26" width="20" height="12" rx="2"/><rect class="d" x="30" y="26" width="20" height="12" rx="2"/><g class="mk-f"><rect class="a" x="18" y="12" width="20" height="12" rx="2"/><circle class="w" cx="24" cy="18" r="2"/><circle class="w" cx="32" cy="18" r="2"/></g><path class="ts" d="M46 8l2 4 4 1-4 2-2 4-2-4-4-2 4-1z"/>',
+  verbindungen: '<circle class="l" cx="32" cy="22" r="15"/><path class="ds" d="M8 22h10M46 22h10"/><g class="mk-f"><rect class="a" x="18" y="15" width="10" height="14" rx="3"/><rect class="d" x="36" y="15" width="10" height="14" rx="3"/><path class="ws" d="M28 19h4M28 25h4"/></g>',
+  daten: '<ellipse class="d" cx="26" cy="12" rx="12" ry="4"/><path class="d" d="M14 12v20c0 2.2 5.4 4 12 4s12-1.8 12-4V12c0 2.2-5.4 4-12 4s-12-1.8-12-4z"/><path class="ts" d="M14 19c0 2.2 5.4 4 12 4s12-1.8 12-4M14 26c0 2.2 5.4 4 12 4s12-1.8 12-4"/><g class="mk-f"><path class="a" d="M47 14l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10v-6z"/><path class="ws" d="M43.5 23l2.5 2.5 4.5-4.5"/></g>',
+};
+// Mehr-Kacheln anpassen (nur dieses Gerät, nichts wird synchronisiert)
+const MK_KEY = KEY + '.mehr', mk = { edit: false };
+// Aufräumen (99h): Selten Gebrauchtes ist standardmäßig ausgeblendet und steht klein unter „Weitere“ (zurückholen über „Anpassen“)
+const MK_STD_AUS = ['pilot', 'import', 'categories', 'rules', 'tarif', 'erfolge', 'bank'];
+function mkCfg() {
+  let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
+  const hidden = Array.isArray(c.hidden) ? c.hidden : [];
+  // Dev-Patch 99r: einmalig Schulden und Statistik unter „Weitere“ (v3); wer sie schon selbst eingeblendet hat, speichert v3 über „Anpassen“
+  const h2 = c.v2 ? hidden : [...new Set(hidden.concat(MK_STD_AUS))];
+  return { order: Array.isArray(c.order) ? c.order : [], hidden: c.v3 ? h2 : [...new Set(h2.concat(['debts', 'statistik']))], vorschlagWeg: !!c.vorschlagWeg, v2: true, v3: true };
+}
+function mkSave(c) { try { localStorage.setItem(MK_KEY, JSON.stringify(c)); } catch (e) { } }
+function mkAct(a, arg) {
+  if (a === 'mkEdit') { mk.edit = !mk.edit; return route(); }
+  if (a === 'mkNieAus') { const c = mkCfg(); c.hidden = [...new Set(c.hidden.concat(String(arg).split(',')))]; c.vorschlagWeg = true; mkSave(c); toast('Ausgeblendet ✓ (zurückholen: Anpassen)'); return route(); }
+  if (a === 'mkNieWeg') { const c = mkCfg(); c.vorschlagWeg = true; mkSave(c); return route(); }
+  if (a === 'mkReset') { mkSave({}); toast('Kacheln auf Standard ✓'); return route(); }
+  const c = mkCfg(), cur = [...document.querySelectorAll('#view .mk .mkt')].map(n => n.dataset.id);
+  const [id, d] = String(arg).split(':');
+  if (a === 'mkMove') { const i = cur.indexOf(id), j = i + Number(d); if (i < 0 || j < 0 || j >= cur.length) return; cur.splice(j, 0, cur.splice(i, 1)[0]); c.order = cur; }
+  if (a === 'mkHide') c.hidden = c.hidden.includes(id) ? c.hidden.filter(x => x !== id) : c.hidden.concat(id);
+  mkSave(c); route();
+  const b = document.querySelector(`#view [data-act="${a}"][data-arg="${arg}"]`); if (b) b.focus();
+}
+
+// ---------- STATISTIK (Mehr → Statistik): eine Hauptaussage, dann wenige, große Zeilen ----------
+function viewStats() {
+  let st; try { st = MP.stats(S, C); } catch (e) { console.error(e); return '<h1>Statistik</h1><div class="card">Konnte nicht berechnet werden.</div>'; }
+  const mName = m => MONTHS[+m.slice(5, 7) - 1];
+  const fr = st.free;
+  let lead;
+  if (!st.prevMonths || !st.avgOut) lead = 'Noch zu wenig Verlauf. Nach dem ersten vollen Monat siehst du hier den Vergleich.';
+  else if (!st.curCount) lead = `Diesen Monat ist noch keine Ausgabe gebucht. Im Schnitt gibst du ${fm0(st.avgOut)} pro Monat aus.`;
+  else { const d = st.avgToDay ? Math.round(100 * (st.curOut - st.avgToDay) / st.avgToDay) : 0; lead = Math.abs(d) < 10 ? `Du liegst im Rahmen: bis heute ${fm0(st.curOut)}, sonst bis zum ${st.day}. ca. ${fm0(st.avgToDay)}.` : d < 0 ? `Gut: bis heute ${fm0(st.curOut)} ausgegeben. Sonst waren es bis zum ${st.day}. ca. ${fm0(st.avgToDay)}.` : `Achtung: bis heute ${fm0(st.curOut)} ausgegeben, ${d} % mehr als sonst bis zum ${st.day}. (ca. ${fm0(st.avgToDay)}).`; }
+  const maxM = Math.max(1, ...st.months.map(m => Math.max(m.in, m.out)));
+  const cats = st.cats.slice(0, 6), maxC = Math.max(1, ...cats.map(c => Math.max(c.now, c.avg)));
+  return `<h1>Statistik</h1>
+  <div class="card"><p style="margin:0"><b>${esc(lead)}</b></p>${st.prevMonths && st.curCount ? '<p class="small mut" style="margin:6px 0 0">Vergleich mit dem Schnitt der letzten ' + st.prevMonths + (st.prevMonths === 1 ? ' Monat' : ' Monate') + ', jeweils bis zum gleichen Tag.</p>' : ''}</div>
+  <h2>Frei verfügbar pro Monat</h2>
+  <div class="card"><div class="big" style="font-size:28px;font-weight:700">${fm0(fr.free)}</div>
+    <p class="small mut" style="margin:4px 0 0">${fm0(fr.income)} Einnahmen (${fr.incomeSource}) − ${fm0(fr.fixed)} Fixkosten & Abos${fr.rates ? ' − ' + fm0(fr.rates) + ' Raten' : ''}. Davon lebst du im Alltag.</p></div>
+  <h2>Kategorien diesen Monat</h2>
+  <div class="list">${cats.length ? cats.map(c => `<a class="li" href="#umsaetze"><span class="main"><span class="t">${esc(c.cat)}</span><span class="s">${fm0(c.now)}${st.prevMonths ? ' · sonst ' + fm0(c.avg) : ''}</span><span class="bar"><i class="${st.prevMonths && c.now > c.avg * 1.2 && c.now - c.avg > 20 ? 'warn' : ''}" style="width:${Math.round(100 * c.now / maxC)}%"></i></span></span>${st.prevMonths && st.curCount && c.now && Math.abs(c.diff) >= 5 ? `<span class="chip">${c.diff > 0 ? '+' : '−'}${fm0(Math.abs(c.diff))}</span>` : ''}</a>`).join('') : '<div class="empty">Noch keine Ausgaben diesen Monat.</div>'}</div>
+  ${st.top.length ? `<h2>Wo das meiste Geld hingeht</h2><div class="list">${st.top.map(p => `<div class="li"><span class="main"><span class="t">${esc(nice(p.name))}</span><span class="s">${p.n} ${p.n === 1 ? 'Zahlung' : 'Zahlungen'}</span></span><span class="amt">${fm0(p.sum)}</span></div>`).join('')}</div>` : ''}
+  <details class="card how"><summary><b>Letzte Monate</b></summary>
+    ${st.months.map(m => `<div style="margin:10px 0"><div class="small"><b>${mName(m.month)}</b> · ein ${fm0(m.in)} · aus ${fm0(m.out)} · ${m.saldo >= 0 ? 'plus' : 'minus'} ${fm0(Math.abs(m.saldo))}</div>
+      <span class="bar" style="display:block"><i style="width:${Math.round(100 * m.in / maxM)}%;background:var(--green)"></i></span><span class="bar" style="display:block"><i style="width:${Math.round(100 * m.out / maxM)}%"></i></span></div>`).join('')}
+  </details>
+  <p class="note">Alles wird auf deinem Gerät berechnet. Umbuchungen zählen nicht mit.</p>`;
+}
+
+function viewTarif() {
+  if (!window.CPL) return '<h1>Mein Tarif</h1><div class="card">Beta: alle Funktionen frei.</div>';
+  const L = CPL.label(LIC), F = CPL.getFlags();
+  const vorschau = typeof DEV !== 'undefined' && localStorage.getItem(KEY + '.tarifvorschau') === 'an';
+  const zeigen = F.MONETIZATION_ENABLED || vorschau;
+  const p = id => CPL.fmt(CPL.product(id).price_cents);
+  const spar = Math.round((1 - CPL.product('cp_plus_yearly').price_cents / (12 * CPL.product('cp_plus_monthly').price_cents)) * 100);
+  const aktiv = !F.PREMIUM_ENABLED || F.BETA_MODE ? 'BETA' : LIC ? LIC.status : 'FREE'; // Beta: keine Karte als „Dein Tarif“ markieren
+  const knopf = (id, txt) => F.MONETIZATION_ENABLED
+    ? `<button class="btn full" data-act="tarifKauf" data-arg="${id}">${txt}</button>`
+    : `<button class="btn full" disabled aria-disabled="true">${txt}</button>`;
+  const liste = a => `<ul class="tarif-liste">${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const karte = (cls, name, preis, sub, punkte, knoepfe, an) => `<div class="card tarif ${cls}${an ? ' an' : ''}">${an ? '<span class="tag">Dein Tarif</span>' : ''}<b class="tarif-name">${name}</b><div class="tarif-preis">${preis}</div><small class="mut">${sub}</small>${liste(punkte)}${knoepfe}</div>`;
+  return `<h1>Mein Tarif</h1>
+  <div class="card tarif-jetzt"><small class="mut">Dein Tarif</small><b>${esc(L.title)}</b><p class="small" style="margin:4px 0 0">${esc(L.text)}</p></div>
+  ${zeigen ? '' : '<p class="note">CentPilot ist in der Beta. Es gibt noch nichts zu kaufen und nichts wird gesperrt.</p>'}
+  ${typeof DEV !== 'undefined' ? `<label class="setrow tarif-vorschau"><input type="checkbox" data-act="tarifVorschau" ${vorschau ? 'checked' : ''}> <span>Preis-Seite als Vorschau zeigen (nur Entwickler-Version)</span></label>` : ''}
+  ${zeigen ? `${F.MONETIZATION_ENABLED ? '' : '<p class="note warn">Vorschau: Kaufen ist bis zum offiziellen Start abgeschaltet.</p>'}
+  <div class="tarife">
+    ${karte('free', 'CentPilot Free', p('cp_free'), 'dauerhaft kostenlos', ['Einnahmen und Ausgaben', 'Kategorien und Monatsübersicht', 'Budget pro Tag mit Ampel', 'CSV-Import', 'Deine Daten bleiben immer deine'], '', aktiv === 'FREE' || aktiv === 'EXPIRED' || aktiv === 'REFUNDED')}
+    ${karte('plus', 'CentPilot Plus', `${p('cp_plus_monthly')} <small>/ Monat</small>`, `oder ${p('cp_plus_yearly')} im Jahr (${spar} % gespart)`, ['Unbegrenzte Töpfe und Sparziele', 'Ausblick 30 Tage', 'Schulden und Raten', 'Erkennung Abos & Fixkosten', 'Statistiken und CSV-Export', 'Startseite anpassen'], knopf('cp_plus_monthly', `Monatlich · ${p('cp_plus_monthly')}`) + knopf('cp_plus_yearly', `Jährlich · ${p('cp_plus_yearly')}`), ['PLUS_MONTHLY', 'PLUS_YEARLY', 'CANCELLED', 'PAYMENT_PENDING'].includes(aktiv))}
+    ${karte('life', 'CentPilot Lifetime', p('cp_lifetime'), 'einmal zahlen, kein Abo', ['Alles aus Plus, dauerhaft', 'Kleinere Verbesserungen inklusive', 'Auf allen Geräten mit deinem Konto', 'Keine Verlängerung, keine Kündigung nötig'], knopf('cp_lifetime', `Einmalig · ${p('cp_lifetime')}`), aktiv === 'LIFETIME')}
+  </div>
+  <p class="note">Preise inkl. USt. Abos sind jederzeit zum Ende der Laufzeit kündbar. Ohne Plus bleiben alle deine Daten erhalten und lesbar.</p>
+  <p class="note">Rechtstexte (AGB, Widerruf, Datenschutz) folgen vor dem Start.</p>` : ''}`;
+}
+
+// ---------- Sheets (Formulare) ----------
+function openSheet(html, onBind) {
+  $('#sheetBody').innerHTML = html; $('#sheet').hidden = false;
+  document.body.style.overflow = 'hidden';
+  onBind && onBind($('#sheetBody'));
+  const first = $('#sheetBody').querySelector('input:not([type=hidden]),select'); if (first && !('ontouchstart' in window)) first.focus();
+}
+function closeSheet() { $('#sheet').hidden = true; document.body.style.overflow = ''; }
+$('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
+
+function field([k, label, type, opts], val) {
+  const v = val ?? '';
+  if (type === 'select') {
+    const o = opts.map(x => Array.isArray(x) ? x : [x, x]);
+    if (v !== '' && !o.some(([a]) => String(a) === String(v))) o.unshift([v, v]);
+    return `<label class="f"><span>${label}</span><select name="${k}">${o.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>`;
+  }
+  if (type === 'money') return `<label class="f"><span>${label}</span><input name="${k}" inputmode="decimal" value="${v === null || v === '' ? '' : esc(String(v).replace('.', ','))}"></label>`;
+  return `<label class="f"><span>${label}</span><input name="${k}" type="${type}" value="${esc(v)}" ${type === 'text' ? 'autocapitalize="sentences"' : ''}></label>`;
+}
+
+function txSheet(t) {
+  const isNew = !t || !t.id; // auch vorbefüllte neue Einträge (Kaufcheck, Merkliste, Gehalt buchen) sind neu
+  t = t || { id: '', date: C.now, payee: '', purpose: '', amount: '', ownCat: '', ownRef: '', note: '' };
+  let monthly = false;
+  const canRepeat = isNew && !t.ownRef;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let sign = t.amount === '' ? -1 : (t.amount > 0 ? 1 : -1);
+  const cl = t.id ? MP.classify(S, t) : null;
+  const catOpts = sg => [['', cl ? `Auto: ${cl.cat}` : 'Automatisch'], ...(sg > 0 ? inCats() : outCats()).map(c => [c, c])];
+  const startDay = S.settings.startDate || '';
+  const preStartNote = d => `Liegt vor deinem Stichtag (${dShort(startDay)}) und zählt deshalb nicht für Kontostand und Tagesbudget. Datum ändern oder Stichtag unter Mehr → Einstellungen anpassen.`;
+  const html = sg => `<h2>${isNew ? 'Neu eintragen' : 'Umsatz'}</h2>
+  <form id="txForm" autocomplete="off">
+    ${isNew ? `<div class="quick"><input id="quick" placeholder="Sag oder tipp: „12 Euro Mittagessen“" value="${esc(t.quick || '')}" autocomplete="off">${SR ? '<button type="button" class="mic" id="micBtn" aria-label="Sprechen">🎤</button>' : ''}</div>
+    <p class="note" style="margin:-4px 0 10px">Z. B. „12 Döner“ oder „Gehalt 2500“. ${SR ? '🎤 antippen und sprechen.' : 'Sprechen: 🎤 auf der Tastatur.'}</p>` : ''}
+    <div class="seg"><button type="button" data-sign="-1" aria-pressed="${sg < 0}">Ausgabe</button><button type="button" data-sign="1" aria-pressed="${sg > 0}">Einnahme</button></div>
+    <label class="f"><span>Betrag (€)</span><input name="amount" class="money-in" inputmode="decimal" placeholder="0,00" value="${t.amount === '' ? '' : esc(String(Math.abs(t.amount)).replace('.', ','))}" required></label>
+    <div class="f" id="incBox" ${sg > 0 ? '' : 'hidden'}><span>Was für eine Einnahme?</span><div class="incseg">${MP.INCOME_TYPES.filter(x => inCats().includes(x[0])).map(([c, i, l]) => `<button type="button" data-inc="${esc(c)}" aria-pressed="${t.ownCat === c}">${i} ${l}</button>`).join('')}</div></div>
+    <label class="f"><span id="payeeLbl">${sg > 0 ? 'Von wem?' : 'Wofür / bei wem?'}</span><input name="payee" value="${esc(t.payee)}" placeholder="${sg > 0 ? esc(payeeHint(t.ownCat)) : 'z. B. REWE'}"></label>
+    ${t.purpose && !isNew ? `<p class="small mut">${esc(t.purpose)}</p>` : ''}
+    ${canRepeat ? `<div class="f" id="repBox" ${sg > 0 ? '' : 'hidden'}><span>Kommt das regelmäßig?</span><div class="seg" style="margin:0"><button type="button" data-rep="0" aria-pressed="true">Einmalig</button><button type="button" data-rep="1" aria-pressed="false">Jeden Monat</button></div><small class="mut" id="repNote" hidden>Wird unter Mehr → Regelmäßige Einnahmen gespeichert. CentPilot zeigt dir dann jeden Monat, wann das Geld kommt.</small></div>` : ''}
+    <details class="more" ${isNew && !(startDay && t.date < startDay) ? '' : 'open'}><summary>Mehr Angaben <small>Kategorie, Datum, Notiz, Gefühl</small></summary>
+    <div class="grid2">
+      ${field(['ownCat', 'Kategorie', 'select', catOpts(sg)], t.ownCat)}
+      ${field(['date', 'Datum', 'date'], t.date)}
+    </div>
+    <p class="note warn" id="preStart" ${startDay && t.date < startDay ? '' : 'hidden'}>${preStartNote()}</p>
+    ${field(['ownRef', 'Bezug (Fixkosten, Rate, Einnahme)', 'select', [['', cl && cl.ref && !t.ownRef ? `Auto: ${cl.ref}` : 'keiner'], ...refs()]], t.ownRef)}
+    ${field(['note', 'Notiz', 'text'], t.note)}
+    <div class="f" id="moodBox" ${sg < 0 ? '' : 'hidden'}><span>Wie fühlt sich der Kauf an? (optional)</span><div class="moodseg">${MOODS.map(([k, i, l]) => `<button type="button" data-mood="${k}" aria-pressed="${t.mood === k}">${i} ${l}</button>`).join('')}</div></div>
+    </details>
+    <div class="acts">${isNew ? '' : '<button type="button" class="btn dang" data-del>Löschen</button>'}<button class="btn">${isNew ? 'Eintragen' : 'Speichern'}</button></div>
+  </form>`;
+  const bindForm = root => {
+    // Ausgabe/Einnahme umschalten, ohne das Formular neu aufzubauen (sonst gehen Fokus und Eingaben verloren)
+    const setSign = s => {
+      if (s === sign) return;
+      sign = s;
+      root.querySelectorAll('[data-sign]').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.sign === sign)));
+      const sel = root.querySelector('select[name=ownCat]'); const keep = sel.value;
+      const opts = catOpts(sign);
+      sel.innerHTML = opts.map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join('');
+      sel.value = opts.some(([a]) => a === keep) ? keep : '';
+      root.querySelector('#moodBox').hidden = sign > 0;
+      root.querySelector('#incBox').hidden = sign < 0;
+      const rb = root.querySelector('#repBox'); if (rb) rb.hidden = sign < 0;
+      root.querySelector('#payeeLbl').textContent = sign > 0 ? 'Von wem?' : 'Wofür / bei wem?';
+      root.querySelector('input[name=payee]').placeholder = sign > 0 ? payeeHint(sel.value) : 'z. B. REWE';
+      if (sign > 0) t.mood = '';
+      syncInc();
+    };
+    // Einnahmeart antippen = Kategorie setzen (Auswahlfeld bleibt für eigene Kategorien)
+    const syncInc = () => {
+      const v = root.querySelector('select[name=ownCat]').value;
+      root.querySelectorAll('[data-inc]').forEach(x => x.setAttribute('aria-pressed', String(sign > 0 && x.dataset.inc === v)));
+      if (sign > 0) root.querySelector('input[name=payee]').placeholder = payeeHint(v);
+    };
+    const setInc = c => { const sel = root.querySelector('select[name=ownCat]'); if ([...sel.options].some(o => o.value === c)) { sel.value = c; syncInc(); } };
+    root.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => setInc(b.dataset.inc));
+    root.querySelector('select[name=ownCat]').addEventListener('change', syncInc);
+    root.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => {
+      monthly = b.dataset.rep === '1';
+      root.querySelectorAll('[data-rep]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.rep === b.dataset.rep)));
+      root.querySelector('#repNote').hidden = !monthly;
+    });
+    root.querySelectorAll('[data-sign]').forEach(b => b.onclick = () => setSign(+b.dataset.sign));
+    const dateIn = root.querySelector('input[name=date]');
+    dateIn.oninput = dateIn.onchange = () => { root.querySelector('#preStart').hidden = !(startDay && dateIn.value && dateIn.value < startDay); };
+    root.querySelectorAll('[data-mood]').forEach(b => b.onclick = () => {
+      t.mood = t.mood === b.dataset.mood ? '' : b.dataset.mood;
+      root.querySelectorAll('[data-mood]').forEach(x => x.setAttribute('aria-pressed', x.dataset.mood === t.mood));
+    });
+    const quick = root.querySelector('#quick');
+    if (quick) {
+      quick.oninput = () => {
+        const p = MP.parseSpoken(quick.value); const f = root.querySelector('#txForm');
+        t.quick = quick.value;
+        if (p.amount) f.amount.value = String(p.amount).replace('.', ',');
+        if (p.payee) f.payee.value = p.payee;
+        // Nur bei eindeutigem Wort umschalten (z. B. „Gehalt“ → Einnahme, „bezahlt“ → Ausgabe), sonst gilt die gewählte Art
+        if (p.explicit) setSign(p.explicit);
+        const ic = MP.incomeCatFor(quick.value);
+        if (sign > 0 && ic) setInc(ic);
+      };
+    const mic = root.querySelector('#micBtn');
+      if (mic) mic.onclick = () => {
+        try {
+          const rec = new SR(); rec.lang = 'de-DE'; rec.interimResults = false; rec.maxAlternatives = 1;
+          mic.classList.add('on'); mic.textContent = '…';
+          rec.onresult = ev => { quick.value = ev.results[0][0].transcript; quick.oninput(); };
+          rec.onerror = () => toast('Mikrofon nicht verfügbar. Tipp: Diktier-Taste der Tastatur nutzen.');
+          rec.onend = () => { mic.classList.remove('on'); mic.textContent = '🎤'; };
+          rec.start();
+        } catch (err) { toast('Spracheingabe geht hier nicht. Tipp: Diktier-Taste der Tastatur nutzen.'); }
+      };
+    }
+    root.querySelector('#txForm').onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const a = Math.abs(num(f.amount));
+      if (!a) { toast('Bitte einen Betrag eingeben.'); return; }
+      const rec = { ...(isNew ? {} : t), id: t.id || MP.uid(), date: f.date || C.now, payee: f.payee.trim(), purpose: t.purpose || '', amount: MP.round2(a * sign), ownCat: f.ownCat, ownRef: f.ownRef, note: f.note.trim(), mood: sign < 0 ? (t.mood || '') : '', mt: Date.now() };
+      delete rec.quick;
+      let planMsg = '';
+      if (canRepeat && monthly && sign > 0) {
+        // Regelmäßige Einnahme anlegen (oder vorhandene gleichen Namens nutzen) und diesen Eingang damit verknüpfen
+        const cat = rec.ownCat || MP.classify(S, rec).cat;
+        const name = rec.payee ? `${incLabel(cat)} · ${rec.payee}` : incLabel(cat);
+        if (!S.incomes.some(x => x.name === name)) S.incomes.push({ id: MP.uid(), name, cat, amount: a, interval: 1, first: rec.date, end: '', mt: Date.now() });
+        rec.ownRef = name;
+        planMsg = ' · kommt jetzt jeden Monat';
+      }
+      if (isNew) S.tx.push(rec); else S.tx[S.tx.findIndex(x => x.id === t.id)] = rec;
+      closeSheet(); refresh(); toast(startDay && rec.date < startDay ? 'Gespeichert, zählt aber nicht: liegt vor dem Stichtag' : (isNew ? 'Eingetragen ✓' : 'Gespeichert ✓') + planMsg);
+    };
+    const del = root.querySelector('[data-del]');
+    if (del) del.onclick = () => {
+      if (del.dataset.sure || S.settings.confirmDel === false) { const gone = S.tx.find(x => x.id === t.id); S.tx = S.tx.filter(x => x.id !== t.id); tomb(t.id); closeSheet(); refresh(); toast('Gelöscht', () => { untomb(gone.id); S.tx.push({ ...gone, mt: Date.now() }); refresh(); toast('Wiederhergestellt ✓'); }); }
+      else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
+    };
+  };
+  openSheet(html(sign), root => {
+    bindForm(root);
+    if (!isNew) return;
+    const f = root.querySelector('#txForm'), names = ['amount', 'payee', 'note', 'date'];
+    const d = ui.txDraft;
+    if (d && !t.amount && !t.payee && Date.now() - d.ts < 30 * 60e3 && (d.amount || d.payee)) {
+      if (d.sign !== sign) root.querySelector(`[data-sign="${d.sign}"]`).click();
+      names.forEach(k => { if (d[k] && f[k]) f[k].value = d[k]; });
+      toast('Dein Entwurf ist wieder da');
+    }
+    const keep = () => { ui.txDraft = { ts: Date.now(), sign: root.querySelector('[data-sign][aria-pressed=true]') ? +root.querySelector('[data-sign][aria-pressed=true]').dataset.sign : sign }; names.forEach(k => { if (f[k]) ui.txDraft[k] = f[k].value; }); };
+    f.addEventListener('input', keep); f.addEventListener('change', keep);
+    f.addEventListener('submit', () => { if (f.amount.value) ui.txDraft = null; });
+  });
+}
+
+function payeeHint(cat) { return (MP.INCOME_TYPES.find(x => x[0] === cat) || MP.INCOME_TYPES[0])[3]; }
+
+function entSheet(kind, idx, preset) {
+  const E = ENT[kind]; const isNew = idx < 0;
+  const { _erk, ...pre } = preset || {};
+  const obj = isNew ? { ...E.blank(), ...pre } : S[kind][idx];
+  const html = `<h2>${E.title}: ${isNew ? 'neu' : 'bearbeiten'}</h2><form id="entForm">${E.fields().map(fd => field(fd, fd[0] === 'active' ? String(obj.active !== false) : obj[fd[0]])).join('')}
+    <div class="acts">${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div>
+    ${kind === 'recurring' && !isNew && !obj.cancelled ? '<button type="button" class="btn sec full" data-kuend style="margin-top:8px">✉️ Kündigen …</button>' : ''}</form>`;
+  openSheet(html, root => {
+    root.querySelector('#entForm').onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const out = { ...obj };
+      E.fields().forEach(([k, , type]) => {
+        let v = f[k];
+        if (type === 'money') v = v === '' ? (k === 'limit' ? null : 0) : MP.round2(Math.abs(num(v)));
+        if (k === 'interval') v = +v;
+        if (k === 'notice') v = +v || 1;
+        if (k === 'active') v = v === 'true';
+        out[k] = typeof v === 'string' ? v.trim() : v;
+      });
+      const nameKey = kind === 'rules' ? 'word' : 'name';
+      if (!out[nameKey]) { toast('Bitte einen Namen eingeben.'); return; }
+      if (kind !== 'rules' && kind !== 'categories') { if (!out.id) out.id = MP.uid(); out.mt = Date.now(); }
+      if (!isNew && obj.name && out.name !== obj.name && (kind === 'recurring' || kind === 'debts' || kind === 'incomes')) {
+        S.rules.forEach(r => { if (r.ref === obj.name) r.ref = out.name; }); S.tx.forEach(t => { if (t.ownRef === obj.name) t.ownRef = out.name; });
+      }
+      if (!isNew && kind === 'categories' && out.name !== obj.name) {
+        S.rules.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); S.tx.forEach(t => { if (t.ownCat === obj.name) t.ownCat = out.name; }); S.recurring.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); (S.incomes || []).forEach(r => { if (r.cat === obj.name) r.cat = out.name; });
+      }
+      if (isNew && _erk) { erkTake(_erk, out); closeSheet(); nav('#mehr/' + kind); refresh(); toast(`„${out.name}“ angelegt, Buchungen zugeordnet ✓`); return; }
+      if (!isNew && kind === 'recurring' && obj.name && out.name !== obj.name) { ERK.yes.forEach(m => { if (m.name === obj.name) { m.name = out.name; if (m.rec) m.rec.name = out.name; } }); erkSave(); }
+      if (isNew) S[kind].push(out); else S[kind][idx] = out;
+      closeSheet(); nav('#mehr/' + kind); refresh(); toast('Gespeichert ✓');
+    };
+    const kb = root.querySelector('[data-kuend]');
+    if (kb) kb.onclick = () => { closeSheet(); kuendSheet(idx); };
+    const del = root.querySelector('[data-del]');
+    if (del) del.onclick = () => {
+      if (del.dataset.sure || S.settings.confirmDel === false) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); if (kind === 'recurring') erkForget(gone); closeSheet(); refresh(); toast('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
+      else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
+    };
+    const up = root.querySelector('[data-up]');
+    if (up) up.onclick = () => { const a = S[kind]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; closeSheet(); refresh(); };
+  });
+}
+
+function wishSheet(id) {
+  const w = S.wishlist.find(x => x.id === id); if (!w) return;
+  const ready = Date.now() - w.ts >= 864e5;
+  const v = MP.buyCheck(C, w.price);
+  openSheet(`<h2>${esc(w.what || 'Merkliste')}</h2><p>${fm(w.price)} · gemerkt am ${new Date(w.ts).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</p>
+    <p class="mut">${ready ? 'Die 24 Stunden sind um.' : 'Noch nicht 24 Stunden vergangen.'} Stand heute: <b>${v ? { ja: 'Ja', knapp: 'Knapp', nein: 'Nein' }[v.verdict] : ''}</b>.</p>
+    <div class="acts"><button class="btn sec" data-w="drop">Brauch ich nicht</button><button class="btn" data-w="buy">Gekauft – eintragen</button></div>`, root => {
+    root.querySelector('[data-w=drop]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); S.stats = { ...(S.stats || {}), wishSaved: MP.round2(((S.stats && S.stats.wishSaved) || 0) + (+w.price || 0)) }; closeSheet(); refresh(); toast(`${fm0(w.price)} gespart 💪`); };
+    root.querySelector('[data-w=buy]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); save(); closeSheet(); txSheet({ id: '', date: C.now, payee: w.what || '', purpose: '', amount: -w.price, ownCat: '', ownRef: '', note: '' }); };
+  });
+}
+
+// ---------- Kochen & Einkauf (Dev-Patch 99p): Einkaufsliste + Rezeptideen von der KI ----------
+// Alles nur auf diesem Gerät (<KEY>.kochen). An die KI gehen nur deine Vorlieben/Vorrat, wenn du fragst.
+const KOCH_KEY = KEY + '.kochen';
+const KOCH_STD = { liste: [], nicht: '', gern: '', ernaehrung: 'alles', vorrat: '', zeit: '30', personen: '2' };
+function kochLaden() { try { const o = JSON.parse(localStorage.getItem(KOCH_KEY) || '{}'); return { ...KOCH_STD, ...(o && typeof o === 'object' ? o : {}), liste: Array.isArray(o && o.liste) ? o.liste.filter(x => x && typeof x.t === 'string').slice(0, 300) : [] }; } catch (e) { return { ...KOCH_STD, liste: [] }; } }
+function kochSpeichern(k) { try { localStorage.setItem(KOCH_KEY, JSON.stringify(k)); } catch (e) { toast('Speichern nicht möglich.'); } }
+const ERN_TXT = { alles: 'Alles', vegetarisch: 'Vegetarisch', vegan: 'Vegan' };
+const ABTEIL = [
+  ['🥦 Obst & Gemüse', /apfel|banane|birne|zitrone|limette|orange|beere|tomate|gurke|paprika|zwiebel|knoblauch|kartoffel|möhre|karotte|salat|brokkoli|zucchini|aubergine|pilz|champignon|lauch|porree|kräuter|petersilie|basilikum|schnittlauch|ingwer|chili|mais|erbse|bohne|kohl|sellerie|obst|gemüse|avocado|spinat|rucola|frühlingszwiebel/i],
+  ['🥩 Fleisch & Fisch', /hähnchen|huhn|pute|rind|schwein|hack|fleisch|wurst|schinken|speck|salami|fisch|lachs|thunfisch|garnele|kabeljau|steak|schnitzel|filet|bacon/i],
+  ['🧀 Kühlregal', /milch|joghurt|quark|sahne|butter|käse|feta|mozzarella|parmesan|frischkäse|ei\b|eier|schmand|crème|creme|tofu|aufschnitt/i],
+  ['🍞 Brot & Backen', /brot|brötchen|toast|mehl|zucker|hefe|backpulver|wrap|tortilla|baguette/i],
+  ['🍝 Vorrat', /nudel|pasta|spaghetti|reis|linsen|kichererbse|dose|tomatenmark|passierte|brühe|öl|essig|senf|ketchup|mayo|sojasoße|sojasauce|gewürz|salz|pfeffer|paprikapulver|curry|honig|marmelade|haferflocken|müsli|nüsse|couscous|bulgur|kokosmilch/i],
+  ['🧊 Tiefkühl', /tiefkühl|tk-|tk |pizza|eis\b|pommes|gefroren/i],
+  ['🥤 Getränke', /wasser|saft|cola|limo|bier|wein|kaffee|tee\b|getränk/i],
+  ['🧴 Drogerie & Haushalt', /klopapier|toilettenpapier|spülmittel|waschmittel|shampoo|duschgel|zahnpasta|seife|müllbeutel|küchenrolle|schwamm/i],
+];
+const abteilung = t => (ABTEIL.find(([, re]) => re.test(t)) || ['🛒 Sonstiges'])[0];
+function einkaufDazu(texte) {
+  const k = kochLaden(); let n = 0;
+  texte.map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).forEach(t => {
+    if (k.liste.some(x => !x.ok && x.t.toLowerCase() === t.toLowerCase())) return;
+    k.liste.push({ id: MP.uid(), t, ok: false }); n++;
+  });
+  kochSpeichern(k); return n;
+}
+// Zeilen „🛒 …“ aus einer KI-Antwort
+const kiZutaten = txt => String(txt || '').split('\n').map(l => l.replace(/^\s*(?:[-*•]\s*)?/, '')).filter(l => l.startsWith('🛒')).map(l => l.replace(/^🛒\s*/, '').replace(/\*\*/g, '').trim()).filter(Boolean).slice(0, 40);
+const kochThema = q => /koch|rezept|essen|gericht|mittag|abendbrot|frühstück|einkauf|zutat|hunger|backen|vegetar|vegan|lebensmittel|supermarkt/i.test(String(q || ''));
+function kochKontext() {
+  const k = kochLaden();
+  return `\nKochen (nur nutzen, wenn es ums Essen geht): Ernährung ${ERN_TXT[k.ernaehrung] || 'Alles'}.${k.nicht.trim() ? ' Mag NICHT (nie vorschlagen, auch nicht als Zutat): ' + k.nicht.trim().slice(0, 300) + '.' : ''}${k.gern.trim() ? ' Mag gern: ' + k.gern.trim().slice(0, 300) + '.' : ''}`
+    + ` Bei Rezepten: kurz, Mengen für die genannte Personenzahl, nummerierte Schritte, Zeitangabe. Zutaten, die fehlen oder gekauft werden müssen, jeweils als eigene Zeile, die mit „🛒 “ beginnt (Menge + Zutat, z. B. „🛒 400 g Hähnchenbrust“). Die App macht daraus eine Einkaufsliste.`;
+}
+function kochFrage(art) {
+  const k = kochLaden();
+  const basis = `Was kann ich heute kochen? Für ${k.personen} ${+k.personen === 1 ? 'Person' : 'Personen'}, höchstens ${k.zeit} Minuten.${k.vorrat.trim() ? ' Da ist: ' + k.vorrat.trim().slice(0, 300) + '.' : ''}`;
+  const zusatz = { schnell: ' Bitte schnell und günstig.', warm: ' Bitte etwas Warmes, Herzhaftes.', neu: ' Gern etwas, das ich noch nicht kenne.', woche: ' Bitte einen Plan für 3 Abendessen diese Woche mit gemeinsamer Einkaufsliste.' }[art] || '';
+  return basis + zusatz + ' Schlag 2–3 Gerichte vor, dann das beste als Rezept.';
+}
+function viewKochen() {
+  const k = kochLaden(), offen = k.liste.filter(x => !x.ok), fertig = k.liste.filter(x => x.ok);
+  const grp = {}; offen.forEach(x => { (grp[abteilung(x.t)] = grp[abteilung(x.t)] || []).push(x); });
+  const reihe = ABTEIL.map(a => a[0]).concat('🛒 Sonstiges').filter(g => grp[g]);
+  const zeile = x => `<label class="ek-li${x.ok ? ' ok' : ''}"><input type="checkbox" data-ek="${esc(x.id)}" ${x.ok ? 'checked' : ''}><span>${esc(x.t)}</span><button type="button" class="ek-x" data-act="ekWeg" data-arg="${esc(x.id)}" aria-label="${esc(x.t)} entfernen">✕</button></label>`;
+  const kiOk = !!(S.sync && S.sync.token);
+  return `<h1>Kochen & Einkauf</h1>
+  <div class="card koch-ki"><b>🍳 Was koche ich heute?</b>
+    <label class="f"><span>Was ist schon da? (optional)</span><input id="kVorrat" value="${esc(k.vorrat)}" placeholder="z. B. Nudeln, Paprika, Hähnchen" autocomplete="off"></label>
+    <div class="koch-row"><label class="f"><span>Zeit</span><select id="kZeit">${['15', '30', '45', '60'].map(z => `<option value="${z}" ${k.zeit === z ? 'selected' : ''}>${z} Min.</option>`).join('')}</select></label>
+    <label class="f"><span>Personen</span><select id="kPers">${['1', '2', '3', '4', '6'].map(z => `<option value="${z}" ${k.personen === z ? 'selected' : ''}>${z}</option>`).join('')}</select></label></div>
+    <div class="pchips">${[['', 'Ideen holen ✨'], ['schnell', 'Schnell & günstig'], ['warm', 'Etwas Warmes'], ['neu', 'Mal was Neues'], ['woche', '3 Abende planen']].map(([a, t], i) => `<button type="button" class="${i ? 'pchip' : 'btn'}" data-act="kochKi" data-arg="${a}" ${kiOk ? '' : 'disabled'}>${t}</button>`).join('')}</div>
+    <p class="note">${kiOk ? 'Die KI beachtet deine Vorlieben unten. Fehlende Zutaten legst du mit einem Tipp auf die Einkaufsliste.' : 'Für Rezeptideen braucht die KI dein Sync-Passwort (Mehr → Sync & Bank).'}</p></div>
+  <h2 id="ekH">🛒 Einkaufsliste${offen.length ? ` <span class="chip">${offen.length}</span>` : ''}</h2>
+  <form id="ekForm" class="ek-add"><label class="f"><span class="sr">Neuer Eintrag</span><input id="ekNeu" placeholder="z. B. Milch, 2 Paprika" autocomplete="off" maxlength="80"></label><button class="btn">Dazu</button></form>
+  ${offen.length ? reihe.map(g => `<div class="ek-grp"><p class="ek-g">${g}</p><div class="list">${grp[g].map(zeile).join('')}</div></div>`).join('') : '<p class="empty card">Die Liste ist leer. Oben eintragen oder die KI fragen.</p>'}
+  ${fertig.length ? `<details class="ek-fertig"><summary>✓ Im Wagen (${fertig.length})</summary><div class="list">${fertig.map(zeile).join('')}</div></details>` : ''}
+  ${k.liste.length ? `<div class="acts ek-acts"><button type="button" class="btn sec" data-act="ekKopie">📋 Liste kopieren</button>${fertig.length ? '<button type="button" class="btn sec" data-act="ekAufr">Erledigte entfernen</button>' : ''}<button type="button" class="btn sec" data-act="ekAlle">Alles löschen</button></div>` : ''}
+  <details class="card setgrp koch-vorl" data-grp="kochen"><summary><span class="gi" aria-hidden="true">🥗</span><span class="gt"><b>Meine Vorlieben</b><small>${esc(ERN_TXT[k.ernaehrung])}${k.nicht.trim() ? ' · mag nicht: ' + esc(k.nicht.trim().slice(0, 40)) : ''}</small></span></summary><div class="gb">
+    <fieldset class="setrow segrow"><legend>Ernährung</legend><div class="setseg">${Object.entries(ERN_TXT).map(([v, t]) => `<label><input type="radio" name="ern" value="${v}" data-koch="ernaehrung" ${k.ernaehrung === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>
+    <label class="f"><span>Mag ich nicht</span><textarea rows="2" data-koch="nicht" maxlength="300" placeholder="z. B. Pilze, Koriander">${esc(k.nicht)}</textarea></label>
+    <label class="f"><span>Mag ich gern</span><textarea rows="2" data-koch="gern" maxlength="300" placeholder="z. B. scharf, asiatisch, Pasta">${esc(k.gern)}</textarea></label>
+    <p class="note">Nur auf diesem Gerät. An die KI geht es nur, wenn du nach Essen fragst.</p></div></details>`;
+}
+function bindKochen() {
+  const v = $('#view'), k = () => kochLaden();
+  const merk = () => { const o = k(); o.vorrat = $('#kVorrat').value.slice(0, 300); o.zeit = $('#kZeit').value; o.personen = $('#kPers').value; kochSpeichern(o); };
+  ['#kVorrat', '#kZeit', '#kPers'].forEach(s => { const el = $(s); if (el) el.onchange = merk; });
+  $('#ekForm').onsubmit = e => {
+    e.preventDefault(); const i = $('#ekNeu'); const teile = i.value.split(/[,;]\s*/);
+    const n = einkaufDazu(teile); i.value = ''; route(); const neu = $('#ekNeu'); if (neu) neu.focus();
+    if (!n) toast('Steht schon auf der Liste.');
+  };
+  v.querySelectorAll('[data-ek]').forEach(cb => cb.onchange = () => { const o = k(), x = o.liste.find(y => y.id === cb.dataset.ek); if (x) { x.ok = cb.checked; kochSpeichern(o); fuehlen(); route(); } });
+  v.querySelectorAll('[data-koch]').forEach(el => el.onchange = () => { const o = k(); o[el.dataset.koch] = el.value.slice(0, 300); kochSpeichern(o); toast('Gespeichert ✓'); });
+  const d = v.querySelector('details.koch-vorl'); if (d) { d.open = !!ui.kochVorl; d.ontoggle = () => { ui.kochVorl = d.open; }; }
+}
+function kochAct(a, arg) {
+  const o = kochLaden();
+  if (a === 'kochKi') { const el = $('#kVorrat'); if (el) { o.vorrat = el.value.slice(0, 300); o.zeit = $('#kZeit').value; o.personen = $('#kPers').value; kochSpeichern(o); } nav('#ki'); setTimeout(() => kiSend(kochFrage(arg)), 50); return; }
+  if (a === 'ekWeg') { o.liste = o.liste.filter(x => x.id !== arg); kochSpeichern(o); return route(); }
+  if (a === 'ekAufr') { o.liste = o.liste.filter(x => !x.ok); kochSpeichern(o); toast('Erledigte entfernt'); return route(); }
+  if (a === 'ekAlle') { const alt = o.liste; o.liste = []; kochSpeichern(o); route(); toast('Liste geleert', () => { const n = kochLaden(); n.liste = alt; kochSpeichern(n); route(); }); return; }
+  if (a === 'ekKopie') { const t = o.liste.filter(x => !x.ok).map(x => '• ' + x.t).join('\n'); navigator.clipboard.writeText('Einkaufsliste\n' + t).then(() => toast('Kopiert ✓ – z. B. in WhatsApp einfügen'), () => toast('Kopieren nicht möglich.')); return; }
+}
+// ---------- Fokus (Dev-Patch 99q): Timer-Block, „Was mache ich jetzt?“, Aufgabe zerlegen ----------
+// Timer läuft nur auf diesem Gerät (<KEY>.fokus). Die KI bekommt nur die Frage; für „Jetzt“ wird der Überblick (Aufgaben, Termine) mitgeschickt.
+const FOKUS_KEY = KEY + '.fokus';
+const FOKUS_DAUER = [15, 25, 45, 60];
+function fokusLaden() {
+  try {
+    const o = JSON.parse(localStorage.getItem(FOKUS_KEY) || '{}'), l = o && typeof o === 'object' ? o : {};
+    return { dauer: FOKUS_DAUER.includes(+l.dauer) ? +l.dauer : 25, titel: String(l.titel || '').slice(0, 80), lauf: l.lauf && +l.lauf.end ? l.lauf : null, pause: l.pause && +l.pause.rest > 0 ? l.pause : null, log: Array.isArray(l.log) ? l.log.filter(x => x && typeof x.d === 'string' && +x.min > 0).slice(-200) : [] };
+  } catch (e) { return { dauer: 25, titel: '', lauf: null, pause: null, log: [] }; }
+}
+function fokusSpeichern(f) { try { localStorage.setItem(FOKUS_KEY, JSON.stringify(f)); } catch (e) { toast('Speichern nicht möglich.'); } }
+const fokusDatum = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const fokusZeit = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+function fokusHeute(f) { const l = f.log.filter(x => x.d === fokusDatum()); return { n: l.length, min: l.reduce((a, x) => a + (+x.min || 0), 0) }; }
+function fokusKachelText() { const f = fokusLaden(); if (f.lauf) return 'Läuft gerade'; const h = fokusHeute(f); return h.n ? `${h.n} ${h.n === 1 ? 'Block' : 'Blöcke'} heute · ${h.min} Min.` : 'Timer, nächste Aufgabe'; }
+function fokusFertig(f, min) { f.log.push({ d: fokusDatum(), min: Math.max(1, Math.round(min)), t: f.lauf ? f.lauf.titel : '' }); f.lauf = null; f.pause = null; fokusSpeichern(f); }
+function fokusTick() {
+  const f = fokusLaden();
+  if (f.lauf) {
+    const rest = f.lauf.end - Date.now();
+    if (rest <= 0) {
+      const min = f.lauf.dauer; fokusFertig(f, min); fuehlen();
+      toast(`Block geschafft 🎉 ${min} Min. Jetzt 5 Minuten Pause.`);
+      if (/^#mehr\/fokus/.test(location.hash)) route();
+      return;
+    }
+    const z = $('#fkZeit'); if (z) { z.textContent = fokusZeit(rest); const b = $('#fkBalken'); if (b) b.style.width = Math.min(100, Math.max(0, 100 - rest / (f.lauf.dauer * 600))) + '%'; }
+  }
+}
+setInterval(fokusTick, 1000);
+function viewFokus() {
+  const f = fokusLaden(), h = fokusHeute(f), kiOk = !!(S.sync && S.sync.token);
+  let timer;
+  if (f.lauf) {
+    const rest = f.lauf.end - Date.now();
+    timer = `<div class="card fk-lauf"><p class="fk-t">${f.lauf.titel ? esc(f.lauf.titel) : 'Fokus-Block'}</p><div class="fk-zeit" id="fkZeit" role="timer" aria-live="off">${fokusZeit(rest)}</div><div class="fk-bar" aria-hidden="true"><i id="fkBalken" style="width:${Math.min(100, Math.max(0, 100 - rest / (f.lauf.dauer * 600)))}%"></i></div>
+    <div class="acts"><button type="button" class="btn sec" data-act="fokPause">⏸ Pause</button><button type="button" class="btn" data-act="fokFertig">✓ Fertig</button><button type="button" class="btn sec" data-act="fokAb">Abbrechen</button></div></div>`;
+  } else if (f.pause) {
+    timer = `<div class="card fk-lauf"><p class="fk-t">${f.pause.titel ? esc(f.pause.titel) : 'Fokus-Block'} · angehalten</p><div class="fk-zeit">${fokusZeit(f.pause.rest)}</div>
+    <div class="acts"><button type="button" class="btn" data-act="fokWeiter">▶ Weiter</button><button type="button" class="btn sec" data-act="fokAb">Abbrechen</button></div></div>`;
+  } else {
+    timer = `<form class="card" id="fkForm"><label class="f"><span>Woran arbeitest du? (optional)</span><input id="fkTitel" value="${esc(f.titel)}" maxlength="80" placeholder="z. B. Tour für morgen planen" autocomplete="off"></label>
+    <div class="fk-dauer" role="group" aria-label="Dauer">${FOKUS_DAUER.map(d => `<button type="button" class="pchip${f.dauer === d ? ' on' : ''}" data-act="fokDauer" data-arg="${d}" aria-pressed="${f.dauer === d}">${d} Min.</button>`).join('')}</div>
+    <div class="acts"><button class="btn">▶ Start</button></div><p class="note">Ein Block, eine Sache. Danach kurz Pause. Der Timer läuft auch weiter, wenn du die App wechselst.</p></form>`;
+  }
+  const heute = `<p class="small mut fk-heute">${h.n ? `Heute: ${h.n} ${h.n === 1 ? 'Block' : 'Blöcke'}, ${h.min} Minuten. Das reicht schon als Erfolg.` : 'Heute noch kein Block. Fang klein an: 15 Minuten.'}</p>`;
+  return `<h1>Fokus</h1>${timer}${heute}
+  <div class="card fk-ki"><b>🎯 Was mache ich jetzt?</b><p class="small mut">Die KI schaut auf Aufgaben, Termine und Uhrzeit und nennt dir genau eine Sache. Dafür geht dein Überblick (Aufgaben, Termine, Summen) mit.</p>
+    <div class="acts"><button type="button" class="btn" data-act="fokJetzt" ${kiOk ? '' : 'disabled'}>Jetzt fragen ✨</button></div></div>
+  <form class="card fk-ki" id="fkZerForm"><b>🪜 Aufgabe zerlegen</b><label class="f"><span>Was fühlt sich zu groß an?</span><input id="fkZer" maxlength="140" placeholder="z. B. Steuererklärung, Wohnung aufräumen" autocomplete="off" ${kiOk ? '' : 'disabled'}></label>
+    <div class="acts"><button class="btn sec" ${kiOk ? '' : 'disabled'}>In kleine Schritte teilen</button></div>
+    <p class="note">${kiOk ? 'Die KI schreibt 3 bis 6 kleine Schritte. Mit einem Tipp legst du sie als Aufgaben in Planen an. An die KI geht nur dieser Satz.' : 'Dafür braucht die KI dein Sync-Passwort (Mehr → Sync & Bank).'}</p></form>`;
+}
+function bindFokus() {
+  const f = $('#fkForm'); if (f) f.onsubmit = e => { e.preventDefault(); fokusAct('fokStart'); };
+  const z = $('#fkZerForm'); if (z) z.onsubmit = e => { e.preventDefault(); const t = $('#fkZer').value.replace(/\s+/g, ' ').trim(); if (!t) return toast('Schreib kurz, was zu groß ist.'); nav('#ki'); setTimeout(() => kiSend(`Zerlege diese Aufgabe in 3 bis 6 kleine Schritte, jeder unter 15 Minuten und mit klarem Anfang: „${t}“. Schreibe jeden Schritt als eigene Zeile, die mit ☐ beginnt, davor höchstens ein kurzer Satz.`), 50); };
+}
+function fokusAct(a, arg) {
+  const f = fokusLaden();
+  if (a === 'fokDauer') { f.dauer = +arg; const t = $('#fkTitel'); if (t) f.titel = t.value.slice(0, 80); fokusSpeichern(f); return route(); }
+  if (a === 'fokStart') { const t = $('#fkTitel'); f.titel = t ? t.value.replace(/\s+/g, ' ').trim().slice(0, 80) : f.titel; f.lauf = { end: Date.now() + f.dauer * 60000, dauer: f.dauer, titel: f.titel }; f.pause = null; fokusSpeichern(f); fuehlen(); return route(); }
+  if (a === 'fokPause' && f.lauf) { f.pause = { rest: Math.max(1000, f.lauf.end - Date.now()), dauer: f.lauf.dauer, titel: f.lauf.titel }; f.lauf = null; fokusSpeichern(f); return route(); }
+  if (a === 'fokWeiter' && f.pause) { f.lauf = { end: Date.now() + f.pause.rest, dauer: f.pause.dauer, titel: f.pause.titel }; f.pause = null; fokusSpeichern(f); return route(); }
+  if (a === 'fokAb') { f.lauf = null; f.pause = null; fokusSpeichern(f); toast('Abgebrochen. Kein Problem.'); return route(); }
+  if (a === 'fokFertig' && f.lauf) { const min = (f.lauf.dauer * 60000 - Math.max(0, f.lauf.end - Date.now())) / 60000; fokusFertig(f, min); fuehlen(); toast('Gut gemacht 🎉'); return route(); }
+  if (a === 'fokJetzt') { kc.ctx = true; nav('#ki'); setTimeout(() => kiSend('Was mache ich jetzt? Wähle anhand meiner Aufgaben, Termine und der Uhrzeit genau EINE nächste Aufgabe. Nenne sie fett in einem Satz und gib einen ersten Mini-Schritt (unter 5 Minuten). Keine Liste, keine Alternativen.'), 50); return; }
+}
+// Zeilen „☐ …“ aus einer KI-Antwort = kleine Schritte
+const kiSchritte = txt => String(txt || '').split('\n').map(l => l.replace(/^\s*(?:[-*•]\s*)?/, '')).filter(l => l.startsWith('☐')).map(l => l.replace(/^☐\s*/, '').replace(/\*\*/g, '').trim().slice(0, 120)).filter(Boolean).slice(0, 10);
+async function kiZerAnlegen(mi) {
+  const m = kc.msgs[mi]; if (!m || m.zerOk) return;
+  const sch = kiSchritte(m.content); let n = 0, fehl = '';
+  for (const t of sch) { try { const r = await kiBridge({ type: 'cp-do', kind: 'task', data: { title: t, prio: 2 } }); if (r && r.ok) n++; else fehl = (r && r.error) || 'Hat nicht geklappt.'; } catch (er) { fehl = er.message; } }
+  if (n) m.zerOk = true;
+  kiChatRender(); toast(n ? `${n} ${n === 1 ? 'Aufgabe' : 'Aufgaben'} in Planen ✓` : fehl || 'Hat nicht geklappt.');
+}
+// ---------- Gewohnheiten & Check-in (Dev-Patch 99r): sanft, ohne Serien und ohne Schuldgefühl ----------
+// Nur auf diesem Gerät (<KEY>.gewohnheiten). Anzeige: „n von 7 Tagen“, nie „Serie unterbrochen“. Nachtragen ist erlaubt, nie nötig.
+const GW_KEY = KEY + '.gewohnheiten';
+const GW_ENERGIE = ['🪫', '😴', '🙂', '⚡', '🚀'], GW_STIMMUNG = ['😞', '🙁', '😐', '🙂', '😄'];
+const GW_ENERGIE_T = ['sehr müde', 'müde', 'okay', 'wach', 'voller Energie'], GW_STIMMUNG_T = ['schlecht', 'mau', 'neutral', 'gut', 'super'];
+function gwLaden() {
+  try {
+    const o = JSON.parse(localStorage.getItem(GW_KEY) || '{}') || {}, ci = {};
+    Object.entries(o.ci && typeof o.ci === 'object' ? o.ci : {}).slice(-120).forEach(([d, v]) => { if (/^\d{4}-\d\d-\d\d$/.test(d) && v) ci[d] = { e: +v.e >= 1 && +v.e <= 5 ? +v.e : 0, s: +v.s >= 1 && +v.s <= 5 ? +v.s : 0 }; });
+    return { liste: Array.isArray(o.liste) ? o.liste.filter(x => x && typeof x.id === 'string' && typeof x.t === 'string').slice(0, 12).map(x => ({ id: x.id, t: x.t.slice(0, 40), tage: Array.isArray(x.tage) ? x.tage.filter(d => /^\d{4}-\d\d-\d\d$/.test(d)).slice(-90) : [] })) : [], ci };
+  } catch (e) { return { liste: [], ci: {} }; }
+}
+function gwSpeichern(g) { try { localStorage.setItem(GW_KEY, JSON.stringify(g)); } catch (e) { toast('Speichern nicht möglich.'); } }
+const gwTage = n => Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+const GW_WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const gwWt = d => GW_WT[new Date(d + 'T12:00:00').getDay()];
+function gwKachelText() { const g = gwLaden(), h = gwTage(1)[0]; if (!g.liste.length) return 'Check-in, kleine Routinen'; const n = g.liste.filter(x => x.tage.includes(h)).length; return `${n} von ${g.liste.length} heute`; }
+function viewGewohn() {
+  const g = gwLaden(), w = gwTage(7), h = w[6], c = g.ci[h] || { e: 0, s: 0 };
+  const reihe = (art, sym, txt, val) => `<div class="gw-ci" role="radiogroup" aria-label="${art === 'e' ? 'Energie' : 'Stimmung'}">${sym.map((e, i) => `<button type="button" class="gw-b${val === i + 1 ? ' on' : ''}" data-act="gwCi" data-arg="${art}${i + 1}" role="radio" aria-checked="${val === i + 1}" aria-label="${txt[i]}"><span aria-hidden="true">${e}</span></button>`).join('')}</div>`;
+  const werte = k => g_w.map(d => (g.ci[d] || {})[k]).filter(Boolean);
+  const g_w = w, ee = werte('e'), ss = werte('s'), avg = a => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1).replace('.', ',');
+  const woche = ee.length + ss.length >= 2 ? `<p class="small mut gw-woche">Letzte 7 Tage (${Math.max(ee.length, ss.length)} Check-ins): ${ee.length ? 'Energie Ø ' + avg(ee) : ''}${ee.length && ss.length ? ' · ' : ''}${ss.length ? 'Stimmung Ø ' + avg(ss) : ''} (von 5)</p>` : '<p class="small mut gw-woche">Nach ein paar Check-ins siehst du hier deine Woche.</p>';
+  const zeile = x => {
+    const n = w.filter(d => x.tage.includes(d)).length, heut = x.tage.includes(h);
+    return `<div class="gw-row"><div class="gw-top"><button type="button" class="gw-tog${heut ? ' on' : ''}" data-act="gwTog" data-arg="${esc(x.id)}|${h}" aria-pressed="${heut}" aria-label="${esc(x.t)} heute ${heut ? 'erledigt' : 'offen'}">${heut ? '✓' : ''}</button><span class="gw-t"><b>${esc(x.t)}</b><small>${n} von 7 Tagen</small></span><button type="button" class="ek-x" data-act="gwWeg" data-arg="${esc(x.id)}" aria-label="${esc(x.t)} entfernen">✕</button></div>
+      <div class="gw-tage" role="group" aria-label="Letzte 7 Tage">${w.map(d => `<button type="button" class="gw-d${x.tage.includes(d) ? ' on' : ''}${d === h ? ' heut' : ''}" data-act="gwTog" data-arg="${esc(x.id)}|${d}" aria-pressed="${x.tage.includes(d)}" aria-label="${esc(x.t)} ${gwWt(d)}"><i></i><small>${gwWt(d)}</small></button>`).join('')}</div></div>`;
+  };
+  return `<h1>Gewohnheiten & Check-in</h1>
+  <div class="card gw-card"><b>Wie geht es dir heute?</b>
+    <p class="small mut">Energie</p>${reihe('e', GW_ENERGIE, GW_ENERGIE_T, c.e)}
+    <p class="small mut">Stimmung</p>${reihe('s', GW_STIMMUNG, GW_STIMMUNG_T, c.s)}
+    ${woche}<p class="note">Freiwillig, jederzeit änderbar. Bleibt nur auf diesem Gerät.</p></div>
+  <h2>Kleine Routinen</h2>
+  ${g.liste.length ? g.liste.map(zeile).join('') : '<p class="empty card">Noch keine. Eine reicht zum Anfangen, zum Beispiel „Wasser trinken“.</p>'}
+  ${g.liste.length < 12 ? `<form id="gwForm" class="ek-add"><label class="f"><span class="sr">Neue Routine</span><input id="gwNeu" placeholder="z. B. 10 Minuten spazieren" autocomplete="off" maxlength="40"></label><button class="btn">Dazu</button></form>` : ''}
+  <p class="note">Hier gibt es keine Serien und keine Strafe. Zählt nur, was du geschafft hast. Vergangene Tage kannst du antippen und nachtragen.</p>`;
+}
+function bindGewohn() {
+  const f = $('#gwForm'); if (f) f.onsubmit = e => {
+    e.preventDefault(); const t = $('#gwNeu').value.replace(/\s+/g, ' ').trim().slice(0, 40); if (!t) return;
+    const g = gwLaden(); if (g.liste.some(x => x.t.toLowerCase() === t.toLowerCase())) return toast('Gibt es schon.');
+    g.liste.push({ id: MP.uid(), t, tage: [] }); gwSpeichern(g); route(); const i = $('#gwNeu'); if (i) i.focus();
+  };
+}
+function gwAct(a, arg) {
+  const g = gwLaden();
+  if (a === 'gwCi') { const art = arg[0], v = +arg.slice(1), h = gwTage(1)[0], c = g.ci[h] || { e: 0, s: 0 }; c[art] = c[art] === v ? 0 : v; if (c.e || c.s) g.ci[h] = c; else delete g.ci[h]; gwSpeichern(g); fuehlen(); return route(); }
+  if (a === 'gwTog') { const [id, d] = String(arg).split('|'), x = g.liste.find(y => y.id === id); if (!x) return; x.tage = x.tage.includes(d) ? x.tage.filter(t => t !== d) : x.tage.concat(d).sort(); gwSpeichern(g); fuehlen(); return route(); }
+  if (a === 'gwWeg') { const alt = g.liste; g.liste = g.liste.filter(x => x.id !== arg); gwSpeichern(g); route(); toast('Routine entfernt', () => { const n = gwLaden(); n.liste = alt; gwSpeichern(n); route(); }); return; }
+}
+// ---------- Freunde-Beta (Dev-Patch 99s): eigener Bankabruf pro Tester, Feedback direkt an Tom ----------
+// Läuft nur, wenn die Seite window.CP_FREUND setzt (Ordner freund/, gebaut mit tools/build-freund.mjs). Dev und Live kennen das nicht.
+// Der Tester bekommt NIE Zugang zu Toms Server: Bankabruf, Sync (und optional KI) laufen über SEINEN eigenen Supabase-Server,
+// den ihn dieser Assistent Schritt für Schritt einrichten lässt. Zu Tom geht nur das Feedback (Text, Art, Seite, Version, Gerätetyp).
+const FREUND_SRV_KEY = KEY + '.server';
+const FEEDBACK_URL = 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/beta-feedback';
+const FR_RAW = 'https://raw.githubusercontent.com/MrTdog1919/Toms-DIGITAL-SYSTEMS/claude/project-thread-uuxvih/sync/mp-sync/index.ts';
+const FR_SQL = `-- CentPilot: Datenbank für deinen eigenen Bankabruf (einmal ausführen)
+create table if not exists public.mp_session (bank text primary key, session_id text not null, accounts text[] not null default '{}', account_names text[] not null default '{}', valid_until timestamptz, last_sync timestamptz, last_error text, created_at timestamptz not null default now());
+create table if not exists public.mp_bank_tx (id text primary key, bank text, account_uid text not null, booking_date date not null, amount numeric(12,2) not null, payee text not null default '', purpose text not null default '', status text, created_at timestamptz not null default now());
+create table if not exists public.mp_config (key text primary key, value text not null);
+create table if not exists public.mp_state (id int primary key default 1 check (id = 1), data jsonb, version bigint not null default 0, updated_at timestamptz not null default now());
+alter table public.mp_session enable row level security;
+alter table public.mp_bank_tx enable row level security;
+alter table public.mp_config enable row level security;
+alter table public.mp_state enable row level security;
+revoke all on public.mp_session, public.mp_bank_tx, public.mp_config, public.mp_state from anon, authenticated;
+insert into public.mp_config(key, value) values ('cron_key', encode(extensions.gen_random_bytes(24), 'hex')) on conflict (key) do nothing;
+`;
+function freundServer() { try { const o = JSON.parse(localStorage.getItem(FREUND_SRV_KEY) || 'null'); return o && /^https:\/\/[a-z0-9]{10,30}\.supabase\.co$/.test(o.url || '') ? o.url : ''; } catch (e) { return ''; } }
+function freundServerSetzen(eingabe) {
+  const t = String(eingabe || '').trim().replace(/\/+$/, '').replace(/\/functions\/v1.*$/, '');
+  const url = /^[a-z0-9]{10,30}$/.test(t) ? `https://${t}.supabase.co` : t;
+  if (!/^https:\/\/[a-z0-9]{10,30}\.supabase\.co$/.test(url)) return false;
+  try { localStorage.setItem(FREUND_SRV_KEY, JSON.stringify({ url })); } catch (e) { return false; }
+  return true;
+}
+function freundServerZeile() {
+  if (!window.CP_FREUND || !freundServer()) return '';
+  return `<p class="small mut fr-srv">Dein eigener Server: ${esc(freundServer().replace('https://', ''))} · <button type="button" class="linkbtn" data-act="frServerWeg">Anderen Server eintragen</button></p>`;
+}
+function welcomeFreund() {
+  openSheet(`<h2>Willkommen zur CentPilot Beta 👋</h2>
+    <p>Schön, dass du testest. So läuft es:</p>
+    <ul class="small"><li><b>Deine Daten bleiben auf deinem Gerät.</b> Du kannst sofort loslegen.</li><li><b>Bankabruf</b> richtest du später selbst ein (Mehr → Sync &amp; Bank, etwa 30 Minuten, mit Anleitung). Bis dahin geht der CSV-Import aus dem Online-Banking.</li><li><b>Fehler oder Ideen?</b> Mehr → Feedback geht direkt an Tom.</li></ul>
+    <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Los geht's</button></div>`, root => {
+    root.querySelector('[data-w=setup]').onclick = () => setupSheet();
+  });
+}
+// --- Einrichtungs-Assistent: eigener Supabase-Server + eigene Enable-Banking-App ---
+const FR_SCHRITTE = [
+  ['Konto bei Supabase', () => `<p>Supabase ist der kostenlose Server, auf dem <b>deine</b> Umsätze liegen. Niemand sonst hat Zugriff.</p>
+    <ol><li>Öffne <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com/dashboard</a> und melde dich an (z. B. mit GitHub oder E-Mail).</li><li>Tippe auf <b>New project</b>. Name: <b>centpilot</b>. Region: <b>Frankfurt (eu-central-1)</b>. Datenbank-Passwort: ein beliebiges langes, notiere es nicht hier.</li><li>Warte 1 bis 2 Minuten, bis das Projekt bereit ist.</li></ol><p class="note">Kostenlos. Das Projekt schläft nach etwa 7 Tagen ohne Nutzung, dann im Dashboard auf „Restore“ tippen.</p>`],
+  ['Datenbank anlegen', () => `<ol><li>Im Projekt links <b>SQL Editor</b> öffnen, <b>New query</b>.</li><li>Hier auf <b>SQL kopieren</b> tippen und im Editor einfügen.</li><li>Auf <b>Run</b> tippen. Es muss „Success“ erscheinen.</li></ol>
+    <div class="acts"><button type="button" class="btn" data-act="frKopie" data-arg="sql">📋 SQL kopieren</button></div><div id="frKopieOut"></div>`],
+  ['Server-Funktion anlegen', () => `<ol><li>Im Projekt links <b>Edge Functions</b>, dann <b>Deploy a new function</b> und <b>Via Editor</b>.</li><li>Name genau: <b>mp-sync</b></li><li>Hier auf <b>Code kopieren</b> tippen. Im Editor den ganzen vorhandenen Text löschen und den Code einfügen.</li><li>Auf <b>Deploy</b> tippen.</li><li>Danach bei der Funktion unter <b>Details</b> den Schalter <b>Verify JWT</b> <u>ausschalten</u> und speichern.</li></ol>
+    <div class="acts"><button type="button" class="btn" data-act="frKopie" data-arg="code">📋 Code kopieren</button></div><div id="frKopieOut"></div>`],
+  ['Enable Banking (Bankzugang)', () => `<p>Enable Banking ist die offizielle, kostenlose Schnittstelle für <b>deine eigenen</b> Konten.</p>
+    <ol><li>Öffne <a href="https://enablebanking.com" target="_blank" rel="noopener">enablebanking.com</a>, melde dich an und öffne das <b>Control Panel</b>.</li><li><b>API applications → Add a new application</b>: Environment <b>Production</b>, Name <b>CentPilot privat</b>.</li><li>Bei <b>Allowed redirect URLs</b> genau diese Adresse eintragen:<br><code class="fr-code">${esc(location.origin + location.pathname)}</code></li><li>Der Browser erzeugt eine <b>.pem-Datei</b> (privater Schlüssel) und speichert sie. Gut aufheben, niemandem schicken.</li><li>Die <b>Application ID</b> notieren.</li><li>Auf <b>Activate by linking accounts</b> tippen und dein eigenes Konto bestätigen.</li></ol>`],
+  ['Schlüssel eintragen', () => `<p>Im Supabase-Projekt: <b>Edge Functions → Secrets</b>. Dort drei Einträge anlegen:</p>
+    <div class="list"><div class="li"><span><b>EB_APP_ID</b><small>die Application ID aus Enable Banking</small></span></div><div class="li"><span><b>EB_PRIVATE_KEY</b><small>der ganze Inhalt der .pem-Datei, mit „BEGIN…“ und „END…“</small></span></div><div class="li"><span><b>MP_TOKEN</b><small>dein Sync-Passwort: lang und selbst ausgedacht, merke es dir</small></span></div></div>`],
+  ['In der App verbinden', () => `<form id="frForm" autocomplete="off">
+    <label class="f"><span>Projekt-Adresse</span><input name="url" placeholder="https://abcdefghij.supabase.co" autocapitalize="none" autocorrect="off" required><small>Supabase → Project Settings → API → „Project URL“. Du kannst auch nur die Kennung davor einfügen.</small></label>
+    <label class="f"><span>Sync-Passwort (MP_TOKEN)</span><input name="token" type="password" autocomplete="off" required></label>
+    <button class="btn full">Verbindung prüfen</button></form><div id="frErg" class="fr-erg" role="status"></div>`],
+];
+function viewFreundEinrichten() {
+  const i = Math.min(Math.max(+ui.frStep || 0, 0), FR_SCHRITTE.length - 1), last = i === FR_SCHRITTE.length - 1;
+  return `<h1>Eigenen Bankabruf einrichten</h1>
+  <p class="small mut">Schritt ${i + 1} von ${FR_SCHRITTE.length} · etwa 30 Minuten, einmalig. Du kannst jederzeit aufhören und später weitermachen.</p>
+  <div class="fr-bar" aria-hidden="true"><i style="width:${Math.round((i + 1) / FR_SCHRITTE.length * 100)}%"></i></div>
+  <div class="card fr-step"><h2>${i + 1}. ${FR_SCHRITTE[i][0]}</h2>${FR_SCHRITTE[i][1]()}</div>
+  <div class="acts">${i ? '<button type="button" class="btn sec" data-act="frZurueck">‹ Zurück</button>' : ''}${last ? '' : '<button type="button" class="btn" data-act="frWeiter">Weiter ›</button>'}</div>
+  <p class="note">Ohne Bankabruf geht auch: Mehr → Kontoauszug importieren (CSV aus dem Online-Banking). Deine Daten bleiben nur auf deinem Gerät und auf deinem eigenen Server. Tom hat darauf keinen Zugriff.</p>`;
+}
+function bindFreundEinrichten() {
+  const f = $('#frForm'); if (!f) return;
+  f.onsubmit = async e => {
+    e.preventDefault(); const fd = new FormData(f), erg = $('#frErg'), b = f.querySelector('button'); b.disabled = true; b.textContent = 'Prüfe …';
+    const alt = localStorage.getItem(FREUND_SRV_KEY);
+    if (!freundServerSetzen(fd.get('url'))) { erg.textContent = 'Die Adresse sieht nicht richtig aus. Sie endet auf .supabase.co.'; b.disabled = false; b.textContent = 'Verbindung prüfen'; return; }
+    S.sync = { ...(S.sync || {}), token: String(fd.get('token')).trim() }; legacyAuth = false; saveLocal();
+    try {
+      const r = await fetch(freundServer() + '/functions/v1/mp-sync/health', { method: 'POST', headers: { 'content-type': 'application/json', 'x-mp-token': S.sync.token }, body: '{}' });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 404) throw new Error('Die Funktion „mp-sync“ gibt es nicht. Prüfe Schritt 3 (Name genau mp-sync).');
+      if (r.status === 401 || r.status === 403) throw new Error(r.status === 401 && d.error ? 'Das Sync-Passwort passt nicht zu MP_TOKEN (Schritt 5).' : 'Der Server lehnt die Anfrage ab. Ist „Verify JWT“ ausgeschaltet (Schritt 3)?');
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Serverfehler ' + r.status);
+      const fehlt = ['EB_APP_ID', 'EB_PRIVATE_KEY', 'MP_TOKEN'].filter(k => !(d.secrets || {})[k]);
+      if (fehlt.length) throw new Error('Es fehlen noch Schlüssel (Schritt 5): ' + fehlt.join(', '));
+      if (typeof d.enable_banking === 'string') throw new Error('Enable Banking meldet einen Fehler. Prüfe App-ID und Schlüssel (Schritt 4 und 5).');
+      toast('Verbunden ✓ Jetzt deine Bank auswählen.'); ui.frStep = 0; route();
+    } catch (er) {
+      try { alt ? localStorage.setItem(FREUND_SRV_KEY, alt) : localStorage.removeItem(FREUND_SRV_KEY); } catch (x) { }
+      erg.textContent = er.message === 'Failed to fetch' ? 'Keine Verbindung. Stimmt die Projekt-Adresse?' : er.message; b.disabled = false; b.textContent = 'Verbindung prüfen';
+    }
+  };
+}
+function freundAct(a, arg) {
+  if (a === 'frWeiter') { ui.frStep = (+ui.frStep || 0) + 1; route(); window.scrollTo(0, 0); return true; }
+  if (a === 'frZurueck') { ui.frStep = Math.max(0, (+ui.frStep || 0) - 1); route(); window.scrollTo(0, 0); return true; }
+  if (a === 'frServerWeg') { try { localStorage.removeItem(FREUND_SRV_KEY); } catch (e) { } ui.frStep = 0; toast('Server entfernt. Neu einrichten:'); route(); return true; }
+  if (a === 'frKopie') {
+    const out = $('#frKopieOut'), zeige = t => { if (out) out.innerHTML = `<p class="small mut">Kopieren ging nicht automatisch. Text markieren und kopieren:</p><textarea class="fr-ta" readonly rows="6">${esc(t)}</textarea>`; };
+    const holen = arg === 'sql' ? Promise.resolve(FR_SQL) : fetch(FR_RAW).then(r => { if (!r.ok) throw new Error('Laden nicht möglich'); return r.text(); });
+    try {
+      if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+        navigator.clipboard.write([new ClipboardItem({ 'text/plain': holen.then(t => new Blob([t], { type: 'text/plain' })) })]).then(() => toast('Kopiert ✓ Jetzt im Editor einfügen'), () => holen.then(zeige, () => toast('Laden nicht möglich. Bist du online?')));
+      } else holen.then(t => navigator.clipboard.writeText(t).then(() => toast('Kopiert ✓ Jetzt im Editor einfügen'), () => zeige(t)), () => toast('Laden nicht möglich. Bist du online?'));
+    } catch (e) { holen.then(zeige, () => toast('Laden nicht möglich.')); }
+    return true;
+  }
+  return false;
+}
+// --- Feedback direkt an Tom ---
+const FB_ART = { fehler: '🐞 Fehler', idee: '💡 Idee', lob: '👍 Gefällt mir', frage: '❓ Frage' };
+function fbGeraet() { const u = navigator.userAgent || ''; return /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android' : /Macintosh|Windows|Linux/.test(u) ? 'PC/Mac' : 'unbekannt'; }
+function viewFeedback() {
+  const f = ui.fb || { art: 'idee', text: '', name: '' };
+  return `<h1>Feedback an Tom</h1>
+  <p class="small mut">Kurz und ehrlich reicht. Es geht direkt an Tom, ohne E-Mail.</p>
+  <form id="fbForm" class="card" autocomplete="off">
+    <fieldset class="setrow segrow"><legend>Worum geht es?</legend><div class="setseg fb-art">${Object.entries(FB_ART).map(([k, t]) => `<label><input type="radio" name="art" value="${k}" ${f.art === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>
+    <label class="f"><span>Was ist passiert oder was wünschst du dir?</span><textarea name="text" rows="5" maxlength="2000" required placeholder="z. B. Auf Umsätze tippen, dann passiert nichts …">${esc(f.text)}</textarea></label>
+    <label class="f"><span>Dein Vorname (freiwillig, für Rückfragen)</span><input name="name" maxlength="40" value="${esc(f.name)}"></label>
+    <p class="note">Mitgeschickt werden: dein Text, die Art, die aktuelle Seite (${esc(location.hash || '#heute')}), die App-Version und der Gerätetyp (${fbGeraet()}). <b>Keine Kontodaten und keine Beträge.</b> Bitte keine privaten Daten in den Text schreiben.</p>
+    <button class="btn full">Absenden</button><div id="fbErg" role="status" class="fr-erg"></div></form>`;
+}
+function bindFeedback() {
+  const f = $('#fbForm'); if (!f) return;
+  f.querySelectorAll('input,textarea').forEach(el => el.oninput = () => { const fd = new FormData(f); ui.fb = { art: fd.get('art') || 'idee', text: fd.get('text') || '', name: fd.get('name') || '' }; });
+  f.onsubmit = async e => {
+    e.preventDefault(); const fd = new FormData(f), b = f.querySelector('button'), erg = $('#fbErg'); const text = String(fd.get('text') || '').trim(); if (text.length < 3) return;
+    b.disabled = true; b.textContent = 'Sende …';
+    try {
+      const r = await fetch(FEEDBACK_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ art: fd.get('art'), text: text.slice(0, 2000), name: String(fd.get('name') || '').slice(0, 40), seite: (location.hash || '#heute').slice(0, 60), version: (window.CP_FREUND.version || 'Beta').slice(0, 40), geraet: fbGeraet() }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(r.status === 429 ? 'Gerade zu viele Nachrichten. Bitte in einer Stunde nochmal.' : d.error || 'Senden hat nicht geklappt.');
+      ui.fb = null; toast('Danke! Ist bei Tom angekommen ✓'); route();
+    } catch (er) {
+      const kopie = `Feedback (${FB_ART[fd.get('art')] || ''}): ${text}`;
+      erg.innerHTML = `${esc(er.message === 'Failed to fetch' ? 'Keine Verbindung.' : er.message)} Dein Text ist nicht verloren. <button type="button" class="btn sec" id="fbKopie">Text kopieren</button>`;
+      const k = $('#fbKopie'); if (k) k.onclick = () => navigator.clipboard.writeText(kopie).then(() => toast('Kopiert ✓ Schick es Tom per Nachricht.'), () => toast('Kopieren nicht möglich.'));
+      b.disabled = false; b.textContent = 'Absenden';
+    }
+  };
+}
+// ---------- Ereignisse ----------
+function bind(v, sub) {
+  const view = $('#view');
+  tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99m)
+  if (v === 'mehr' && sub === 'verbindungen') bindDienste();
+  if (v === 'mehr' && sub === 'kochen') bindKochen();
+  if (v === 'mehr' && sub === 'fokus') bindFokus();
+  if (v === 'mehr' && sub === 'gewohnheiten') bindGewohn();
+  if (v === 'mehr' && sub === 'feedback' && window.CP_FREUND) bindFeedback();
+  if (v === 'mehr' && sub === 'bank' && window.CP_FREUND && !freundServer()) bindFreundEinrichten();
+  if (v === 'baukasten') bindBaukasten();
+  if (v === 'planen') wischRahmen();
+  const deck = $('#calmDeck');
+  if (deck) {
+    const w = () => deck.clientWidth || 1;
+    if (ui.calmIdx) deck.scrollLeft = ui.calmIdx * w();
+    deck.onscroll = () => { const i = Math.round(deck.scrollLeft / w()); if (i === ui.calmIdx) return; ui.calmIdx = i; document.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k === i)); };
+  }
+  view.onclick = e => {
+    const el = e.target.closest('[data-act]'); if (!el) return;
+    const a = el.dataset.act, arg = el.dataset.arg;
+    if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit', 'todoJump'].includes(a)) e.preventDefault();
+    if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
+    if (a === 'search') { searchSheet(); return; }
+    if (a === 'labRetry') { lab.st = null; lab.cloud = null; route(); return; }
+    if (a === 'labAlgo') { if (lab.go) { lab.go('/api/algo', { name: arg }); setTimeout(() => { const o = $('#labOut'); if (o) o.scrollIntoView({ behavior: scrollArt(), block: 'start' }); }, 50); } return; }
+    if (a === 'labFilter') { lab.filter = arg || ''; route(); return; }
+    if (a === 'labCloudReload') { labCloudLoad(); route(); return; }
+    if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
+    if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
+    if (a === 'tbAus') { tbSet(''); route(); toast('Titelbild entfernt'); return; }
+    if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
+    if (a === 'setHome') { ui.homeEdit = true; ui.homeSel = null; ui.homeOpen = {}; nav('#heute'); return; }
+    if (a === 'setMehr') { mk.edit = true; nav('#mehr'); return; }
+    if (a === 'authShow') { MP.authCode(S.sync.token).then(code => { $('#authOut').innerHTML = `<label class="f"><span>Anmelde-Code (nicht weitergeben)</span><input readonly value="${esc(code)}"></label><div class="acts"><button type="button" class="btn sec" data-act="authCopy" data-arg="${esc(code)}">Kopieren</button></div>`; }).catch(e => toast(e.message)); return; }
+    if (a === 'authCopy') { navigator.clipboard.writeText(arg).then(() => toast('Kopiert ✓'), () => toast('Bitte den Code markieren und kopieren.')); return; }
+    if (a === 'logos') { try { localStorage.setItem(LOGO_KEY, logosOn() ? 'aus' : 'an'); } catch (e) { } route(); toast(logosOn() ? 'Logos an' : 'Logos aus'); return; }
+    if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: scrollArt(), block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
+    if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
+    if (a.startsWith('erk')) { erkAct(a, arg); return; }
+    if (a.startsWith('mk')) { mkAct(a, arg); return; }
+    if (a === 'kochKi' || a.startsWith('ek')) { kochAct(a, arg); return; }
+    if (a.startsWith('fok')) { fokusAct(a, arg); return; }
+    if (a.startsWith('gw')) { gwAct(a, arg); return; }
+    if (a.startsWith('fr') && freundAct(a, arg)) return;
+    // KI-Zentrale
+    if (a === 'kiRetry') { kc.status = null; kiChatRender(); return; }
+    if (a === 'kiAsk') { kiSend(arg); return; }
+    if (a === 'kiEinkauf') { const m = kc.msgs[+arg]; if (m && !m.ekOk) { const n = einkaufDazu(kiZutaten(m.content)); m.ekOk = true; kiChatRender(); toast(n ? `${n} auf der Einkaufsliste ✓` : 'Stand schon alles drauf.'); } return; }
+    if (a === 'kiZer') { kiZerAnlegen(+arg); return; }
+    if (a === 'kiDo' || a === 'kiNo') { kiDo(arg, a === 'kiDo'); return; }
+    if (a === 'kiMic') { kiMic(); return; }
+    if (a === 'gcConnect') { gcalConnect(); return; }
+    if (/^dv[A-Z]/.test(a)) { dienstAct(a, arg); return; }
+    if (/^bk[A-Z]/.test(a)) { bkAct(a, arg); return; }
+    if (a === 'gcOff') { gcalDisconnect(); return; }
+    if (a === 'gcRetry') { gc.st = null; kiChatRender(); return; }
+    if (a === 'kiClear') { const alt = kc.msgs; kc.msgs = []; kc.err = ''; kiChatRender(); toast('Neuer Chat', () => { kc.msgs = alt; kiChatRender(); }); return; }
+    if (a === 'kiStop') { kiStop(); return; }
+    if (a === 'kiCopy') { const m = kc.msgs[+arg]; if (m) (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(m.content) : Promise.reject()).then(() => toast('Kopiert ✓'), () => toast('Kopieren geht hier nicht. Text gedrückt halten.')); return; }
+    if (a === 'kiSpeak') { const i = +arg; if (kc.spricht === i) { try { speechSynthesis.cancel(); } catch (e) { } kc.spricht = -1; kiChatRender(); return; } kc.spricht = i; kiChatRender(); kiSprich((kc.msgs[i] || {}).content || ''); return; }
+    if (a === 'kiRegen') { const l = kc.msgs[kc.msgs.length - 1], u = kc.msgs[kc.msgs.length - 2]; if (l && l.role === 'assistant' && u && u.role === 'user' && !kc.busy) { kc.msgs.splice(-2, 2); kiSend(u.content); } return; }
+    if (a === 'kiEdit') { const i = +arg, m = kc.msgs[i]; if (m && m.role === 'user' && !kc.busy) { kc.msgs = kc.msgs.slice(0, i); kc.entwurf = m.content; kiChatRender(); } return; }
+    if (a === 'kiSave') { if (!kc.msgs.length) return; const erst = (kc.msgs.find(m => m.role === 'user') || {}).content || 'KI-Chat'; const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titel: erst.replace(/\s+/g, ' ').slice(0, 40), pin: 0, anw: '', ctx: { tag: true, geld: false, wetter: false }, anh: [], msgs: kc.msgs.map(m => ({ role: m.role, content: m.content })), at: Date.now() }; bkLaden().threads.unshift(t); bkSpeichern(); toast('Im Baukasten gespeichert ✓'); return; }
+    if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
+    if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
+    if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
+    if (a === 'entEdit') { const [k, i] = arg.split('|'); entSheet(k, +i); }
+    if (a === 'entNew' && arg === 'goals' && !darf('goals_unlimited', (S.goals || []).length)) { plusHinweis('goals_unlimited'); return; }
+    if (a === 'entNew') entSheet(arg, -1);
+    if (a === 'incBook') { const inc = (S.incomes || []).find(x => x.name === arg); if (inc) txSheet({ id: '', date: C.now, payee: inc.name, purpose: '', amount: +inc.amount || '', ownCat: inc.cat, ownRef: inc.name, note: '' }); }
+    if (a === 'aboNew') { const [p, amt] = arg.split('|'); nav('#mehr/recurring'); setTimeout(() => entSheet('recurring', -1, { name: p, type: 'Abo', cat: 'Streaming & Abos', amount: +amt }), 50); }
+    if (a === 'wishOpen') wishSheet(arg);
+    if (a === 'wish') { const what = ''; S.wishlist.push({ id: MP.uid(), what: what || 'Kauf', price: num(ui.price), ts: Date.now() }); ui.price = ''; refresh(); toast('Gemerkt. Morgen entscheidest du.'); }
+    if (a === 'bought') { const p = num(ui.price); ui.price = ''; txSheet({ id: '', date: C.now, payee: '', purpose: '', amount: -p, ownCat: '', ownRef: '', note: '' }); }
+    if (a === 'bankGo') {
+      el.disabled = true;
+      api('start', { bank: arg, country: 'DE', redirect: location.origin + location.pathname })
+        .then(d => { location.href = d.url; }).catch(err => { el.disabled = false; toast(err.message); });
+    }
+    if (a === 'bankOff') {
+      if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Sicher?'; return; }
+      api('disconnect', { bank: arg }).then(() => syncStatus(true)).then(() => { route(); toast('Getrennt'); }).catch(err => toast(err.message));
+    }
+    if (a === 'syncNow') { el.disabled = true; el.textContent = 'Rufe ab …'; api('run', {}).then(() => pull(true)).then(n => { toast(n ? `${n} neue Umsätze ✓` : 'Nichts Neues'); }).catch(err => toast(err.message)).finally(() => route()); }
+    if (a === 'viewPick') { S.settings.viewChosen = true; S.settings.calm = arg === 'calm'; ui.showAll = false; refresh(); toast(arg === 'calm' ? 'Ruhig-Modus an ✓' : 'Alles wird angezeigt ✓'); return; }
+    if (a === 'todoZurueck') { todoAusSpeichern({}); route(); toast('Alle Hinweise wieder da ✓'); return; }
+    if (a === 'wiederOk') { ui.wiederWeg = true; route(); return; }
+    if (a === 'calmOn') { S.settings.calm = true; S.settings.viewChosen = true; ui.showAll = false; refresh(); toast('Ruhig-Modus an. Nur noch das Wichtigste.'); }
+    if (a === 'calmOff') { S.settings.calm = false; ui.showAll = false; refresh(); toast('Ruhig-Modus aus. Alles wird angezeigt.'); }
+    if (a === 'showAll') { ui.showAll = true; route(); }
+    if (a === 'calmBack') { ui.showAll = false; route(); window.scrollTo(0, 0); }
+    if (a === 'mood') { const [id, m] = arg.split('|'); const t = S.tx.find(x => x.id === id); if (t) { t.mood = t.mood === m ? '' : m; t.mt = Date.now(); refresh(); } }
+    if (a === 'catPick') { ui.cat = ui.cat === arg ? '' : arg; ui.catOpen = true; route(); }
+    if (a === 'payPick') { ui.payee = ui.payee === arg ? '' : arg; ui.payOpen = true; route(); }
+    if (a === 'payJump') { e.preventDefault(); ui.payee = arg; ui.payOpen = true; ui.filter = 'alle'; ui.month = null; nav('#umsaetze'); return; }
+    if (a === 'seenAll') { markSeen(); if (ui.filter === 'neu') ui.filter = 'alle'; route(); toast('Alles gesehen ✓'); }
+    if (a === 'impCancel') { ui.imp = null; route(); }
+    if (a === 'impGo') {
+      const n = ui.impFresh.length;
+      ui.impFresh.forEach(t => S.tx.push({ id: MP.uid(), ...t, ownCat: '', ownRef: '', note: '' }));
+      if (S.demo) S.demo = false;
+      if (!S.settings.startDate) { const minD = ui.impFresh.reduce((m, t) => t.date < m ? t.date : m, C.now); S.settings.startDate = MP.monthStart(minD); }
+      ui.imp = null; nav('#heute'); refresh(); toast(`${n} Umsätze übernommen ✓`);
+    }
+    if (a === 'hwOk') { const i = arg.lastIndexOf('|'), id = arg.slice(0, i), to = arg.slice(i + 1); if (id.startsWith('ug:')) hwMark(id); if (el.tagName !== 'A') { if (to && location.hash !== to) location.hash = to; else route(); } return; } // ungewöhnliche Ausgabe: einmal angetippt = gesehen
+    if (a === 'pAsk') { ui.pq = arg; pilotRemember(arg); const q = $('#pilotQ'); if (q) q.value = arg; pilotRender(); window.scrollTo(0, 0); return; }
+    if (a === 'pArt') { pilotArt(arg); return; }
+    if (a === 'pKuend') { kuendSheet(+arg); return; }
+    if (a === 'pTx') { const [k, val, m] = arg.split('|'); ui.filter = k === 'q' && !val ? 'aus' : 'alle'; ui.cat = k === 'cat' ? val : ''; ui.q = k === 'q' ? val : ''; ui.month = m || null; nav('#umsaetze'); return; }
+    if (a === 'wNew') wSheet('');
+    if (a === 'wEdit') wSheet(arg);
+    if (a === 'wExport') wExport();
+    if (a === 'tarifVorschau') { localStorage.setItem(KEY + '.tarifvorschau', e.target.checked ? 'an' : 'aus'); route(); return; }
+    if (a === 'tarifKauf') { toast('Kaufen ist noch nicht eingerichtet. Es wurde nichts berechnet.'); return; }
+    if (a === 'csvExport' && !darf('csv_export')) { plusHinweis('csv_export'); return; }
+    if (a === 'csvExport') {
+      // Umsätze als CSV für Excel: Semikolon, Dezimalkomma, Datum TT.MM.JJJJ, mit BOM für Umlaute. Die Datei bleibt auf dem Gerät.
+      const q = v => { const t = String(v ?? '').replace(/"/g, '""'); return /[;"\n\r]/.test(t) ? `"${t}"` : t; };
+      const rows = [['Datum', 'Betrag', 'Empfänger', 'Verwendungszweck', 'Kategorie'].join(';')];
+      [...S.tx].sort((x, y) => String(x.date).localeCompare(String(y.date))).forEach(t => {
+        const d = String(t.date || ''); const [y, m, dd] = d.split('-');
+        const cat = t.ownCat || (MP.classify ? MP.classify(S, t).cat : '') || '';
+        rows.push([dd && m && y ? `${dd}.${m}.${y}` : d, (Number(t.amount) || 0).toFixed(2).replace('.', ','), t.payee || '', t.purpose || t.note || '', cat].map(q).join(';'));
+      });
+      const blob = new Blob(['\uFEFF' + rows.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob); const link = document.createElement('a');
+      link.href = url; link.download = `CentPilot-Umsaetze-${MP.localToday()}.csv`; document.body.appendChild(link); link.click(); link.remove();
+      toast(`${rows.length - 1} Umsätze exportiert`);
+    }
+    if (a === 'export') {
+      const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob); const link = document.createElement('a');
+      link.href = url; link.download = `CentPilot-Backup-${MP.localToday()}.json`; document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Backup erstellt');
+    }
+    if (a === 'resetAsk') { $('#resetActs').innerHTML = '<button class="btn dang" data-act="reset">Ja, alles löschen</button><button class="btn sec" data-act="resetNo">Abbrechen</button>'; }
+    if (a === 'resetNo') route();
+    if (a === 'reset') { setupSheet(); return; }
+  };
+  if (v === 'heute' || !VIEWS[v]) {
+    bindHomeDrag(); bindHomeLongPress();
+    view.onkeydown = e => { const el = e.target.closest('.hb.edit[data-act]'); if (el && (e.key === 'Enter' || e.key === ' ') && e.target === el) { e.preventDefault(); homeAct('hbSel', el.dataset.arg); } };
+    const inp = $('#price');
+    if (inp) inp.oninput = () => { ui.price = inp.value; $('#verdict').innerHTML = verdictHtml(); };
+    if (inp) $('#buyForm').onsubmit = e => { e.preventDefault(); inp.blur(); };
+  }
+  if (v === 'umsaetze') {
+    const q = $('#txQ');
+    if (q) q.oninput = () => { ui.q = q.value; $('#txRows').innerHTML = txRows(txList()); };
+    const cb = $('#catBox'); if (cb) cb.ontoggle = () => { ui.catOpen = cb.open; };
+  }
+  if (v === 'import') {
+    const f = $('#csvFile');
+    if (f) f.onchange = async () => {
+      const file = f.files[0]; if (!file) return;
+      const buf = await file.arrayBuffer();
+      let text = new TextDecoder('utf-8').decode(buf);
+      if (text.includes(String.fromCharCode(0xFFFD))) text = new TextDecoder('windows-1252').decode(buf);
+      const p = MP.parseCSV(text); p.name = file.name;
+      if (!p.rows.length) { toast('Keine Umsätze in der Datei gefunden.'); return; }
+      ui.imp = p; route();
+    };
+    $('#view').querySelectorAll('[data-map]').forEach(s => s.onchange = () => { ui.imp.map[s.dataset.map] = +s.value; route(); });
+  }
+  if (v === 'mehr' && sub === 'pilot') wBind();
+  if (v === 'ki') kiChatBind();
+  if (v === 'mehr' && sub === 'einstellungen') bindSettings();
+  if (v === 'mehr' && sub === 'bank' && !(window.CP_FREUND && !freundServer())) {
+    $('#tokForm').onsubmit = async e => { e.preventDefault(); legacyAuth = false; S.sync = { ...(S.sync || {}), token: new FormData(e.target).get('token').trim() }; saveLocal(); await syncStatus(true); await pollCloud(true); route(); toast('Gespeichert ✓'); };
+    const q = $('#bankQ');
+    if (q) q.oninput = async () => {
+      const term = q.value.trim().toLowerCase(); const box = $('#bankList');
+      if (term.length < 2) { box.textContent = 'Tippe einen Namen ein.'; return; }
+      try {
+        if (!ui.banks) { box.textContent = 'Lade Bankliste …'; ui.banks = (await api('banks', { country: 'DE' })).banks; }
+        const hits = ui.banks.filter(b => b.name.toLowerCase().includes(term)).slice(0, 12);
+        box.innerHTML = hits.length ? `<div class="list" style="margin:0">${hits.map(b => `<button class="li" data-act="bankGo" data-arg="${esc(b.name)}"><span class="main"><span class="t">${esc(b.name)}</span><span class="s">Freigabe bis ${b.maxDays || '?'} Tage</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>` : 'Keine Bank gefunden. Anderen Namen versuchen.';
+      } catch (err) { box.textContent = err.message; }
+    };
+  }
+  if (v === 'mehr' && sub === 'daten') {
+    $('#jsonFile').onchange = async e => {
+      try { const d = JSON.parse(await e.target.files[0].text()); if (!d.tx || !d.settings) throw 0; const local = { sync: S.sync, syncStatus: S.syncStatus, cloudVer: S.cloudVer }; S = { ...MP.emptyState(), ...MP.sharedPart(d), ...local, resetAt: Date.now() }; S.demo = false; refresh(); pushNow(true); toast('Backup geladen ✓'); }
+      catch (err) { toast('Das ist kein CentPilot-Backup.'); }
+    };
+  }
+}
+// „+“ unten: im Bereich Planen legt es eine Aufgabe bzw. ein Ziel an (Nachricht an Life OS, gleicher Ursprung), sonst eine Ausgabe
+$('#addBtn').onclick = () => {
+  if (ui.plusLang && Date.now() - ui.plusLang < 600) { ui.plusLang = 0; return; } // war langes Drücken
+  if (GER.plusArt === 'menue' && location.hash !== '#planen') return schnellMenue();
+  const lo = location.hash === '#planen' && document.querySelector('iframe.lo-frame');
+  if (lo && lo.contentWindow) return lo.contentWindow.postMessage({ type: 'cp-add' }, loTarget());
+  txSheet(null);
+};
+// ---------- Beträge verbergen (Dev-Patch 99o): nur Anzeige, Daten bleiben unverändert ----------
+const EUR_RE = /[−-]?\s?\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?\s?€/g;
+function betraegeMaskieren(root) {
+  if (!GER.verbergen || !root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const ns = []; while (w.nextNode()) { const n = w.currentNode; EUR_RE.lastIndex = 0; if (n.parentElement && !n.parentElement.closest('.eur,script,style,textarea,option,select') && EUR_RE.test(n.nodeValue)) ns.push(n); }
+  ns.forEach(n => {
+    const f = document.createDocumentFragment(), t = n.nodeValue; let last = 0;
+    t.replace(EUR_RE, (m, i) => { f.append(t.slice(last, i)); const s = document.createElement('span'); s.className = 'eur'; s.textContent = m; f.append(s); last = i + m.length; return m; });
+    f.append(t.slice(last)); n.replaceWith(f);
+  });
+  root.querySelectorAll('.big, .calm-big, .pbig, .amt').forEach(el => el.classList.add('eur'));
+}
+document.addEventListener('click', e => {
+  if (!GER.verbergen) return;
+  const el = e.target.closest && e.target.closest('.eur'); if (!el || el.classList.contains('zeigen')) return;
+  e.preventDefault(); e.stopPropagation();
+  el.classList.add('zeigen'); setTimeout(() => el.classList.remove('zeigen'), 5000);
+}, true);
+function verbergenUmschalten() { GER.verbergen = !GER.verbergen; gerSave(); gerApply(); route(); toast(GER.verbergen ? 'Beträge verborgen 🙈' : 'Beträge sichtbar'); }
+// ---------- Tastaturkürzel am PC (Dev-Patch 99o) ----------
+document.addEventListener('keydown', e => {
+  if (GER.tasten === false || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  const t = e.target, tag = (t && t.tagName) || '';
+  if (e.key === 'Escape' && !$('#sheet').hidden) { if (goBack()) e.preventDefault(); return; } // Fenster schließen, auch aus einem Eingabefeld
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (t && t.isContentEditable)) return;
+  if (e.key === 'Escape') { if (goBack()) e.preventDefault(); return; }
+  if (!$('#sheet').hidden || S.welcome) return;
+  const k = e.key.toLowerCase(), T = tabsAktiv();
+  if (/^[1-9]$/.test(k) && T[+k - 1]) { e.preventDefault(); nav('#' + T[+k - 1]); return; }
+  if (k === '/' || k === 'f') { e.preventDefault(); searchSheet(); return; }
+  if (k === 'n') { e.preventDefault(); if (!$('#addBtn').hidden) $('#addBtn').click(); else txSheet(null); return; }
+  if (k === ',') { e.preventDefault(); nav('#mehr/einstellungen'); return; }
+  if (k === 'v') { e.preventDefault(); verbergenUmschalten(); return; }
+  if (k === 'arrowleft' || k === 'arrowright') { const z = wischZiel(k === 'arrowleft' ? 1 : -1); if (z && !z.zurueck) { e.preventDefault(); nav(z.tab); } }
+});
+// ---------- Schnellmenü (Dev-Patch 99m): „+“ lange drücken = alles Neue an einer Stelle ----------
+function schnellMenue() {
+  fuehlen();
+  const it = [['aus', '➖', 'Ausgabe', 'Betrag, Händler, Kategorie'], ['ein', '➕', 'Einnahme', 'Gehalt, Erstattung, Geschenk'], ['plan', '✅', 'Aufgabe oder Termin', 'Landet in Planen'], ['ki', '✨', 'KI fragen', 'Sag einfach, was du willst'], ['fok', '🎯', 'Fokus-Timer', 'Ein Block, eine Aufgabe, dann Pause'], ['ek', '🛒', 'Einkaufsliste', 'Eintragen, abhaken, Rezeptideen'], ['such', '🔍', 'Suchen', 'Buchung, Abo, Notiz, Hilfe'], ['verb', GER.verbergen ? '👁️' : '🙈', GER.verbergen ? 'Beträge zeigen' : 'Beträge verbergen', 'Für unterwegs, nur auf diesem Gerät']];
+  openSheet(`<h2>Was möchtest du anlegen?</h2><div class="schnell">${it.map(([k, i, t, u]) => `<button type="button" class="schnell-b" data-schnell="${k}"><span class="si" aria-hidden="true">${i}</span><span><b>${t}</b><small>${u}</small></span></button>`).join('')}</div>
+    <p class="note">Tipp: ${GER.plusArt === 'menue' ? '„+“ öffnet dieses Menü. Umstellen unter Einstellungen → Bedienung.' : '„+“ kurz tippen = Ausgabe, lange drücken = dieses Menü.'}</p>`, root => {
+    root.querySelectorAll('[data-schnell]').forEach(b => b.onclick = () => {
+      const k = b.dataset.schnell; closeSheet();
+      if (k === 'aus') return txSheet(null);
+      if (k === 'ein') { txSheet(null); const e = $('#sheetBody [data-sign="1"]'); if (e) e.click(); return; }
+      if (k === 'ki') return nav('#ki');
+      if (k === 'such') return searchSheet();
+      if (k === 'fok') return nav('#mehr/fokus');
+      if (k === 'ek') { nav('#mehr/kochen'); setTimeout(() => { const i = $('#ekNeu'); if (i) i.focus(); }, 80); return; }
+      if (k === 'verb') return verbergenUmschalten();
+      if (k === 'plan') {
+        const send = () => { const fr = document.querySelector('iframe.lo-frame'); if (fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'cp-add' }, loTarget()); };
+        if (location.hash === '#planen') return send();
+        nav('#planen'); const fr = document.querySelector('iframe.lo-frame'); if (fr) fr.addEventListener('load', () => setTimeout(send, 150), { once: true });
+      }
+    });
+  });
+}
+{ // langes Drücken auf „+“
+  const b = $('#addBtn'); let t = null;
+  const stop = () => { clearTimeout(t); t = null; };
+  b.addEventListener('pointerdown', e => { if (e.button > 0 || location.hash === '#planen') return; stop(); t = setTimeout(() => { t = null; ui.plusLang = Date.now(); schnellMenue(); }, 450); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => b.addEventListener(n, stop));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+// ---------- Bankabruf (Server: Supabase Edge Function "mp-sync") ----------
+// Verschlüsselung Stufe 2 (v0.17.2): Lesen kann jede Version ab v0.12, deshalb schreibt die App jetzt nur noch verschlüsselt.
+// Der Server bekommt nur {enc:'cp1', s, iv, ct}. Optional lehnt er Klartext ab (MP_REQUIRE_SEALED=1, siehe docs/VERSCHLUESSELUNG.md).
+const SEAL_WRITE = true;
+// Dev-Patch 99s: In der Freunde-Beta (window.CP_FREUND, nur dort gesetzt) zeigt die App auf den EIGENEN Supabase-Server des Testers, nie auf den von Tom.
+const SYNC_URL = window.CP_FREUND ? (freundServer() ? freundServer() + '/functions/v1/mp-sync' : 'https://kein-server.invalid/functions/v1/mp-sync') : 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
+const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Erkennung (eigene Supabase-Funktion)
+// Stufe 2b (v0.17.4): Die App meldet sich mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an (x-mp-auth), nicht mit
+// dem Passwort selbst. Nur wenn der Server den neuen Code noch nicht kennt (altes Setup, noch kein MP_AUTH), geht die App
+// für diese Sitzung zurück auf das alte Verfahren (x-mp-token), damit nichts ausgesperrt wird.
+let legacyAuth = false;
+async function authHeaders(tok) { return legacyAuth ? { 'x-mp-token': tok } : { 'x-mp-auth': await MP.authCode(tok) }; }
+async function api(route, body, raw) {
+  if (window.CP_FREUND && !freundServer()) throw new Error('Erst den eigenen Bankabruf einrichten (Mehr → Sync & Bank).');
+  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');
+  let r, d;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { r = await fetch(`${SYNC_URL}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body || {}) }); }
+    catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline. Deine Daten bleiben auf dem Gerät.' : 'Wir haben derzeit Wartungsarbeiten am Server. Der Abgleich klappt bald wieder, deine Daten bleiben auf dem Gerät.'); }
+    d = await r.json().catch(() => ({}));
+    // 401 ohne Kennung „auth: v2“ = Server kennt den neuen Anmelde-Code noch nicht → einmal mit dem alten Verfahren versuchen
+    if (r.status === 401 && !legacyAuth && d.auth !== 'v2') { legacyAuth = true; continue; }
+    if (r.status === 401 && legacyAuth && d.auth === 'v2') { legacyAuth = false; continue; } // Server ist inzwischen umgestellt
+    break;
+  }
+  if (raw) return { ...d, status: r.status };
+  if (r.status >= 500 && !d.error) throw new Error('Wir haben derzeit Wartungsarbeiten am Server. Der Abgleich klappt bald wieder, deine Daten bleiben auf dem Gerät.');
+  if (!r.ok || d.ok === false) throw new Error(d.error || `Serverfehler ${r.status}`);
+  return d;
+}
+async function syncStatus(force) {
+  if (!S.sync || !S.sync.token) return;
+  try { S.syncStatus = (await api('status')).banks; save(); } catch (e) { if (force) toast(e.message); }
+}
+async function pull(force) {
+  if (!S.sync || !S.sync.token || S.demo || S.welcome) return 0;
+  if (!force && S.sync.lastPull && Date.now() - S.sync.lastPull < 10 * 60e3) return 0; // liest nur die eigene Datenbank, kein Bankabruf
+  const d = await api('tx', { since: S.sync.since || null });
+  const have = new Set(S.tx.map(t => t.bankId).filter(Boolean));
+  const keys = new Map(S.tx.filter(t => !t.bankId).map(t => [MP.dupKey(t), t]));
+  let n = 0;
+  (d.tx || []).forEach(b => {
+    if (have.has(b.id)) return;
+    const t = { date: b.booking_date, amount: +b.amount, payee: b.payee || '', purpose: b.purpose || '', acct: b.account_uid || '' };
+    const twin = keys.get(MP.dupKey(t));
+    if (twin) { twin.bankId = b.id; twin.acct = t.acct; keys.delete(MP.dupKey(t)); return; }
+    S.tx.push({ id: 'b_' + b.id, bankId: b.id, ...t, ownCat: '', ownRef: '', note: '' }); n++;
+  });
+  if (d.tx && d.tx.length) { S.sync.since = d.tx[d.tx.length - 1].created_at; S.sync.pendingAck = S.sync.since; } // Bestätigung an den Server erst, wenn der Gerätesync die Umsätze gespeichert hat
+  S.sync.lastPull = Date.now();
+  if (!S.settings.startDate && n) S.settings.startDate = MP.monthStart(S.tx.reduce((m, t) => t.date < m ? t.date : m, C.now));
+  save();
+  return n;
+}
+// ---------- Gerätesync (PC ↔ iPhone) über die eigene Supabase-Datenbank ----------
+function schedulePush() { clearTimeout(pushT); pushT = setTimeout(() => pushNow(false), 1200); }
+function hhmm(ts) { return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }
+function syncInfoText() {
+  if (!S.sync || !S.sync.token) return 'Aus. Trag unten das Sync-Passwort ein.';
+  if (S.cloudErr) return `Problem: ${esc(S.cloudErr)}`;
+  if (S.cloudDirty) return 'Änderungen werden gesendet …';
+  return S.cloudAt ? `An ✓ · zuletzt abgeglichen um ${hhmm(S.cloudAt)} Uhr` : 'An ✓ · gleiche gleich ab …';
+}
+function setSyncInfo() { const el = $('#syncInfo'); if (el) el.innerHTML = syncInfoText(); }
+function fixShape() {
+  ['tx', 'recurring', 'incomes', 'debts', 'wishlist', 'corrections', 'goals', 'categories', 'rules'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
+  if (!S.deleted) S.deleted = {};
+  S.settings = { ...MP.emptyState().settings, ...(S.settings || {}), testDate: '' };
+  migrateIncome();
+}
+function applyRemote(data, version, merge) {
+  const local = { sync: S.sync, syncStatus: S.syncStatus, cloudDirty: S.cloudDirty, cloudAt: S.cloudAt, welcome: S.welcome };
+  const shared = data ? (merge ? MP.mergeState(MP.sharedPart(S), data) : data) : MP.sharedPart(S);
+  applying = true;
+  S = { ...shared, ...local, cloudVer: version };
+  fixShape(); S.demo = false;
+  saveLocal(); applying = false;
+}
+let sealBad = ''; // Sync-Passwort, mit dem der Server-Stand NICHT zu entschlüsseln war: damit nie überschreiben
+async function pushNow(force) {
+  if (!S.sync || !S.sync.token || S.demo || S.welcome) return;
+  if (sealBad && sealBad === S.sync.token) return; // falsches Passwort: nichts zum Server schicken, sonst wären die echten Daten weg
+  if (pushing) { pushAgain = true; return; }
+  pushing = true; clearTimeout(pushT);
+  try {
+    for (let i = 0; i < 3; i++) {
+      const ackUpto = S.sync && S.sync.pendingAck; // nur Umsätze bestätigen, die schon im gesendeten Stand stecken
+      const out = SEAL_WRITE ? await MP.seal(MP.sharedPart(S), S.sync.token) : MP.sharedPart(S);
+      const r = await api('state-put', { data: out, base: S.cloudVer || 0, force: !!force }, true);
+      if (r.data) { try { r.data = await MP.unseal(r.data, S.sync.token); } catch (e) { sealBad = S.sync.token; throw e; } }
+      if (r.ok) {
+        S.cloudVer = r.version; S.cloudDirty = false; S.cloudAt = Date.now(); S.cloudErr = ''; saveLocal();
+        if (ackUpto) api('tx-ack', { upto: ackUpto }).then(() => { if (S.sync && S.sync.pendingAck === ackUpto) { delete S.sync.pendingAck; saveLocal(); } }).catch(() => { }); // Server darf diese Umsätze nach der Frist löschen (Stufe 3a)
+        break;
+      }
+      if (r.conflict) { applyRemote(r.data, r.version, true); if (!r.data) S.cloudVer = r.version; continue; }
+      throw new Error(r.error || `Serverfehler ${r.status}`);
+    }
+  } catch (e) { S.cloudErr = e.message; saveLocal(); }
+  finally { pushing = false; setSyncInfo(); if (pushAgain) { pushAgain = false; pushNow(false); } }
+}
+const busy = () => { const a = document.activeElement; return a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
+async function pollCloud(force) {
+  if (!S.sync || !S.sync.token || S.demo || pushing) return;
+  if (!force && (busy() || (!$('#sheet').hidden && !S.welcome))) return; // nicht stören, während du tippst
+  let d;
+  try { d = await api('state-get', { since: S.welcome ? 0 : (S.cloudVer || 0) }); }
+  catch (e) { S.cloudErr = e.message; setSyncInfo(); if (force) toast(e.message); return false; }
+  S.cloudErr = '';
+  if (d.data) {
+    try { d.data = await MP.unseal(d.data, S.sync.token); sealBad = ''; } catch (e) { sealBad = S.sync.token; S.cloudErr = e.message; setSyncInfo(); if (force) toast(e.message); return false; }
+    if (S.welcome) { applyRemote(d.data, d.version, false); S.welcome = false; saveLocal(); closeSheet(); toast('Daten vom anderen Gerät übernommen ✓'); }
+    else if (S.cloudDirty || !S.cloudVer) { applyRemote(d.data, d.version, true); S.cloudDirty = true; pushNow(false); }
+    else applyRemote(d.data, d.version, false);
+    S.cloudAt = Date.now(); saveLocal(); route();
+    return true;
+  }
+  if (S.welcome) return false;
+  if (d.version < (S.cloudVer || 0)) { S.cloudVer = d.version; S.cloudDirty = true; }
+  if (!d.version || S.cloudDirty) await pushNow(false);
+  S.cloudAt = Date.now(); saveLocal(); setSyncInfo();
+  return true;
+}
+setInterval(() => { if (document.visibilityState === 'visible') pollCloud(false); }, 15000);
+// Neue Bank-Umsätze automatisch holen, solange die App offen ist (aus der eigenen Datenbank, löst keinen Bankabruf aus)
+setInterval(() => {
+  if (document.visibilityState !== 'visible') return;
+  pull(false).then(n => { if (n) { if (!busy() && $('#sheet').hidden) route(); toast(`${n} neue Umsätze von der Bank ✓`); } }).catch(() => { });
+}, 5 * 60e3);
+// Nach unten ziehen = aktualisieren (Gerätesync + neue Bank-Umsätze)
+async function refreshAll() {
+  if (!S.sync || !S.sync.token) { toast('Automatisch aktualisieren geht mit Sync-Passwort (Mehr → Gerätesync).'); return; }
+  toast('Aktualisiere …');
+  try { await pollCloud(true); const n = await pull(true); route(); toast(n ? `${n} neue Umsätze ✓` : 'Alles aktuell ✓'); }
+  catch (e) { toast(e.message); }
+}
+const ptr = document.createElement('div'); ptr.className = 'ptr'; ptr.setAttribute('aria-hidden', 'true'); document.body.appendChild(ptr);
+let pt = null;
+window.addEventListener('touchstart', e => {
+  pt = null;
+  if (e.touches.length !== 1 || window.scrollY > 0 || !$('#sheet').hidden || S.welcome || busy()) return;
+  if (!e.target.closest || !e.target.closest('#view')) return;
+  pt = { y: e.touches[0].clientY, x: e.touches[0].clientX, dy: 0 };
+}, { passive: true });
+window.addEventListener('touchmove', e => {
+  if (!pt) return;
+  const t = e.touches[0]; pt.dy = t.clientY - pt.y;
+  if (Math.abs(t.clientX - pt.x) > Math.abs(pt.dy) || pt.dy < 0 || window.scrollY > 0) { pt = null; ptr.classList.remove('on', 'go'); return; }
+  if (pt.dy > 12) { ptr.classList.add('on'); ptr.classList.toggle('go', pt.dy > 90); ptr.textContent = pt.dy > 90 ? '↻ Loslassen zum Aktualisieren' : '↓ Weiter ziehen zum Aktualisieren'; }
+}, { passive: true });
+window.addEventListener('touchend', () => { const go = pt && pt.dy > 90; pt = null; ptr.classList.remove('on', 'go'); if (go) refreshAll(); });
+// Wischen links/rechts wechselt die Tabs (nicht auf Karten, Listen zum Scrollen, Eingaben oder im Fenster)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { pollCloud(false); pull(false).then(n => { if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } }).catch(() => { }); }
+  else if (S.cloudDirty) pushNow(false);
+});
+window.addEventListener('focus', () => pollCloud(false));
+
+// Wartungs-Schalter: wartung.json {"aktiv": true} zeigt allen eine Wartungs-Seite (Daten bleiben auf dem Gerät).
+async function maintenanceCheck() {
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 4000);
+    const w = await (await fetch('wartung.json', { cache: 'no-store', signal: ctl.signal })).json();
+    if (w && w.aktiv === true) {
+      document.body.innerHTML = `<div class="maint"><span class="logo" aria-hidden="true"></span><h1>Wir haben derzeit Wartungsarbeiten</h1><p>${esc(w.text || 'CentPilot ist bald wieder online.')}</p><p class="note">🔒 Deine Daten bleiben sicher auf deinem Gerät.</p><button class="btn" onclick="location.reload()">Nochmal versuchen</button></div>`;
+      return true;
+    }
+  } catch (e) { /* offline oder Datei fehlt: App läuft normal weiter */ }
+  return false;
+}
+async function boot() {
+  if (await maintenanceCheck()) return;
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('code') && qs.get('state')) {
+    history.replaceState(null, '', location.pathname + '#mehr/bank');
+    route(); toast('Verbinde Bank …');
+    try { const d = await api('finish', { code: qs.get('code'), state: qs.get('state') }); await syncStatus(); const n = await pull(true); route(); toast(typeof d.fetched === 'string' ? `${d.bank}: ${d.fetched}` : `${d.bank} verbunden ✓ ${(d.accounts || []).length} Konten · ${n} Umsätze`); }
+    catch (e) { toast(e.message); }
+    return;
+  }
+  if (qs.get('error')) { history.replaceState(null, '', location.pathname + '#mehr/bank'); route(); toast('Freigabe bei der Bank abgebrochen.'); return; }
+  await pollCloud(false);
+  try { await syncStatus(); const n = await pull(false); if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } } catch (e) { /* offline: später */ }
+}
+
+// ---------- Ersteinrichtung ----------
+function welcome() {
+  if (window.CP_FREUND) return welcomeFreund();
+  openSheet(`<h2>Willkommen bei CentPilot 👋</h2>
+    <p>Dein Geld auf einen Blick, ohne Tabellen:</p>
+    <ul class="small"><li><b>Tagesbudget:</b> so viel kannst du heute ausgeben.</li><li><b>Kaufcheck:</b> Ja, Knapp oder Nein in Sekunden.</li><li><b>Zu erledigen:</b> nur das, was wirklich ansteht.</li></ul>
+    <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Neu einrichten</button><button class="btn sec" data-w="link">Schon auf einem anderen Gerät eingerichtet</button></div>`, root => {
+    root.querySelector('[data-w=setup]').onclick = () => setupSheet();
+    root.querySelector('[data-w=link]').onclick = () => linkSheet();
+  });
+}
+function linkSheet() {
+  openSheet(`<h2>Mit anderem Gerät verbinden</h2>
+    <form id="linkForm" autocomplete="off">
+      <label class="f"><span>Sync-Passwort</span><input name="token" type="password" required><small>Dasselbe wie auf dem anderen Gerät (Mehr → Sync & Bankabruf).</small></label>
+      <button class="btn full">Daten holen</button>
+    </form>`, root => {
+    root.querySelector('#linkForm').onsubmit = async e => {
+      e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Hole Daten …';
+      S.sync = { token: new FormData(e.target).get('token').trim() }; saveLocal();
+      const ok = await pollCloud(true);
+      if (ok === true) { await syncStatus(); route(); return; }
+      b.disabled = false; b.textContent = 'Daten holen';
+      if (ok === false && !S.cloudErr) toast('Auf dem Server liegen noch keine Daten. Erst am anderen Gerät das Sync-Passwort eintragen.');
+    };
+  });
+}
+function setupSheet() {
+  openSheet(`<h2>Einrichten (1 Minute)</h2>
+    <form id="setupForm" autocomplete="off">
+      <label class="f"><span>Wie viel ist heute auf deinem Konto? (€)</span><input name="bal" class="money-in" inputmode="decimal" placeholder="0,00" required><small>Schau kurz in deine Banking-App. Ab heute rechnet CentPilot.</small></label>
+      <label class="f"><span>Sicherheitspuffer (€)</span><input name="buf" inputmode="decimal" value="150"><small>Darunter wird die Ampel gelb.</small></label>
+      <button class="btn full">Los geht's</button>
+    </form>`, root => {
+    root.querySelector('#setupForm').onsubmit = e => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      const keep = { categories: S.categories, rules: S.rules, goals: S.goals || [], sync: S.sync && S.sync.token ? { token: S.sync.token } : undefined, syncStatus: S.syncStatus };
+      S = { ...MP.emptyState(), ...keep, cloudVer: S.cloudVer, resetAt: Date.now() };
+      S.settings = { startBalance: num(f.bal), startDate: MP.localToday(), buffer: num(f.buf), testDate: '' };
+      save(); pushNow(true); closeSheet(); ui.month = null; nav('#heute');
+      toast('Fertig! Tipp: Fixkosten unter Mehr eintragen.');
+    };
+  });
+}
+
+// Einstellung „Beim Öffnen starten mit“: nur beim frischen Öffnen, nicht beim Neuladen einer Seite
+if (!history.state && !S.welcome && ['', '#heute'].includes(location.hash) && START_TABS[S.settings.startTab] && S.settings.startTab !== 'heute') history.replaceState({ mp: 0 }, '', '#' + S.settings.startTab);
+route();
+if (S.welcome) welcome();
+boot();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+}

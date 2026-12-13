@@ -1,0 +1,71 @@
+// Baut die Freunde-Beta nach freund/ (Adresse …/Toms-DIGITAL-SYSTEMS/freund/).
+// Aufruf: node tools/build-freund.mjs
+// Gleiche Funktionen wie Dev (alle tools/dev-patches/*.patch), aber:
+//  - eigener Speicher (centpilot.freund.v1), Schreiben/Bank verbinden ist erlaubt, aber nur über den EIGENEN Supabase-Server des Testers
+//  - window.CP_FREUND schaltet frei: Willkommen, Einrichtungs-Assistent (Mehr → Sync & Bank), „Feedback an Tom“, kein Baukasten/Verbindungen
+//  - kein Zugang zu Toms Server: SYNC_URL zeigt ohne eigenen Server auf eine ungültige Adresse (siehe Dev-Patch 99s)
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const out = path.join(root, 'freund');
+const BETA_VERSION = 'Beta 1.0';
+const patchDir = path.join(root, 'tools/dev-patches');
+const patches = fs.readdirSync(patchDir).filter(f => f.endsWith('.patch')).sort();
+const src = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-freund-'));
+for (const f of ['app.js', 'app.css', 'core.js', 'wissen-db.js', 'index.html', 'sw.js', 'manifest.webmanifest', 'wartung.html', 'wartung.json']) fs.copyFileSync(path.join(root, f), path.join(src, f));
+for (const p of patches) {
+  try { execFileSync('git', ['apply', '--whitespace=nowarn', path.join(patchDir, p)], { cwd: src, stdio: 'pipe' }); }
+  catch (e) { throw new Error('Dev-Patch passt nicht mehr: ' + p + '\n' + String(e.stderr || e.message)); }
+}
+const read = f => fs.readFileSync(path.join(src, f), 'utf8');
+const rep = (s, a, b, name) => { if (!s.includes(a)) throw new Error('Patch passt nicht mehr: ' + name); return s.split(a).join(b); };
+const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
+if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
+const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-freund.mjs', 'billing/license.js'];
+let ct = '';
+try { ct = execFileSync('git', ['log', '-1', '--format=%ct', '--', ...eingaben], { cwd: root, stdio: 'pipe' }).toString().trim(); } catch (e) { }
+const zeit = new Date((ct ? +ct : Math.floor(Date.now() / 1000)) * 1000);
+const stamp = ver + '-freund.' + zeit.toISOString().slice(0, 16).replace(/[-:T]/g, '');
+
+let js = read('app.js');
+js = rep(js, "const KEY = 'moneypilot.v1';", "const KEY = 'centpilot.freund.v1'; // Freunde-Beta: eigener Speicher", 'Speicher-Schlüssel');
+js = rep(js, "CentPilot v" + ver + " · ", "CentPilot Beta (Stand v" + ver + ") · ", 'Versionszeile');
+
+let html = read('index.html');
+html = rep(html, '<title>CentPilot</title>', '<title>CentPilot Beta</title>', 'Titel');
+html = rep(html, '<meta name="apple-mobile-web-app-title" content="CentPilot">', '<meta name="apple-mobile-web-app-title" content="CP Beta">', 'Homescreen-Name');
+html = rep(html, '<meta name="theme-color" content="#151A22">', '<meta name="theme-color" content="#151A22">\n<meta name="robots" content="noindex">', 'noindex');
+html = html.replace(/\?v=[\d.]+/g, '?v=' + stamp);
+html = rep(html, '<b>CentPilot</b>', '<b>CentPilot</b><span class="tag dev">BETA</span>', 'BETA-Zeichen');
+// Schalter für die Freunde-Beta vor dem App-Skript
+if (!/<script[^>]*src="app\.js/.test(html)) throw new Error('Skript app.js in index.html nicht gefunden');
+html = html.replace(/(<script[^>]*src="app\.js)/, `<script>window.CP_FREUND = { version: '${BETA_VERSION}' };</script>\n$1`);
+
+let sw = read('sw.js');
+sw = sw.replace(/const V = '[^']+';/, `const V = 'cp-freund-${stamp}';`);
+const man = JSON.parse(read('manifest.webmanifest'));
+man.name = 'CentPilot Beta'; man.short_name = 'CP Beta';
+man.description = 'Beta-Version zum Testen. Daten bleiben auf deinem Gerät und auf deinem eigenen Server.';
+
+fs.mkdirSync(path.join(out, 'icons'), { recursive: true });
+fs.writeFileSync(path.join(out, 'app.js'), js);
+fs.writeFileSync(path.join(out, 'core.js'), read('core.js'));
+fs.writeFileSync(path.join(out, 'wissen-db.js'), read('wissen-db.js'));
+fs.copyFileSync(path.join(root, 'billing/license.js'), path.join(out, 'license.js'));
+fs.writeFileSync(path.join(out, 'app.css'), read('app.css') + '\n/* Freunde-Beta */\n.tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}\n');
+fs.writeFileSync(path.join(out, 'index.html'), html);
+fs.writeFileSync(path.join(out, 'sw.js'), sw);
+fs.writeFileSync(path.join(out, 'wartung.html'), read('wartung.html').replace('<title>CentPilot – Wartungsarbeiten</title>', '<title>CentPilot Beta – Wartungsarbeiten</title>'));
+if (!fs.existsSync(path.join(out, 'wartung.json'))) fs.writeFileSync(path.join(out, 'wartung.json'), read('wartung.json'));
+fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify(man, null, 2) + '\n');
+for (const f of fs.readdirSync(path.join(root, 'icons'))) fs.copyFileSync(path.join(root, 'icons', f), path.join(out, 'icons', f));
+const lo = path.join(root, 'lifeos'), loOut = path.join(out, 'lifeos');
+if (fs.existsSync(lo)) {
+  fs.rmSync(loOut, { recursive: true, force: true }); fs.mkdirSync(path.join(loOut, 'icons'), { recursive: true });
+  for (const f of ['index.html', 'app.js', 'app.css', 'core.js', 'features.js', 'import.js', 'quick.js', 'sw.js', 'manifest.webmanifest']) fs.copyFileSync(path.join(lo, f), path.join(loOut, f));
+  for (const f of fs.readdirSync(path.join(lo, 'icons'))) fs.copyFileSync(path.join(lo, 'icons', f), path.join(loOut, 'icons', f));
+}
+fs.rmSync(src, { recursive: true, force: true });
+console.log('Freunde-Beta gebaut: freund/ (Stand v' + ver + ', ' + stamp + ')');
