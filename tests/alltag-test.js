@@ -70,7 +70,7 @@ const WETTER = () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); const time
   // Lab entfernt, Verbindungen in Mehr
   await p.goto(url + '#mehr'); await p.waitForTimeout(400);
   const kacheln = await p.evaluate(() => [...document.querySelectorAll('.mk-txt b')].map(x => x.textContent));
-  ok(!kacheln.includes('Lab') && kacheln.includes('Verbindungen'), 'Mehr: Lab entfernt, Verbindungen da');
+  ok(!kacheln.includes('Lab') && kacheln.includes('Dienste'), 'Mehr: Lab entfernt, Verbindungen („Dienste“) da');
   await p.goto(url + '#mehr/lab'); await p.waitForTimeout(400);
   ok(p.url().endsWith('#mehr'), 'Alter Link #mehr/lab führt zu Mehr');
   ok(fremd.length === 0, 'Keine sonstigen Aufrufe nach außen' + (fremd.length ? ': ' + fremd.join(', ') : ''));
