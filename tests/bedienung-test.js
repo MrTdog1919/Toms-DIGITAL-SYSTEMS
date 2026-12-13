@@ -107,7 +107,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
   const bb = await p.$eval('#addBtn', e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
   await p.mouse.move(bb[0], bb[1]); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up(); await p.waitForTimeout(300);
-  ok(await p.isVisible('#sheetBody .schnell') && (await p.$$('#sheetBody [data-schnell]')).length === 7, '+ lange drücken: Schnellmenü mit 7 Möglichkeiten');
+  ok(await p.isVisible('#sheetBody .schnell') && (await p.$$('#sheetBody [data-schnell]')).length === 8, '+ lange drücken: Schnellmenü mit 8 Möglichkeiten');
   ok(!(await p.isVisible('#txForm')), '… und nicht zusätzlich das Ausgabe-Fenster');
   await p.click('[data-schnell=ein]'); await p.waitForTimeout(300);
   ok(await p.isVisible('#txForm') && await p.getAttribute('#sheetBody [data-sign="1"]', 'aria-pressed') === 'true', 'Schnellmenü „Einnahme“: Fenster mit Einnahme vorausgewählt');

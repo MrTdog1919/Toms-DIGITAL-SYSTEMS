@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (13.12.2026) – Fokus: Timer, „Was mache ich jetzt?“, Aufgabe zerlegen (Dev-Patch 99q, Live unverändert)
+- Neue Kachel **Fokus** (Mehr, Suche, Schnellmenü): ein Timer-Block mit 15, 25, 45 oder 60 Minuten und optionalem Titel. Pause, Weiter, Fertig, Abbrechen; läuft auch beim App-Wechsel weiter, Hinweis beim Ablauf. „Heute: n Blöcke“ ohne Serien und ohne Strafe.
+- **Was mache ich jetzt?** (auch als Startfrage im KI-Chat): die KI wählt aus Aufgaben, Terminen und Uhrzeit genau eine nächste Aufgabe mit einem Mini-Schritt. Dafür wird der Überblick mitgeschickt (sichtbarer Haken im Chat).
+- **Aufgabe zerlegen:** die KI teilt eine große Aufgabe in 3 bis 6 kleine Schritte („☐“-Zeilen); ein Tipp legt sie als Aufgaben in Planen an.
+- Timer-Stand nur auf diesem Gerät (`<KEY>.fokus`). Kein Server-Update, keine zusätzlichen Kosten außer der normalen KI-Antwort
+- Tests: neu `tests/fokus-test.js`; `bedienung-test.js` (Schnellmenü mit 8 Einträgen) angepasst
+
 ## Dev (13.12.2026) – Kochen & Einkaufsliste mit der KI (Dev-Patch 99p, Live unverändert)
 - Neue Kachel **Kochen** (Mehr, Suche, Schnellmenü „Einkaufsliste“): „Was koche ich heute?“ mit Vorrat, Zeit und Personen; Knöpfe „Ideen holen“, „Schnell & günstig“, „Etwas Warmes“, „Mal was Neues“, „3 Abende planen“ fragen die KI
 - **Einkaufsliste:** eintragen (auch mehrere mit Komma), nach Abteilungen sortiert, abhaken („im Wagen“), entfernen, „Alles löschen“ mit Rückgängig, „Liste kopieren“ (z. B. für WhatsApp)
