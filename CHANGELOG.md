@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (13.12.2026) – Vertraute Muster aus Finanz-Apps (Dev-Patch 99t, v0.20.0, Live unverändert)
+- **Kontostand oben** auf Heute (im Tagesbudget-Block): geschätzter Stand heute, darunter Einnahmen und Ausgaben des Monats; Tipp öffnet die Umsätze.
+- **Umsätze:** Tageskopf mit „Heute“/„Gestern“ und Tagessumme.
+- **Begrüßung** nach Tageszeit über dem Datum.
+- **Leerzustand** der Umsätze mit zwei Knöpfen („Ausgabe eintragen“, „Kontoauszug importieren“); bei leerem Monat/Filter ein eigener Satz.
+- Eigene Gestaltung, keine fremden Logos, Texte oder Bilder übernommen. Tests: bestehende Dev-Tests grün
+
 ## Dev (13.12.2026) – Freunde-Beta mit eigenem Bankabruf und Feedback an Tom (Dev-Patch 99s, Live unverändert)
 - Neuer Ordner **freund/** (https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/freund/), gebaut mit `tools/build-freund.mjs` aus denselben Patches wie Dev. Eigener Speicher (`centpilot.freund.v1`), Schalter `window.CP_FREUND`.
 - **Willkommen** zur Beta, **Einrichtungs-Assistent** (Mehr → Sync & Bank, 6 Schritte) für einen EIGENEN Supabase-Server und eigene Enable-Banking-App, mit „SQL kopieren“, „Code kopieren“ und Verbindungsprüfung. Ohne eigenen Server geht die App nie auf Toms Server (ungültige Adresse als Sperre).

@@ -584,7 +584,10 @@ function viewToday() {
   }[C.light];
   const share = Math.min(1, Math.max(0, C.spentShare));
   const rank = { bad: 0, warn: 1 }, todosAlle = todoList(), todos = todoFilter(todosAlle).map((t, i) => [t, i]).sort((a, b) => ((rank[a[0].lvl] ?? 2) - (rank[b[0].lvl] ?? 2)) || a[1] - b[1]).map(x => x[0]);
-  const hero = `<section class="hero" aria-label="Tagesbudget">
+  const mE = MP.monthEnd(C.cur), mT = C.tx.filter(t => t.date >= C.cur && t.date <= mE && !t.transfer);
+  const mIn = mT.filter(t => t.amount > 0).reduce((x, t) => x + t.amount, 0), mOut = -mT.filter(t => t.amount < 0).reduce((x, t) => x + t.amount, 0);
+  const konto = C.forecast && C.forecast.start != null ? `<a class="hero-konto" href="#umsaetze" aria-label="Kontostand ${fm0(C.forecast.start)}, Umsätze öffnen"><span class="lbl">Kontostand</span><b>${fm0(C.forecast.start)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
+  const hero = `<section class="hero" aria-label="Tagesbudget">${konto}
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
     <div class="meter" title="Anteil ausgegeben vs. Monat vergangen"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${(C.monthGone * 100).toFixed(1)}%"></b></div>
@@ -592,6 +595,7 @@ function viewToday() {
   </section>
   <p class="say">${say}</p>`;
   return `${ui.homeEdit ? '' : searchBar()}
+  ${ui.homeEdit ? '' : `<p class="greet">${gruss()}</p>`}
   <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
   ${ui.homeEdit ? '' : viewChoice()}
   ${wiederDa()}
@@ -609,6 +613,7 @@ function dienste() { try { return JSON.parse(localStorage.getItem(DIENST_KEY) ||
 function diensteSave(d) { try { localStorage.setItem(DIENST_KEY, JSON.stringify(d)); } catch (e) { toast('Konnte nicht gespeichert werden.'); } }
 const WT_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const MON_LANG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+function gruss() { const h = new Date().getHours(); return h < 5 ? 'Noch wach?' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : h < 22 ? 'Guten Abend' : 'Gute Nacht'; }
 function tagTitel() { const d = new Date(C.now + 'T12:00:00'); return `${WT_LANG[d.getDay()]}, ${d.getDate()}. ${MON_LANG[d.getMonth()]}`; }
 function hbNeu(id) { // nur diese Kachel neu zeichnen (Eingaben woanders bleiben erhalten)
   const el = document.querySelector(`#view .hb[data-hb="${id}"]:not(.edit)`); if (!el) return;
@@ -1313,13 +1318,17 @@ function txRows(list) {
   let lastDay = '', rows = '';
   const isNew = new Set(newTx().map(t => t.id));
   list.forEach(t => {
-    if (t.date !== lastDay) { if (rows) rows += '</div>'; rows += `<div class="day">${dShort(t.date)}</div><div class="list">`; lastDay = t.date; }
+    if (t.date !== lastDay) {
+      if (rows) rows += '</div>';
+      const ds = list.filter(x => x.date === t.date && !x.transfer).reduce((x, y) => x + y.amount, 0), rel = t.date === C.now ? 'Heute' : t.date === MP.addDays(C.now, -1) ? 'Gestern' : '';
+      rows += `<div class="day"><span>${rel ? rel + ' · ' : ''}${dShort(t.date)}</span><span class="day-sum${ds > 0 ? ' pos' : ''}">${ds ? fm(ds) : ''}</span></div><div class="list">`; lastDay = t.date;
+    }
     const hc = t.hint === 'Doppelt?' ? 'bad' : 'warn';
     rows += `<button class="li tx${t.transfer ? ' muted' : ''}" data-act="txEdit" data-arg="${esc(t.id)}">${avatar(t)}<span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${esc(t.cat)}${t.transfer ? ' · zählt nicht' : ''}${t.ref ? ' · ' + esc(t.ref) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.mood ? ' · ' + moodLabel(t.mood) : ''}</span>${t.hint ? `<span class="chip ${hc}">${esc(t.hint)}</span>` : ''}${isNew.has(t.id) ? '<span class="chip new">neu</span>' : ''}</span><span class="amt ${t.amount > 0 ? 'pos' : ''}"><span class="dir" aria-hidden="true">${t.amount > 0 ? '↑' : '↓'}</span>${fm(t.amount)}</span></button>`;
   });
   if (rows) rows += '</div>';
   if (ui.q && list.length) { const sum = list.filter(t => !t.transfer).reduce((a, t) => a + t.amount, 0); rows = `<p class="small mut">${list.length} Treffer · Summe ${fm(sum)}</p>` + rows; }
-  return rows || `<div class="list"><div class="empty">${ui.q ? 'Nichts gefunden.' : 'Keine Umsätze. Tippe auf + oder importiere einen Kontoauszug.'}</div></div>`;
+  return rows || `<div class="list"><div class="empty">${ui.q ? 'Nichts gefunden.' : C.tx.length ? '<b>Keine Umsätze in dieser Ansicht</b><br>Wechsle den Monat oder den Filter.' : '<b>Noch keine Umsätze</b><br>Trag eine Ausgabe ein oder hol dir deinen Kontoauszug.'}${ui.q || C.tx.length ? '' : '<div class="acts"><button class="btn" data-act="emptyAdd">+ Ausgabe eintragen</button><a class="btn sec" href="#import">Kontoauszug importieren</a></div>'}</div></div>`;
 }
 function catBreakdown(m) {
   const e = MP.monthEnd(m), by = new Map();
@@ -2888,7 +2897,7 @@ function viewMore(sub) {
   <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.19.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.20.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -3657,6 +3666,7 @@ function bind(v, sub) {
     if (a === 'catPick') { ui.cat = ui.cat === arg ? '' : arg; ui.catOpen = true; route(); }
     if (a === 'payPick') { ui.payee = ui.payee === arg ? '' : arg; ui.payOpen = true; route(); }
     if (a === 'payJump') { e.preventDefault(); ui.payee = arg; ui.payOpen = true; ui.filter = 'alle'; ui.month = null; nav('#umsaetze'); return; }
+    if (a === 'emptyAdd') { txSheet(null); return; }
     if (a === 'seenAll') { markSeen(); if (ui.filter === 'neu') ui.filter = 'alle'; route(); toast('Alles gesehen ✓'); }
     if (a === 'impCancel') { ui.imp = null; route(); }
     if (a === 'impGo') {
