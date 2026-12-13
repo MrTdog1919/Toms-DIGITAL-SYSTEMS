@@ -1,5 +1,13 @@
 # Änderungen
 
+## Dev (13.12.2026) – Kochen & Einkaufsliste mit der KI (Dev-Patch 99p, Live unverändert)
+- Neue Kachel **Kochen** (Mehr, Suche, Schnellmenü „Einkaufsliste“): „Was koche ich heute?“ mit Vorrat, Zeit und Personen; Knöpfe „Ideen holen“, „Schnell & günstig“, „Etwas Warmes“, „Mal was Neues“, „3 Abende planen“ fragen die KI
+- **Einkaufsliste:** eintragen (auch mehrere mit Komma), nach Abteilungen sortiert, abhaken („im Wagen“), entfernen, „Alles löschen“ mit Rückgängig, „Liste kopieren“ (z. B. für WhatsApp)
+- **KI:** schreibt fehlende Zutaten als „🛒 …“-Zeilen; unter der Antwort erscheint „n Zutaten auf die Einkaufsliste“ (ein Tipp). Startfrage „Was koche ich heute?“
+- **Meine Vorlieben:** Ernährung (Alles/Vegetarisch/Vegan), „mag ich nicht“, „mag ich gern“. Nur auf diesem Gerät (`<KEY>.kochen`), an die KI nur bei Fragen ums Essen (auch ohne „Überblick“-Haken; sonst bleibt der Kontext leer)
+- Kein Server-Update nötig, keine zusätzlichen Kosten außer der normalen KI-Antwort
+- Tests: neu `tests/kochen-test.js`; `feature-test.js` (Kachelzahl) und `bedienung-test.js` (Schnellmenü) angepasst
+
 ## Dev (13.12.2026) – Beträge verbergen, Leiste anpassen, Dunkel nach Uhrzeit, Tastatur (Dev-Patch 99o, Live unverändert)
 - **Beträge verbergen** (Einstellungen → Datenschutz & Gerät, Schnellmenü oder Taste V): alle Euro-Beträge unscharf, Antippen zeigt einen Betrag 5 Sekunden. Nur Anzeige, nur auf diesem Gerät
 - **Leiste unten anpassen:** Planen und KI lassen sich ausblenden; Wischen und Tasten überspringen ausgeblendete Bereiche
