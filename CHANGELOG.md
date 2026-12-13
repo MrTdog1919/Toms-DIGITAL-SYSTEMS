@@ -1,10 +1,17 @@
 # Änderungen
 
-## Dev (13.12.2026) – Schnellmenü, Bereiche merken sich die Stelle (Dev-Patch 99m, Live unverändert)
+## Dev (13.12.2026) – Schnellmenü, Bereiche merken sich die Stelle (Dev-Patch 99n, Live unverändert)
 - „+“ lange drücken öffnet ein Schnellmenü: Ausgabe, Einnahme (schon vorausgewählt), Aufgabe oder Termin (öffnet Planen), KI fragen, Suchen. Kurz tippen bleibt „Ausgabe“. Einstellung „„+“ unten öffnet: Ausgabe / Auswahl“
 - Heute, Umsätze, Mehr usw. merken sich 10 Minuten lang, wo du warst. Aktiven Tab nochmal tippen = nach oben
 - Kopf zeigt auf Heute beim Scrollen „Heute“ statt des abgeschnittenen Datums
 - Tests: `bedienung-test.js` erweitert
+
+## Dev (13.12.2026) – Titelbild als Hintergrund der Startseite „Heute“ (Dev-Patch 99m, Live unverändert)
+- Mehr → Einstellungen → „Aussehen & Titelbild“: Bild wählen, ändern, entfernen. Auch über „Startseite anpassen“ erreichbar
+- Das Bild liegt hinter der ganzen Heute-Seite, füllt den Bildschirm (cover, Mitte), passt sich jeder Größe an und steht beim Scrollen
+- Kein Schleier über Bild oder Text: Überschriften, Datum, Wetter-Zeile und Hinweise stehen auf deckenden Flächen (hell und dunkel, auch Ruhig-Modus)
+- Bild wird im Gerät verkleinert (max. 1600 px, JPEG) und bleibt nur auf diesem Gerät (nicht im Sync, nicht im Backup). Ein Bild aus Planen → Optionen wird einmalig übernommen
+- Test `tests/heute-titelbild-test.js` (im Workflow „Prüfungen“)
 
 ## Dev (13.12.2026) – Zurück, Wischgesten, mehr Bewegung, Einstellungen anpassbar (Dev-Patch 99l, Live unverändert)
 - **Zurück = eine Seite zurück:** Zurück-Taste oben, Android-Zurück und Browser-Zurück führen jetzt genau dorthin, wo du vorher warst (vorher immer zur Startseite). Die Taste zeigt das Ziel, z. B. „‹ Umsätze“. Direkt geöffnet ohne Verlauf: übergeordnete Seite

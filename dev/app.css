@@ -875,6 +875,20 @@ html.wenig-bewegung .btn:active,html.wenig-bewegung .tile:active{transform:none}
 .swr .li,.swr.zieht .li{transition:none}
 .setduo>.setrow+.setrow{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .setgrp>summary .gt{min-width:0}.setgrp>summary .gt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Dev-Patch 99m: Titelbild als Hintergrund der ganzen Heute-Seite (html.cp-bg). Bild füllt den Bildschirm (cover, Mitte), steht beim Scrollen.
+   Kein Schleier, keine Transparenz über Bild oder Text: Texte, die sonst direkt auf dem Hintergrund stehen, bekommen eine deckende Fläche. */
+#cpBg{position:fixed;inset:0;z-index:-1;background-size:cover;background-position:center;background-repeat:no-repeat;pointer-events:none}
+html.cp-bg{background:var(--bg)}
+html.cp-bg body{background:transparent}
+html.cp-bg #view>.h1row h1,html.cp-bg #view h2,html.cp-bg #view p.say,html.cp-bg #view .tg-wetter,html.cp-bg #view .hb-entry .linkbtn,html.cp-bg #view>p.note{background:var(--card);border-radius:12px;width:fit-content;max-width:100%;box-sizing:border-box;box-shadow:0 2px 10px #0002}
+html.cp-bg #view>.h1row h1{padding:6px 12px}
+html.cp-bg #view h2{padding:4px 12px}
+html.cp-bg #view p.say,html.cp-bg #view>p.note{padding:10px 14px}
+html.cp-bg #view .tg-wetter{padding:0 12px;margin:0 0 8px}
+html.cp-bg #view .hb-entry .linkbtn{padding:6px 12px;text-decoration:none}
+.tb-thumb{height:120px;border-radius:12px;background-size:cover;background-position:center;border:1px solid var(--line);margin-bottom:10px}
+.tb-set{padding-bottom:12px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.tb-set .btn.file{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 /* Dev-Patch 99m: Schnellmenü */
 .schnell{display:grid;gap:8px;margin:4px 0 8px}
 .schnell-b{display:flex;align-items:center;gap:14px;min-height:60px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r2,14px);background:var(--card);color:var(--ink);text-align:left;font:inherit;cursor:pointer;transition:transform .12s,background-color .15s}

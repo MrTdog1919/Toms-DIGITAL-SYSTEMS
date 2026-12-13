@@ -1,11 +1,11 @@
 diff --git a/app.css b/app.css
-index 8b5706d..5ee914c 100644
+index a863bfd..d650eae 100644
 --- a/app.css
 +++ b/app.css
-@@ -875,3 +875,12 @@ html.wenig-bewegung .btn:active,html.wenig-bewegung .tile:active{transform:none}
- .swr .li,.swr.zieht .li{transition:none}
- .setduo>.setrow+.setrow{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
- .setgrp>summary .gt{min-width:0}.setgrp>summary .gt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@@ -889,3 +889,12 @@ html.cp-bg #view .hb-entry .linkbtn{padding:6px 12px;text-decoration:none}
+ .tb-thumb{height:120px;border-radius:12px;background-size:cover;background-position:center;border:1px solid var(--line);margin-bottom:10px}
+ .tb-set{padding-bottom:12px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+ .tb-set .btn.file{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 +/* Dev-Patch 99m: Schnellmenü */
 +.schnell{display:grid;gap:8px;margin:4px 0 8px}
 +.schnell-b{display:flex;align-items:center;gap:14px;min-height:60px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r2,14px);background:var(--card);color:var(--ink);text-align:left;font:inherit;cursor:pointer;transition:transform .12s,background-color .15s}
@@ -16,7 +16,7 @@ index 8b5706d..5ee914c 100644
 +.schnell-b:nth-child(2){animation-delay:.03s!important}.schnell-b:nth-child(3){animation-delay:.06s!important}.schnell-b:nth-child(4){animation-delay:.09s!important}.schnell-b:nth-child(5){animation-delay:.12s!important}
 +@keyframes schnellIn{from{opacity:0;transform:translateY(10px)}}
 diff --git a/app.js b/app.js
-index dbf1b93..83bb2a1 100644
+index bc50f7b..27db01d 100644
 --- a/app.js
 +++ b/app.js
 @@ -94,7 +94,7 @@ function toast(msg, undo) {
@@ -59,7 +59,7 @@ index dbf1b93..83bb2a1 100644
    kopfObs = new IntersectionObserver(([en]) => {
      const weg = !en.isIntersecting && en.boundingClientRect.top < 100;
      if (kb.classList.contains('seite') === weg) return;
-@@ -2507,6 +2511,7 @@ function viewSettings() {
+@@ -2558,6 +2562,7 @@ function viewSettings() {
      + setSwitch('zurueckWischen', g.zurueckWischen !== false, 'Nach rechts wischen = zurück', 'Auf Unterseiten (z. B. hier) und vom linken Rand als App.', 'zurück wischen geste rand swipe')
      + setSwitch('zurueckTaste', g.zurueckTaste !== false, 'Zurück-Taste oben', 'Zeigt, wohin es zurückgeht, z. B. „‹ Mehr“.', 'zurück taste knopf navigation oben pfeil')
      + setSwitch('vibration', g.vibration !== false, 'Kurz vibrieren bei Gesten', 'Nur auf Android-Geräten, die das können.', 'vibration vibrieren haptik rütteln')
@@ -67,7 +67,7 @@ index dbf1b93..83bb2a1 100644
      + setSwitch('tabText', g.tabText !== false, 'Beschriftung in der Leiste unten', 'Aus = nur Symbole, mehr Ruhe.', 'leiste unten beschriftung text symbole tabs menü')
      + setSwitch('kopfTitel', g.kopfTitel !== false, 'Seitenname oben beim Scrollen', 'Damit du immer weißt, wo du bist.', 'titel seitenname kopf oben scrollen orientierung')
      + setSwitch('einstellKnopf', g.einstellKnopf !== false, 'Zahnrad oben für Einstellungen', 'Ein Tipp von überall hierher.', 'zahnrad einstellungen knopf oben schnell')
-@@ -3279,10 +3284,39 @@ function bind(v, sub) {
+@@ -3334,10 +3339,39 @@ function bind(v, sub) {
  }
  // „+“ unten: im Bereich Planen legt es eine Aufgabe bzw. ein Ziel an (Nachricht an Life OS, gleicher Ursprung), sonst eine Ausgabe
  $('#addBtn').onclick = () => {
