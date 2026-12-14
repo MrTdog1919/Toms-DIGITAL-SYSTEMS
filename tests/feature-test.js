@@ -46,6 +46,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     - ((await p.$$('#searchBtn')).length && !(await p.$$('.tiles .tile[href="#ausblick"]')).length ? 1 : 0); // Dev: doppelte Ausblick-Kachel entfernt (Tab unten)
   if (await p.$('.tiles.mk')) { // Dev: Mehr nur aus quadratischen Kacheln (inkl. Einstellungen & Daten), keine Liste
     const zus = ((await p.$('.tiles.mk a[href="#baukasten"]')) ? 8 : 7) // Dev-Patch 99e: Kachel „Baukasten“
+      - ((await p.$('.tiles.mk a[href="#mehr/erfolge"], .mk-weitere a[href="#mehr/erfolge"]')) ? 0 : 1) // Dev-Patch 99za: Erfolge entfernt
       + ((await p.$('.tiles.mk a[href="#mehr/kochen"], .mk-weitere a[href="#mehr/kochen"]')) ? 1 : 0) // Dev-Patch 99p: Kachel „Kochen“
       + ((await p.$('.tiles.mk a[href="#mehr/fokus"], .mk-weitere a[href="#mehr/fokus"]')) ? 1 : 0) // Dev-Patch 99q: Kachel „Fokus“
       + ((await p.$('.tiles.mk a[href="#mehr/gewohnheiten"], .mk-weitere a[href="#mehr/gewohnheiten"]')) ? 1 : 0); // Dev-Patch 99r: Kachel „Routinen“
