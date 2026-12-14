@@ -1,5 +1,11 @@
 # Änderungen
 
+## Dev (14.12.2026) – Verträge & Versicherungen (Dev-Patch 99x, v0.24.0, Live unverändert)
+- Neue Seite **Verträge & Versicherungen** (Link oben in Fixkosten & Abos): alle Versicherungen und Verträge nach Art gruppiert (Haftpflicht, Hausrat, Kfz, …), mit Beitrag pro Jahr, Vertragsnummer, Notiz, nächster Abbuchung und „kündigen bis“ samt Hinweis, wenn die Frist bald abläuft oder verstrichen ist. Summe pro Jahr und pro Monat.
+- Neue Felder an Fixkosten: Vertragsart, Vertrags-/Versicherungsnummer, Notiz. Verträge liegen weiter in den Fixkosten (Sync wie bisher).
+- **Check24:** Es gibt keine offene Schnittstelle für Kundenverträge, deshalb kein automatischer Abruf und keine Zugangsdaten in der App. Die Seite erklärt den Weg (Daten aus Check24 übernehmen) und verlinkt auf check24.de.
+- Test: neu `tests/vertraege-test.js`
+
 ## Dev (14.12.2026) – Konten-Übersicht mit Salden (Dev-Patch 99w, v0.23.0, Live unverändert)
 - Neue Seite **Konten** (Tipp auf „Kontostand ›“ oben auf Heute, nur mit Bankabruf): jedes Konto mit Namen, Bank, Saldo und „Freigabe bis“, dazu die Summe. Ohne Bank ein Leerzustand mit Knopf „Bank verbinden“.
 - Neue Supabase-Funktion **mp-balances** (`sync/mp-balances/index.ts`, nur lesen, eigene Funktion, `mp-sync` unverändert, gleiche Secrets, nichts zu setzen). Zwischenspeicher 6 Stunden, „Aktualisieren“ frühestens nach 30 Minuten, damit das Abruf-Limit der Banken reicht.

@@ -1,0 +1,32 @@
+// Verträge & Versicherungen (Dev-Patch 99x): node tests/vertraege-test.js http://localhost:8000/dev/ centpilot.dev.v1
+const { chromium, devices } = require('playwright');
+const url = process.argv[2] || 'http://localhost:8000/dev/', KEY = process.argv[3] || 'centpilot.dev.v1';
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' });
+  await ctx.route('**/*supabase.co/**', r => r.abort());
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(url); await p.waitForTimeout(300);
+  await p.evaluate(k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+  await p.goto(url + '#vertraege'); await p.reload(); await p.waitForTimeout(700);
+  let t = await p.innerText('#view');
+  ok(/Verträge & Versicherungen/.test(t) && /Kfz-Versicherung/.test(t), 'Seite zeigt die Kfz-Versicherung aus den Fixkosten');
+  ok(/Pro Jahr/.test(t) && /480/.test(t), 'Summe pro Jahr (120 € vierteljährlich = 480 €)');
+  ok(/Kein automatischer Abruf aus Check24/.test(t) && await p.isVisible('a[href="https://www.check24.de/"][rel~=noopener]'), 'Check24: ehrlicher Hinweis und sicherer Link');
+  await p.click('[data-act=vertragNeu]'); await p.waitForTimeout(400);
+  await p.fill('#entForm input[name=name]', 'Muster Haftpflicht AG'); await p.fill('#entForm input[name=amount]', '60');
+  await p.fill('#entForm input[name=vertragsnr]', 'HP-123'); await p.fill('#entForm input[name=vnotiz]', 'Selbstbeteiligung 150 €');
+  await p.selectOption('#entForm select[name=interval]', '12');
+  await p.click('#entForm .acts button.btn:not(.dang)'); await p.waitForTimeout(500);
+  await p.goto(url + '#vertraege'); await p.waitForTimeout(500);
+  t = await p.innerText('#view');
+  ok(/Muster Haftpflicht AG/.test(t) && /HP-123/.test(t) && /Selbstbeteiligung/.test(t), 'Neuer Vertrag mit Nummer und Notiz erscheint');
+  ok(/540/.test(t), 'Jahressumme steigt auf 540 €');
+  ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'keine waagerechte Verschiebung');
+  await p.goto(url + '#mehr/recurring'); await p.waitForTimeout(500);
+  ok(await p.isVisible('#view a[href="#vertraege"]'), 'Link von Fixkosten & Abos auf Verträge');
+  ok(errs.length === 0, 'keine Skriptfehler ' + errs.join('|'));
+  await b.close(); process.exit(fails ? 1 : 0);
+})();
