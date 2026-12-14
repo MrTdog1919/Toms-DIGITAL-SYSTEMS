@@ -747,38 +747,6 @@ const MP = (() => {
     return { amount: amount && Number.isFinite(amount) ? round2(amount) : null, sign: income ? 1 : -1, explicit, payee };
   }
 
-  // ---------- Serien & Abzeichen ----------
-  function achievements(state, C) {
-    const now = C.now;
-    const tx = (C.tx || []).filter(t => !t.transfer);
-    const moodTx = tx.filter(t => t.mood);
-    const lastImpulse = moodTx.filter(t => t.mood === 'impuls').reduce((m, t) => t.date > m ? t.date : m, '');
-    const firstMood = moodTx.reduce((m, t) => !m || t.date < m ? t.date : m, '');
-    const since = lastImpulse ? addDays(lastImpulse, 1) : (firstMood || state.settings.startDate || now);
-    const noImpulseDays = since > now ? 0 : dayNum(now) - dayNum(since) + 1;
-    // Monate im Plus: abgeschlossene Monate mit Einnahmen ≥ Ausgaben, rückwärts gezählt
-    const done = (C.months || []).filter(m => m.month < C.cur && (m.inc || m.exp));
-    let plusStreak = 0; for (let i = done.length - 1; i >= 0; i--) { if (done[i].inc - done[i].exp >= 0) plusStreak++; else break; }
-    const plusMonths = done.filter(m => m.inc - m.exp >= 0).length;
-    const goalsDone = (state.goals || []).filter(g => g.target > 0 && g.saved >= g.target).length;
-    const wishSaved = (state.stats && state.stats.wishSaved) || 0;
-    const moods = { freude: 0, impuls: 0, reue: 0 };
-    const moodSum = { freude: 0, impuls: 0, reue: 0 };
-    const ms = monthStart(now);
-    moodTx.filter(t => t.date >= ms).forEach(t => { if (moods[t.mood] != null) { moods[t.mood]++; moodSum[t.mood] += -t.amount; } });
-    const B = (id, icon, name, got, hint) => ({ id, icon, name, got: !!got, hint });
-    const badges = [
-      B('mood1', '📝', 'Erste Stimmung notiert', moodTx.length >= 1, 'Nach einer Ausgabe kurz antippen, wie es sich anfühlt.'),
-      B('noimp7', '🌱', '7 Tage ohne Impulskauf', noImpulseDays >= 7, 'Eine Woche keine Ausgabe als „Impuls“ markiert.'),
-      B('noimp30', '🌳', '30 Tage ohne Impulskauf', noImpulseDays >= 30, 'Ein Monat ohne Impulskauf.'),
-      B('wish1', '⏳', 'Merkliste-Held', wishSaved > 0, 'Einen Kauf nach 24 Stunden doch nicht gemacht.'),
-      B('plus1', '✅', 'Monat im Plus', plusMonths >= 1, 'Ein ganzer Monat mit mehr Einnahmen als Ausgaben.'),
-      B('plus3', '🏆', '3 Monate im Plus am Stück', plusStreak >= 3, 'Drei Monate hintereinander im Plus.'),
-      B('goal1', '🎯', 'Sparziel erreicht', goalsDone >= 1, 'Ein Sparziel voll erreicht.'),
-    ];
-    return { noImpulseDays, plusStreak, plusMonths, goalsDone, wishSaved: round2(wishSaved), moods, moodSum, moodCount: moodTx.length, badges };
-  }
-
   // ---------- Ende-zu-Ende-Verschlüsselung für den Gerätesync ----------
   // AES-256-GCM, Schlüssel per PBKDF2-SHA-256 (600.000 Runden) aus dem Sync-Passwort und einem zufälligen Salz.
   // Der Server speichert nur {enc:'cp1', s, iv, ct} und kann den Inhalt ohne Passwort nicht lesen.
@@ -932,7 +900,7 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
