@@ -1020,5 +1020,12 @@ html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
 .ew-sum{padding-left:18px;display:grid;gap:8px}
 .ew-o b .chip{display:inline-block;margin-left:6px;vertical-align:middle}
 
+/* Postfach (Dev-Patch 99za) */
+.pf-box{align-items:flex-start;flex-wrap:wrap}
+.pf-ab{margin:0;padding-left:18px}
+.pf-v{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+.pf-v small{display:block;color:var(--mut)}
+.pf-undo{min-height:44px;padding:4px 12px;margin-left:6px}
+
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}
