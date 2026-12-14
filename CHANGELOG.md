@@ -1,5 +1,22 @@
 # Änderungen
 
+## Dev (14.12.2026) – Abbuchungsdatum und hilfreiche Leerzustände (Dev-Patch 99v, v0.22.0, Live unverändert)
+- **Fixkosten & Abos:** jede Zeile zeigt „nächste Abbuchung“ mit Datum (aus dem Ausblick).
+- **Leerzustände** mit Beispiel statt „Noch nichts angelegt“ (Fixkosten, Einnahmen, Sparziele, Schulden).
+- **Kontostand** auf Heute erst, wenn Umsätze da sind (kein „0 €“ beim Start). Begrüßung nachts neutral („Gute Nacht“).
+
+## Dev (14.12.2026) – Ausgaben-Ring und Vormonatsvergleich (Dev-Patch 99u, v0.21.0, Live unverändert)
+- **Umsätze → „Wohin ging das Geld?“**: Ring mit den Top-Kategorien und der Gesamtsumme in der Mitte, Prozent und Farbpunkt je Kategorie; Karte ist jetzt standardmäßig offen. Tipp auf eine Kategorie filtert wie bisher.
+- **Vormonatsvergleich** unter den Summen („12 % weniger ausgegeben als im Vormonat“, ohne Bewertung).
+- Eigene Farben und Gestaltung, nichts Fremdes übernommen.
+
+## Dev (13.12.2026) – Vertraute Muster aus Finanz-Apps (Dev-Patch 99t, v0.20.0, Live unverändert)
+- **Kontostand oben** auf Heute (im Tagesbudget-Block): geschätzter Stand heute, darunter Einnahmen und Ausgaben des Monats; Tipp öffnet die Umsätze.
+- **Umsätze:** Tageskopf mit „Heute“/„Gestern“ und Tagessumme.
+- **Begrüßung** nach Tageszeit über dem Datum.
+- **Leerzustand** der Umsätze mit zwei Knöpfen („Ausgabe eintragen“, „Kontoauszug importieren“); bei leerem Monat/Filter ein eigener Satz.
+- Eigene Gestaltung, keine fremden Logos, Texte oder Bilder übernommen. Tests: bestehende Dev-Tests grün
+
 ## Dev (13.12.2026) – Freunde-Beta mit eigenem Bankabruf und Feedback an Tom (Dev-Patch 99s, Live unverändert)
 - Neuer Ordner **freund/** (https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/freund/), gebaut mit `tools/build-freund.mjs` aus denselben Patches wie Dev. Eigener Speicher (`centpilot.freund.v1`), Schalter `window.CP_FREUND`.
 - **Willkommen** zur Beta, **Einrichtungs-Assistent** (Mehr → Sync & Bank, 6 Schritte) für einen EIGENEN Supabase-Server und eigene Enable-Banking-App, mit „SQL kopieren“, „Code kopieren“ und Verbindungsprüfung. Ohne eigenen Server geht die App nie auf Toms Server (ungültige Adresse als Sperre).
