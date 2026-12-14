@@ -41,7 +41,8 @@ const seed = k => {
   ok(!t.includes('49,99'), 'Ohne Vorschau keine Preise / keine Kaufangebote (keine Pop-ups, kein Drängen)');
   ok(await p.$$eval('[data-act=tarifKauf]', x => x.length) === 0, 'Keine Kaufknöpfe solange MONETIZATION_ENABLED=false');
 
-  // Vorschau (nur Dev)
+  // Vorschau (nur Dev; in der Haupt-App gibt es den Schalter nicht, dort darf nichts davon sichtbar sein)
+  if (!(await p.$('[data-act=tarifVorschau]'))) ok(!(await txt()).includes('24,99 €'), 'Haupt-App: keine Preis-Vorschau'); else {
   await p.click('[data-act=tarifVorschau]'); await p.waitForTimeout(300);
   t = await txt();
   ok(['0,00 €', '2,99 €', '24,99 €', '49,99 €'].every(x => t.includes(x)), 'Vorschau: Preise 0,00 / 2,99 / 24,99 / 49,99 €');
@@ -59,6 +60,7 @@ const seed = k => {
   ok((await txt()).includes('49,99 €'), 'Vorschau-Schalter bleibt nach Neuladen');
   await p.click('[data-act=tarifVorschau]'); await p.waitForTimeout(300);
   ok(!(await txt()).includes('49,99 €'), 'Vorschau wieder aus');
+  }
 
   // Flags aus: nichts gesperrt (CSV-Export, zweites Sparziel)
   await go('#mehr/goals');

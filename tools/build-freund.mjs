@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const out = path.join(root, 'freund');
 const BETA_VERSION = 'Beta 1.0';
 const patchDir = path.join(root, 'tools/dev-patches');
-const patches = fs.readdirSync(patchDir).filter(f => f.endsWith('.patch')).sort();
+const patches = fs.existsSync(patchDir) ? fs.readdirSync(patchDir).filter(f => f.endsWith('.patch')).sort() : [];
 const src = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-freund-'));
 for (const f of ['app.js', 'app.css', 'core.js', 'wissen-db.js', 'index.html', 'sw.js', 'manifest.webmanifest', 'wartung.html', 'wartung.json']) fs.copyFileSync(path.join(root, f), path.join(src, f));
 for (const p of patches) {

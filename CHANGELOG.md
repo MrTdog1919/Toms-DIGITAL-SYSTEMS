@@ -1,5 +1,10 @@
 # Änderungen
 
+## Live v0.25.0 (14.12.2026) – Alles aus der Entwickler-Version in die Haupt-App (Toms Okay „die App live“)
+- Die Haupt-App enthält jetzt alle bisherigen Dev-Funktionen (v0.19.0 → v0.25.0): Planen, KI-Zentrale und KI-Chat, Google Kalender, Baukasten, Mein Tag und Wochenblick, Aufräumen von Heute und Mehr, Wegwischen, Titelbild und Design-Feinschliff, Bedienung (Zurück, Wischgesten, Einstellungen), Schnellmenü, Beträge verbergen, Kochen, Fokus, Routinen, Konten mit Salden, Verträge & Versicherungen mit „Aus Foto, PDF oder Text“, Ausgaben-Ring, Kontostand oben, Tarif-Grundlage (Schalter standardmäßig aus).
+- Dev-Patches sind in die Dateien im Hauptordner eingearbeitet (Ordner `tools/dev-patches/` leer); Hauptordner und `dev/` sind jetzt gleicher Stand. `license.js` liegt im Hauptordner.
+- Prüfungen: Haupt-App läuft jetzt dieselben Tests wie Dev (mit Speicher `moneypilot.v1`); `tests/nav-test.js` und `tests/ux-test.js` prüfen das alte Verhalten und laufen nicht mehr in der Prüfung. Server-Funktionen (`mp-balances`, `ki-vertrag`) sind schon bereitgestellt.
+
 ## Dev (14.12.2026) – Vertrag aus Foto, PDF oder Text übernehmen (Dev-Patch 99y, v0.25.0, Live unverändert)
 - Auf **Verträge & Versicherungen** (nur mit Sync-Passwort): Knopf „📷 Aus Foto, PDF oder Text“. Du wählst ein Foto oder PDF (bis ca. 3 MB, Fotos werden vorher verkleinert) oder fügst Text ein. Die KI liest Anbieter, Vertragsart, Beitrag, Intervall, Nummer, Laufzeit, Kündigungsfrist und Leistungen. Du siehst den Vorschlag im normalen Vertrags-Formular und speicherst erst nach deiner Prüfung.
 - Neue Supabase-Funktion **ki-vertrag** (`sync/ki-vertrag/index.ts`): liest nur, speichert weder Dokument noch Ergebnis, gleiche Secrets und gleiches KI-Monatsbudget wie der KI-Chat (Claude Haiku 5.5). Keine IBAN, Adressen oder Geburtsdaten in der Ausgabe. Dokument-Inhalt gilt als Daten, nicht als Anweisung.
