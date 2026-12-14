@@ -27,7 +27,7 @@ const WETTER = () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); const time
   await p.goto(url); await p.waitForTimeout(300);
   await p.evaluate(([k, t]) => {
     const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.settings.testDate = '';
-    s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id);
+    if (MP.achievements) s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id);
     localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus');
     localStorage.setItem(k + '.dienste', JSON.stringify({ wetter: { name: 'Beispielstadt', lat: 52.5, lon: 13.4 } }));
     const st = LP.empty();

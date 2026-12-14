@@ -46,7 +46,7 @@ console.log('Alle Tests ok');
   console.log('Gerätesync ok');
 }
 
-// Spracheingabe + Erfolge
+// Spracheingabe
 {
   const assert = require('assert');
   const MP = require('./core.js');
@@ -59,13 +59,7 @@ console.log('Alle Tests ok');
   assert.strictEqual(MP.parseSpoken('50 Euro zurückbekommen').sign, 1);
   assert.strictEqual(MP.parseSpoken('2500 Arbeit').explicit, 0);
   assert.strictEqual(MP.parseSpoken('20 Euro bezahlt Kino').explicit, -1);
-  const s = MP.emptyState(); s.settings.startDate = '2026-11-01'; s.settings.startBalance = 500; s.settings.testDate = '2026-11-20';
-  s.tx = [{ id: 'a', date: '2026-11-05', amount: -20, payee: 'X', mood: 'impuls' }, { id: 'b', date: '2026-11-10', amount: -5, payee: 'Y', mood: 'freude' }];
-  const A = MP.achievements(s, MP.compute(s));
-  assert.strictEqual(A.noImpulseDays, 15);
-  assert.strictEqual(A.moods.impuls, 1); assert.strictEqual(A.moodSum.impuls, 20);
-  assert.ok(A.badges.find(b => b.id === 'noimp7').got && !A.badges.find(b => b.id === 'noimp30').got);
-  console.log('Sprache + Erfolge ok');
+  console.log('Spracheingabe ok');
 }
 
 // Einnahmen: Einnahmearten, Regeln nur für Geldeingänge, regelmäßige Einnahmen
