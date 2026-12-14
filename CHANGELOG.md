@@ -1,5 +1,10 @@
 # Änderungen
 
+## Dev (14.12.2026) – Konten-Übersicht mit Salden (Dev-Patch 99w, v0.23.0, Live unverändert)
+- Neue Seite **Konten** (Tipp auf „Kontostand ›“ oben auf Heute, nur mit Bankabruf): jedes Konto mit Namen, Bank, Saldo und „Freigabe bis“, dazu die Summe. Ohne Bank ein Leerzustand mit Knopf „Bank verbinden“.
+- Neue Supabase-Funktion **mp-balances** (`sync/mp-balances/index.ts`, nur lesen, eigene Funktion, `mp-sync` unverändert, gleiche Secrets, nichts zu setzen). Zwischenspeicher 6 Stunden, „Aktualisieren“ frühestens nach 30 Minuten, damit das Abruf-Limit der Banken reicht.
+- Salden liegen nur auf diesem Gerät (`<KEY>.salden`). Test `tests/konten-test.js` mit nachgestellter Server-Antwort
+
 ## Dev (14.12.2026) – Abbuchungsdatum und hilfreiche Leerzustände (Dev-Patch 99v, v0.22.0, Live unverändert)
 - **Fixkosten & Abos:** jede Zeile zeigt „nächste Abbuchung“ mit Datum (aus dem Ausblick).
 - **Leerzustände** mit Beispiel statt „Noch nichts angelegt“ (Fixkosten, Einnahmen, Sparziele, Schulden).

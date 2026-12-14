@@ -997,6 +997,10 @@ html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
 .dot-c{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:baseline}
 .vgl{margin:-4px 4px 10px}
 
+/* Dev-Patch 99w: Konten */
+.ko-sum{margin-bottom:12px}
+.ko-z .amt{font-variant-numeric:tabular-nums}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
