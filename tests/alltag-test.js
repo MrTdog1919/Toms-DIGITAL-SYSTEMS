@@ -29,7 +29,7 @@ const WETTER = () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); const time
   await p.goto(url); await p.waitForTimeout(300);
   await p.evaluate(([k, d]) => {
     const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.settings.testDate = '';
-    s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id);
+    if (MP.achievements) s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id);
     localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus');
     const st = LP.empty(); LP.addEvent(st, { title: 'Zahnarzt Testtermin', date: d, start: '23:58', end: '23:59' }); LP.addTask(st, { title: 'Testaufgabe Alltag', due: d, prio: 1 });
     localStorage.setItem('lifeos.v1', LP.serialize(st));

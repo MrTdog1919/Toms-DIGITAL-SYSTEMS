@@ -417,7 +417,7 @@ $('#sheet').addEventListener('touchend', () => {
   z.c.style.transform = '';
   if (z.dy > 110 && $('#sheet').hidden === false) closeSheet();
 });
-function refresh() { save(); route(); checkBadges(); }
+function refresh() { save(); route(); }
 function tomb(id) { if (id) { S.deleted = S.deleted || {}; S.deleted[id] = Date.now(); } }
 
 // ---------- HEUTE ----------
@@ -976,10 +976,9 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
   todo: ['Zu erledigen', '📌', ['s', 'm', 'l']],
   pots: ['Budget-Töpfe', '🍯', ['s', 'm', 'l']],
   goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
-  ach: ['Erfolge', '🏅', ['s', 'm', 'l']],
 };
 // Aufräumen (Tom 12.12. „mehr zusammenfassen, wenig überladen“): oben nur Tag, Woche, Geld, Zu erledigen; Wetter steckt in „Mein Tag“, „Nächste 7 Tage“ im Wochenblick
-const HOME_DEFAULT = { items: [['tag', 'l'], ['vbb', 'l'], ['woche', 'l'], ['budget', 'l'], ['todo', 'l'], ['fold'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: ['wetter', 'soon'] };
+const HOME_DEFAULT = { items: [['tag', 'l'], ['vbb', 'l'], ['woche', 'l'], ['budget', 'l'], ['todo', 'l'], ['fold'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'soon'] };
 function homeNorm(L) {
   const out = { items: [], hidden: [] }, seen = new Set();
   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
@@ -1067,11 +1066,6 @@ function homeBlock(id, size, x) {
       if (big) return goalsHtml();
       const g = (S.goals || [])[0];
       return g ? tileHtml('#heute', 'hbOpen', '🎯', esc(g.name), `${Math.round(goalInfo(g).share * 100)} % geschafft`, 'data-arg="goals"') : tileHtml('#mehr/goals', '', '🎯', 'Sparziele', 'Noch keins');
-    }
-    case 'ach': {
-      if (big) return achRow();
-      const A = MP.achievements(S, C);
-      return tileHtml('#mehr/erfolge', '', '🏅', 'Erfolge', A.moodCount ? `🔥 ${A.noImpulseDays} ${A.noImpulseDays === 1 ? 'Tag' : 'Tage'}` : `${A.badges.filter(b => b.got).length} Abzeichen`);
     }
   }
   return '';
@@ -1194,34 +1188,6 @@ function nextIncomeHtml() {
 function potHtml(p) {
   const cls = p.share > 1 ? 'bad' : p.share > C.monthGone + 0.15 ? 'warn' : '';
   return `<div class="pot"><div class="h"><span>${esc(p.name)}</span><span class="amt">${p.share > 1 ? `${fm0(p.spent)} von ${fm0(p.limit)}` : `noch ${fm0(p.limit - p.spent)} von ${fm0(p.limit)}`}</span></div><div class="bar"><i class="${cls}" style="width:${Math.min(100, p.share * 100).toFixed(1)}%"></i></div>${p.share > 1 ? `<div class="small" style="color:var(--red);margin-top:4px">${fm0(p.spent - p.limit)} über Limit</div>` : ''}</div>`;
-}
-function achRow() {
-  const A = MP.achievements(S, C), got = A.badges.filter(b => b.got).length;
-  if (!A.moodCount && !got) return '';
-  return `<a class="achrow" href="#mehr/erfolge">${A.moodCount ? `<span>🔥 <b>${A.noImpulseDays}</b> ${A.noImpulseDays === 1 ? 'Tag' : 'Tage'} ohne Impulskauf</span>` : ''}<span>🏅 ${got} von ${A.badges.length} Abzeichen</span><span aria-hidden="true">›</span></a>`;
-}
-function checkBadges() {
-  const A = MP.achievements(S, C); S.badgesSeen = S.badgesSeen || [];
-  const fresh = A.badges.filter(b => b.got && !S.badgesSeen.includes(b.id));
-  if (!fresh.length) return;
-  S.badgesSeen.push(...fresh.map(b => b.id)); saveLocal();
-  setTimeout(() => toast(`${fresh[0].icon} Neues Abzeichen: ${fresh[0].name}`), 900);
-}
-function viewErfolge() {
-  const A = MP.achievements(S, C);
-  const recent = C.tx.filter(t => t.amount < 0 && !t.transfer && !t.mood && t.date >= MP.addDays(C.now, -7)).slice(-6).reverse();
-  const moodLine = k => { const [, i, l] = MOODS.find(x => x[0] === k); return `<div><span>${i} ${l}</span><b>${A.moods[k]}×</b><span class="small mut">${fm0(A.moodSum[k])}</span></div>`; };
-  const total = A.moods.freude + A.moods.impuls + A.moods.reue;
-  const tip = !total ? 'Noch keine Gefühle notiert. Unten kannst du deine letzten Ausgaben bewerten.' : A.moods.impuls + A.moods.reue >= A.moods.freude ? `Diesen Monat waren ${fm0(A.moodSum.impuls + A.moodSum.reue)} Impuls- oder Reue-Käufe. Die Merkliste (24 Stunden warten) hilft dabei.` : 'Die meisten Käufe fühlen sich gut an. Weiter so.';
-  return `<h1>Stimmung & Erfolge</h1>
-  <div class="sumrow"><div><span>Ohne Impulskauf</span><b>${A.noImpulseDays} ${A.noImpulseDays === 1 ? 'Tag' : 'Tage'}</b></div><div><span>Monate im Plus</span><b>${A.plusStreak} am Stück</b></div><div><span>Durch Merkliste gespart</span><b>${fm0(A.wishSaved)}</b></div></div>
-  <h2>Gefühl bei Käufen (dieser Monat)</h2>
-  <div class="sumrow">${['freude', 'impuls', 'reue'].map(moodLine).join('')}</div>
-  <p class="say" style="margin-top:0">${tip}</p>
-  <h2>Letzte Ausgaben bewerten</h2>
-  <div class="list">${recent.length ? recent.map(t => `<div class="li"><span class="main"><span class="t">${esc(nice(t.payee || t.purpose || 'Ohne Namen'))}</span><span class="s">${dShort(t.date)} · ${fm(t.amount)}</span></span><span class="moods">${MOODS.map(([k, i, l]) => `<button class="moodbtn" data-act="mood" data-arg="${esc(t.id)}|${k}" aria-label="${l}" title="${l}">${i}</button>`).join('')}</span></div>`).join('') : '<div class="empty">Alles bewertet. 👍</div>'}</div>
-  <h2>Abzeichen</h2>
-  <div class="badges">${A.badges.map(b => `<div class="badge${b.got ? ' got' : ''}"><span class="bi">${b.icon}</span><b>${esc(b.name)}</b><span class="small mut">${b.got ? 'Geschafft' : esc(b.hint)}</span></div>`).join('')}</div>`;
 }
 function goalInfo(g) {
   const left = Math.max(0, (g.target || 0) - (g.saved || 0));
@@ -1633,7 +1599,6 @@ const HELP = [
   ['Sind meine Daten sicher?', 'Deine Daten liegen auf deinem Gerät. Nur wenn du Gerätesync einrichtest, zusätzlich in deinem eigenen, geschützten Speicher. Nichts wird verkauft.', ''],
   ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat.', '#mehr/daten'],
   ['Wie komme ich zurück?', 'Zurück-Taste oben links. Als App: vom linken Rand nach rechts wischen.', ''],
-  ['Was bedeuten die Abzeichen?', 'Kleine Erfolge, z. B. Tage ohne Impulskauf. Gefühl bei Käufen kannst du unter „Mehr Angaben“ eintragen.', '#mehr/erfolge'],
 ];
 
 // ---------- SUCHE (eine Suche für alles) ----------
@@ -1660,7 +1625,6 @@ const PAGES = [
   ['Einnahmen', '#mehr/incomes', '💶', 'einnahme gehalt geld eingang'],
   ['Sparziele', '#mehr/goals', '🎯', 'sparziel sparen ziel'],
   ['Schulden', '#mehr/debts', '🏦', 'schulden kredit rate'],
-  ['Stimmung & Erfolge', '#mehr/erfolge', '🏅', 'erfolge abzeichen stimmung serie'],
   ['Ausblick 30 Tage', '#ausblick', '🔭', 'ausblick vorschau abbuchung tiefster stand kalender'],
   ['Umsätze', '#umsaetze', '🧾', 'umsätze buchungen ausgaben monat'],
   ['Pilot – Fragen, Hilfe, Notizen', '#mehr/pilot', '🧭', 'pilot hilfe fragen antworten wissen notiz notizen frag assistent ki'],
@@ -1899,8 +1863,8 @@ function kiNutzKontext() {
   const cfg = mkCfg(); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
   return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
 }
-const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', erfolge: 'Erfolge', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', feedback: 'Feedback' };
-const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'erfolge', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten', 'kochen', 'fokus', 'gewohnheiten', 'feedback'];
+const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', feedback: 'Feedback' };
+const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten', 'kochen', 'fokus', 'gewohnheiten', 'feedback'];
 const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
 function kiAnpassen(a) {
   const z = a.ziel;
@@ -2906,7 +2870,6 @@ function viewMore(sub) {
     <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}">${sub === 'recurring' || sub === 'incomes' ? avatar({ cat: x.cat }, x.name) : ''}<span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : `<div class="empty">${ENT_LEER[sub] || 'Noch nichts angelegt.'}</div>`}</div>
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
-  if (sub === 'erfolge') return viewErfolge();
   if (sub === 'statistik') return viewStats();
   if (sub === 'lab') { history.replaceState(history.state, '', '#mehr'); return viewMore(); } // Lab entfernt (Tom 12.12.)
   if (sub === 'verbindungen') return viewDienste();
@@ -2959,7 +2922,7 @@ function viewMore(sub) {
     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
   }
-  const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
+  const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['daten', 'Daten', 'Backup, neu starten']];
   const F = C.forecast;
   const tiles = [
@@ -2970,7 +2933,6 @@ function viewMore(sub) {
     ['#mehr/goals', '🎯', 'Sparziele', `${(S.goals || []).length} ${(S.goals || []).length === 1 ? 'Ziel' : 'Ziele'}`],
     ['#mehr/debts', '🏦', 'Schulden', `${S.debts.length} · Rest ${fm0(C.debts.reduce((a, d) => a + d.rest, 0))}`],
     ['#mehr/statistik', '📊', 'Statistik', 'Monate, Kategorien, frei verfügbar'],
-    ['#mehr/erfolge', '🏅', 'Stimmung & Erfolge', 'Serien, Abzeichen'],
     ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
     ['#ausblick', '📅', 'Ausblick', 'Nächste 30 Tage, tiefster Stand'],
     ['#mehr/kochen', '🍳', 'Kochen & Einkauf', (() => { const n = kochLaden().liste.filter(x => !x.ok).length; return n ? `${n} auf der Einkaufsliste` : 'Rezeptideen, Einkaufsliste'; })()],
@@ -2982,7 +2944,7 @@ function viewMore(sub) {
   const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', verbindungen: '🔌', daten: '💾' };
   const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
     .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) }))).filter(x => !(window.CP_FREUND && ['baukasten', 'verbindungen'].includes(x.id)));
-  const KURZ = { feedback: 'Feedback', gewohnheiten: 'Routinen', verbindungen: 'Dienste', kochen: 'Kochen', recurring: 'Fixkosten', erfolge: 'Erfolge', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Optionen' };
+  const KURZ = { feedback: 'Feedback', gewohnheiten: 'Routinen', verbindungen: 'Dienste', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Optionen' };
   all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
   const cfg = mkCfg(), ids = all.map(x => x.id);
   const nu = mkNutzung();
@@ -3018,7 +2980,6 @@ const MK_BILD = {
   goals: '<circle class="l" cx="28" cy="24" r="15"/><circle class="w" cx="28" cy="24" r="10"/><circle class="a" cx="28" cy="24" r="5"/><g class="mk-f"><path class="ds" d="M28 24l17-12"/><path class="a" d="M45 12l2-6 4 4z"/></g>',
   debts: '<rect class="l" x="12" y="10" width="7" height="26" rx="2"/><rect class="l" x="22" y="16" width="7" height="20" rx="2"/><rect class="t" x="32" y="22" width="7" height="14" rx="2"/><rect class="a" x="42" y="28" width="7" height="8" rx="2"/><g class="mk-f"><path class="ds" d="M14 7l32 18M42 25h4v-4"/></g>',
   statistik: '<rect class="l" x="10" y="8" width="44" height="30" rx="4"/><rect class="t" x="16" y="24" width="5" height="9" rx="1"/><rect class="a" x="24" y="18" width="5" height="15" rx="1"/><rect class="t" x="32" y="21" width="5" height="12" rx="1"/><rect class="d" x="40" y="14" width="5" height="19" rx="1"/><g class="mk-f"><path class="as" d="M16 20l9-6 8 4 11-8"/></g>',
-  erfolge: '<path class="a" d="M22 9h20v8a10 10 0 0 1-20 0z"/><path class="ts" d="M22 12h-5a5 5 0 0 0 5 7M42 12h5a5 5 0 0 1-5 7"/><rect class="d" x="29" y="26" width="6" height="6"/><rect class="d" x="23" y="32" width="18" height="4" rx="1"/><g class="mk-f"><path class="t" d="M12 8l1.3 2.7 3 .4-2.2 2 .6 3L12 14.7 9.3 16l.6-3-2.2-2 3-.4zM52 18l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/></g>',
   import: '<path class="w" d="M18 6h18l8 8v24H18z"/><path class="l" d="M36 6v8h8"/><path class="ls" d="M23 19h14M23 24h10"/><g class="mk-f"><circle class="a" cx="44" cy="32" r="8"/><path class="ws" d="M44 27.5v8M40.5 32.5l3.5 3.5 3.5-3.5"/></g>',
   ausblick: '<circle class="t mk-f" cx="46" cy="13" r="5"/><path class="l" d="M6 36l14-16 9 9 7-6 22 13z"/><path class="a" d="M6 36l14-16 6 6-8 10z"/><path class="ds" d="M30 36c2-4 8-5 10-9" stroke-dasharray="2 3"/>',
   pilot: '<path class="ls" d="M8 34c8 0 12-6 20-8" stroke-dasharray="2 3"/><g class="mk-f"><path class="a" d="M54 8L26 20l9 4z"/><path class="d" d="M54 8L35 24l3 10z"/><path class="t" d="M35 24l2 10 3-7z"/></g>',
@@ -3035,7 +2996,7 @@ const MK_BILD = {
 // Mehr-Kacheln anpassen (nur dieses Gerät, nichts wird synchronisiert)
 const MK_KEY = KEY + '.mehr', mk = { edit: false };
 // Aufräumen (99h): Selten Gebrauchtes ist standardmäßig ausgeblendet und steht klein unter „Weitere“ (zurückholen über „Anpassen“)
-const MK_STD_AUS = ['pilot', 'import', 'categories', 'rules', 'tarif', 'erfolge', 'bank'];
+const MK_STD_AUS = ['pilot', 'import', 'categories', 'rules', 'tarif', 'bank'];
 function mkCfg() {
   let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
   const hidden = Array.isArray(c.hidden) ? c.hidden : [];
@@ -4192,20 +4153,19 @@ const EW_MODS = {
   goals: ['🏁', 'Sparziele', 'Geld für etwas zur Seite legen'],
   debts: ['🏦', 'Schulden', 'Raten und Restbetrag'],
   statistik: ['📊', 'Statistik', 'Auswertungen'],
-  erfolge: ['🏅', 'Erfolge', 'Abzeichen und Impulskauf-Tage'],
 };
-const EW_TILES = ['tag', 'vbb', 'woche', 'budget', 'todo', 'buy', 'income', 'low', 'fixed', 'pots', 'goals', 'ach'];
+const EW_TILES = ['tag', 'vbb', 'woche', 'budget', 'todo', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
 const EW_PROFIL = {
   ruhig: ['🧠', 'Ruhig & einfach', 'Wenig auf einmal, ruhige Farben, kaum Bewegung. Empfohlen bei ADHS oder wenn dir schnell alles zu viel wird.',
     { calm: true, tiles: ['tag', 'budget', 'todo'], mods: ['fokus', 'gewohnheiten'], bewegung: true, keinRot: true, dichte: 'luftig', undoSec: 20 }],
   ausgewogen: ['⚖️', 'Ausgewogen', 'Die Standard-Startseite: Tag, Budget, Aufgaben, Wochenblick.',
-    { calm: false, tiles: EW_TILES.filter(x => !['ach'].includes(x)), mods: ['kochen', 'fokus', 'gewohnheiten', 'goals'], bewegung: false, keinRot: false, dichte: 'normal', undoSec: 10 }],
+    { calm: false, tiles: EW_TILES, mods: ['kochen', 'fokus', 'gewohnheiten', 'goals'], bewegung: false, keinRot: false, dichte: 'normal', undoSec: 10 }],
   alles: ['📊', 'Alles im Blick', 'Alle Kacheln und Bereiche, kompakt. Für alle, die gern viele Zahlen sehen.',
     { calm: false, tiles: EW_TILES, mods: Object.keys(EW_MODS), bewegung: false, keinRot: false, dichte: 'kompakt', undoSec: 10 }],
 };
 const EW_ZIELE = {
   ausgaben: ['💶', 'Ausgaben im Blick behalten', ['budget', 'pots'], []],
-  impuls: ['🛒', 'Weniger Impulskäufe', ['buy', 'ach'], ['erfolge']],
+  impuls: ['🛒', 'Weniger Impulskäufe', ['buy'], []],
   sparen: ['🎯', 'Sparen', ['goals', 'income'], ['goals']],
   schulden: ['🏦', 'Schulden abbauen', ['low', 'fixed'], ['debts']],
   tag: ['📆', 'Meinen Tag organisieren', ['tag', 'woche', 'todo'], ['fokus', 'gewohnheiten']],
