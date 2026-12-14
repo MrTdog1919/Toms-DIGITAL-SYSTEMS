@@ -153,7 +153,7 @@ const scrollArt = () => GER.bewegung || (window.matchMedia && matchMedia('(prefe
 function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
 
 // ---------- Router ----------
-const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id), woche: viewWoche };
+const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id), woche: viewWoche, konten: viewKonten };
 // App lernt deine Nutzung (nur auf diesem Gerät, wird nicht synchronisiert): welche Seiten du wie oft öffnest
 const NUTZ_KEY = KEY + '.nutzung';
 function nutzLesen() { try { const o = JSON.parse(localStorage.getItem(NUTZ_KEY) || '{}'); return o && typeof o === 'object' && o.seiten ? o : { seit: C ? C.now : '', seiten: {} }; } catch (e) { return { seit: '', seiten: {} }; } }
@@ -187,7 +187,7 @@ function route() {
     SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
   } catch (e) { console.error(e); SUG = []; }
   $('#demoTag').hidden = !S.demo;
-  const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+  const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute', konten: 'umsaetze' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
   $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Termin' : 'Ausgabe eintragen');
   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
@@ -203,7 +203,7 @@ function route() {
 // Ohne Verlauf (direkt geöffnet) führt Zurück zur übergeordneten Seite (Unterseite → Mehr → Heute).
 const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
 const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
-const BACK_LABEL = { '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche' };
+const BACK_LABEL = { '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche', '#konten': 'Konten' };
 const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub] = h.slice(1).split('/'); if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
 // Richtung für die Seiten-Animation: +1 = tiefer/nach rechts, -1 = zurück/nach links
 const tabIdx = h => tabsAktiv().indexOf(hashOf(h).slice(1));
@@ -586,7 +586,7 @@ function viewToday() {
   const rank = { bad: 0, warn: 1 }, todosAlle = todoList(), todos = todoFilter(todosAlle).map((t, i) => [t, i]).sort((a, b) => ((rank[a[0].lvl] ?? 2) - (rank[b[0].lvl] ?? 2)) || a[1] - b[1]).map(x => x[0]);
   const mE = MP.monthEnd(C.cur), mT = C.tx.filter(t => t.date >= C.cur && t.date <= mE && !t.transfer);
   const mIn = mT.filter(t => t.amount > 0).reduce((x, t) => x + t.amount, 0), mOut = -mT.filter(t => t.amount < 0).reduce((x, t) => x + t.amount, 0);
-  const konto = C.tx.length && C.forecast && C.forecast.start != null ? `<a class="hero-konto" href="#umsaetze" aria-label="Kontostand ${fm0(C.forecast.start)}, Umsätze öffnen"><span class="lbl">Kontostand</span><b>${fm0(C.forecast.start)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
+  const konto = C.tx.length && C.forecast && C.forecast.start != null ? `<a class="hero-konto" href="${S.sync && S.sync.token ? '#konten' : '#umsaetze'}" aria-label="Kontostand ${fm0(C.forecast.start)}, ${S.sync && S.sync.token ? 'Konten öffnen' : 'Umsätze öffnen'}"><span class="lbl">Kontostand${S.sync && S.sync.token ? ' ›' : ''}</span><b>${fm0(C.forecast.start)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
   const hero = `<section class="hero" aria-label="Tagesbudget">${konto}
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
@@ -615,6 +615,38 @@ const WT_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Fre
 const MON_LANG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 function naechsteBuchung(name) { const f = ((C.forecast && C.forecast.list) || []).find(x => x.name === name && x.date >= C.now); return f ? ' · nächste Abbuchung ' + dShort(f.date) : ''; }
 const ENT_LEER = { recurring: 'Noch keine Fixkosten. Trag Miete, Strom, Handy und Abos ein, dann rechnet CentPilot genauer.', incomes: 'Noch keine Einnahme. Trag zum Beispiel dein Gehalt ein.', goals: 'Noch kein Sparziel. Zum Beispiel „Urlaub 1.200 €“ oder „Notgroschen“.', debts: 'Keine Schulden eingetragen.' };
+// ---------- Konten (Dev-Patch 99w): Salden je Konto, direkt von der Bank (Supabase-Funktion mp-balances, nur lesen) ----------
+const SALDO_KEY = KEY + '.salden';
+var ko = { load: false, err: '' };
+function saldenLesen() { try { const o = JSON.parse(localStorage.getItem(SALDO_KEY) || 'null'); return o && Array.isArray(o.accounts) ? o : null; } catch (e) { return null; } }
+function vorZeit(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 2 ? 'gerade eben' : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : `vor ${Math.round(m / 1440)} Tagen`; }
+function kontenNeu() { if (/^#konten/.test(location.hash) && document.querySelector('#view .ko-seite')) { $('#view').innerHTML = viewKonten(); bind('konten'); } }
+async function saldenHolen(force) {
+  if (!S.sync || !S.sync.token || ko.load) return;
+  ko.load = true; ko.err = ''; kontenNeu();
+  try {
+    const r = await fetch(BAL_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ force: !!force }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
+    try { localStorage.setItem(SALDO_KEY, JSON.stringify({ t: Date.now(), accounts: d.accounts || [], errors: d.errors || [] })); } catch (e) { }
+  } catch (e) { ko.err = navigator.onLine === false ? 'Du bist offline. Gezeigt wird der letzte Stand.' : 'Die Salden sind gerade nicht erreichbar. Gezeigt wird der letzte Stand.'; }
+  ko.load = false; kontenNeu();
+}
+function viewKonten() {
+  const hat = !!(S.sync && S.sync.token), d = saldenLesen();
+  if (hat && !ko.load && (!d || Date.now() - d.t > 6 * 3600e3) && !ko.versucht) { ko.versucht = true; setTimeout(() => saldenHolen(false), 0); }
+  if (!hat) return `<div class="ko-seite"><h1>Konten</h1><div class="list"><div class="empty"><b>Noch keine Bank verbunden</b><br>Mit dem Bankabruf zeigt CentPilot hier jedes Konto mit seinem Stand.<div class="acts"><a class="btn" href="#mehr/bank">Bank verbinden</a></div></div></div></div>`;
+  const eur = d ? d.accounts.filter(a => a.currency === 'EUR') : [], sum = eur.reduce((x, a) => x + a.amount, 0);
+  const frei = (S.syncStatus || []).reduce((m, b) => (m[b.bank] = b.valid_until, m), {});
+  const zeile = a => `<div class="li ko-z">${avatar({ cat: 'Konto' }, a.bank)}<span class="main"><span class="t">${esc(a.name)}</span><span class="s">${esc(a.bank)}${frei[a.bank] ? ' · Freigabe bis ' + dDE(String(frei[a.bank]).slice(0, 10)) : ''}</span></span><span class="amt${a.amount < 0 ? '' : ' pos'}">${a.currency === 'EUR' ? fm(a.amount) : esc(a.amount.toFixed(2).replace('.', ',') + ' ' + a.currency)}</span></div>`;
+  return `<div class="ko-seite"><h1>Konten</h1>
+  ${d && d.accounts.length ? `<section class="hero ko-sum"><div><div class="lbl">Gesamt</div><div class="big">${fm0(sum)}</div></div><div class="sub"><span>${d.accounts.length} ${d.accounts.length === 1 ? 'Konto' : 'Konten'}</span><span>Stand ${vorZeit(d.t)}</span></div></section>` : ''}
+  ${ko.load ? '<p class="small mut">Salden werden geholt …</p>' : ''}${ko.err ? `<p class="small" role="alert">${esc(ko.err)}</p>` : ''}
+  <div class="list">${d && d.accounts.length ? d.accounts.map(zeile).join('') : (ko.load ? '' : '<div class="empty">Noch keine Salden. Tippe auf „Aktualisieren“.</div>')}</div>
+  ${d && d.errors && d.errors.length ? `<p class="small mut">${d.errors.map(esc).join('<br>')}</p>` : ''}
+  <div class="acts"><button class="btn sec" data-act="saldenHolen"${ko.load ? ' disabled' : ''}>Aktualisieren</button></div>
+  <p class="note">Die Salden kommen direkt von der Bank. Damit das Abruf-Limit der Banken reicht, fragt CentPilot höchstens alle 6 Stunden neu an, „Aktualisieren“ frühestens nach 30 Minuten. Der Stand oben auf Heute ist eine Schätzung und kann abweichen.</p></div>`;
+}
 function gruss() { const h = new Date().getHours(); return h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : h < 22 ? 'Guten Abend' : 'Gute Nacht'; }
 function tagTitel() { const d = new Date(C.now + 'T12:00:00'); return `${WT_LANG[d.getDay()]}, ${d.getDate()}. ${MON_LANG[d.getMonth()]}`; }
 function hbNeu(id) { // nur diese Kachel neu zeichnen (Eingaben woanders bleiben erhalten)
@@ -2907,7 +2939,7 @@ function viewMore(sub) {
   <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.22.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.23.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -3676,6 +3708,7 @@ function bind(v, sub) {
     if (a === 'catPick') { ui.cat = ui.cat === arg ? '' : arg; ui.catOpen = true; route(); }
     if (a === 'payPick') { ui.payee = ui.payee === arg ? '' : arg; ui.payOpen = true; route(); }
     if (a === 'payJump') { e.preventDefault(); ui.payee = arg; ui.payOpen = true; ui.filter = 'alle'; ui.month = null; nav('#umsaetze'); return; }
+    if (a === 'saldenHolen') { saldenHolen(true); return; }
     if (a === 'emptyAdd') { txSheet(null); return; }
     if (a === 'seenAll') { markSeen(); if (ui.filter === 'neu') ui.filter = 'alle'; route(); toast('Alles gesehen ✓'); }
     if (a === 'impCancel') { ui.imp = null; route(); }
@@ -3850,6 +3883,7 @@ function schnellMenue() {
 const SEAL_WRITE = true;
 // Dev-Patch 99s: In der Freunde-Beta (window.CP_FREUND, nur dort gesetzt) zeigt die App auf den EIGENEN Supabase-Server des Testers, nie auf den von Tom.
 const SYNC_URL = window.CP_FREUND ? (freundServer() ? freundServer() + '/functions/v1/mp-sync' : 'https://kein-server.invalid/functions/v1/mp-sync') : 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
+const BAL_URL = SYNC_URL.replace('/mp-sync', '/mp-balances'); // Kontostände (eigene Supabase-Funktion, nur lesen)
 const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Erkennung (eigene Supabase-Funktion)
 // Stufe 2b (v0.17.4): Die App meldet sich mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an (x-mp-auth), nicht mit
 // dem Passwort selbst. Nur wenn der Server den neuen Code noch nicht kennt (altes Setup, noch kein MP_AUTH), geht die App
