@@ -1,0 +1,95 @@
+// Postfach (Gmail) in der Entwickler-Version (Dev-Patch 99za): node tests/postfach-ui-test.js http://localhost:8000/dev/ [localStorage-Key]
+// Server und Google werden nachgebildet (keine echten Konten, fiktive Mails). Prüft: Zustände, Verbinden, Auswerten ändert nichts,
+// Aufräumen erst nach Tippen, Rückgängig, KI-Vorschlag (postfach_aufraeumen) mit Karte, KI-Überblick nur mit Haken, nichts im Speicher, Trennen.
+const { chromium, devices } = require('playwright');
+const url = process.argv[2] || 'http://localhost:8000/dev/';
+const KEY = process.argv[3] || 'centpilot.dev.v1';
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
+const seed = k => {
+  const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.settings.testDate = '';
+  s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id);
+  s.sync = { token: 'Beispiel-Passwort-123' };
+  localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus');
+};
+const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung: 120, soziales: 3, updates: 40, foren: 0 } }, stichprobe: 150,
+  absender: [{ name: 'Beispiel-Shop', domain: 'shop.example', count: 12, unread: 9, newsletter: true }, { name: 'Oma', domain: 'gmx.example', count: 2, unread: 0, newsletter: false }],
+  vorschlaege: [{ id: 'm1', gruppe: { art: 'kategorie', kategorie: 'werbung', tage: 30 }, titel: 'Werbung älter als 30 Tage', anzahl: 120, grund: 'Meist erledigt.' }, { id: 'm2', gruppe: { art: 'absender', domain: 'shop.example' }, titel: 'Newsletter von Beispiel-Shop', anzahl: 12, grund: '12 Mails.' }] };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block', timezoneId: 'Europe/Berlin' });
+  const fremd = [], pf = [], ki = []; let configured = false, connected = false;
+  await ctx.route(/^https?:\/\/(?!localhost)/, r => {
+    const u = r.request().url();
+    if (/^https:\/\/accounts\.google\.com\//.test(u)) return r.fulfill({ contentType: 'text/html', body: '<p>Google-Anmeldung (nachgebildet)</p>' });
+    if (/\/functions\/v1\/gmail$/.test(u)) {
+      const d = JSON.parse(r.request().postData() || '{}'); pf.push(d);
+      if (d.op === 'status') return r.fulfill({ json: { ok: true, configured, connected } });
+      if (d.op === 'start') return r.fulfill({ json: { ok: true, url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=beispiel' } });
+      if (d.op === 'overview') return r.fulfill({ json: OV });
+      if (d.op === 'cleanup') return r.fulfill({ json: { ok: true, moved: d.gruppe.art === 'kategorie' ? 120 : 12, ids: ['18c3a1b2d4e5f607'] } });
+      if (d.op === 'undo') return r.fulfill({ json: { ok: true, back: d.ids.length } });
+      if (d.op === 'disconnect') { connected = false; return r.fulfill({ json: { ok: true } }); }
+    }
+    if (/\/functions\/v1\/gcal$/.test(u)) return r.fulfill({ json: { ok: true, configured: false, connected: false } });
+    if (/\/functions\/v1\/ki-chat$/.test(u)) {
+      const d = JSON.parse(r.request().postData() || '{}'); ki.push(d);
+      if (d.check) return r.fulfill({ json: { ok: true, ready: true, model: 'claude-haiku-5-5', usedUsd: 0.01, limitUsd: 1.1 } });
+      return r.fulfill({ json: { ok: true, reply: 'Ich räume die Werbung auf?', actions: [{ art: 'mail', vorschlag: 'm1' }, { art: 'mail', vorschlag: 'm9' }], usage: { in: 10, out: 5 }, usedUsd: 0.02, limitUsd: 1.1 } });
+    }
+    if (!/supabase\.co/.test(u)) fremd.push(u);
+    r.abort();
+  });
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|net::|Failed to fetch|Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  await p.goto(url); await p.waitForTimeout(300);
+  await p.evaluate(seed, KEY);
+  await p.goto(url + '#ki'); await p.reload(); await p.waitForTimeout(900);
+  ok((await p.textContent('#kcPf')).includes('Noch nicht eingerichtet'), 'Ohne Google-Zugang: „Noch nicht eingerichtet“');
+  configured = true; await p.reload(); await p.waitForTimeout(900);
+  ok((await p.textContent('#kcPf')).includes('nie löschen') && await p.isVisible('#kcPf button[data-act=pfConnect]'), 'Eingerichtet: Knopf „Verbinden“, Hinweis „nie löschen“');
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), p.click('#kcPf button[data-act=pfConnect]')]);
+  await popup.waitForLoadState().catch(() => {}); await p.waitForTimeout(400);
+  ok(/accounts\.google\.com/.test(popup.url()), 'Verbinden öffnet die Google-Anmeldung');
+  await popup.close(); connected = true;
+  await p.evaluate(() => dispatchEvent(new Event('focus'))); await p.waitForTimeout(900);
+  ok((await p.textContent('#kcPf')).includes('Postfach verbunden') && await p.isVisible('#kcPf button[data-act=pfRun]'), 'Nach Rückkehr: verbunden, „Postfach auswerten“');
+  ok(!pf.some(x => x.op === 'overview' || x.op === 'cleanup'), 'Verbinden wertet nichts aus und ändert nichts');
+  // Auswerten
+  await p.click('#kcPf button[data-act=pfRun]'); await p.waitForTimeout(700);
+  const t = await p.textContent('#kcPf');
+  ok(t.includes('842 im Posteingang') && t.includes('57 ungelesen') && t.includes('Beispiel-Shop') && t.includes('Werbung älter als 30 Tage'), 'Auswertung: Zahlen, Absender, Vorschläge');
+  ok(!pf.some(x => x.op === 'cleanup'), 'Auswerten verändert nichts');
+  ok(!(await p.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k)).join(' '))).includes('Beispiel-Shop'), 'Auswertung wird nicht gespeichert');
+  // KI-Überblick nur mit Haken
+  await p.uncheck('#kcCtx'); await p.fill('#kcQ', 'Wie sieht mein Postfach aus?'); await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(800);
+  ok(!/Postfach/.test(ki.filter(x => x.messages).pop().context), 'Ohne Haken: kein Postfach an die KI');
+  await p.check('#kcCtx'); await p.fill('#kcQ', 'Räum meine Werbung auf'); await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(900);
+  const ctxTxt = ki.filter(x => x.messages).pop().context;
+  ok(/Postfach \(Gmail/.test(ctxTxt) && /\[m1\] Werbung älter als 30 Tage/.test(ctxTxt) && !/@/.test(ctxTxt), 'Mit Haken: Vorschläge mit Kürzel, keine Adressen');
+  const acts = p.locator('.kc-acts').last().locator('.kc-act');
+  ok((await acts.first().textContent()).includes('Postfach aufräumen: Werbung') && (await acts.first().textContent()).includes('nichts wird gelöscht'), 'KI-Karte nennt Vorschlag und „nichts wird gelöscht“');
+  ok((await acts.nth(1).textContent()).includes('nicht mehr aktuell'), 'Unbekanntes Kürzel: Hinweis „nicht mehr aktuell“');
+  ok(!pf.some(x => x.op === 'cleanup'), 'Vor „Übernehmen“ nichts verändert');
+  await acts.first().locator('button:has-text("Übernehmen")').click(); await p.waitForTimeout(900);
+  const cl = pf.find(x => x.op === 'cleanup');
+  ok(cl && cl.gruppe.kategorie === 'werbung' && cl.gruppe.tage === 30 && Object.keys(cl).sort().join() === 'gruppe,op', 'Übernehmen schickt nur die feste Gruppe (keine freie Suche)');
+  ok(await acts.first().locator('.kc-st.ok').count() === 1 && (await p.textContent('#kcPf')).includes('120 Mails aus dem Posteingang genommen'), 'Karte „Erledigt“, Ergebnis im Postfach-Feld');
+  // Rückgängig
+  await p.click('#kcPf button[data-act=pfUndo]'); await p.waitForTimeout(700);
+  const un = pf.find(x => x.op === 'undo');
+  ok(un && un.ids[0] === '18c3a1b2d4e5f607' && (await p.textContent('#kcPf')).includes('zurück im Posteingang'), 'Rückgängig legt dieselben Mails zurück');
+  // Aufräumen per Knopf (nach neuer Auswertung)
+  await p.click('#kcPf button[data-act=pfRun]'); await p.waitForTimeout(600);
+  await p.click('#kcPf button[data-act=pfDo][data-arg=m2]'); await p.waitForTimeout(700);
+  ok(pf.filter(x => x.op === 'cleanup').pop().gruppe.domain === 'shop.example', 'Knopf „Aufräumen“ bei Absender-Vorschlag');
+  // Trennen
+  await p.click('#kcPf button[data-act=pfOff]'); await p.waitForTimeout(700);
+  ok(pf.some(x => x.op === 'disconnect') && await p.isVisible('#kcPf button[data-act=pfConnect]'), 'Trennen: wieder „Verbinden“');
+  ok(pf.every(x => !JSON.stringify(x).includes('Beispiel-Passwort')), 'Sync-Passwort nicht im Inhalt');
+  ok(fremd.length === 0, 'Keine Aufrufe zu fremden Servern' + (fremd.length ? ' ' + fremd.join(',') : ''));
+  ok(errs.length === 0, 'Keine JS-Fehler' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await b.close();
+  console.log(fails ? fails + ' FEHLER' : 'Postfach (App) ok');
+  process.exit(fails ? 1 : 0);
+})();

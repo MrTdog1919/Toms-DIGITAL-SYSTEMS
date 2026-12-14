@@ -84,6 +84,8 @@ export const TOOLS = [
     { ref: { type: "string" } }, ["ref"]),
   tool("aufgabe_erledigen", "Schlägt vor, eine vorhandene Aufgabe als erledigt abzuhaken. ref = Kürzel aus dem Kontext (a…).",
     { ref: { type: "string" } }, ["ref"]),
+  tool("postfach_aufraeumen", "Schlägt vor, einen Aufräum-Vorschlag fürs Postfach (Gmail) auszuführen. vorschlag = Kürzel aus dem Kontext, z. B. m1. Die Mails werden nur aus dem Posteingang genommen (Label, rückgängig möglich), nie gelöscht. Nur nutzen, wenn der Kontext Vorschläge für das Postfach enthält.",
+    { vorschlag: { type: "string" } }, ["vorschlag"]),
   tool("app_anpassen", "Schlägt vor, die App für den Nutzer anzupassen, z. B. wenn er sagt, was er nicht braucht oder anders haben will, oder wenn die Nutzung im Kontext zeigt, dass etwas nie gebraucht wird. kachel_* = Kachel auf „Mehr“ (ziel = Kachel-Kürzel aus dem Kontext), startseite = Start-Tab (ziel = heute|umsaetze|ausblick), sonst ziel = null.",
     { aenderung: { type: "string", enum: ANPASSUNGEN }, ziel: S("string") }, ["aenderung", "ziel"]),
 ];
@@ -102,6 +104,7 @@ export function sanitizeActions(calls) {
     else if (c.name === "ausgabe_eintragen" && txt(i.wofuer, 80) && typeof i.betrag === "number" && i.betrag > 0 && i.betrag < 100000) out.push({ art: "geld", betrag: Math.round(i.betrag * 100) / 100, wofuer: txt(i.wofuer, 80), einnahme: i.einnahme === true });
     else if (c.name === "seite_oeffnen" && SEITEN.includes(i.seite)) out.push({ art: "seite", seite: i.seite });
     else if (c.name === "eintrag_aendern" && ref(i.ref) && (txt(i.titel) || iso(i.datum) || hm(i.beginn) || hm(i.ende))) out.push({ art: "aendern", ref: ref(i.ref), titel: txt(i.titel) || null, datum: iso(i.datum), beginn: hm(i.beginn), ende: hm(i.ende) });
+    else if (c.name === "postfach_aufraeumen" && /^m\d{1,2}$/.test(String(i.vorschlag || "").trim())) out.push({ art: "mail", vorschlag: String(i.vorschlag).trim() });
     else if (c.name === "app_anpassen" && ANPASSUNGEN.includes(i.aenderung)) {
       const z = typeof i.ziel === "string" ? i.ziel.trim() : null;
       if (i.aenderung.startsWith("kachel_") ? KACHELN.includes(z) : i.aenderung === "startseite" ? ["heute", "umsaetze", "ausblick"].includes(z) : true)

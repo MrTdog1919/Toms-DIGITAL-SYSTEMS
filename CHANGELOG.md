@@ -1,5 +1,13 @@
 # Änderungen
 
+## Dev (14.12.2026) – Postfach (Gmail) auswerten und aufräumen (Dev-Patch 99za, v0.27.0, Live unverändert)
+- Im Tab **KI** neue Karte **Postfach**: verbinden, „Postfach auswerten“ zeigt Posteingang, ungelesen, häufigste Absender (nur Name, kein Betreff, kein Text) und bis zu 6 Aufräum-Vorschläge (alte Werbung/Benachrichtigungen/Soziales, Newsletter-Absender).
+- **Aufräumen** nur nach Tippen: Mails verlassen den Posteingang und bekommen das Label `CentPilot/Aufgeräumt`. Mails mit Stern bleiben. Nichts wird gelöscht, direkt danach „Rückgängig“.
+- Die KI kennt nach einer Auswertung die Vorschläge (nur mit Haken „Überblick mitschicken“) und kann per neuem Werkzeug `postfach_aufraeumen` eines davon vorschlagen. Du bestätigst auf der Karte. Per Sprache wird nichts aufgeräumt, nur per Tippen.
+- Neue Supabase-Funktion **gmail** (`sync/gmail/`, Bereich `gmail.modify`, Token verschlüsselt in `cp2_gmail`). Anleitung `sync/GMAIL.md`. Die Funktion nimmt nie eine freie Suche an, nur Kategorie + Alter oder eine geprüfte Absender-Domain, höchstens 500 Mails je Lauf.
+- Vor Verkauf: Gmail ist ein eingeschränkter Google-Bereich (Überprüfung + Sicherheitsgutachten nötig).
+- Tests: neu `tests/gmail-test.mjs`, `tests/postfach-ui-test.js`; `tests/ki-chat-test.mjs` angepasst (9 Werkzeuge).
+
 ## Dev (14.12.2026) – Einrichtungsassistent (Dev-Patch 99z, v0.26.0, Live unverändert)
 - Neuer **Einrichtungsassistent**: In 7 Schritten stellt sich jeder CentPilot selbst zusammen. Profil (🧠 Ruhig & einfach, empfohlen bei ADHS · ⚖️ Ausgewogen · 📊 Alles im Blick), Ziele (Ausgaben, weniger Impulskäufe, Sparen, Schulden, Tag organisieren, Kochen), Startseite (Ruhig-Modus + Kacheln), Bereiche unter Mehr und Leiste unten, Aussehen (Farbschema, Akzent, Schrift, Abstände, Bewegung, Rot, Beträge unscharf, Firmenlogos), Bank & Geräte (optional), Zusammenfassung.
 - Jeder Schritt ist überspringbar („Überspringen“ = hier nichts ändern), „Zurück“ geht einen Schritt zurück, „Später einrichten“ bricht ab. Vor „Fertig“ wird nichts geändert, danach gibt es „Rückgängig“.

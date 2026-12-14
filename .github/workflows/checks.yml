@@ -25,6 +25,7 @@ jobs:
           node tests/wissen-db-test.js
           node tests/ki-chat-test.mjs
           node tests/gcal-test.mjs
+          node tests/gmail-test.mjs
       - name: Erkennung Abos & Fixkosten (Dev, Rechenkern)
         run: node tests/erkennung-test.js
       - name: Pilot – lokaler Assistent (Rechenkern)
@@ -115,6 +116,7 @@ jobs:
           node tests/heute-titelbild-test.js $U centpilot.dev.v1
           node tests/ki-chat-ui-test.js $U centpilot.dev.v1
           node tests/gcal-ui-test.js $U centpilot.dev.v1
+          node tests/postfach-ui-test.js $U centpilot.dev.v1
           node tests/mehr-kacheln-test.js $U centpilot.dev.v1
           node tests/ki-steuerung-test.js $U centpilot.dev.v1
           node tests/finanzguru-test.js $U centpilot.dev.v1

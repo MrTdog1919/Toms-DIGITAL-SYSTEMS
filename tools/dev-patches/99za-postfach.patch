@@ -1,0 +1,166 @@
+diff --git a/app.css b/app.css
+index 6f6ae1c..f32647e 100644
+--- a/app.css
++++ b/app.css
+@@ -1019,3 +1019,10 @@ html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
+ .ew-seg input:focus-visible+span,.ew-o:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+ .ew-sum{padding-left:18px;display:grid;gap:8px}
+ .ew-o b .chip{display:inline-block;margin-left:6px;vertical-align:middle}
++
++/* Postfach (Dev-Patch 99za) */
++.pf-box{align-items:flex-start;flex-wrap:wrap}
++.pf-ab{margin:0;padding-left:18px}
++.pf-v{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
++.pf-v small{display:block;color:var(--mut)}
++.pf-undo{min-height:44px;padding:4px 12px;margin-left:6px}
+diff --git a/app.js b/app.js
+index def26c3..c1d0663 100644
+--- a/app.js
++++ b/app.js
+@@ -1840,6 +1840,7 @@ function kiActLabel(a) {
+   const wann = (d, t) => d ? `${dShort(d)}${t ? ' ' + t : ''}` : 'ohne Datum';
+   if (a.art === 'aufgabe') return ['☑️', `Aufgabe: ${a.titel}`, `${wann(a.datum, a.uhrzeit)}${a.wichtig ? ' · wichtig' : ''}`];
+   if (a.art === 'termin') return ['📅', `Termin: ${a.titel}`, `${wann(a.datum, a.beginn)}${a.ende ? '–' + a.ende : a.beginn ? '' : ' · ganztägig'}${kiZuGoogle(a) ? ' · Google Kalender' : ' · Planen'}`];
++  if (a.art === 'mail') { const v = pfVor(a.vorschlag); return ['📬', 'Postfach aufräumen: ' + (v ? v.titel : a.vorschlag), v ? `${v.anzahl} Mails aus dem Posteingang nehmen (Label „CentPilot/Aufgeräumt“, rückgängig möglich, nichts wird gelöscht)` : 'Vorschlag nicht mehr aktuell. Postfach neu auswerten.']; }
+   if (a.art === 'ziel') return ['🎯', `Ziel: ${a.titel}`, a.anzahl ? `${a.anzahl} Schritte` : 'ohne feste Anzahl'];
+   if (a.art === 'geld') return [a.einnahme ? '💶' : '🧾', `${a.einnahme ? 'Einnahme' : 'Ausgabe'}: ${fm(a.betrag)}`, a.wofuer];
+   if (a.art === 'seite') return ['➡️', `Öffnen: ${KI_SEITE_TXT[a.seite] || a.seite}`, ''];
+@@ -1882,6 +1883,7 @@ async function kiChatCtx() {
+     const g = (await gcalEvents()).filter(e => e.date >= MP.addDays(C.now, -1) && e.date <= MP.addDays(C.now, 30)).slice(0, 40);
+     if (gc.st && gc.st.connected) s += `\nGoogle Kalender (gestern bis 30 Tage): ${g.map(e => R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end }) + `${e.title} (${zeit(e)})`).join('; ') || 'keine Termine'}.`;
+   } catch (er) { /* Google nicht erreichbar */ }
++  s += pfKontext();
+   return s;
+ }
+ // Ausgaben nur als Summen je Kategorie + größte Händler (keine einzelnen Buchungen, keine IBAN)
+@@ -2069,7 +2071,7 @@ function viewKiChat() {
+   const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p>${kw.an ? '<p class="small kc-kw">👂 Oder sag einfach „Hey CentPilot“.</p>' : ''}</div>
+     <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
+     : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiSave" ${kc.busy ? 'disabled' : ''}>📁 Im Baukasten speichern</button><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
+-  return `${start}${head}${ready ? gcalCard() : ''}
++  return `${start}${head}${ready ? gcalCard() + pfCard() : ''}
+   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
+   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
+   ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
+@@ -2128,6 +2130,7 @@ async function kiDo(arg, ja) {
+     if (a.art === 'seite') { a.st = 'ok'; return nav(KI_SEITE[a.seite] || '#heute'); }
+     if (a.art === 'geld') { a.st = 'offen'; kiChatRender(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
+     if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); return kiChatRender(); }
++    if (a.art === 'mail') { await pfAufraeumen(a.vorschlag); a.st = 'ok'; return kiChatRender(); }
+     if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); return kiChatRender(); }
+     if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
+     const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
+@@ -2441,6 +2444,96 @@ async function gcalDisconnect() {
+ }
+ // Zurück aus dem Google-Fenster: Status neu holen
+ addEventListener('focus', () => { if (!gc.wait) return; gc.wait = false; gcalStatus(true).then(st => { if (st && st.connected) { toast('Google Kalender verbunden ✓'); gcalToPlanen(); } kiChatRender(); }); });
++// Postfach (Gmail) über die Supabase-Funktion gmail (sync/gmail, Dev-Patch 99za). Lesen = nur Kopfzeilen (Absender, gelesen, Abmelde-Link).
++// Aufräumen = aus dem Posteingang nehmen + Label „CentPilot/Aufgeräumt“, nie löschen, immer rückgängig. Nur nach „Übernehmen“.
++// In der App bleibt alles nur im Speicher dieser Seite (kein localStorage).
++const pf = { st: null, data: null, busy: false, wait: false, undo: null, msg: '', err: '' };
++const pfUrl = () => SYNC_URL.replace('/mp-sync', '/gmail');
++const pfVor = id => pf.data && (pf.data.vorschlaege || []).find(v => v.id === id) || null;
++async function pfPost(body) {
++  const tok = S.sync && S.sync.token; if (!tok) throw new Error('Das Postfach braucht dein Sync-Passwort.');
++  let r; try { r = await fetch(pfUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
++  catch (e) { throw new Error('Keine Verbindung zum Postfach-Server.'); }
++  if (r.status === 404) throw new Error('Die Postfach-Funktion ist noch nicht bereitgestellt.');
++  let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
++  if (r.status === 409) { pf.st = { configured: true, connected: false }; pf.data = null; }
++  if (!r.ok || !d.ok) throw new Error(d.error || 'Postfach-Fehler (' + r.status + ')');
++  return d;
++}
++async function pfStatus(force) {
++  if (!S.sync || !S.sync.token) return null;
++  if (pf.st && !pf.st.err && !force) return pf.st;
++  try { const d = await pfPost({ op: 'status' }); pf.st = { configured: !!d.configured, connected: !!d.connected }; }
++  catch (e) { pf.st = { err: e.message }; }
++  return pf.st;
++}
++async function pfAuswerten() {
++  if (pf.busy) return; pf.busy = true; pf.err = ''; pf.msg = ''; kiChatRender();
++  try { pf.data = await pfPost({ op: 'overview' }); pf.undo = null; }
++  catch (e) { pf.err = e.message; }
++  pf.busy = false; kiChatRender();
++}
++async function pfAufraeumen(id) {
++  const v = pfVor(id); if (!v) throw new Error('Dieser Vorschlag ist nicht mehr aktuell. Bitte das Postfach neu auswerten.');
++  if (pf.busy) throw new Error('Es läuft schon etwas. Gleich noch einmal versuchen.');
++  pf.busy = true; pf.err = ''; kiChatRender();
++  try {
++    const d = await pfPost({ op: 'cleanup', gruppe: v.gruppe });
++    pf.undo = d.ids && d.ids.length ? { ids: d.ids, titel: v.titel } : null;
++    pf.msg = d.moved ? `${d.moved} Mails aus dem Posteingang genommen${d.mehr ? ' (es gibt noch mehr, einfach noch einmal)' : ''}. Sie liegen unter dem Label „CentPilot/Aufgeräumt“.` : 'Hier war nichts mehr zu tun.';
++    pf.data.vorschlaege = pf.data.vorschlaege.filter(x => x.id !== id);
++    toast(d.moved ? `${d.moved} Mails aufgeräumt ✓` : 'Nichts zu tun');
++  } finally { pf.busy = false; kiChatRender(); }
++}
++async function pfRueckgaengig() {
++  if (!pf.undo || pf.busy) return; pf.busy = true; kiChatRender();
++  try { const d = await pfPost({ op: 'undo', ids: pf.undo.ids }); pf.msg = `${d.back} Mails sind zurück im Posteingang.`; pf.undo = null; pf.data = null; toast('Zurückgelegt ✓'); }
++  catch (e) { pf.err = e.message; }
++  pf.busy = false; kiChatRender();
++}
++async function pfAct(a, arg) {
++  try {
++    if (a === 'pfConnect') {
++      const w = window.open('', '_blank'); // sofort öffnen (sonst blockt der Browser das Fenster nach dem Warten)
++      try { const d = await pfPost({ op: 'start' }); if (w) w.location.href = d.url; else location.href = d.url; pf.wait = true; toast('Bei Google anmelden, dann hierher zurückkommen'); }
++      catch (e) { if (w) w.close(); toast(e.message); }
++    } else if (a === 'pfOff') { await pfPost({ op: 'disconnect' }); pf.st = { configured: true, connected: false }; pf.data = null; pf.undo = null; pf.msg = ''; toast('Postfach getrennt'); kiChatRender(); }
++    else if (a === 'pfRetry') { pf.st = null; kiChatRender(); }
++    else if (a === 'pfRun') await pfAuswerten();
++    else if (a === 'pfDo') { await pfAufraeumen(arg); }
++    else if (a === 'pfUndo') await pfRueckgaengig();
++  } catch (e) { pf.err = e.message; toast(e.message); kiChatRender(); }
++}
++addEventListener('focus', () => { if (!pf.wait) return; pf.wait = false; pfStatus(true).then(st => { if (st && st.connected) toast('Postfach verbunden ✓'); kiChatRender(); }); });
++// Für die KI: nur nach einer Auswertung durch dich, und nur mit gesetztem Haken „Überblick mitschicken“. Absendernamen ohne Adresse, kein Betreff, kein Text.
++function pfKontext() {
++  const d = pf.data; if (!d || !pf.st || !pf.st.connected) return '';
++  const n = x => String(x || '').replace(/[\r\n]+/g, ' ').slice(0, 40);
++  const c = d.counts || {}, v = (d.vorschlaege || []).map(x => `[${x.id}] ${n(x.titel)} (${x.anzahl} Mails)`).join('; ');
++  const a = (d.absender || []).slice(0, 5).map(x => `${n(x.name)} ${x.count}×${x.newsletter ? ' (Newsletter)' : ''}`).join('; ');
++  return `\nPostfach (Gmail, von dir ausgewertet): ${c.posteingang || 0} Mails im Posteingang, ${c.ungelesen || 0} ungelesen. Häufigste Absender in den neuesten ${d.stichprobe || 0}: ${a || 'keine'}. Aufräum-Vorschläge: ${v || 'keine'}. Zum Aufräumen nur das Werkzeug postfach_aufraeumen mit dem Kürzel eines Vorschlags nutzen.`;
++}
++function pfCard() {
++  const head = (t, sub, btn = '') => `<div class="kc-gcal" id="kcPf"><span aria-hidden="true">📬</span><div><b>${t}</b><small>${sub}</small></div>${btn}</div>`;
++  const st = pf.st;
++  if (!S.sync || !S.sync.token) return '';
++  if (!st) { if (!pf.checking) { pf.checking = true; pfStatus().finally(() => { pf.checking = false; kiChatRender(); }); } return head('Postfach', 'wird geprüft …'); }
++  if (st.err) return head('Postfach', esc(st.err), '<button type="button" class="btn sec" data-act="pfRetry">Erneut</button>');
++  if (!st.configured) return head('Postfach (Gmail)', 'Noch nicht eingerichtet (Google-Zugang fehlt auf dem Server). Anleitung: sync/GMAIL.md');
++  if (!st.connected) return head('Postfach (Gmail)', 'Nicht verbunden. Danach kann die KI dein Postfach auswerten und auf Wunsch aufräumen. Gelesen werden nur Absender und ob ungelesen, kein Betreff, kein Mailtext. Aufräumen heißt „aus dem Posteingang nehmen“, nie löschen.', '<button type="button" class="btn" data-act="pfConnect">Verbinden</button>');
++  const d = pf.data, c = d && d.counts || {};
++  const knopf = `<div class="kc-btns"><button type="button" class="btn" data-act="pfRun" ${pf.busy ? 'disabled' : ''}>${pf.busy ? 'Einen Moment …' : d ? 'Neu auswerten' : 'Postfach auswerten'}</button><button type="button" class="btn sec" data-act="pfOff">Trennen</button></div>`;
++  let rest = '';
++  if (pf.err) rest += `<p class="kc-err" role="alert">${esc(pf.err)}</p>`;
++  if (pf.msg) rest += `<p class="small">${esc(pf.msg)} ${pf.undo ? '<button type="button" class="btn sec pf-undo" data-act="pfUndo">Rückgängig</button>' : ''}</p>`;
++  if (d) {
++    const ab = (d.absender || []).slice(0, 5).map(x => `<li>${esc(x.name)}: ${x.count}${x.newsletter ? ' · Newsletter' : ''}${x.unread ? ' · ' + x.unread + ' ungelesen' : ''}</li>`).join('');
++    if (ab) rest += `<p class="small mut" style="margin:8px 0 2px">Häufigste Absender (neueste ${d.stichprobe || 0} Mails)</p><ul class="small pf-ab">${ab}</ul>`;
++    const vs = (d.vorschlaege || []).map(v => `<div class="pf-v"><span><b>${esc(v.titel)}</b><small>${v.anzahl} Mails · ${esc(v.grund)}</small></span><button type="button" class="btn sec" data-act="pfDo" data-arg="${esc(v.id)}" ${pf.busy ? 'disabled' : ''}>Aufräumen</button></div>`).join('');
++    rest += vs ? `<p class="small mut" style="margin:8px 0 2px">Vorschläge: aus dem Posteingang nehmen, nichts wird gelöscht</p>${vs}` : '<p class="small">Keine Aufräum-Vorschläge. Dein Posteingang ist im grünen Bereich.</p>';
++  }
++  return `<div class="kc-gcal on pf-box" id="kcPf"><span aria-hidden="true">📬</span><div><b>Postfach verbunden</b><small>${d ? `${c.posteingang || 0} im Posteingang · ${c.ungelesen || 0} ungelesen` : 'Noch nicht ausgewertet. Es wird nichts verändert.'}</small>${rest}${knopf}</div></div>`;
++}
+ function gcalCard() {
+   if (!S.sync || !S.sync.token) return '';
+   const st = gc.st;
+@@ -3004,7 +3097,7 @@ function viewMore(sub) {
+   <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
+   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
+   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
+-  <p class="note">CentPilot v0.26.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
++  <p class="note">CentPilot v0.27.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+ }
+ // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
+ // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
+@@ -3735,6 +3828,7 @@ function bind(v, sub) {
+     if (/^dv[A-Z]/.test(a)) { dienstAct(a, arg); return; }
+     if (/^bk[A-Z]/.test(a)) { bkAct(a, arg); return; }
+     if (a === 'gcOff') { gcalDisconnect(); return; }
++    if (/^pf[A-Z]/.test(a)) { pfAct(a, arg); return; }
+     if (a === 'gcRetry') { gc.st = null; kiChatRender(); return; }
+     if (a === 'kiClear') { const alt = kc.msgs; kc.msgs = []; kc.err = ''; kiChatRender(); toast('Neuer Chat', () => { kc.msgs = alt; kiChatRender(); }); return; }
+     if (a === 'kiStop') { kiStop(); return; }
