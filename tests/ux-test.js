@@ -27,8 +27,6 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.click('[data-act=calmOn]'); await p.waitForTimeout(300);
   ok(await p.isVisible('.calm'), 'Ruhig-Taste schaltet wieder ein');
   await p.click('#view [data-act=calmOff]'); await p.waitForTimeout(300);
-  const order = await p.evaluate(() => { const a = document.querySelector('.achrow'), f = document.querySelector('#buyForm'); return !a || !!(f.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); });
-  ok(order, 'Abzeichen stehen unter dem Kaufcheck');
   // + Fenster
   await p.click('#addBtn'); await p.waitForTimeout(300);
   ok(await p.isVisible('input[name=amount]') && await p.isVisible('input[name=payee]'), '+: Betrag und Name sichtbar');

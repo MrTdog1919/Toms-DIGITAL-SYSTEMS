@@ -1,6 +1,6 @@
 # Änderungen
 
-## Dev (14.12.2026) – Postfach (Gmail) auswerten und aufräumen (Dev-Patch 99za, v0.27.0, Live unverändert)
+## Dev (14.12.2026) – Postfach (Gmail) auswerten und aufräumen (Dev-Patch 99zb, v0.27.0, Live unverändert)
 - Im Tab **KI** neue Karte **Postfach**: verbinden, „Postfach auswerten“ zeigt Posteingang, ungelesen, häufigste Absender (nur Name, kein Betreff, kein Text) und bis zu 6 Aufräum-Vorschläge (alte Werbung/Benachrichtigungen/Soziales, Newsletter-Absender).
 - **Aufräumen** nur nach Tippen: Mails verlassen den Posteingang und bekommen das Label `CentPilot/Aufgeräumt`. Mails mit Stern bleiben. Nichts wird gelöscht, direkt danach „Rückgängig“.
 - Die KI kennt nach einer Auswertung die Vorschläge (nur mit Haken „Überblick mitschicken“) und kann per neuem Werkzeug `postfach_aufraeumen` eines davon vorschlagen. Du bestätigst auf der Karte. Per Sprache wird nichts aufgeräumt, nur per Tippen.

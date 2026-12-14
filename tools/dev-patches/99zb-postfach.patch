@@ -1,23 +1,23 @@
 diff --git a/app.css b/app.css
-index 6f6ae1c..f32647e 100644
+index 29dea8f..0a2655a 100644
 --- a/app.css
 +++ b/app.css
-@@ -1019,3 +1019,10 @@ html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
- .ew-seg input:focus-visible+span,.ew-o:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
- .ew-sum{padding-left:18px;display:grid;gap:8px}
- .ew-o b .chip{display:inline-block;margin-left:6px;vertical-align:middle}
+@@ -1017,3 +1017,10 @@ h2{font-size:19px;font-weight:700;line-height:1.25;letter-spacing:-.01em;color:v
+ h3{font-size:17px;font-weight:650;line-height:1.3;margin:18px 0 8px;color:var(--ink)}
+ .sheet h2,.ew h2,.choice h2{margin-top:0}
+ .day{font-size:14px;font-weight:700;letter-spacing:.02em;color:var(--accInk)}
 +
-+/* Postfach (Dev-Patch 99za) */
++/* Postfach (Dev-Patch 99zb) */
 +.pf-box{align-items:flex-start;flex-wrap:wrap}
 +.pf-ab{margin:0;padding-left:18px}
 +.pf-v{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
 +.pf-v small{display:block;color:var(--mut)}
 +.pf-undo{min-height:44px;padding:4px 12px;margin-left:6px}
 diff --git a/app.js b/app.js
-index def26c3..c1d0663 100644
+index a99f366..8b21ba0 100644
 --- a/app.js
 +++ b/app.js
-@@ -1840,6 +1840,7 @@ function kiActLabel(a) {
+@@ -1804,6 +1804,7 @@ function kiActLabel(a) {
    const wann = (d, t) => d ? `${dShort(d)}${t ? ' ' + t : ''}` : 'ohne Datum';
    if (a.art === 'aufgabe') return ['☑️', `Aufgabe: ${a.titel}`, `${wann(a.datum, a.uhrzeit)}${a.wichtig ? ' · wichtig' : ''}`];
    if (a.art === 'termin') return ['📅', `Termin: ${a.titel}`, `${wann(a.datum, a.beginn)}${a.ende ? '–' + a.ende : a.beginn ? '' : ' · ganztägig'}${kiZuGoogle(a) ? ' · Google Kalender' : ' · Planen'}`];
@@ -25,7 +25,7 @@ index def26c3..c1d0663 100644
    if (a.art === 'ziel') return ['🎯', `Ziel: ${a.titel}`, a.anzahl ? `${a.anzahl} Schritte` : 'ohne feste Anzahl'];
    if (a.art === 'geld') return [a.einnahme ? '💶' : '🧾', `${a.einnahme ? 'Einnahme' : 'Ausgabe'}: ${fm(a.betrag)}`, a.wofuer];
    if (a.art === 'seite') return ['➡️', `Öffnen: ${KI_SEITE_TXT[a.seite] || a.seite}`, ''];
-@@ -1882,6 +1883,7 @@ async function kiChatCtx() {
+@@ -1846,6 +1847,7 @@ async function kiChatCtx() {
      const g = (await gcalEvents()).filter(e => e.date >= MP.addDays(C.now, -1) && e.date <= MP.addDays(C.now, 30)).slice(0, 40);
      if (gc.st && gc.st.connected) s += `\nGoogle Kalender (gestern bis 30 Tage): ${g.map(e => R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end }) + `${e.title} (${zeit(e)})`).join('; ') || 'keine Termine'}.`;
    } catch (er) { /* Google nicht erreichbar */ }
@@ -33,7 +33,7 @@ index def26c3..c1d0663 100644
    return s;
  }
  // Ausgaben nur als Summen je Kategorie + größte Händler (keine einzelnen Buchungen, keine IBAN)
-@@ -2069,7 +2071,7 @@ function viewKiChat() {
+@@ -2033,7 +2035,7 @@ function viewKiChat() {
    const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p>${kw.an ? '<p class="small kc-kw">👂 Oder sag einfach „Hey CentPilot“.</p>' : ''}</div>
      <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
      : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiSave" ${kc.busy ? 'disabled' : ''}>📁 Im Baukasten speichern</button><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
@@ -42,7 +42,7 @@ index def26c3..c1d0663 100644
    <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
    ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
    ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
-@@ -2128,6 +2130,7 @@ async function kiDo(arg, ja) {
+@@ -2092,6 +2094,7 @@ async function kiDo(arg, ja) {
      if (a.art === 'seite') { a.st = 'ok'; return nav(KI_SEITE[a.seite] || '#heute'); }
      if (a.art === 'geld') { a.st = 'offen'; kiChatRender(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
      if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); return kiChatRender(); }
@@ -50,11 +50,11 @@ index def26c3..c1d0663 100644
      if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); return kiChatRender(); }
      if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
      const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
-@@ -2441,6 +2444,96 @@ async function gcalDisconnect() {
+@@ -2405,6 +2408,96 @@ async function gcalDisconnect() {
  }
  // Zurück aus dem Google-Fenster: Status neu holen
  addEventListener('focus', () => { if (!gc.wait) return; gc.wait = false; gcalStatus(true).then(st => { if (st && st.connected) { toast('Google Kalender verbunden ✓'); gcalToPlanen(); } kiChatRender(); }); });
-+// Postfach (Gmail) über die Supabase-Funktion gmail (sync/gmail, Dev-Patch 99za). Lesen = nur Kopfzeilen (Absender, gelesen, Abmelde-Link).
++// Postfach (Gmail) über die Supabase-Funktion gmail (sync/gmail, Dev-Patch 99zb). Lesen = nur Kopfzeilen (Absender, gelesen, Abmelde-Link).
 +// Aufräumen = aus dem Posteingang nehmen + Label „CentPilot/Aufgeräumt“, nie löschen, immer rückgängig. Nur nach „Übernehmen“.
 +// In der App bleibt alles nur im Speicher dieser Seite (kein localStorage).
 +const pf = { st: null, data: null, busy: false, wait: false, undo: null, msg: '', err: '' };
@@ -147,7 +147,7 @@ index def26c3..c1d0663 100644
  function gcalCard() {
    if (!S.sync || !S.sync.token) return '';
    const st = gc.st;
-@@ -3004,7 +3097,7 @@ function viewMore(sub) {
+@@ -2966,7 +3059,7 @@ function viewMore(sub) {
    <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
    ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
    ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
@@ -156,7 +156,7 @@ index def26c3..c1d0663 100644
  }
  // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
  // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
-@@ -3735,6 +3828,7 @@ function bind(v, sub) {
+@@ -3696,6 +3789,7 @@ function bind(v, sub) {
      if (/^dv[A-Z]/.test(a)) { dienstAct(a, arg); return; }
      if (/^bk[A-Z]/.test(a)) { bkAct(a, arg); return; }
      if (a === 'gcOff') { gcalDisconnect(); return; }

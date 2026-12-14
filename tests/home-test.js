@@ -28,7 +28,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   if (ALLTAG) {
     ok(!(await order()).some(x => x.startsWith('soon') || x.startsWith('wetter')), 'Dev: „Nächste 7 Tage“ und Wetter-Kachel standardmäßig zusammengefasst');
     ok(await p.isVisible('#view a[href="#ausblick"]'), 'Dev: Ausblick direkt vom Tagesbudget erreichbar');
-    await p.evaluate(hk => localStorage.setItem(hk, JSON.stringify({ v: 1, v2: true, items: [['tag', 'l'], ['woche', 'l'], ['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l'], ['ach', 'l']], hidden: ['wetter', 'vbb'] })), HK);
+    await p.evaluate(hk => localStorage.setItem(hk, JSON.stringify({ v: 1, v2: true, items: [['tag', 'l'], ['woche', 'l'], ['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'vbb'] })), HK);
     await p.reload(); await p.waitForTimeout(600);
   }
   const st0 = JSON.stringify(await stored());
@@ -56,10 +56,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   o = await order();
   ok(o.indexOf('fixed:s') < o.indexOf('low:m'), 'Ziehen am Griff verschiebt die Kachel');
   // Ausblenden + Rückgängig + Einblenden
-  await p.click('[data-hb=ach]'); await p.click('[data-act=hbHide]'); await p.waitForTimeout(200);
-  ok(!(await order()).some(x => x.startsWith('ach')) && await p.isVisible('[data-act=hbShow][data-arg=ach]'), 'Ausblenden: Kachel unter „Ausgeblendet“');
-  await p.click('[data-act=hbShow][data-arg=ach]'); await p.waitForTimeout(200);
-  ok((await order()).some(x => x.startsWith('ach')) && await p.isVisible('[data-hb=ach].sel'), 'Einblenden holt sie zurück (ausgewählt)');
+  await p.click('[data-hb=goals]'); await p.click('[data-act=hbHide]'); await p.waitForTimeout(200);
+  ok(!(await order()).some(x => x.startsWith('goals')) && await p.isVisible('[data-act=hbShow][data-arg=goals]'), 'Ausblenden: Kachel unter „Ausgeblendet“');
+  await p.click('[data-act=hbShow][data-arg=goals]'); await p.waitForTimeout(200);
+  ok((await order()).some(x => x.startsWith('goals')) && await p.isVisible('[data-hb=goals].sel'), 'Einblenden holt sie zurück (ausgewählt)');
   await p.click('[data-act=hbHide]'); await p.waitForTimeout(200);
   await p.click('[data-act=hbDone]'); await p.waitForTimeout(300);
   ok(!(await p.isVisible('.hb-tools')), 'Fertig beendet das Bearbeiten');
@@ -67,7 +67,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.reload(); await p.waitForTimeout(600);
   o = await order();
   ok(o.includes('low:m') && o.indexOf('fixed:s') < o.indexOf('low:m'), 'Anordnung bleibt nach Neuladen erhalten');
-  ok(!(await p.innerText('#view')).includes('Abzeichen'), 'Ausgeblendete Kachel bleibt weg');
+  ok(!(await order()).some(x => x.startsWith('goals')), 'Ausgeblendete Kachel bleibt weg');
   const st = await stored();
   ok(st && st.v === 1 && !JSON.stringify(st).match(/\d+,\d\d|€/), 'Gespeichert werden nur Namen und Größen, keine Beträge');
   // Zurücksetzen

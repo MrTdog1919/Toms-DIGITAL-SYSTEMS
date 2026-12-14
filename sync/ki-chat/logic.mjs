@@ -69,7 +69,7 @@ const tool = (name, description, props, required) => ({
 });
 export const SEITEN = ["heute", "umsaetze", "ausblick", "planen", "mehr", "fixkosten", "sparziele", "statistik", "einstellungen", "verbindungen", "baukasten"];
 export const ANPASSUNGEN = ["kachel_ausblenden", "kachel_einblenden", "kachel_nach_vorne", "startseite", "ruhig_an", "ruhig_aus", "dunkel", "hell", "schrift_gross", "schrift_normal", "wenig_bewegung"];
-export const KACHELN = ["recurring", "incomes", "goals", "debts", "statistik", "erfolge", "import", "ausblick", "pilot", "categories", "rules", "tarif", "einstellungen", "verbindungen", "baukasten", "bank", "daten"];
+export const KACHELN = ["recurring", "incomes", "goals", "debts", "statistik", "import", "ausblick", "pilot", "categories", "rules", "tarif", "einstellungen", "verbindungen", "baukasten", "bank", "daten"];
 export const TOOLS = [
   tool("aufgabe_anlegen", "Schlägt eine neue Aufgabe (To-do) im Bereich Planen vor. Für Termine, Treffen und Verabredungen mit Uhrzeit termin_anlegen nutzen. Datum als JJJJ-MM-TT, Uhrzeit als HH:MM, sonst null.",
     { titel: { type: "string" }, datum: S("string"), uhrzeit: S("string"), wichtig: { type: "boolean" } }, ["titel", "datum", "uhrzeit", "wichtig"]),
