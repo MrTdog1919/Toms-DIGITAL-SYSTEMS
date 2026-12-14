@@ -1001,6 +1001,10 @@ html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
 .ko-sum{margin-bottom:12px}
 .ko-z .amt{font-variant-numeric:tabular-nums}
 
+/* Dev-Patch 99x: Verträge */
+.li.vt .s{white-space:normal;overflow:visible;text-overflow:clip}
+.li.vt .amt small{font-size:13px;font-weight:500;color:var(--mut)}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}

@@ -153,7 +153,7 @@ const scrollArt = () => GER.bewegung || (window.matchMedia && matchMedia('(prefe
 function untomb(id) { if (id && S.deleted) delete S.deleted[id]; }
 
 // ---------- Router ----------
-const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id), woche: viewWoche, konten: viewKonten };
+const VIEWS = { heute: viewToday, umsaetze: viewTx, ausblick: viewOutlook, import: viewImport, mehr: viewMore, ki: viewKiChat, planen: viewPlanen, baukasten: id => viewBaukasten(id), woche: viewWoche, konten: viewKonten, vertraege: viewVertraege };
 // App lernt deine Nutzung (nur auf diesem Gerät, wird nicht synchronisiert): welche Seiten du wie oft öffnest
 const NUTZ_KEY = KEY + '.nutzung';
 function nutzLesen() { try { const o = JSON.parse(localStorage.getItem(NUTZ_KEY) || '{}'); return o && typeof o === 'object' && o.seiten ? o : { seit: C ? C.now : '', seiten: {} }; } catch (e) { return { seit: '', seiten: {} }; } }
@@ -187,7 +187,7 @@ function route() {
     SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
   } catch (e) { console.error(e); SUG = []; }
   $('#demoTag').hidden = !S.demo;
-  const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute', konten: 'umsaetze' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+  const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute', konten: 'umsaetze', vertraege: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
   $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Termin' : 'Ausgabe eintragen');
   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
@@ -202,8 +202,8 @@ function route() {
 // Echter Verlauf (Dev-Patch 99l): Zurück führt immer genau eine Seite zurück – dorthin, wo du vorher warst.
 // Ohne Verlauf (direkt geöffnet) führt Zurück zur übergeordneten Seite (Unterseite → Mehr → Heute).
 const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
-const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
-const BACK_LABEL = { '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche', '#konten': 'Konten' };
+const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten' || v === 'vertraege') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
+const BACK_LABEL = { '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche', '#konten': 'Konten', '#vertraege': 'Verträge' };
 const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub] = h.slice(1).split('/'); if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
 // Richtung für die Seiten-Animation: +1 = tiefer/nach rechts, -1 = zurück/nach links
 const tabIdx = h => tabsAktiv().indexOf(hashOf(h).slice(1));
@@ -646,6 +646,67 @@ function viewKonten() {
   ${d && d.errors && d.errors.length ? `<p class="small mut">${d.errors.map(esc).join('<br>')}</p>` : ''}
   <div class="acts"><button class="btn sec" data-act="saldenHolen"${ko.load ? ' disabled' : ''}>Aktualisieren</button></div>
   <p class="note">Die Salden kommen direkt von der Bank. Damit das Abruf-Limit der Banken reicht, fragt CentPilot höchstens alle 6 Stunden neu an, „Aktualisieren“ frühestens nach 30 Minuten. Der Stand oben auf Heute ist eine Schätzung und kann abweichen.</p></div>`;
+}
+// ---------- Verträge & Versicherungen (Dev-Patch 99x): alle Verträge an einem Ort, mit Kündigungsfristen. Eingaben von Hand, keine Anbindung an Check24 ----------
+const SPARTEN = [['Haftpflicht', '🛡️'], ['Hausrat', '🏠'], ['Kfz', '🚗'], ['Rechtsschutz', '⚖️'], ['Kranken & Pflege', '🩺'], ['Leben & Rente', '🌳'], ['Berufsunfähigkeit', '💼'], ['Unfall', '🩹'], ['Reise', '✈️'], ['Strom & Gas', '⚡'], ['Internet & Handy', '📶'], ['Sonstiges', '📄']];
+const sparteIc = n => (SPARTEN.find(x => x[0] === n) || ['', '🛡️'])[1];
+function jahr(r) { return Math.abs(+r.amount || 0) * 12 / (+r.interval || 1); }
+function vertragsListe() { return S.recurring.map((r, i) => ({ r, i })).filter(({ r }) => r.active !== false && !r.cancelled && (r.cat === 'Versicherung' || r.sparte || r.vertragsnr)); }
+function kuendBis(r) { return r.endDate ? MP.addMonths(r.endDate, -(+r.notice || 1)) : ''; }
+function viewVertraege() {
+  const L = vertragsListe(), sum = L.reduce((x, { r }) => x + jahr(r), 0);
+  const gr = {}; L.forEach(v => { const k = v.r.sparte || 'Versicherung'; (gr[k] = gr[k] || []).push(v); });
+  const bald = d => d && MP.dayNum(d) - MP.dayNum(C.now) <= 60;
+  const zeile = ({ r, i }) => { const kb = kuendBis(r), ueber = kb && MP.dayNum(kb) < MP.dayNum(C.now);
+    return `<button class="li vt" data-act="entEdit" data-arg="recurring|${i}"><span class="tg-ic" aria-hidden="true">${sparteIc(r.sparte)}</span><span class="main"><span class="t">${esc(r.name)}</span><span class="s">${fm(r.amount)} ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.vertragsnr ? ' · Nr. ' + esc(r.vertragsnr) : ''}${kb ? ' · kündigen bis ' + dDE(kb) : ''}${naechsteBuchung(r.name)}</span>${r.vnotiz ? `<span class="s">${esc(r.vnotiz)}</span>` : ''}${kb && !ueber && bald(kb) ? '<span class="chip warn">Frist läuft bald ab</span>' : ''}${ueber ? '<span class="chip">Frist vorbei, verlängert sich</span>' : ''}</span><span class="amt">${fm0(jahr(r))}<small> / Jahr</small></span></button>`; };
+  return `<h1>Verträge & Versicherungen</h1><p class="mut small">Alles Wichtige zu deinen Verträgen an einem Ort. Es kommt aus deinen Fixkosten, du pflegst es hier von Hand.</p>
+  ${L.length ? `<section class="hero ko-sum"><div><div class="lbl">Pro Jahr</div><div class="big">${fm0(sum)}</div></div><div class="sub"><span>${L.length} ${L.length === 1 ? 'Vertrag' : 'Verträge'}</span><span>ca. ${fm0(sum / 12)} pro Monat</span></div></section>` : ''}
+  ${Object.keys(gr).map(k => `<h2>${sparteIc(k)} ${esc(k)}</h2><div class="list">${gr[k].map(zeile).join('')}</div>`).join('') || '<div class="list"><div class="empty"><b>Noch keine Verträge</b><br>Trag deine Versicherungen ein, mit Beitrag, Kündigungsfrist und Nummer.</div></div>'}
+  <div class="acts"><button class="btn" data-act="vertragNeu">+ Vertrag eintragen</button>${S.sync && S.sync.token ? '<button class="btn sec" data-act="vertragLesen">📷 Aus Foto, PDF oder Text</button>' : ''}</div>
+  <h2>Check24 &amp; Co.</h2><div class="card"><p style="margin-top:0"><b>Kein automatischer Abruf aus Check24.</b> Check24 bietet für Kunden keine offene Schnittstelle an, und deine Zugangsdaten gebe ich niemandem. So kommst du trotzdem schnell zu allen Daten:</p>
+  <ol class="small"><li>Öffne dein Konto bei Check24 und suche deinen Vertrag oder deine Police (PDF).</li><li>Lade die Police als Foto oder PDF hoch („📷 Aus Foto, PDF oder Text“) oder kopiere den Text hinein. CentPilot liest die Eckdaten, du prüfst und speicherst.</li></ol>
+  <div class="acts"><a class="btn sec" href="https://www.check24.de/" target="_blank" rel="noopener noreferrer">Check24 öffnen ↗</a></div>
+  <p class="note">Tipp: Bei jedem Vertrag zeigt CentPilot, bis wann du kündigen musst. Verträge, die nicht über Check24 laufen, trägst du genauso ein.</p></div>`;
+}
+const SPARTE_CAT = { 'Strom & Gas': 'Energie', 'Internet & Handy': 'Kommunikation' };
+function vertragPreset(v) {
+  const iv = [1, 3, 6, 12].includes(+v.intervall) ? +v.intervall : 12, fr = [1, 2, 3, 6, 12].includes(+v.frist_monate) ? +v.frist_monate : 1;
+  const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : '';
+  return { name: String(v.name || '').slice(0, 40), type: 'Fixkosten', cat: SPARTE_CAT[v.sparte] || 'Versicherung', sparte: SPARTEN.some(x => x[0] === v.sparte) ? v.sparte : 'Sonstiges', amount: Math.abs(+v.betrag || 0), interval: iv, first: ok(v.beginn) || C.now, endDate: ok(v.ende), notice: fr, vertragsnr: String(v.vertragsnr || '').slice(0, 40), vnotiz: String(v.notiz || '').slice(0, 120) };
+}
+function bildKlein(file, max = 1600) { // Foto vor dem Senden verkleinern (schneller, billiger, weniger Daten)
+  return new Promise((ok, no) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.82).split(',')[1]); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error('Das Bild konnte nicht gelesen werden.')); }; im.src = u; });
+}
+const dateiB64 = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(new Error('Die Datei konnte nicht gelesen werden.')); r.readAsDataURL(file); });
+function vertragLesenSheet() {
+  openSheet(`<h2>Vertrag aus Dokument übernehmen</h2><p class="small">Foto oder PDF deiner Police, Vertragsbestätigung oder ein eingefügter Text. Die KI liest Anbieter, Beitrag, Nummer und Kündigungsfrist. Du prüfst alles, bevor es gespeichert wird.</p>
+  <form id="vlForm"><label class="f"><span>Foto oder PDF (bis ca. 3 MB)</span><input type="file" name="f" accept="image/*,application/pdf"></label>
+  <label class="f"><span>Oder Text einfügen</span><textarea name="t" rows="5" maxlength="12000" placeholder="Text aus der E-Mail oder dem PDF hier einfügen"></textarea></label>
+  <p class="note">Datenschutz: Das Dokument geht über deine eigene Supabase-Funktion an die KI (Claude von Anthropic) und wird nicht gespeichert. Schwärze vorher, was nicht nötig ist (IBAN, Geburtsdatum). Kosten: ca. 0,1 bis 1 Cent, es zählt zum KI-Monatsbudget.</p>
+  <div class="acts"><button class="btn" id="vlGo">Lesen lassen</button></div><p id="vlMsg" class="small" role="status"></p></form>`, root => {
+    const f = root.querySelector('#vlForm'), msg = root.querySelector('#vlMsg'), go = root.querySelector('#vlGo');
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const file = f.f.files[0], text = f.t.value.trim();
+      if (!file && !text) { msg.textContent = 'Bitte ein Foto, ein PDF oder einen Text angeben.'; return; }
+      go.disabled = true; msg.textContent = 'Wird gelesen …';
+      try {
+        const payload = {};
+        if (file && file.type === 'application/pdf') { if (file.size > 3 * 1024 * 1024) throw new Error('Das PDF ist zu groß (höchstens ca. 3 MB).'); payload.pdf = { data: await dateiB64(file) }; }
+        else if (file && /^image\//.test(file.type)) payload.image = { media_type: 'image/jpeg', data: await bildKlein(file) };
+        else if (file) throw new Error('Bitte ein Foto oder ein PDF wählen.');
+        if (text) payload.text = text;
+        let r;
+        try { r = await fetch(KI_VERTRAG_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify(payload) }); }
+        catch (e2) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'Die KI-Funktion ist nicht erreichbar.'); }
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
+        if (!d.vertrag || !d.vertrag.gefunden) { msg.textContent = 'Darin habe ich keinen Vertrag erkannt. Ein schärferes Foto oder der Text helfen.'; go.disabled = false; return; }
+        closeSheet();
+        setTimeout(() => { entSheet('recurring', -1, vertragPreset(d.vertrag)); toast(d.vertrag.hinweis ? 'Bitte prüfen: ' + d.vertrag.hinweis : 'Bitte prüfen und speichern ✓'); }, 60);
+      } catch (e3) { msg.textContent = e3.message || 'Das hat nicht geklappt.'; go.disabled = false; }
+    };
+  });
 }
 function gruss() { const h = new Date().getHours(); return h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : h < 22 ? 'Guten Abend' : 'Gute Nacht'; }
 function tagTitel() { const d = new Date(C.now + 'T12:00:00'); return `${WT_LANG[d.getDay()]}, ${d.getDate()}. ${MON_LANG[d.getMonth()]}`; }
@@ -2473,7 +2534,8 @@ const ENT = {
     fields: () => [['name', 'Name', 'text'], ['type', 'Typ', 'select', ['Fixkosten', 'Abo']], ['cat', 'Kategorie', 'select', outCats().filter(c => !trCats().includes(c))], ['amount', 'Betrag (€)', 'money'],
       ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Erste Abbuchung', 'date'], ['cancelled', 'Gekündigt zum (optional)', 'date'],
       ['endDate', 'Vertrag läuft bis (Mindestlaufzeit, optional)', 'date'], ['notice', 'Kündigungsfrist', 'select', [['1', '1 Monat'], ['2', '2 Monate'], ['3', '3 Monate'], ['6', '6 Monate'], ['12', '12 Monate']]],
-      ['account', 'Kundennummer oder Login-E-Mail (für Kündigung, optional)', 'text'], ['contact', 'E-Mail-Adresse des Anbieters (für Kündigung, optional)', 'email']],
+      ['account', 'Kundennummer oder Login-E-Mail (für Kündigung, optional)', 'text'], ['contact', 'E-Mail-Adresse des Anbieters (für Kündigung, optional)', 'email'],
+      ['sparte', 'Vertragsart (für „Verträge“, optional)', 'select', [['', '– keine –'], ...SPARTEN.map(x => [x[0], x[1] + ' ' + x[0]])]], ['vertragsnr', 'Vertrags- oder Versicherungsnummer (optional)', 'text'], ['vnotiz', 'Notiz: Leistungen, Selbstbeteiligung, Ansprechpartner (optional)', 'text']],
     line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt zum ' + dDE(r.cancelled) : r.cancelAsked ? ' · Kündigung verschickt ' + dDE(r.cancelAsked) : r.endDate ? ' · kündigen bis ' + dDE(MP.addMonths(r.endDate, -(+r.notice || 1))) : naechsteBuchung(r.name)}`, fm(-r.amount)],
     blank: () => ({ name: '', type: 'Fixkosten', cat: 'Wohnen', amount: 0, interval: 1, first: C.now, cancelled: '' }),
   },
@@ -2837,7 +2899,7 @@ function viewMore(sub) {
   if (sub && ENT[sub]) {
     const E = ENT[sub], arr = S[sub];
     return `<h1>${E.title}</h1><p class="mut small">${E.hint}</p>
-    ${sub === 'recurring' ? aboSummary() + erkBox() : ''}
+    ${sub === 'recurring' ? `<p class="small" style="margin:-4px 0 12px"><a href="#vertraege" class="linkplain">🛡️ Verträge & Versicherungen ansehen ›</a></p>` + aboSummary() + erkBox() : ''}
     <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}">${sub === 'recurring' || sub === 'incomes' ? avatar({ cat: x.cat }, x.name) : ''}<span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : `<div class="empty">${ENT_LEER[sub] || 'Noch nichts angelegt.'}</div>`}</div>
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
@@ -2939,7 +3001,7 @@ function viewMore(sub) {
   <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.23.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.25.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -3708,6 +3770,8 @@ function bind(v, sub) {
     if (a === 'catPick') { ui.cat = ui.cat === arg ? '' : arg; ui.catOpen = true; route(); }
     if (a === 'payPick') { ui.payee = ui.payee === arg ? '' : arg; ui.payOpen = true; route(); }
     if (a === 'payJump') { e.preventDefault(); ui.payee = arg; ui.payOpen = true; ui.filter = 'alle'; ui.month = null; nav('#umsaetze'); return; }
+    if (a === 'vertragLesen') { vertragLesenSheet(); return; }
+    if (a === 'vertragNeu') { entSheet('recurring', -1, { type: 'Fixkosten', cat: 'Versicherung', sparte: 'Haftpflicht', interval: 12 }); return; }
     if (a === 'saldenHolen') { saldenHolen(true); return; }
     if (a === 'emptyAdd') { txSheet(null); return; }
     if (a === 'seenAll') { markSeen(); if (ui.filter === 'neu') ui.filter = 'alle'; route(); toast('Alles gesehen ✓'); }
@@ -3884,6 +3948,7 @@ const SEAL_WRITE = true;
 // Dev-Patch 99s: In der Freunde-Beta (window.CP_FREUND, nur dort gesetzt) zeigt die App auf den EIGENEN Supabase-Server des Testers, nie auf den von Tom.
 const SYNC_URL = window.CP_FREUND ? (freundServer() ? freundServer() + '/functions/v1/mp-sync' : 'https://kein-server.invalid/functions/v1/mp-sync') : 'https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/mp-sync';
 const BAL_URL = SYNC_URL.replace('/mp-sync', '/mp-balances'); // Kontostände (eigene Supabase-Funktion, nur lesen)
+const KI_VERTRAG_URL = SYNC_URL.replace('/mp-sync', '/ki-vertrag'); // Vertrag aus Foto/PDF/Text lesen (eigene Supabase-Funktion)
 const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Erkennung (eigene Supabase-Funktion)
 // Stufe 2b (v0.17.4): Die App meldet sich mit einem aus dem Sync-Passwort abgeleiteten Anmelde-Code an (x-mp-auth), nicht mit
 // dem Passwort selbst. Nur wenn der Server den neuen Code noch nicht kennt (altes Setup, noch kein MP_AUTH), geht die App

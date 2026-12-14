@@ -107,6 +107,8 @@ jobs:
           node tests/fokus-test.js $U centpilot.dev.v1
           node tests/gewohnheiten-test.js $U centpilot.dev.v1
           node tests/konten-test.js $U centpilot.dev.v1
+          node tests/vertraege-test.js $U centpilot.dev.v1
+          node tests/vertrag-lesen-test.js $U centpilot.dev.v1
           node tests/freund-test.js http://localhost:8000/freund/
           node tests/design-test.js $U centpilot.dev.v1
           node tests/design-planen-test.js $U centpilot.dev.v1

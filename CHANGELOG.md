@@ -1,5 +1,16 @@
 # Änderungen
 
+## Dev (14.12.2026) – Vertrag aus Foto, PDF oder Text übernehmen (Dev-Patch 99y, v0.25.0, Live unverändert)
+- Auf **Verträge & Versicherungen** (nur mit Sync-Passwort): Knopf „📷 Aus Foto, PDF oder Text“. Du wählst ein Foto oder PDF (bis ca. 3 MB, Fotos werden vorher verkleinert) oder fügst Text ein. Die KI liest Anbieter, Vertragsart, Beitrag, Intervall, Nummer, Laufzeit, Kündigungsfrist und Leistungen. Du siehst den Vorschlag im normalen Vertrags-Formular und speicherst erst nach deiner Prüfung.
+- Neue Supabase-Funktion **ki-vertrag** (`sync/ki-vertrag/index.ts`): liest nur, speichert weder Dokument noch Ergebnis, gleiche Secrets und gleiches KI-Monatsbudget wie der KI-Chat (Claude Haiku 5.5). Keine IBAN, Adressen oder Geburtsdaten in der Ausgabe. Dokument-Inhalt gilt als Daten, nicht als Anweisung.
+- Datenschutz-Hinweis im Fenster. Test `tests/vertrag-lesen-test.js` mit nachgestellter KI-Antwort (fiktive Police)
+
+## Dev (14.12.2026) – Verträge & Versicherungen (Dev-Patch 99x, v0.24.0, Live unverändert)
+- Neue Seite **Verträge & Versicherungen** (Link oben in Fixkosten & Abos): alle Versicherungen und Verträge nach Art gruppiert (Haftpflicht, Hausrat, Kfz, …), mit Beitrag pro Jahr, Vertragsnummer, Notiz, nächster Abbuchung und „kündigen bis“ samt Hinweis, wenn die Frist bald abläuft oder verstrichen ist. Summe pro Jahr und pro Monat.
+- Neue Felder an Fixkosten: Vertragsart, Vertrags-/Versicherungsnummer, Notiz. Verträge liegen weiter in den Fixkosten (Sync wie bisher).
+- **Check24:** Es gibt keine offene Schnittstelle für Kundenverträge, deshalb kein automatischer Abruf und keine Zugangsdaten in der App. Die Seite erklärt den Weg (Daten aus Check24 übernehmen) und verlinkt auf check24.de.
+- Test: neu `tests/vertraege-test.js`
+
 ## Dev (14.12.2026) – Konten-Übersicht mit Salden (Dev-Patch 99w, v0.23.0, Live unverändert)
 - Neue Seite **Konten** (Tipp auf „Kontostand ›“ oben auf Heute, nur mit Bankabruf): jedes Konto mit Namen, Bank, Saldo und „Freigabe bis“, dazu die Summe. Ohne Bank ein Leerzustand mit Knopf „Bank verbinden“.
 - Neue Supabase-Funktion **mp-balances** (`sync/mp-balances/index.ts`, nur lesen, eigene Funktion, `mp-sync` unverändert, gleiche Secrets, nichts zu setzen). Zwischenspeicher 6 Stunden, „Aktualisieren“ frühestens nach 30 Minuten, damit das Abruf-Limit der Banken reicht.
