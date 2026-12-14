@@ -108,13 +108,49 @@ const MP = (() => {
     return s;
   }
 
+  // ---------- Händler-Katalog (eingebaut, offline) ----------
+  // Bekannte Ketten und typische Wörter → Kategorie. Greift nur, wenn keine eigene Regel passt und du nichts gewählt hast.
+  // Nur Ausgaben-Kategorien bei Abbuchungen, nur Einnahme-Kategorien bei Geldeingängen.
+  const MERCHANTS = [
+    ['Lebensmittel', /\b(rewe|edeka|e center|lidl|aldi|netto|kaufland|penny|norma|globus|tegut|marktkauf|famila|nahkauf|denns|alnatura|bio company|lpg|flink|getir|knuspr|picnic|supermarkt|baeckerei|backerei|backshop|metzgerei|fleischerei|wochenmarkt|kamps|ditsch|back[ -]?factory|backwerk)\b/],
+    ['Drogerie', /\b(dm[ -]?drogerie|dm[ -]?markt|rossmann|mueller drogerie|muller drogerie|budni|douglas|drogerie)\b/],
+    ['Mobilität', /\b(aral|shell|esso|jet tankstelle|totalenergies|total tankstelle|agip|avia|star tankstelle|hem tankstelle|tankstelle|db vertrieb|deutsche bahn|db fernverkehr|bahn\.de|bvg|hvv|mvv|vbb|rmv|vrr|kvb|uestra|flixbus|flixtrain|uber|bolt|free now|freenow|voi|share now|sixt|europcar|parkhaus|apcoa|contipark|easypark|parkster|adac|atu|reifen)\b/],
+    ['Essen gehen', /\b(lieferando|wolt|uber eats|mcdonalds|mc donalds|burger king|kfc|subway|starbucks|vapiano|nordsee|dean david|pizzeria|pizza|restaurant|imbiss|doener|kebab|cafe|caf[eé]|bistro|baeckerei cafe|tim hortons|five guys|domino|call a pizza|l osteria|block house|hans im glueck|sushi|trattoria|gaststaette|kantine|mensa)\b/],
+    ['Shopping', /\b(amazon|amzn|ebay|otto|ikea|mediamarkt|media markt|saturn|cyberport|notebooksbilliger|alternate|conrad|galaxus|kaufhof|karstadt|tchibo|tedi|kik|woolworth|obi|hornbach|bauhaus|toom|hagebau|globus baumarkt|thalia|hugendubel|butlers|nanu nana|temu|shein|aliexpress|etsy|kleinanzeigen|idealo|apple store|smyths|mytoys)\b/],
+    ['Kleidung', /\b(zalando|about you|h&m|h & m|primark|c&a|c & a|deichmann|snipes|zara|bershka|pull&bear|new yorker|tk maxx|peek|breuninger|esprit|s oliver|jack&jones|uniqlo|footlocker|foot locker|nike|adidas|puma|decathlon)\b/],
+    ['Freizeit', /\b(cinemaxx|cineplex|uci|kino|steam|valve|playstation store|psn|nintendo eshop|xbox store|epic games|ticketmaster|eventim|thalia theater|museum|zoo|tierpark|freibad|schwimmbad|therme|bowling|kletterhalle|lotto|spielbank|thalia buch|bandcamp|humble)\b/],
+    ['Gesundheit', /\b(apotheke|docmorris|shop apotheke|medpex|arzt|zahnarzt|praxis|klinik|krankenhaus|optiker|fielmann|apollo optik|physio)\b/],
+    ['Streaming & Abos', /\b(netflix|spotify|disney|dazn|sky|wow tv|youtube premium|audible|crunchyroll|paramount|joyn|rtl\+|apple\.com bill|icloud|google one|microsoft 365|office 365|adobe|chatgpt|openai|patreon|twitch)\b/],
+    ['Kommunikation', /\b(telekom|vodafone|o2|telefonica|1&1|congstar|aldi talk|fraenk|freenet|mobilcom|klarmobil|otelo|winsim|drillisch|pyur|kabel)\b/],
+    ['Energie', /\b(stadtwerke|vattenfall|e\.?on|enbw|gasag|eprimo|yello|tibber|octopus|ostrom|lichtblick|naturstrom|strom|gas abschlag)\b/],
+    ['Versicherung', /\b(versicherung|allianz|huk|ergo|axa|devk|r\+v|generali|signal iduna|debeka|cosmos direkt|check24 versicherung|lvm|wgv|provinzial|barmenia|gothaer)\b/],
+    ['Wohnen', /\b(miete|hausverwaltung|wohnungsbau|hausgeld|nebenkosten|beitragsservice|rundfunk|vonovia|deutsche wohnen|degewo|gewobag|howoge|saga)\b/],
+    ['Fitness', /\b(mcfit|clever fit|fitx|john reed|urban sports|fitness|gym|kieser|ems training)\b/],
+    ['Gehalt', /\b(gehalt|lohn|bezuege|rentenversicherung|rente|pension|versorgungsbezuege)\b/],
+    ['Erstattung', /\b(erstattung|rueckerstattung|gutschrift retoure|refund|ruecklastschrift|steuererstattung|finanzamt)\b/],
+    ['Zuschuss', /\b(kindergeld|familienkasse|wohngeld|bafoeg|elterngeld|jobcenter|buergergeld|arbeitsagentur|bundesagentur)\b/],
+  ];
+  const foldM = s => s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[*_\/.,;:'"()-]+/g, ' ').replace(/\s+/g, ' ');
+  function merchantCat(state, hay, amount) {
+    const h = ' ' + foldM(hay) + ' ';
+    const cats = state.categories || [];
+    for (const [cat, re] of MERCHANTS) {
+      const c = cats.find(x => x.name === cat);
+      if (!c || c.active === false && c.type !== 'in') continue; // ausgeblendete Kategorie (z. B. Fitness aus) → weiter suchen
+      if ((amount > 0) !== (c.type === 'in')) continue;
+      if (re.test(h)) return cat;
+    }
+    return '';
+  }
+
   // ---------- Einsortieren ----------
   function classify(state, t) {
     const hay = ((t.payee || '') + ' ' + (t.purpose || '')).toLowerCase();
     // Einnahme-Regeln (z. B. „BONUS“ → Prämie) gelten nur für Geldeingänge, nie für Ausgaben
     const inSet = new Set((state.categories || []).filter(c => c.type === 'in').map(c => c.name));
     const rule = state.rules.find(r => r.word && hay.includes(r.word.toLowerCase()) && !(t.amount < 0 && inSet.has(r.cat)));
-    const cat = t.ownCat || (rule ? rule.cat : (t.amount > 0 ? 'Sonstige Einnahmen' : 'Unkategorisiert'));
+    const auto = !t.ownCat && !rule ? merchantCat(state, hay, t.amount) : '';
+    const cat = t.ownCat || (rule ? rule.cat : auto || (t.amount > 0 ? 'Sonstige Einnahmen' : 'Unkategorisiert'));
     const ref = t.ownRef || (rule && rule.ref) || '';
     return { cat, ref };
   }
@@ -391,7 +427,7 @@ const MP = (() => {
       clusters.forEach(cl => {
         cl.sort((a, b) => a.date < b.date ? -1 : 1);
         const last = cl[cl.length - 1], amount = -last.amount;
-        const open = cl.filter(t => !t.ref);
+        const open = cl.filter(t => !(t.ref && refNames.has(t.ref))); // Bezug ohne angelegten Eintrag (z. B. Standard-Regel „MIETE“) gilt als offen
         if (!open.length) return; // alles schon zugeordnet
         const hay = fold(cl.map(t => t.payee + ' ' + t.purpose).join(' '));
         const brand = BRANDS.find(b => b[0].test(hay));
@@ -507,6 +543,58 @@ const MP = (() => {
     return s;
   }
 
+  // ---------- Vertragswecker: rechtzeitig kündigen ----------
+  // Für Fixkosten/Abos mit „Vertrag läuft bis“ (endDate) und Kündigungsfrist in Monaten (notice, Standard 1).
+  // kündigen bis = endDate − Frist. soon = in den nächsten 30 Tagen. Verpasst: Verträge ab 1.3.2022 sind nach der
+  // Verlängerung meist monatlich kündbar (§ 309 Nr. 9 BGB) – das zeigt die App nur als Hinweis, keine Rechtsberatung.
+  function contractAlerts(state, now = today(state), days = 30) {
+    const out = [];
+    (state.recurring || []).forEach(r => {
+      if (!r.name || !r.endDate || r.cancelled || !/^\d{4}-\d{2}-\d{2}$/.test(r.endDate)) return;
+      const notice = Math.max(0, Math.min(24, Math.round(+r.notice || 1)));
+      const deadline = addMonths(r.endDate, -notice);
+      const left = dayNum(deadline) - dayNum(now);
+      const missed = left < 0 && r.endDate >= now;
+      out.push({ name: r.name, id: r.id, end: r.endDate, notice, deadline, left, soon: left >= 0 && left <= days, missed, lvl: left >= 0 && left <= 7 ? 'bad' : 'warn' });
+    });
+    return out.sort((a, b) => a.deadline < b.deadline ? -1 : 1);
+  }
+
+  // ---------- Statistik: Monate, Kategorien, Händler, frei verfügbar ----------
+  function stats(state, c, nMonths = 6) {
+    c = c || compute(state);
+    const tx = c.tx.filter(t => !t.transfer);
+    const months = c.months.slice(-nMonths).map(m => ({ month: m.month, in: m.inc, out: m.exp, saldo: round2(m.inc - m.exp) }));
+    const cur = c.cur, prev = c.months.slice(-4, -1).map(m => m.month);
+    const sumBy = (list, key) => { const o = {}; list.forEach(t => { const k = key(t); if (k) o[k] = round2((o[k] || 0) - t.amount); }); return o; };
+    const outIn = ms => tx.filter(t => t.amount < 0 && t.date >= ms && t.date <= monthEnd(ms));
+    const nowCat = sumBy(outIn(cur), t => t.cat);
+    const prevCat = prev.map(ms => sumBy(outIn(ms), t => t.cat));
+    const cats = Object.keys(Object.assign({}, nowCat, ...prevCat)).map(cat => {
+      const avg = prev.length ? round2(prevCat.reduce((a, o) => a + (o[cat] || 0), 0) / prev.length) : 0;
+      return { cat, now: nowCat[cat] || 0, avg, diff: round2((nowCat[cat] || 0) - avg) };
+    }).filter(x => x.now || x.avg).sort((a, b) => b.now - a.now || b.avg - a.avg);
+    const pay = {}; outIn(cur).forEach(t => { const k = payeeKey(t) || (t.payee || t.purpose || '').toLowerCase().slice(0, 20); if (!k) return; const p = pay[k] || (pay[k] = { name: t.payee || t.purpose, sum: 0, n: 0 }); p.sum = round2(p.sum - t.amount); p.n++; });
+    const top = Object.values(pay).sort((a, b) => b.sum - a.sum).slice(0, 5);
+    // Frei verfügbar pro Monat = geplante Einnahmen (sonst Ø der letzten vollen Monate) − Fixkosten/Abos − Raten
+    const planned = (state.incomes || []).filter(i => !i.end || i.end >= c.now).reduce((a, i) => a + (+i.amount || 0) / (+i.interval || 1), 0);
+    const full = c.months.slice(-4, -1);
+    const avgIn = full.length ? full.reduce((a, m) => a + m.inc, 0) / full.length : 0;
+    const income = round2(planned || avgIn);
+    const rates = round2(c.debts.filter(d => d.rest > 0).reduce((a, d) => a + Math.min(+d.rate || 0, d.rest), 0));
+    const free = round2(income - c.forecast.monthlyFixed - rates);
+    const avgOut = prev.length ? round2(prev.reduce((a, ms) => a + outIn(ms).reduce((x, t) => x - t.amount, 0), 0) / prev.length) : 0;
+    const curOut = round2(outIn(cur).reduce((x, t) => x - t.amount, 0));
+    // Hochrechnung bis Monatsende (erst ab dem 5. Tag)
+    const day = +c.now.slice(8, 10), dim = +monthEnd(c.now).slice(8, 10);
+    const projected = day >= 5 ? round2(curOut / day * dim) : null;
+    // Fairer Vergleich: bis heute vs. die Vormonate bis zum gleichen Tag (Miete am 1. verzerrt sonst die Hochrechnung)
+    const toDay = ms => { const e = iso(+ms.slice(0, 4), +ms.slice(5, 7), Math.min(day, +monthEnd(ms).slice(8, 10))); return outIn(ms).filter(t => t.date <= e).reduce((x, t) => x - t.amount, 0); };
+    const avgToDay = prev.length ? round2(prev.reduce((a, ms) => a + toDay(ms), 0) / prev.length) : 0;
+    const curCount = outIn(cur).length;
+    return { months, cats, top, free: { income, incomeSource: planned ? 'geplant' : 'Durchschnitt', fixed: c.forecast.monthlyFixed, rates, free }, avgOut, curOut, projected, avgToDay, curCount, day, prevMonths: prev.length };
+  }
+
   // ---------- Kaufcheck ----------
   function buyCheck(c, price) {
     price = +price || 0;
@@ -531,11 +619,14 @@ const MP = (() => {
   }
   const norm = s => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z]/g, '');
   const COLS = {
-    date: ['buchungstag', 'buchung', 'buchungsdatum', 'datum', 'wertstellung', 'valutadatum', 'valuta', 'date'],
+    date: ['buchungstag', 'buchung', 'buchungsdatum', 'datum', 'wertstellung', 'valutadatum', 'valuta', 'date', 'bookingdate', 'completeddate', 'transactiondate', 'starteddate', 'valuedate'],
     amount: ['betrag', 'betrageur', 'umsatz', 'betraginEUR', 'amount'],
-    payee: ['beguenstigterzahlungspflichtiger', 'auftraggeberempfaenger', 'empfaenger', 'zahlungsempfaenger', 'namezahlungsbeteiligter', 'auftraggeber', 'name', 'gegenpartei', 'payee'],
-    purpose: ['verwendungszweck', 'buchungstext', 'beschreibung', 'umsatztext', 'purpose'],
+    payee: ['beguenstigterzahlungspflichtiger', 'auftraggeberempfaenger', 'empfaenger', 'zahlungsempfaenger', 'namezahlungsbeteiligter', 'auftraggeber', 'name', 'gegenpartei', 'payee', 'partnername', 'counterparty', 'merchant', 'description'],
+    purpose: ['verwendungszweck', 'buchungstext', 'beschreibung', 'umsatztext', 'purpose', 'vorgangverwendungszweck', 'paymentreference', 'reference'],
   };
+  // Zusatzspalten (zählen nicht für die Kopfzeilen-Erkennung): Soll/Haben-Kennzeichen (Volksbank u. a.: Betrag ohne Vorzeichen),
+  // Status (Revolut: abgelehnte/zurückgebuchte Zahlungen nicht übernehmen), Zahlungspflichtige*r (DKB: Absender bei Geldeingang)
+  const XCOLS = { dc: ['sollhaben', 'sh', 'debitcredit', 'creditdebitindicator'], state: ['state', 'status'], payer: ['zahlungspflichtiger', 'zahlungspflichtigerin'] };
   function detect(header) {
     const n = header.map(norm);
     let score = 0;
@@ -546,6 +637,8 @@ const MP = (() => {
     };
     const map = { date: pick(COLS.date), amount: pick(COLS.amount), payee: pick(COLS.payee), purpose: pick(COLS.purpose) };
     if (map.purpose === map.payee) map.purpose = -1;
+    Object.keys(XCOLS).forEach(k => { map[k] = n.findIndex(h => XCOLS[k].includes(h)); });
+    if (map.payer === map.payee) map.payer = -1;
     map.score = header.filter(h => h).length >= 3 ? score : 0;
     return map;
   }
@@ -579,9 +672,17 @@ const MP = (() => {
   function toTx(parsed, map) {
     const ok = [], bad = [];
     parsed.rows.forEach(r => {
-      const date = parseDate(r[map.date]); const amount = parseAmount(r[map.amount]);
+      const date = parseDate(r[map.date]); let amount = parseAmount(r[map.amount]);
       if (!date || !Number.isFinite(amount)) { bad.push(r); return; }
-      ok.push({ date, amount: round2(amount), payee: map.payee >= 0 ? r[map.payee] || '' : '', purpose: map.purpose >= 0 ? r[map.purpose] || '' : '' });
+      if (map.state >= 0 && /declined|reverted|failed|abgelehnt|storniert|abgebrochen/i.test(r[map.state] || '')) { bad.push(r); return; }
+      const dc = map.dc >= 0 ? String(r[map.dc] || '').trim().toLowerCase() : '';
+      if (/^(s|soll|d|debit|dbit)$/.test(dc)) amount = -Math.abs(amount); else if (/^(h|haben|c|credit|crdt)$/.test(dc)) amount = Math.abs(amount);
+      let payee = map.payee >= 0 ? r[map.payee] || '' : '', purpose = map.purpose >= 0 ? r[map.purpose] || '' : '';
+      if (amount > 0 && map.payer >= 0 && r[map.payer]) payee = r[map.payer];
+      // comdirect u. a.: Empfänger steht im Buchungstext („Auftraggeber: X Buchungstext: Y“)
+      const m = !payee && purpose.match(/^\s*(?:auftraggeber|empf(?:ä|ae)nger|zahlungspflichtiger|zahlungsempf(?:ä|ae)nger)\s*:\s*(.+?)\s+buchungstext\s*:\s*(.*)$/i);
+      if (m) { payee = m[1].trim(); purpose = m[2].trim(); }
+      ok.push({ date, amount: round2(amount), payee, purpose });
     });
     return { ok, bad };
   }
@@ -788,7 +889,50 @@ const MP = (() => {
     return out;
   }
 
-  return { insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  // ---- Finanz-Planer (Dev): Tilgungsplan Schneeball/Lawine, Sparziele verteilen. Rechnet nur, ändert keine Daten. ----
+  // schneeball = kleinste Restschuld zuerst (schnelle Erfolge), lawine = höchster Zins zuerst (optional d.zins in % p. a.).
+  // Frei werdende Raten wandern auf die nächste Schuld. Vergleich: ohne Änderung (jede Schuld nur mit ihrer Rate).
+  function debtPlan(debts, extra, method, maxMonths) {
+    extra = Math.max(0, +extra || 0); method = method === 'lawine' ? 'lawine' : 'schneeball'; maxMonths = maxMonths || 600;
+    const items = (debts || []).map((d, i) => ({ name: d.name || 'Schuld ' + (i + 1), rest: +(d.rest ?? d.principal) || 0, rate: +d.rate || 0, zins: +d.zins || 0 })).filter(d => d.rest > 0.005);
+    if (!items.length) return { months: 0, base: 0, order: [], interest: 0, baseInterest: 0, done: {} };
+    const sim = (ex, roll) => {
+      const rest = {}; items.forEach(d => { rest[d.name] = d.rest; });
+      const budget = items.reduce((a, d) => a + d.rate, 0) + ex, done = {};
+      let m = 0, interest = 0;
+      while (items.some(d => rest[d.name] > 0.005)) {
+        if (m >= maxMonths) return { months: null, interest, done };
+        items.forEach(d => { if (rest[d.name] > 0) { const z = rest[d.name] * d.zins / 1200; rest[d.name] += z; interest += z; } });
+        let left = budget;
+        items.forEach(d => { const r = rest[d.name]; if (r <= 0) return; const p = Math.min(d.rate, r); rest[d.name] -= p; left -= p; });
+        if (roll && left > 0) {
+          const order = items.filter(d => rest[d.name] > 0.005).sort(method === 'schneeball' ? (a, b) => rest[a.name] - rest[b.name] : (a, b) => (b.zins - a.zins) || (rest[a.name] - rest[b.name]));
+          for (const d of order) { const p = Math.min(left, rest[d.name]); rest[d.name] -= p; left -= p; if (left <= 0) break; }
+        }
+        m++;
+        items.forEach(d => { if (!(d.name in done) && rest[d.name] <= 0.005) done[d.name] = m; });
+      }
+      return { months: m, interest, done };
+    };
+    const b = sim(0, false), p = sim(extra, true);
+    return { months: p.months, base: b.months, interest: round2(p.interest), baseInterest: round2(b.interest), done: p.done,
+      order: Object.keys(p.done).sort((x, y) => p.done[x] - p.done[y]), method, extra };
+  }
+  // Monatsbetrag auf Sparziele verteilen: Ziele mit Termin zuerst (nötiger Betrag pro Monat, frühester Termin vorn), Rest gleichmäßig auf Ziele ohne Termin.
+  function goalPlan(goals, monthly, now) {
+    monthly = Math.max(0, +monthly || 0);
+    const open = (goals || []).map(g => ({ name: g.name, left: Math.max(0, (+g.target || 0) - (+g.saved || 0)), due: g.due || '' })).filter(g => g.left > 0.005);
+    const months = d => Math.max(1, (+d.slice(0, 4) - +now.slice(0, 4)) * 12 + (+d.slice(5, 7) - +now.slice(5, 7)));
+    let left = monthly; const out = open.map(g => ({ ...g, need: g.due ? round2(g.left / months(g.due)) : 0, give: 0 }));
+    out.filter(g => g.due).sort((a, b) => a.due < b.due ? -1 : 1).forEach(g => { const x = Math.min(left, g.need); g.give = round2(x); left -= x; });
+    const openRest = out.filter(g => g.left - g.give > 0.005), noDue = openRest.filter(g => !g.due);
+    const free = noDue.length ? noDue : openRest; // Rest zuerst an Ziele ohne Termin (die sonst leer ausgehen)
+    if (left > 0.005 && free.length) { const per = left / free.length; free.forEach(g => { const x = Math.min(per, g.left - g.give); g.give = round2(g.give + x); left -= x; }); }
+    out.forEach(g => { g.ok = !g.due || g.give >= g.need - 0.005; g.months = g.give > 0 ? Math.ceil(g.left / g.give) : null; });
+    const need = round2(out.reduce((a, g) => a + g.need, 0));
+    return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
+  }
+  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, achievements, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
@@ -1219,6 +1363,37 @@ MP.pilot = (() => {
       }
       L('Fixkosten & Abos', { href: '#mehr/recurring', icon: '📋' });
       return done('abo kündigen');
+    }
+
+    // 10b) Finanz-Planer (Dev): „Was wäre, wenn ich 50 € mehr tilge?“, „Tilgungsplan“, „Lawine“, „100 € auf Sparziele verteilen“
+    const PLANW = ['extra', 'zusaetzlich', 'mehr', 'schneller', 'was waere', 'tilgungsplan', 'reihenfolge', 'zuerst', 'lawine', 'schneeball', 'plan'];
+    if (((ent && ent.kind === 'debt') || has(Q, ['schuld', 'schulden', 'kredit', 'darlehen', 'raten', 'tilgung', 'tilgen', 'abzahlen', 'schuldenfrei', 'tilgungsplan'])) && has(Q, PLANW)) {
+      R.intent = 'planer';
+      const ds = (c.debts || []).filter(d => d.rest > 0).map(d => ({ ...d, zins: (state.debts || []).find(x => x.id === d.id || x.name === d.name)?.zins }));
+      if (!ds.length) { R.title = 'Keine offenen Schulden.'; R.text = 'Trag Raten unter Schulden ein, dann rechne ich einen Tilgungsplan.'; L('Schulden', { href: '#mehr/debts', icon: '🏦' }); return done('schulden'); }
+      const method = has(Q, ['lawine', 'zins', 'zinsen']) ? 'lawine' : 'schneeball';
+      const P = MP.debtPlan(ds, A || 0, method);
+      if (P.months == null) { R.title = 'So wirst du nicht schuldenfrei.'; R.text = 'Die Raten decken die Zinsen nicht. Rate erhöhen oder Beratung holen (z. B. kostenlose Schuldnerberatung).'; R.tone = 'bad'; L('Schulden', { href: '#mehr/debts', icon: '🏦' }); return done('schulden'); }
+      const end = mLabel(MP.addMonths(c.cur, P.months)), gain = P.base ? P.base - P.months : 0;
+      R.value = P.months; R.big = end; R.bigLabel = `schuldenfrei · ${P.months} ${P.months === 1 ? 'Monat' : 'Monate'}`;
+      R.title = gain > 0 ? `${gain} ${gain === 1 ? 'Monat' : 'Monate'} früher schuldenfrei.` : `Schuldenfrei im ${end}.`;
+      R.text = `${A ? `Mit ${fm(A)} extra pro Monat` : 'Wenn frei werdende Raten weiterlaufen'} (${method === 'lawine' ? 'Lawine: höchster Zins zuerst' : 'Schneeball: kleinste Schuld zuerst'}): fertig im ${end}${P.base ? ` statt ${mLabel(MP.addMonths(c.cur, P.base))}` : ''}.`
+        + (P.baseInterest - P.interest >= 0.5 ? ` Spart ca. ${fm0(P.baseInterest - P.interest)} Zinsen.` : '')
+        + (P.order.length > 1 ? ` Reihenfolge: ${P.order.join(', ')}.` : '') + ' Nur eine Rechnung, es wird nichts geändert.';
+      R.tone = 'ok';
+      L('Schulden', { href: '#mehr/debts', icon: '🏦' });
+      return done('schulden');
+    }
+    if (((ent && ent.kind === 'goal') || has(Q, ['sparziel', 'sparziele', 'ziele', 'sparen'])) && A && has(Q, ['verteil', 'verteilen', 'aufteil', 'aufteilen', 'pro monat', 'monatlich', 'jeden monat'])) {
+      R.intent = 'planer';
+      const G = MP.goalPlan(state.goals || [], A, now);
+      if (!G.goals.length) { R.title = 'Kein offenes Sparziel.'; R.text = 'Leg ein Sparziel an, dann verteile ich den Betrag.'; L('Sparziel anlegen', { href: '#mehr/goals', icon: '🎯' }); return done('sparen'); }
+      R.value = A; R.big = fm0(A); R.bigLabel = 'pro Monat verteilt';
+      R.title = G.enough ? 'Das reicht für alle Termine.' : `Für alle Termine fehlen ca. ${fm0(G.need - A)} pro Monat.`;
+      R.text = G.goals.slice(0, 4).map(g => `${g.name}: ${fm0(g.give)}${g.months ? ` (fertig in ca. ${g.months} Mon.)` : ''}${g.due && !g.ok ? ' – Termin wackelt' : ''}`).join(' · ') + (G.rest > 0 ? ` · Übrig: ${fm0(G.rest)}.` : '.');
+      R.tone = G.enough ? 'ok' : 'warn';
+      L('Sparziele', { href: '#mehr/goals', icon: '🎯' });
+      return done('sparen');
     }
 
     // 11) Schulden

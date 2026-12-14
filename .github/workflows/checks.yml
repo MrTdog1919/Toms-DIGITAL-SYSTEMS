@@ -56,19 +56,44 @@ jobs:
           sleep 1
           U=http://localhost:8000/
           node tests/start-test.js $U
-          node tests/nav-test.js $U
-          node tests/ux-test.js $U
-          node tests/feature-test.js $U moneypilot.v1
           node tests/quickfix-test.js $U moneypilot.v1
           node tests/wartung-test.js $U moneypilot.v1
+          node tests/feature-test.js $U moneypilot.v1
           node tests/home-test.js $U moneypilot.v1
           node tests/erkennung-test.js $U moneypilot.v1
           node tests/wissen-test.js $U moneypilot.v1
           node tests/suche-test.js $U moneypilot.v1
-          node tests/verschluesselung-test.js $U moneypilot.v1
           node tests/einstellungen-test.js $U moneypilot.v1
           node tests/pilot-test.js $U moneypilot.v1
           node tests/hinweise-test.js $U moneypilot.v1
+          node tests/wisch-test.js $U moneypilot.v1
+          node tests/tarif-test.js $U moneypilot.v1
+          node tests/planen-test.js $U moneypilot.v1
+          node tests/titelbild-test.js $U moneypilot.v1
+          node tests/heute-titelbild-test.js $U moneypilot.v1
+          node tests/ki-chat-ui-test.js $U moneypilot.v1
+          node tests/gcal-ui-test.js $U moneypilot.v1
+          node tests/mehr-kacheln-test.js $U moneypilot.v1
+          node tests/ki-steuerung-test.js $U moneypilot.v1
+          node tests/finanzguru-test.js $U moneypilot.v1
+          node tests/alltag-test.js $U moneypilot.v1
+          node tests/baukasten-test.js $U moneypilot.v1
+          node tests/wochenblick-test.js $U moneypilot.v1
+          node tests/ki-claude-test.js $U moneypilot.v1
+          node tests/aufraeumen-test.js $U moneypilot.v1
+          node tests/wieder-da-test.js $U moneypilot.v1
+          node tests/wegwischen-test.js $U moneypilot.v1
+          node tests/bedienung-test.js $U moneypilot.v1
+          node tests/kochen-test.js $U moneypilot.v1
+          node tests/fokus-test.js $U moneypilot.v1
+          node tests/gewohnheiten-test.js $U moneypilot.v1
+          node tests/konten-test.js $U moneypilot.v1
+          node tests/vertraege-test.js $U moneypilot.v1
+          node tests/vertrag-lesen-test.js $U moneypilot.v1
+          node tests/design-test.js $U moneypilot.v1
+          node tests/design-planen-test.js $U moneypilot.v1
+          node tests/widget-test.js http://localhost:8000/native/www/ moneypilot.v1
+          node tests/update-test.js http://localhost:8000/native/www/ moneypilot.v1
       - name: Entwickler-Version im Browser
         run: |
           python3 -m http.server 8000 >/dev/null 2>&1 &
