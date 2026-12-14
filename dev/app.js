@@ -598,6 +598,7 @@ function viewToday() {
   ${ui.homeEdit ? '' : `<p class="greet">${gruss()}</p>`}
   <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
   ${ui.homeEdit ? '' : viewChoice()}
+  ${ui.homeEdit ? '' : ewAngebot()}
   ${wiederDa()}
   ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length })}
   ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
@@ -1624,6 +1625,7 @@ const HELP = [
   ['Was wird demnächst abgebucht?', 'Tab „Ausblick“: alle Abbuchungen und Einnahmen der nächsten 30 Tage und der tiefste Kontostand.', '#ausblick'],
   ['Wie importiere ich Umsätze?', 'Mehr → Kontoauszug importieren. CSV aus dem Online-Banking wählen. Doppelte werden übersprungen.', '#import'],
   ['Warum zählt eine Buchung nicht?', 'Buchungen vor deinem Stichtag zählen nicht. Umbuchungen zwischen eigenen Konten zählen auch nicht.', '#mehr/einstellungen'],
+  ['Wie stelle ich CentPilot für mich ein?', 'Mehr → Einstellungen → Einrichtungsassistent. In wenigen Schritten wählst du Profil, Ziele, Startseite, Bereiche und Design. Jeder Schritt ist überspringbar, danach gibt es „Rückgängig“.', '#mehr/einstellungen'],
   ['Was ist der Ruhig-Modus?', 'Heute zeigt dann nur einen Satz statt Zahlen und Listen. An/aus oben rechts auf Heute oder unter Einstellungen.', '#mehr/einstellungen'],
   ['Wie lege ich mein Gehalt an?', 'Mehr → Regelmäßige Einnahmen → + Neu. Es zählt fürs Budget erst, wenn das Geld da ist.', '#mehr/incomes'],
   ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen.', '#heute'],
@@ -1638,6 +1640,7 @@ const HELP = [
 // Oben auf „Heute“ und als 🔍 oben rechts auf jeder Seite. Findet Buchungen, Fixkosten/Abos, Einnahmen, Schulden, Ziele,
 // Limits, Regeln, Notizen, Hilfe und Seiten der App. Läuft nur auf diesem Gerät (offline), schickt nichts weg.
 const PAGES = [
+  ['Einrichtungsassistent', '#mehr/einstellungen', '🧭', 'einrichtung einrichtungsassistent ersteinrichtung assistent profil ziele neu zusammenstellen startseite design adhs'],
   ['Einstellungen', '#mehr/einstellungen', '⚙️', 'startkontostand stichtag puffer ruhig runden kontostand korrektur einstellung titelbild hintergrundbild bild'],
   ['Schriftgröße', '#mehr/einstellungen/schrift', '🔠', 'schrift schriftgröße text größer lesen lupe'],
   ['Farbschema & Kontrast', '#mehr/einstellungen/anzeige', '👀', 'farbschema dunkel hell dunkelmodus nachtmodus kontrast farben anzeige'],
@@ -2680,9 +2683,9 @@ function setGroup(id, icon, title, summary, keys, body) {
 function viewSettings() {
   const st = S.settings, g = GER, lo = logosOn(), undo = st.undoSec === 20 ? 20 : 10;
   const moneyOpen = !st.startDate || (ui.setOpen && ui.setOpen.konto);
-  return `<h1>Einstellungen</h1>
+  return `<div class="h1row"><h1>Einstellungen</h1><button type="button" class="pill ew-knopf" data-act="einrichten" title="Ziele, Startseite, Bereiche und Design in wenigen Schritten">🧭 Assistent</button></div>
   <input id="setQ" class="search" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen" value="${esc(ui.setQ || '')}" autocomplete="off">
-  <p id="setNone" class="empty card" hidden>Nichts gefunden. Probier ein anderes Wort.</p>
+    <p id="setNone" class="empty card" hidden>Nichts gefunden. Probier ein anderes Wort.</p>
   <details class="card setgrp set-main" data-grp="konto" data-k="kontostand stichtag startkontostand puffer sicherheitspuffer start geld" ${moneyOpen ? 'open' : ''}>
     <summary><span class="gi" aria-hidden="true">🏦</span><span class="gt"><b>Kontostand & Puffer</b><small>${st.startDate ? `${esc(fm0(st.startBalance))} am ${dDE(st.startDate)} · Puffer ${esc(fm0(st.buffer))}` : 'Noch nicht eingerichtet'}</small></span></summary>
     <form id="setForm" class="gb">
@@ -3001,7 +3004,7 @@ function viewMore(sub) {
   <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.25.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.26.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -3705,6 +3708,8 @@ function bind(v, sub) {
     if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
     if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
     if (a === 'tbAus') { tbSet(''); route(); toast('Titelbild entfernt'); return; }
+    if (a === 'einrichten') { einrichten(); return; }
+    if (a === 'einrichtNein') { ewSchreiben({ nein: true }); route(); toast('Okay. Du findest ihn unter Mehr → Einstellungen.'); return; }
     if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
     if (a === 'setHome') { ui.homeEdit = true; ui.homeSel = null; ui.homeOpen = {}; nav('#heute'); return; }
     if (a === 'setMehr') { mk.edit = true; nav('#mehr'); return; }
@@ -4170,9 +4175,160 @@ function setupSheet() {
       S = { ...MP.emptyState(), ...keep, cloudVer: S.cloudVer, resetAt: Date.now() };
       S.settings = { startBalance: num(f.bal), startDate: MP.localToday(), buffer: num(f.buf), testDate: '' };
       save(); pushNow(true); closeSheet(); ui.month = null; nav('#heute');
-      toast('Fertig! Tipp: Fixkosten unter Mehr eintragen.');
+      toast('Fertig! Tipp: Fixkosten unter Mehr eintragen.'); setTimeout(() => einrichten({ erst: true }), 400);
     };
   });
+}
+
+// ---------- Einrichtungsassistent (Dev-Patch 99z): jeder baut sich CentPilot selbst zusammen ----------
+// Ein Fenster mit 6 Schritten, jeder Schritt überspringbar, Vorschläge je nach Profil und Zielen.
+// Nichts wird vor „Fertig“ geändert. Danach kannst du alles mit „Rückgängig“ zurücknehmen. Wiederholbar unter Einstellungen.
+// Alles gilt je Gerät (wie Startseite und Mehr), nur „Ruhig-Modus“ und „Rückgängig-Dauer“ liegen in den Einstellungen.
+const EW_KEY = KEY + '.einricht';
+const EW_MODS = {
+  kochen: ['🍳', 'Kochen & Einkaufsliste', 'Ideen und Einkaufsliste'],
+  fokus: ['🎯', 'Fokus', 'Timer, „Was mache ich jetzt?“'],
+  gewohnheiten: ['🌱', 'Routinen & Check-in', 'kleine Gewohnheiten ohne Serien'],
+  goals: ['🏁', 'Sparziele', 'Geld für etwas zur Seite legen'],
+  debts: ['🏦', 'Schulden', 'Raten und Restbetrag'],
+  statistik: ['📊', 'Statistik', 'Auswertungen'],
+  erfolge: ['🏅', 'Erfolge', 'Abzeichen und Impulskauf-Tage'],
+};
+const EW_TILES = ['tag', 'vbb', 'woche', 'budget', 'todo', 'buy', 'income', 'low', 'fixed', 'pots', 'goals', 'ach'];
+const EW_PROFIL = {
+  ruhig: ['🧠', 'Ruhig & einfach', 'Wenig auf einmal, ruhige Farben, kaum Bewegung. Empfohlen bei ADHS oder wenn dir schnell alles zu viel wird.',
+    { calm: true, tiles: ['tag', 'budget', 'todo'], mods: ['fokus', 'gewohnheiten'], bewegung: true, keinRot: true, dichte: 'luftig', undoSec: 20 }],
+  ausgewogen: ['⚖️', 'Ausgewogen', 'Die Standard-Startseite: Tag, Budget, Aufgaben, Wochenblick.',
+    { calm: false, tiles: EW_TILES.filter(x => !['ach'].includes(x)), mods: ['kochen', 'fokus', 'gewohnheiten', 'goals'], bewegung: false, keinRot: false, dichte: 'normal', undoSec: 10 }],
+  alles: ['📊', 'Alles im Blick', 'Alle Kacheln und Bereiche, kompakt. Für alle, die gern viele Zahlen sehen.',
+    { calm: false, tiles: EW_TILES, mods: Object.keys(EW_MODS), bewegung: false, keinRot: false, dichte: 'kompakt', undoSec: 10 }],
+};
+const EW_ZIELE = {
+  ausgaben: ['💶', 'Ausgaben im Blick behalten', ['budget', 'pots'], []],
+  impuls: ['🛒', 'Weniger Impulskäufe', ['buy', 'ach'], ['erfolge']],
+  sparen: ['🎯', 'Sparen', ['goals', 'income'], ['goals']],
+  schulden: ['🏦', 'Schulden abbauen', ['low', 'fixed'], ['debts']],
+  tag: ['📆', 'Meinen Tag organisieren', ['tag', 'woche', 'todo'], ['fokus', 'gewohnheiten']],
+  kochen: ['🍳', 'Kochen & Einkaufen', [], ['kochen']],
+};
+const EW_SCHRITTE = [['profil', 'Wie soll CentPilot sein?'], ['ziele', 'Was ist dir wichtig?'], ['ansicht', 'Startseite'], ['module', 'Bereiche'], ['aussehen', 'Aussehen'], ['bank', 'Bank & Geräte'], ['fertig', 'Zusammenfassung']];
+const ewLesen = () => { try { return JSON.parse(localStorage.getItem(EW_KEY) || '{}') || {}; } catch (e) { return {}; } };
+const ewSchreiben = o => { try { localStorage.setItem(EW_KEY, JSON.stringify({ ...ewLesen(), ...o })); } catch (e) { } };
+function ewStart() {
+  const cfg = mkCfg();
+  return { schritt: 0, profil: '', ziele: [], skip: {}, bank: false, calm: !!S.settings.calm,
+    tiles: homeLoad().items.map(x => x[0]).filter(x => x !== 'fold'), mods: Object.keys(EW_MODS).filter(id => !cfg.hidden.includes(id)),
+    theme: GER.theme, akzent: GER.akzent, fs: GER.fs, dichte: GER.dichte, bewegung: !!GER.bewegung, keinRot: !!GER.keinRot, verbergen: !!GER.verbergen, logos: logosOn(),
+    tabPlanen: GER.tabPlanen !== false, tabKi: GER.tabKi !== false, undoSec: S.settings.undoSec === 20 ? 20 : 10 };
+}
+function ewAngebot() {
+  const e = ewLesen();
+  if (!S.settings.startDate || !S.settings.viewChosen || S.welcome || e.fertig || e.nein) return '';
+  return `<div class="card choice ew-angebot"><b>🧭 Neu: Einrichtungsassistent</b><p class="small mut" style="margin:4px 0 8px">Stell CentPilot in 2 Minuten für dich zusammen: Ziele, Startseite, Design. Jeder Schritt ist überspringbar.</p>
+    <div class="acts"><button type="button" class="btn" data-act="einrichten">Einrichten</button><button type="button" class="btn sec" data-act="einrichtNein">Nein danke</button></div>
+    <p class="note" style="margin:6px 0 0">Später: Mehr → Einstellungen → Einrichtungsassistent.</p></div>`;
+}
+function ewOpt(type, name, val, on, titel, sub) {
+  return `<label class="ew-o"><input type="${type}" name="${name}" value="${esc(val)}" ${on ? 'checked' : ''}><span><b>${titel}</b>${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+}
+function einrichten(o) {
+  const ew = ewStart(); ew.erst = !!(o && o.erst);
+  ewSchritt(ew);
+}
+function ewSchritt(ew) {
+  const n = EW_SCHRITTE.length, i = ew.schritt, id = EW_SCHRITTE[i][0], letzter = i === n - 1;
+  let body = '';
+  if (id === 'profil') {
+    body = `<p class="small mut">Das Profil füllt die nächsten Schritte vor. Du kannst alles einzeln ändern.</p><fieldset class="ew-fs"><legend class="sr">Profil</legend>`
+      + Object.entries(EW_PROFIL).map(([k, p]) => ewOpt('radio', 'profil', k, ew.profil === k, `${p[0]} ${p[1]}${k === 'ruhig' ? ' <span class="chip">empfohlen</span>' : ''}`, p[2])).join('') + '</fieldset>';
+  } else if (id === 'ziele') {
+    body = `<p class="small mut">Mehrere möglich. Passende Kacheln und Bereiche werden eingeschaltet. Nichts wird ausgeblendet.</p><fieldset class="ew-fs"><legend class="sr">Ziele</legend>`
+      + Object.entries(EW_ZIELE).map(([k, z]) => ewOpt('checkbox', 'ziele', k, ew.ziele.includes(k), `${z[0]} ${z[1]}`, '')).join('') + '</fieldset>';
+  } else if (id === 'ansicht') {
+    body = `<fieldset class="ew-fs"><legend class="sr">Ansicht</legend>${ewOpt('checkbox', 'calm', '1', ew.calm, '🌙 Ruhig-Modus', 'Heute zeigt nur einen Satz statt Zahlen und Listen.')}</fieldset>
+      <p class="small"><b>Kacheln auf Heute</b> <span class="mut">(sichtbar im „Alles anzeigen“-Modus)</span></p><fieldset class="ew-fs"><legend class="sr">Kacheln</legend>`
+      + EW_TILES.map(t => ewOpt('checkbox', 'tiles', t, ew.tiles.includes(t), `${HB[t][1]} ${HB[t][0]}`, '')).join('') + '</fieldset>';
+  } else if (id === 'module') {
+    body = `<p class="small mut">Was unter „Mehr“ sichtbar ist. Ausgeblendetes holst du jederzeit über Mehr → Anpassen zurück.</p><fieldset class="ew-fs"><legend class="sr">Bereiche</legend>`
+      + Object.entries(EW_MODS).map(([k, m]) => ewOpt('checkbox', 'mods', k, ew.mods.includes(k), `${m[0]} ${m[1]}`, m[2])).join('')
+      + ewOpt('checkbox', 'tabPlanen', '1', ew.tabPlanen, '📅 „Planen“ in der Leiste unten', 'Termine, Aufgaben, Kalender.')
+      + ewOpt('checkbox', 'tabKi', '1', ew.tabKi, '✨ „KI“ in der Leiste unten', 'Fragen stellen, Dinge erledigen lassen. Braucht ein Sync-Passwort.') + '</fieldset>';
+  } else if (id === 'aussehen') {
+    const seg = (name, val, opts) => `<div class="ew-seg">${Object.entries(opts).map(([k, t]) => `<label><input type="radio" name="${name}" value="${k}" ${val === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+    body = `<p class="small"><b>Farbschema</b></p>${seg('theme', ew.theme, { auto: 'Auto', hell: 'Hell', dunkel: 'Dunkel' })}
+      <p class="small"><b>Akzentfarbe</b></p>${seg('akzent', ew.akzent, AKZENT_TXT)}
+      <p class="small"><b>Schrift</b></p>${seg('fs', ew.fs, FS_TXT)}
+      <p class="small"><b>Abstände</b></p>${seg('dichte', ew.dichte, DICHTE_TXT)}
+      <fieldset class="ew-fs"><legend class="sr">Weitere</legend>${ewOpt('checkbox', 'bewegung', '1', ew.bewegung, 'Bewegung reduzieren', 'Keine Animationen.')}
+      ${ewOpt('checkbox', 'keinRot', '1', ew.keinRot, 'Rot vermeiden', 'Warnungen in ruhigem Orange.')}
+      ${ewOpt('checkbox', 'verbergen', '1', ew.verbergen, 'Beträge unscharf', 'Nützlich unterwegs. Tippen zeigt sie.')}
+      ${ewOpt('checkbox', 'logos', '1', ew.logos, 'Firmenlogos zeigen', 'Lädt Logos von DuckDuckGo (nur die Domain, nie Beträge). Aus = nur Symbole.')}</fieldset>`;
+  } else if (id === 'bank') {
+    body = `<p>Bankabruf und Gerätesync sind <b>optional</b>. Ohne sie trägst du Umsätze selbst ein oder importierst eine CSV.</p>
+      <fieldset class="ew-fs"><legend class="sr">Bank</legend>${ewOpt('checkbox', 'bank', '1', ew.bank, '🔄 Danach Sync & Bank öffnen', 'Zum Verbinden mit der Bank oder einem zweiten Gerät.')}</fieldset>
+      <p class="note">Deine Daten bleiben auf deinem Gerät, solange du keinen Sync einrichtest.</p>`;
+  } else {
+    const g = ew.skip, z = [];
+    const nm = ids => ids.map(t => HB[t][0]).join(', ') || 'keine';
+    if (!g.ansicht) z.push(`<li><b>Startseite:</b> Ruhig-Modus ${ew.calm ? 'an' : 'aus'} · ${ew.tiles.length} Kacheln (${esc(nm(ew.tiles.filter(t => HB[t])))})</li>`);
+    if (!g.module) z.push(`<li><b>Bereiche:</b> ${esc(ew.mods.map(m => EW_MODS[m][1]).join(', ') || 'keine')} · Leiste: ${ew.tabPlanen ? 'Planen' : ''}${ew.tabPlanen && ew.tabKi ? ' + ' : ''}${ew.tabKi ? 'KI' : ''}${!ew.tabPlanen && !ew.tabKi ? 'nur Heute, Umsätze, Mehr' : ''}</li>`);
+    if (!g.aussehen) z.push(`<li><b>Aussehen:</b> ${esc(THEME_TXT[ew.theme] || ew.theme)} · ${esc(AKZENT_TXT[ew.akzent])} · Schrift ${esc(FS_TXT[ew.fs].toLowerCase())} · Abstände ${esc(DICHTE_TXT[ew.dichte].toLowerCase())}${ew.bewegung ? ' · ohne Animation' : ''}${ew.keinRot ? ' · ohne Rot' : ''}${ew.verbergen ? ' · Beträge unscharf' : ''} · Logos ${ew.logos ? 'an' : 'aus'}</li>`);
+    if (!g.bank && ew.bank) z.push('<li><b>Danach:</b> Sync &amp; Bank öffnen</li>');
+    body = `<p class="small mut">Das wird jetzt eingestellt. Übersprungene Schritte bleiben, wie sie sind.</p>${z.length ? `<ul class="ew-sum">${z.join('')}</ul>` : '<p class="card">Du hast alles übersprungen. Es ändert sich nichts.</p>'}
+      <p class="note">Danach kannst du alles mit „Rückgängig“ zurücknehmen. Wiederholen: Mehr → Einstellungen → Einrichtungsassistent.</p>`;
+  }
+  openSheet(`<div class="ew"><p class="small mut" style="margin:0">Schritt ${i + 1} von ${n}</p><div class="fr-bar" aria-hidden="true"><i style="width:${Math.round((i + 1) / n * 100)}%"></i></div>
+    <h2 style="margin-top:0">${esc(EW_SCHRITTE[i][1])}</h2><form id="ewForm" autocomplete="off">${body}
+    <div class="acts" style="margin-top:12px"><button type="submit" class="btn" data-ew="weiter">${letzter ? 'Fertig, übernehmen' : 'Weiter'}</button></div>
+    <div class="acts">${i > 0 ? '<button type="button" class="btn sec" data-ew="zurueck">Zurück</button>' : ''}${!letzter ? '<button type="button" class="btn sec" data-ew="skip">Überspringen</button>' : ''}</div></form>
+    <p class="note" style="text-align:center"><a href="#" data-ew="abbruch" class="linkplain">Später einrichten</a></p></div>`, root => {
+    const f = root.querySelector('#ewForm'), fd = () => new FormData(f), alle = k => fd().getAll(k);
+    const lies = () => {
+      if (id === 'profil') { const p = fd().get('profil'); if (p && p !== ew.profil) { ew.profil = p; const d = EW_PROFIL[p][3]; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; ew.undoSec = d.undoSec; } }
+      else if (id === 'ziele') {
+        const neu = alle('ziele'); neu.filter(z => !ew.ziele.includes(z)).forEach(z => { const d = EW_ZIELE[z]; if (!d) return; d[2].forEach(t => { if (!ew.tiles.includes(t)) ew.tiles.push(t); }); d[3].forEach(m => { if (!ew.mods.includes(m)) ew.mods.push(m); }); if (z === 'tag') ew.tabPlanen = true; });
+        ew.ziele = neu;
+      }
+      else if (id === 'ansicht') { ew.calm = !!fd().get('calm'); ew.tiles = alle('tiles').filter(t => EW_TILES.includes(t)); }
+      else if (id === 'module') { ew.mods = alle('mods').filter(m => EW_MODS[m]); ew.tabPlanen = !!fd().get('tabPlanen'); ew.tabKi = !!fd().get('tabKi'); }
+      else if (id === 'aussehen') { const d = fd(); ew.theme = d.get('theme') || ew.theme; ew.akzent = d.get('akzent') || ew.akzent; ew.fs = d.get('fs') || ew.fs; ew.dichte = d.get('dichte') || ew.dichte; ew.bewegung = !!d.get('bewegung'); ew.keinRot = !!d.get('keinRot'); ew.verbergen = !!d.get('verbergen'); ew.logos = !!d.get('logos'); }
+      else if (id === 'bank') ew.bank = !!fd().get('bank');
+    };
+    const geh = d => { ew.schritt = Math.max(0, Math.min(n - 1, ew.schritt + d)); ewSchritt(ew); const c = document.querySelector('.sheet-card'); if (c) c.scrollTop = 0; };
+    f.onsubmit = e => { e.preventDefault(); lies(); delete ew.skip[id]; if (letzter) return ewAnwenden(ew); geh(1); };
+    root.querySelector('[data-ew=zurueck]') && (root.querySelector('[data-ew=zurueck]').onclick = () => { lies(); geh(-1); });
+    root.querySelector('[data-ew=skip]') && (root.querySelector('[data-ew=skip]').onclick = () => { if (id !== 'profil' && id !== 'ziele') ew.skip[id] = true; geh(1); });
+    root.querySelector('[data-ew=abbruch]').onclick = e => { e.preventDefault(); if (ew.erst) ewSchreiben({ nein: true }); closeSheet(); if (ew.erst) toast('Fertig! Tipp: Fixkosten unter Mehr eintragen.'); };
+  });
+}
+function ewAnwenden(ew) {
+  const raw = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const alt = { s: JSON.parse(JSON.stringify(S.settings)), gk: raw(GER_KEY), home: raw(HOME_KEY), mk: raw(MK_KEY), logos: raw(LOGO_KEY), ew: raw(EW_KEY) };
+  const sk = ew.skip;
+  if (!sk.ansicht) {
+    S.settings.calm = ew.calm; S.settings.viewChosen = true; ui.showAll = false;
+    homeSave({ items: homeLoad().items, hidden: Object.keys(HB).filter(id => !ew.tiles.includes(id)) });
+  }
+  if (!sk.module) {
+    const c = mkCfg(); c.hidden = c.hidden.filter(id => !EW_MODS[id]).concat(Object.keys(EW_MODS).filter(id => !ew.mods.includes(id))); mkSave(c);
+    GER.tabPlanen = ew.tabPlanen; GER.tabKi = ew.tabKi;
+  }
+  if (!sk.aussehen) {
+    GER.theme = ew.theme; GER.akzent = ew.akzent; GER.fs = ew.fs; GER.dichte = ew.dichte; GER.keinRot = ew.keinRot; GER.verbergen = ew.verbergen;
+    GER.bewegung = ew.bewegung; GER.anim = ew.bewegung ? 'aus' : (GER.anim === 'aus' ? 'voll' : GER.anim);
+    S.settings.undoSec = ew.undoSec;
+    try { localStorage.setItem(LOGO_KEY, ew.logos ? 'an' : 'aus'); } catch (e) { }
+  }
+  save(); gerSave(); gerApply(); tabsAnwenden();
+  ewSchreiben({ fertig: true, nein: false, profil: ew.profil, ziele: ew.ziele, datum: new Date().toISOString().slice(0, 10) });
+  closeSheet(); route();
+  const undo = () => {
+    S.settings = alt.s; save();
+    [[GER_KEY, alt.gk], [HOME_KEY, alt.home], [MK_KEY, alt.mk], [LOGO_KEY, alt.logos], [EW_KEY, alt.ew]].forEach(([k, v]) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } });
+    GER = gerLoad(); gerApply(); tabsAnwenden(); ui.home = null; route(); toast('Zurückgesetzt ✓');
+  };
+  if (ew.bank && !sk.bank) { nav('#mehr/bank'); toast('Eingerichtet ✓', undo); }
+  else toast('Eingerichtet ✓ Passt etwas nicht? Rückgängig oder Einstellungen.', undo);
 }
 
 // Einstellung „Beim Öffnen starten mit“: nur beim frischen Öffnen, nicht beim Neuladen einer Seite

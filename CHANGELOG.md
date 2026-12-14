@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (14.12.2026) – Einrichtungsassistent (Dev-Patch 99z, v0.26.0, Live unverändert)
+- Neuer **Einrichtungsassistent**: In 7 Schritten stellt sich jeder CentPilot selbst zusammen. Profil (🧠 Ruhig & einfach, empfohlen bei ADHS · ⚖️ Ausgewogen · 📊 Alles im Blick), Ziele (Ausgaben, weniger Impulskäufe, Sparen, Schulden, Tag organisieren, Kochen), Startseite (Ruhig-Modus + Kacheln), Bereiche unter Mehr und Leiste unten, Aussehen (Farbschema, Akzent, Schrift, Abstände, Bewegung, Rot, Beträge unscharf, Firmenlogos), Bank & Geräte (optional), Zusammenfassung.
+- Jeder Schritt ist überspringbar („Überspringen“ = hier nichts ändern), „Zurück“ geht einen Schritt zurück, „Später einrichten“ bricht ab. Vor „Fertig“ wird nichts geändert, danach gibt es „Rückgängig“.
+- Start: automatisch nach dem Startkontostand bei neuen Nutzern, für bestehende als schließbare Karte auf Heute, jederzeit wiederholbar unter Mehr → Einstellungen → Einrichtungsassistent (auch über Suche und Hilfe).
+- Datenschutz: nichts wird gesendet. Kacheln, Bereiche und Aussehen bleiben je Gerät (wie bisher), Ruhig-Modus und Rückgängig-Dauer liegen in den Einstellungen. Firmenlogos sind nur an, wenn man sie lässt.
+- Test: neu `tests/einrichtung-test.js`.
+
 ## Live v0.25.0 (14.12.2026) – Alles aus der Entwickler-Version in die Haupt-App (Toms Okay „die App live“)
 - Die Haupt-App enthält jetzt alle bisherigen Dev-Funktionen (v0.19.0 → v0.25.0): Planen, KI-Zentrale und KI-Chat, Google Kalender, Baukasten, Mein Tag und Wochenblick, Aufräumen von Heute und Mehr, Wegwischen, Titelbild und Design-Feinschliff, Bedienung (Zurück, Wischgesten, Einstellungen), Schnellmenü, Beträge verbergen, Kochen, Fokus, Routinen, Konten mit Salden, Verträge & Versicherungen mit „Aus Foto, PDF oder Text“, Ausgaben-Ring, Kontostand oben, Tarif-Grundlage (Schalter standardmäßig aus).
 - Dev-Patches sind in die Dateien im Hauptordner eingearbeitet (Ordner `tools/dev-patches/` leer); Hauptordner und `dev/` sind jetzt gleicher Stand. `license.js` liegt im Hauptordner.

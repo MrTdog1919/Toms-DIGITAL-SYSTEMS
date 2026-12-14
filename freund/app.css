@@ -1005,5 +1005,20 @@ html.verbergen .eur.zeigen{filter:none;transition:filter .2s}
 .li.vt .s{white-space:normal;overflow:visible;text-overflow:clip}
 .li.vt .amt small{font-size:13px;font-weight:500;color:var(--mut)}
 
+/* Einrichtungsassistent (Dev-Patch 99z) */
+.ew .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ew-fs{border:0;padding:0;margin:0 0 8px;display:grid;gap:8px}
+.ew-o{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer}
+.ew-o:has(input:checked){border-color:var(--acc);background:var(--soft)}
+.ew-o input{flex:none;width:22px;height:22px;margin-top:1px;accent-color:var(--acc)}
+.ew-o span{display:flex;flex-direction:column;min-width:0}.ew-o small{color:var(--mut);font-size:14px;margin-top:2px}
+.ew-seg{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.ew-seg label{flex:1 1 auto}.ew-seg input{position:absolute;opacity:0;pointer-events:none}
+.ew-seg span{display:block;text-align:center;padding:10px 14px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
+.ew-seg input:checked+span{border-color:var(--acc);background:var(--soft);color:var(--accInk);font-weight:650}
+.ew-seg input:focus-visible+span,.ew-o:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+.ew-sum{padding-left:18px;display:grid;gap:8px}
+.ew-o b .chip{display:inline-block;margin-left:6px;vertical-align:middle}
+
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}
