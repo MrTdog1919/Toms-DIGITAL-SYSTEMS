@@ -1,5 +1,10 @@
 # Änderungen
 
+## Dev (14.12.2026) – Abbuchungsdatum und hilfreiche Leerzustände (Dev-Patch 99v, v0.22.0, Live unverändert)
+- **Fixkosten & Abos:** jede Zeile zeigt „nächste Abbuchung“ mit Datum (aus dem Ausblick).
+- **Leerzustände** mit Beispiel statt „Noch nichts angelegt“ (Fixkosten, Einnahmen, Sparziele, Schulden).
+- **Kontostand** auf Heute erst, wenn Umsätze da sind (kein „0 €“ beim Start). Begrüßung nachts neutral („Gute Nacht“).
+
 ## Dev (14.12.2026) – Ausgaben-Ring und Vormonatsvergleich (Dev-Patch 99u, v0.21.0, Live unverändert)
 - **Umsätze → „Wohin ging das Geld?“**: Ring mit den Top-Kategorien und der Gesamtsumme in der Mitte, Prozent und Farbpunkt je Kategorie; Karte ist jetzt standardmäßig offen. Tipp auf eine Kategorie filtert wie bisher.
 - **Vormonatsvergleich** unter den Summen („12 % weniger ausgegeben als im Vormonat“, ohne Bewertung).

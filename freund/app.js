@@ -586,7 +586,7 @@ function viewToday() {
   const rank = { bad: 0, warn: 1 }, todosAlle = todoList(), todos = todoFilter(todosAlle).map((t, i) => [t, i]).sort((a, b) => ((rank[a[0].lvl] ?? 2) - (rank[b[0].lvl] ?? 2)) || a[1] - b[1]).map(x => x[0]);
   const mE = MP.monthEnd(C.cur), mT = C.tx.filter(t => t.date >= C.cur && t.date <= mE && !t.transfer);
   const mIn = mT.filter(t => t.amount > 0).reduce((x, t) => x + t.amount, 0), mOut = -mT.filter(t => t.amount < 0).reduce((x, t) => x + t.amount, 0);
-  const konto = C.forecast && C.forecast.start != null ? `<a class="hero-konto" href="#umsaetze" aria-label="Kontostand ${fm0(C.forecast.start)}, Umsätze öffnen"><span class="lbl">Kontostand</span><b>${fm0(C.forecast.start)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
+  const konto = C.tx.length && C.forecast && C.forecast.start != null ? `<a class="hero-konto" href="#umsaetze" aria-label="Kontostand ${fm0(C.forecast.start)}, Umsätze öffnen"><span class="lbl">Kontostand</span><b>${fm0(C.forecast.start)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
   const hero = `<section class="hero" aria-label="Tagesbudget">${konto}
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
@@ -613,7 +613,9 @@ function dienste() { try { return JSON.parse(localStorage.getItem(DIENST_KEY) ||
 function diensteSave(d) { try { localStorage.setItem(DIENST_KEY, JSON.stringify(d)); } catch (e) { toast('Konnte nicht gespeichert werden.'); } }
 const WT_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const MON_LANG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-function gruss() { const h = new Date().getHours(); return h < 5 ? 'Noch wach?' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : h < 22 ? 'Guten Abend' : 'Gute Nacht'; }
+function naechsteBuchung(name) { const f = ((C.forecast && C.forecast.list) || []).find(x => x.name === name && x.date >= C.now); return f ? ' · nächste Abbuchung ' + dShort(f.date) : ''; }
+const ENT_LEER = { recurring: 'Noch keine Fixkosten. Trag Miete, Strom, Handy und Abos ein, dann rechnet CentPilot genauer.', incomes: 'Noch keine Einnahme. Trag zum Beispiel dein Gehalt ein.', goals: 'Noch kein Sparziel. Zum Beispiel „Urlaub 1.200 €“ oder „Notgroschen“.', debts: 'Keine Schulden eingetragen.' };
+function gruss() { const h = new Date().getHours(); return h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : h < 22 ? 'Guten Abend' : 'Gute Nacht'; }
 function tagTitel() { const d = new Date(C.now + 'T12:00:00'); return `${WT_LANG[d.getDay()]}, ${d.getDate()}. ${MON_LANG[d.getMonth()]}`; }
 function hbNeu(id) { // nur diese Kachel neu zeichnen (Eingaben woanders bleiben erhalten)
   const el = document.querySelector(`#view .hb[data-hb="${id}"]:not(.edit)`); if (!el) return;
@@ -2440,7 +2442,7 @@ const ENT = {
       ['interval', 'Wie oft?', 'select', [['1', 'monatlich'], ['3', 'vierteljährlich'], ['6', 'halbjährlich'], ['12', 'jährlich']]], ['first', 'Erste Abbuchung', 'date'], ['cancelled', 'Gekündigt zum (optional)', 'date'],
       ['endDate', 'Vertrag läuft bis (Mindestlaufzeit, optional)', 'date'], ['notice', 'Kündigungsfrist', 'select', [['1', '1 Monat'], ['2', '2 Monate'], ['3', '3 Monate'], ['6', '6 Monate'], ['12', '12 Monate']]],
       ['account', 'Kundennummer oder Login-E-Mail (für Kündigung, optional)', 'text'], ['contact', 'E-Mail-Adresse des Anbieters (für Kündigung, optional)', 'email']],
-    line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt zum ' + dDE(r.cancelled) : r.cancelAsked ? ' · Kündigung verschickt ' + dDE(r.cancelAsked) : r.endDate ? ' · kündigen bis ' + dDE(MP.addMonths(r.endDate, -(+r.notice || 1))) : ''}`, fm(-r.amount)],
+    line: r => [r.name, `${r.type} · ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.cancelled ? ' · gekündigt zum ' + dDE(r.cancelled) : r.cancelAsked ? ' · Kündigung verschickt ' + dDE(r.cancelAsked) : r.endDate ? ' · kündigen bis ' + dDE(MP.addMonths(r.endDate, -(+r.notice || 1))) : naechsteBuchung(r.name)}`, fm(-r.amount)],
     blank: () => ({ name: '', type: 'Fixkosten', cat: 'Wohnen', amount: 0, interval: 1, first: C.now, cancelled: '' }),
   },
   incomes: {
@@ -2804,7 +2806,7 @@ function viewMore(sub) {
     const E = ENT[sub], arr = S[sub];
     return `<h1>${E.title}</h1><p class="mut small">${E.hint}</p>
     ${sub === 'recurring' ? aboSummary() + erkBox() : ''}
-    <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}">${sub === 'recurring' || sub === 'incomes' ? avatar({ cat: x.cat }, x.name) : ''}<span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : '<div class="empty">Noch nichts angelegt.</div>'}</div>
+    <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}">${sub === 'recurring' || sub === 'incomes' ? avatar({ cat: x.cat }, x.name) : ''}<span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : `<div class="empty">${ENT_LEER[sub] || 'Noch nichts angelegt.'}</div>`}</div>
     <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
   }
   if (sub === 'erfolge') return viewErfolge();
@@ -2905,7 +2907,7 @@ function viewMore(sub) {
   <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.21.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.22.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
