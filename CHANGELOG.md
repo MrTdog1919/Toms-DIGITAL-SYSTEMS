@@ -1,5 +1,10 @@
 # Änderungen
 
+## Dev (14.12.2026) – Vertrag aus Foto, PDF oder Text übernehmen (Dev-Patch 99y, v0.25.0, Live unverändert)
+- Auf **Verträge & Versicherungen** (nur mit Sync-Passwort): Knopf „📷 Aus Foto, PDF oder Text“. Du wählst ein Foto oder PDF (bis ca. 3 MB, Fotos werden vorher verkleinert) oder fügst Text ein. Die KI liest Anbieter, Vertragsart, Beitrag, Intervall, Nummer, Laufzeit, Kündigungsfrist und Leistungen. Du siehst den Vorschlag im normalen Vertrags-Formular und speicherst erst nach deiner Prüfung.
+- Neue Supabase-Funktion **ki-vertrag** (`sync/ki-vertrag/index.ts`): liest nur, speichert weder Dokument noch Ergebnis, gleiche Secrets und gleiches KI-Monatsbudget wie der KI-Chat (Claude Haiku 5.5). Keine IBAN, Adressen oder Geburtsdaten in der Ausgabe. Dokument-Inhalt gilt als Daten, nicht als Anweisung.
+- Datenschutz-Hinweis im Fenster. Test `tests/vertrag-lesen-test.js` mit nachgestellter KI-Antwort (fiktive Police)
+
 ## Dev (14.12.2026) – Verträge & Versicherungen (Dev-Patch 99x, v0.24.0, Live unverändert)
 - Neue Seite **Verträge & Versicherungen** (Link oben in Fixkosten & Abos): alle Versicherungen und Verträge nach Art gruppiert (Haftpflicht, Hausrat, Kfz, …), mit Beitrag pro Jahr, Vertragsnummer, Notiz, nächster Abbuchung und „kündigen bis“ samt Hinweis, wenn die Frist bald abläuft oder verstrichen ist. Summe pro Jahr und pro Monat.
 - Neue Felder an Fixkosten: Vertragsart, Vertrags-/Versicherungsnummer, Notiz. Verträge liegen weiter in den Fixkosten (Sync wie bisher).
