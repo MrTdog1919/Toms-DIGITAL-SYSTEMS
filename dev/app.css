@@ -1018,6 +1018,15 @@ h3{font-size:17px;font-weight:650;line-height:1.3;margin:18px 0 8px;color:var(--
 .sheet h2,.ew h2,.choice h2{margin-top:0}
 .day{font-size:14px;font-weight:700;letter-spacing:.02em;color:var(--accInk)}
 
+/* Fristen-Zeitleiste (Dev-Patch 99zb) */
+.zl h3{margin:16px 4px 6px;font-size:15px;color:var(--mut);font-weight:700}
+.zl-i{border-left:4px solid var(--line)}
+.zl-i.zl-warn{border-left-color:var(--yellow)}.zl-i.zl-bad{border-left-color:var(--red)}
+.zl-d{flex:none;width:44px;text-align:center;line-height:1.1}.zl-d b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.zl-d small{font-size:13px;color:var(--mut)}
+.zl-i .s{white-space:normal;overflow:visible;text-overflow:clip}
+.zl-i .chip{flex:none;font-size:13px}
+.chip.zl-warn{background:#fdecc8;color:#8a5a00}.chip.zl-bad{background:#fbe1df;color:#a3221a}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
