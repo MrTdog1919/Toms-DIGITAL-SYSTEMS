@@ -14,7 +14,7 @@ index 55032c6..87d213b 100644
 +.top-in>b{max-width:calc(100vw - 230px)}
 +.top .tag.dev{padding:2px 7px;flex:none}
 diff --git a/app.js b/app.js
-index f7e7eaa..160fa79 100644
+index f7e7eaa..904ff81 100644
 --- a/app.js
 +++ b/app.js
 @@ -135,7 +135,9 @@ function themaJetzt() {
@@ -147,8 +147,12 @@ index f7e7eaa..160fa79 100644
      + setSwitch('tasten', g.tasten !== false, 'Tastaturkürzel am PC', '1–5 Bereiche · / Suche · N neu · , Einstellungen · V Beträge · Esc zurück', 'tastatur tasten kürzel pc computer shortcut')
      + setSwitch('tabText', g.tabText !== false, 'Beschriftung in der Leiste unten', 'Aus = nur Symbole, mehr Ruhe.', 'leiste unten beschriftung text symbole tabs menü')
      + setSwitch('kopfTitel', g.kopfTitel !== false, 'Seitenname oben beim Scrollen', 'Damit du immer weißt, wo du bist.', 'titel seitenname kopf oben scrollen orientierung')
-@@ -2982,26 +2977,27 @@ function viewMore(sub) {
-   const KURZ = { feedback: 'Feedback', gewohnheiten: 'Routinen', verbindungen: 'Dienste', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Optionen' };
+@@ -2979,29 +2974,30 @@ function viewMore(sub) {
+   const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', verbindungen: '🔌', daten: '💾' };
+   const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
+     .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) }))).filter(x => !(window.CP_FREUND && ['baukasten', 'verbindungen'].includes(x.id)));
+-  const KURZ = { feedback: 'Feedback', gewohnheiten: 'Routinen', verbindungen: 'Dienste', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Optionen' };
++  const KURZ = { feedback: 'Feedback', verbindungen: 'Dienste', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank' }; // Kachelname = Seitenname (Dev-Patch 99zh): Gewohnheiten und Einstellungen heißen überall gleich
    all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
    const cfg = mkCfg(), ids = all.map(x => x.id);
 -  const nu = mkNutzung();

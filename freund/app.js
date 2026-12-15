@@ -2974,7 +2974,7 @@ function viewMore(sub) {
   const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', verbindungen: '🔌', daten: '💾' };
   const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
     .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) }))).filter(x => !(window.CP_FREUND && ['baukasten', 'verbindungen'].includes(x.id)));
-  const KURZ = { feedback: 'Feedback', gewohnheiten: 'Routinen', verbindungen: 'Dienste', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Optionen' };
+  const KURZ = { feedback: 'Feedback', verbindungen: 'Dienste', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank' }; // Kachelname = Seitenname (Dev-Patch 99zh): Gewohnheiten und Einstellungen heißen überall gleich
   all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
   const cfg = mkCfg(), ids = all.map(x => x.id);
   const bereiche = MEHR_BEREICHE.map(([t, l]) => [t, l.filter(id => ids.includes(id))]);

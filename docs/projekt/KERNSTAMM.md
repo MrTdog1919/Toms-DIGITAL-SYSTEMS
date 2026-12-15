@@ -27,4 +27,5 @@ Die Reihenfolge steht nur in `HOME_ORDER` (app.js): Mein Tag, Wetter, Abfahrten,
 1. Neue Seite unter Mehr: eine Zeile in `MEHR_BEREICHE`, Namen wie die Kachel benennen (Kachelname = Seitenname = Kopf).
 2. Neue Heute-Kachel: eine Zeile in `HB` und in `HOME_ORDER`.
 3. Keine neuen Plätze in der Leiste unten. Der Kern bleibt bei fünf.
-4. Nichts nach Nutzung sortieren oder automatisch ein- und ausblenden.
+4. Kachelname = Seitenname (Gewohnheiten, Einstellungen usw. heißen überall gleich).
+5. Nichts nach Nutzung sortieren oder automatisch ein- und ausblenden.
