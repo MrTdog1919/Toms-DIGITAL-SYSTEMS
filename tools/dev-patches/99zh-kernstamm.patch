@@ -1,0 +1,269 @@
+diff --git a/app.css b/app.css
+index 55032c6..87d213b 100644
+--- a/app.css
++++ b/app.css
+@@ -1031,3 +1031,10 @@ h3{font-size:17px;font-weight:650;line-height:1.3;margin:18px 0 8px;color:var(--
+ .zl-i.zl-in{border-left-color:var(--green)}
+ .zl-i .s b.neg{color:var(--red)}.zl-i .s b.warnt{color:#8a5a00}
+ .day>span:last-child{font-variant-numeric:tabular-nums}
++
++/* Kernstamm (Dev-Patch 99zh): feste Plätze, gleiche Muster */
++.mk-bereich{font-size:15px;font-weight:700;letter-spacing:0;color:var(--mut);margin:20px 2px 6px}
++.mk-head+.mk-bereich{margin-top:6px}
++.tiles.mk.edit .mk-ctl{justify-content:center}
++.top-in>b{max-width:calc(100vw - 230px)}
++.top .tag.dev{padding:2px 7px;flex:none}
+diff --git a/app.js b/app.js
+index f7e7eaa..160fa79 100644
+--- a/app.js
++++ b/app.js
+@@ -135,7 +135,9 @@ function themaJetzt() {
+ }
+ setInterval(() => { if (GER.theme === 'zeit') { const vor = document.documentElement.dataset.theme; gerApply(); if (vor !== document.documentElement.dataset.theme && location.hash === '#planen') route(); } }, 60000);
+ // Leiste unten anpassen: Planen und KI lassen sich ausblenden (Heute, Umsätze, Mehr bleiben immer)
+-function tabsAktiv() { return ['heute', 'planen', 'ki', 'umsaetze', 'mehr'].filter(v => !(v === 'planen' && GER.tabPlanen === false) && !(v === 'ki' && GER.tabKi === false)); }
++// Kernstamm (Dev-Patch 99zh): Die Leiste unten hat IMMER diese fünf Plätze in dieser Reihenfolge. Nichts wird ausgeblendet, getauscht oder verschoben.
++const TABS_FEST = ['heute', 'planen', 'ki', 'umsaetze', 'mehr'];
++function tabsAktiv() { return window.CP_FREUND && GER.tabKi === false ? TABS_FEST.filter(v => v !== 'ki') : TABS_FEST; } // nur die Freunde-Beta hat (noch) keinen KI-Platz
+ function tabsAnwenden() {
+   const nav = document.querySelector('.tabs'); if (!nav) return;
+   const an = tabsAktiv();
+@@ -145,6 +147,7 @@ function tabsAnwenden() {
+ function gerSave() { try { localStorage.setItem(GER_KEY, JSON.stringify(GER)); } catch (e) { } }
+ function gerApply() {
+   const h = document.documentElement;
++  h.dataset.kernstamm = '1'; // Kennzeichen „feste Plätze“ (Dev-Patch 99zh), nur für Tests
+   h.classList.toggle('fs-gross', GER.fs === 'gross'); h.classList.toggle('fs-sehrgross', GER.fs === 'sehrgross');
+   h.classList.toggle('kontrast', !!GER.kontrast); h.classList.toggle('wenig-bewegung', !!GER.bewegung); h.classList.toggle('kein-rot', !!GER.keinRot);
+   const th = themaJetzt(); if (th === 'auto') delete h.dataset.theme; else h.dataset.theme = th === 'hell' ? 'light' : 'dark';
+@@ -196,7 +199,7 @@ function route() {
+     SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
+   } catch (e) { console.error(e); SUG = []; }
+   $('#demoTag').hidden = !S.demo;
+-  const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute', konten: 'umsaetze', vertraege: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
++  const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute', ausblick: 'umsaetze', konten: 'umsaetze', vertraege: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
+   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
+   $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Termin' : 'Ausgabe eintragen');
+   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
+@@ -272,20 +275,12 @@ document.addEventListener('click', e => {
+ $('#backBtn').addEventListener('click', () => goBack());
+ $('#searchBtn').addEventListener('click', () => searchSheet());
+ $('#setBtn').addEventListener('click', () => nav('#mehr/einstellungen'));
+-// Seitenname oben im Kopf, sobald die Überschrift aus dem Bild scrollt (Orientierung: wo bin ich?)
+-let kopfObs = null;
++// Kopfzeile (Dev-Patch 99zh, fester Aufbau): links Zurück bzw. Logo, Mitte immer der Name der Seite (auf Heute „CentPilot“), rechts Suche und Einstellungen.
+ function kopfTitel() {
+   const kb = document.querySelector('.top-in > b'); if (!kb) return;
+-  if (kopfObs) { kopfObs.disconnect(); kopfObs = null; }
+-  kb.textContent = 'CentPilot'; kb.classList.remove('seite');
+-  const h1 = $('#view h1'); if (GER.kopfTitel === false || !h1 || !('IntersectionObserver' in window)) return;
+-  const name = /^#?(heute)?$/.test(location.hash) ? 'Heute' : h1.textContent.replace(/\s+/g, ' ').trim().slice(0, 26);
+-  kopfObs = new IntersectionObserver(([en]) => {
+-    const weg = !en.isIntersecting && en.boundingClientRect.top < 100;
+-    if (kb.classList.contains('seite') === weg) return;
+-    kb.textContent = weg ? name : 'CentPilot'; kb.classList.toggle('seite', weg);
+-  }, { rootMargin: '-64px 0px 0px 0px' });
+-  kopfObs.observe(h1);
++  const heute = /^#?(heute)?$/.test(location.hash), h1 = $('#view h1');
++  const name = heute || GER.kopfTitel === false ? 'CentPilot' : (h1 ? h1.textContent.replace(/\s+/g, ' ').trim().slice(0, 26) : seiteName(location.hash));
++  kb.textContent = name; kb.classList.toggle('seite', name !== 'CentPilot');
+ }
+ // „Mehr anzeigen“ auf Heute bleibt offen, solange die App läuft
+ document.addEventListener('toggle', e => { if (e.target.id === 'todayMore') ui.todayMore = e.target.open; }, true);
+@@ -1005,6 +1000,9 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
+ };
+ // Aufräumen (Tom 12.12. „mehr zusammenfassen, wenig überladen“): oben nur Tag, Woche, Geld, Zu erledigen; Wetter steckt in „Mein Tag“, „Nächste 7 Tage“ im Wochenblick
+ const HOME_DEFAULT = { items: [['tag', 'l'], ['vbb', 'l'], ['woche', 'l'], ['budget', 'l'], ['todo', 'l'], ['fold'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'soon'] };
++// Feste Reihenfolge (Dev-Patch 99zh): Jede Kachel hat ihren Platz. Gespeichert werden nur Größe und Ausblenden, nie die Reihenfolge.
++// NEUE KACHEL = eine Zeile hier (und in HB). Sie schiebt nichts anderes weg, weil die Reihenfolge nur hier steht.
++const HOME_ORDER = ['tag', 'wetter', 'vbb', 'woche', 'soon', 'budget', 'todo', 'fold', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
+ function homeNorm(L) {
+   const out = { items: [], hidden: [] }, seen = new Set();
+   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
+@@ -1029,6 +1027,8 @@ function homeNorm(L) {
+     out.items.splice(defIdx(id) < defFold ? fi : out.items.length, 0, [id, d ? d[1] : 'l']);
+   }
+   out.items.unshift(...vorne);
++  const pos = id => { const i = HOME_ORDER.indexOf(id); return i < 0 ? HOME_ORDER.length : i; };
++  out.items = out.items.map((it, i) => [it, i]).sort((a, b) => (pos(a[0][0]) - pos(b[0][0])) || (a[1] - b[1])).map(x => x[0]);
+   return out;
+ }
+ function homeLoad() {
+@@ -1099,14 +1099,14 @@ function homeBlock(id, size, x) {
+ function homeGrid(x) {
+   const L = homeLoad(), ed = ui.homeEdit, open = ui.homeOpen || {};
+   const cell = ([id, size]) => {
+-    if (id === 'fold') return ed ? `<div class="hb l hb-fold${ui.homeSel === 'fold' ? ' sel' : ''}" data-hb="fold"><button type="button" class="hb-drag" aria-label="Trennlinie verschieben">⠿</button><span>Ab hier eingeklappt („Mehr anzeigen“)</span></div>` : '';
++    if (id === 'fold') return ed ? `<div class="hb l hb-fold${ui.homeSel === 'fold' ? ' sel' : ''}" data-hb="fold"><span>Ab hier eingeklappt („Mehr anzeigen“)</span></div>` : '';
+     const sz = !ed && open[id] ? 'l' : size;
+     const inner = homeBlock(id, sz, x);
+     if (!inner && !ed) return '';
+     if (!ed) return `<div class="hb ${sz}" data-hb="${id}">${inner}</div>`;
+     const [name, icon, sizes] = HB[id];
+     return `<div class="hb ${size} edit${ui.homeSel === id ? ' sel' : ''}" data-hb="${id}" data-act="hbSel" data-arg="${id}" role="button" tabindex="0" aria-label="${esc(name)}, ${HSIZE[size]}. Antippen zum Bearbeiten">
+-      <div class="hb-bar"><button type="button" class="hb-drag" aria-label="${esc(name)} verschieben">⠿</button><span class="hb-name">${icon} ${esc(name)}</span><span class="hb-size">${HSIZE[size]}${sizes.length > 1 ? '' : ' (fest)'}</span></div>
++      <div class="hb-bar"><span class="hb-name">${icon} ${esc(name)}</span><span class="hb-size">${HSIZE[size]}${sizes.length > 1 ? '' : ' (fest)'}</span></div>
+       <div class="hb-in" inert>${inner || `<div class="empty">${esc(name)}: gerade nichts anzuzeigen</div>`}</div></div>`;
+   };
+   const fi = L.items.findIndex(i => i[0] === 'fold');
+@@ -1118,13 +1118,11 @@ function homeGrid(x) {
+   if (!ed) return html + `<div class="hb-entry"><button type="button" class="linkbtn" data-act="hbEdit">✏️ Startseite anpassen</button></div>`;
+   const sel = ui.homeSel && ui.homeSel !== 'fold' && HB[ui.homeSel] ? ui.homeSel : null, cur = sel ? L.items.find(i => i[0] === sel) : null;
+   const sizes = sel ? HB[sel][2] : [], si = cur ? sizes.indexOf(cur[1]) : -1;
+-  html = `<div class="hb-help card"><b>Startseite anpassen</b><p>Kachel antippen, dann unten Größe oder Platz ändern. Oder am Griff ⠿ ziehen.</p><p><a href="#mehr/einstellungen/titelbild">🖼️ Titelbild für Heute wählen ›</a></p></div>` + html;
++  html = `<div class="hb-help card"><b>Startseite anpassen</b><p>Kachel antippen, dann unten Größe ändern oder ausblenden. Die Plätze sind fest, damit du alles immer am gleichen Ort findest.</p><p><a href="#mehr/einstellungen/titelbild">🖼️ Titelbild für Heute wählen ›</a></p></div>` + html;
+   html += L.hidden.length ? `<h2>Ausgeblendet</h2><div class="hb-hidden">${L.hidden.map(id => `<button type="button" class="pill" data-act="hbShow" data-arg="${id}">+ ${HB[id][1]} ${esc(HB[id][0])}</button>`).join('')}</div>` : '';
+   html += `<div class="hb-tools" role="toolbar" aria-label="Kachel bearbeiten">
+     ${ui.homeSel ? `<div class="hb-tools-row"><span class="hb-tools-t">${ui.homeSel === 'fold' ? 'Trennlinie' : esc(HB[ui.homeSel][0])}</span></div>
+     <div class="hb-tools-row">
+-      <button type="button" class="btn sec" data-act="hbMove" data-arg="-1" aria-label="Weiter nach vorne">◀ Vor</button>
+-      <button type="button" class="btn sec" data-act="hbMove" data-arg="1" aria-label="Weiter nach hinten">Zurück ▶</button>
+       ${sel ? `<button type="button" class="btn sec" data-act="hbSize" data-arg="-1" ${si <= 0 ? 'disabled' : ''} aria-label="Kleiner">− Kleiner</button><button type="button" class="btn sec" data-act="hbSize" data-arg="1" ${si >= sizes.length - 1 ? 'disabled' : ''} aria-label="Größer">+ Größer</button><button type="button" class="btn sec" data-act="hbHide" aria-label="Ausblenden">Ausblenden</button>` : ''}
+     </div>` : '<div class="hb-tools-row"><span class="hb-tools-t">Tippe eine Kachel an.</span></div>'}
+     <div class="hb-tools-row"><button type="button" class="btn sec" data-act="hbReset">Zurücksetzen</button><button type="button" class="btn" data-act="hbDone">Fertig</button></div>
+@@ -1141,7 +1139,6 @@ function homeAct(a, arg) {
+   if (a === 'hbReset') { const old = { items, hidden }; homeSave(HOME_DEFAULT); ui.homeSel = null; route(); toast('Standard-Anordnung', () => { homeSave(old); route(); }); return; }
+   if (a === 'hbShow') { homeSave({ items: [...items, [arg, (HOME_DEFAULT.items.find(x => x[0] === arg) || [])[1] || 'l']], hidden: hidden.filter(h => h !== arg) }); ui.homeSel = arg; route(); return; }
+   if (at < 0) return;
+-  if (a === 'hbMove') { const to = at + (+arg); if (to < 0 || to >= items.length) return; const [it] = items.splice(at, 1); items.splice(to, 0, it); }
+   if (a === 'hbSize') { const ok = HB[sel][2], i = ok.indexOf(items[at][1]) + (+arg); if (i < 0 || i >= ok.length) return; items[at][1] = ok[i]; }
+   if (a === 'hbHide') { items.splice(at, 1); hidden.push(sel); ui.homeSel = null; homeSave({ items, hidden }); route(); toast(`${HB[sel][0]} ausgeblendet`, () => { homeSave({ items: [...items.slice(0, at), [sel, L.items[at][1]], ...items.slice(at)], hidden: hidden.filter(h => h !== sel) }); route(); }); return; }
+   homeSave({ items, hidden }); route();
+@@ -1905,7 +1902,7 @@ function kiAnpassen(a) {
+     const c = mkCfg();
+     if (a.aenderung === 'kachel_ausblenden') c.hidden = [...new Set(c.hidden.concat(z))];
+     if (a.aenderung === 'kachel_einblenden') c.hidden = c.hidden.filter(x => x !== z);
+-    if (a.aenderung === 'kachel_nach_vorne') { const cur = c.order.length ? c.order : KACHEL_IDS; c.order = [z, ...cur.filter(x => x !== z)]; c.hidden = c.hidden.filter(x => x !== z); }
++    if (a.aenderung === 'kachel_nach_vorne') c.hidden = c.hidden.filter(x => x !== z); // Plätze sind fest: „nach vorne“ blendet höchstens ein
+     return mkSave(c);
+   }
+   if (a.aenderung === 'startseite') { S.settings.startTab = START_TABS[z] ? z : 'heute'; return save(); }
+@@ -2709,8 +2706,6 @@ function viewSettings() {
+     + setSwitch('zurueckTaste', g.zurueckTaste !== false, 'Zurück-Taste oben', 'Zeigt, wohin es zurückgeht, z. B. „‹ Mehr“.', 'zurück taste knopf navigation oben pfeil')
+     + setSwitch('vibration', g.vibration !== false, 'Kurz vibrieren bei Gesten', 'Nur auf Android-Geräten, die das können.', 'vibration vibrieren haptik rütteln')
+     + setSeg('plusArt', g.plusArt === 'menue' ? 'menue' : 'direkt', { direkt: 'Ausgabe', menue: 'Auswahl' }, '„+“ unten öffnet', 'plus neu anlegen schnell menü ausgabe einnahme aufgabe termin knopf')
+-    + setSwitch('tabPlanen', g.tabPlanen !== false, 'Planen in der Leiste unten', 'Aus = Planen nur über Mehr bzw. Suche.', 'leiste planen tab ausblenden menü')
+-    + setSwitch('tabKi', g.tabKi !== false, 'KI in der Leiste unten', 'Aus = keine KI-Taste in der Mitte.', 'leiste ki tab ausblenden menü mitte')
+     + setSwitch('tasten', g.tasten !== false, 'Tastaturkürzel am PC', '1–5 Bereiche · / Suche · N neu · , Einstellungen · V Beträge · Esc zurück', 'tastatur tasten kürzel pc computer shortcut')
+     + setSwitch('tabText', g.tabText !== false, 'Beschriftung in der Leiste unten', 'Aus = nur Symbole, mehr Ruhe.', 'leiste unten beschriftung text symbole tabs menü')
+     + setSwitch('kopfTitel', g.kopfTitel !== false, 'Seitenname oben beim Scrollen', 'Damit du immer weißt, wo du bist.', 'titel seitenname kopf oben scrollen orientierung')
+@@ -2982,26 +2977,27 @@ function viewMore(sub) {
+   const KURZ = { feedback: 'Feedback', gewohnheiten: 'Routinen', verbindungen: 'Dienste', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', einstellungen: 'Optionen' };
+   all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
+   const cfg = mkCfg(), ids = all.map(x => x.id);
+-  const nu = mkNutzung();
+-  const auto = !cfg.order.length ? [...ids].sort((x, y) => (nu.n(y) >= 3 ? nu.n(y) : 0) - (nu.n(x) >= 3 ? nu.n(x) : 0)) : ids; // erst ab 3× Öffnen, damit nichts ständig springt
+-  const order = cfg.order.filter(id => ids.includes(id)).concat(auto.filter(id => !cfg.order.includes(id)));
+-  const nie = nu.tage >= 21 && !cfg.vorschlagWeg ? ids.filter(id => !cfg.hidden.includes(id) && !nu.n(id) && !['einstellungen', 'bank', 'daten', 'pilot'].includes(id)) : [];
+-  const list = order.map(id => all.find(x => x.id === id)).filter(x => mk.edit || !cfg.hidden.includes(x.id));
+-  const tile = (x, n) => {
+-    const hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
++  const bereiche = MEHR_BEREICHE.map(([t, l]) => [t, l.filter(id => ids.includes(id))]);
++  const rest = ids.filter(id => !MEHR_BEREICHE.some(([, l]) => l.includes(id))); // neue, noch nicht eingeordnete Funktion: ganz unten, fester Platz
++  if (rest.length) bereiche.push(['Weiteres', rest]);
++  const order = bereiche.flatMap(([, l]) => l);
++  let nr = 0;
++  const tile = x => {
++    const n = nr++, hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
+     if (!mk.edit) return `<a class="tile mkt" style="--i:${n}" href="${x.h}"${x.lang ? ` aria-label="${esc(x.lang)}: ${esc(x.s)}" title="${esc(x.lang)}"` : ''}>${inner}</a>`;
+     return `<div class="tile mkt${hid ? ' aus' : ''}" style="--i:${n}" data-id="${x.id}">${inner}<span class="mk-ctl">`
+-      + `<button type="button" data-act="mkMove" data-arg="${x.id}:-1" aria-label="${esc(x.t)} nach vorne">◀</button>`
+-      + `<button type="button" data-act="mkHide" data-arg="${x.id}" aria-label="${esc(x.t)} ${hid ? 'einblenden' : 'ausblenden'}">${hid ? '🙈' : '👁️'}</button>`
+-      + `<button type="button" data-act="mkMove" data-arg="${x.id}:1" aria-label="${esc(x.t)} nach hinten">▶</button></span></div>`;
++      + `<button type="button" data-act="mkHide" data-arg="${x.id}" aria-label="${esc(x.t)} ${hid ? 'einblenden' : 'ausblenden'}">${hid ? '🙈' : '👁️'}</button></span></div>`;
++  };
++  const sektion = ([t, l]) => {
++    const list = l.map(id => all.find(x => x.id === id)).filter(x => x && (mk.edit || !cfg.hidden.includes(x.id)));
++    return list.length ? `<h2 class="mk-bereich">${esc(t)}</h2><div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>` : '';
+   };
+   return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
+-  ${mk.edit ? '<p class="mut small">Mit ◀ ▶ verschieben, mit 👁️ aus- oder einblenden.</p>' : ''}
+-  ${!mk.edit && nie.length ? `<div class="card mk-tipp"><b>💡 Das hast du seit ${nu.tage} Tagen nie geöffnet</b><p class="small mut">${nie.map(id => esc((all.find(x => x.id === id) || {}).t || id)).join(', ')}. Ausblenden? Du kannst es jederzeit über „Anpassen“ zurückholen.</p><div class="acts"><button type="button" class="btn" data-act="mkNieAus" data-arg="${nie.join(',')}">Ausblenden</button><button type="button" class="btn sec" data-act="mkNieWeg">Behalten</button></div></div>` : ''}
+-  <div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${list.map(tile).join('')}</div>
+-  ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Weitere Bereiche"><span class="mut">Weitere:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
+-  ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>' : ''}
+-  <p class="note">CentPilot v0.26.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
++  ${mk.edit ? '<p class="mut small">Die Plätze sind fest. Du kannst Bereiche, die du nicht brauchst, mit 👁️ aus- oder wieder einblenden.</p>' : ''}
++  ${bereiche.map(sektion).join('')}
++  ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
++  ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
++  <p class="note">CentPilot v0.27.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+ }
+ // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
+ // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
+@@ -3032,12 +3028,18 @@ const MK_BILD = {
+ const MK_KEY = KEY + '.mehr', mk = { edit: false };
+ // Aufräumen (99h): Selten Gebrauchtes ist standardmäßig ausgeblendet und steht klein unter „Weitere“ (zurückholen über „Anpassen“)
+ const MK_STD_AUS = ['pilot', 'import', 'categories', 'rules', 'tarif', 'bank', 'konto'];
++// Feste Plätze (Dev-Patch 99zh): Reihenfolge und Bereich jeder Kachel stehen hier und nirgends sonst.
++// NEUE FUNKTION = eine Zeile in der Liste des passenden Bereichs. Nichts anderes rutscht dadurch, nichts wird nach Nutzung sortiert.
++const MEHR_BEREICHE = [
++  ['Geld', ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'ausblick', 'import', 'categories', 'rules']],
++  ['Alltag', ['kochen', 'fokus', 'gewohnheiten', 'baukasten']],
++  ['Wissen & Hilfe', ['pilot', 'feedback', 'rueckmeldung']],
++  ['Konto & Einstellungen', ['konto', 'tarif', 'bank', 'verbindungen', 'daten', 'einstellungen']],
++];
+ function mkCfg() {
+   let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
+-  const hidden = Array.isArray(c.hidden) ? c.hidden : [];
+-  // Dev-Patch 99r: einmalig Schulden und Statistik unter „Weitere“ (v3); wer sie schon selbst eingeblendet hat, speichert v3 über „Anpassen“
+-  const h2 = c.v2 ? hidden : [...new Set(hidden.concat(MK_STD_AUS))];
+-  return { order: Array.isArray(c.order) ? c.order : [], hidden: c.v3 ? h2 : [...new Set(h2.concat(['debts', 'statistik']))], vorschlagWeg: !!c.vorschlagWeg, v2: true, v3: true };
++  // v4: Sortierung nach Nutzung, eigene Reihenfolge und die alten „Weitere“-Voreinstellungen entfallen. Nur selbst Ausgeblendetes (ab v4) bleibt.
++  return { order: [], hidden: c.v4 && Array.isArray(c.hidden) ? c.hidden : [], vorschlagWeg: true, v4: true };
+ }
+ function mkSave(c) { try { localStorage.setItem(MK_KEY, JSON.stringify(c)); } catch (e) { } }
+ function mkAct(a, arg) {
+@@ -3047,7 +3049,6 @@ function mkAct(a, arg) {
+   if (a === 'mkReset') { mkSave({}); toast('Kacheln auf Standard ✓'); return route(); }
+   const c = mkCfg(), cur = [...document.querySelectorAll('#view .mk .mkt')].map(n => n.dataset.id);
+   const [id, d] = String(arg).split(':');
+-  if (a === 'mkMove') { const i = cur.indexOf(id), j = i + Number(d); if (i < 0 || j < 0 || j >= cur.length) return; cur.splice(j, 0, cur.splice(i, 1)[0]); c.order = cur; }
+   if (a === 'mkHide') c.hidden = c.hidden.includes(id) ? c.hidden.filter(x => x !== id) : c.hidden.concat(id);
+   mkSave(c); route();
+   const b = document.querySelector(`#view [data-act="${a}"][data-arg="${arg}"]`); if (b) b.focus();
+@@ -4322,7 +4323,7 @@ function ewStart() {
+   return { schritt: 0, profil: '', ziele: [], skip: {}, bank: false, calm: !!S.settings.calm,
+     tiles: homeLoad().items.map(x => x[0]).filter(x => x !== 'fold'), mods: Object.keys(EW_MODS).filter(id => !cfg.hidden.includes(id)),
+     theme: GER.theme, akzent: GER.akzent, fs: GER.fs, dichte: GER.dichte, bewegung: !!GER.bewegung, keinRot: !!GER.keinRot, verbergen: !!GER.verbergen, logos: logosOn(),
+-    tabPlanen: GER.tabPlanen !== false, tabKi: GER.tabKi !== false, undoSec: S.settings.undoSec === 20 ? 20 : 10 };
++    undoSec: S.settings.undoSec === 20 ? 20 : 10 };
+ }
+ function ewAngebot() {
+   const e = ewLesen();
+@@ -4354,8 +4355,7 @@ function ewSchritt(ew) {
+   } else if (id === 'module') {
+     body = `<p class="small mut">Was unter „Mehr“ sichtbar ist. Ausgeblendetes holst du jederzeit über Mehr → Anpassen zurück.</p><fieldset class="ew-fs"><legend class="sr">Bereiche</legend>`
+       + Object.entries(EW_MODS).map(([k, m]) => ewOpt('checkbox', 'mods', k, ew.mods.includes(k), `${m[0]} ${m[1]}`, m[2])).join('')
+-      + ewOpt('checkbox', 'tabPlanen', '1', ew.tabPlanen, '📅 „Planen“ in der Leiste unten', 'Termine, Aufgaben, Kalender.')
+-      + ewOpt('checkbox', 'tabKi', '1', ew.tabKi, '✨ „KI“ in der Leiste unten', 'Fragen stellen, Dinge erledigen lassen. Braucht ein Sync-Passwort.') + '</fieldset>';
++      + '</fieldset><p class="small mut">Die Leiste unten ist fest: Heute, Planen, KI, Umsätze, Mehr.</p>';
+   } else if (id === 'aussehen') {
+     const seg = (name, val, opts) => `<div class="ew-seg">${Object.entries(opts).map(([k, t]) => `<label><input type="radio" name="${name}" value="${k}" ${val === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+     body = `<p class="small"><b>Farbschema</b></p>${seg('theme', ew.theme, { auto: 'Auto', hell: 'Hell', dunkel: 'Dunkel' })}
+@@ -4374,7 +4374,7 @@ function ewSchritt(ew) {
+     const g = ew.skip, z = [];
+     const nm = ids => ids.map(t => HB[t][0]).join(', ') || 'keine';
+     if (!g.ansicht) z.push(`<li><b>Startseite:</b> Ruhig-Modus ${ew.calm ? 'an' : 'aus'} · ${ew.tiles.length} Kacheln (${esc(nm(ew.tiles.filter(t => HB[t])))})</li>`);
+-    if (!g.module) z.push(`<li><b>Bereiche:</b> ${esc(ew.mods.map(m => EW_MODS[m][1]).join(', ') || 'keine')} · Leiste: ${ew.tabPlanen ? 'Planen' : ''}${ew.tabPlanen && ew.tabKi ? ' + ' : ''}${ew.tabKi ? 'KI' : ''}${!ew.tabPlanen && !ew.tabKi ? 'nur Heute, Umsätze, Mehr' : ''}</li>`);
++    if (!g.module) z.push(`<li><b>Bereiche:</b> ${esc(ew.mods.map(m => EW_MODS[m][1]).join(', ') || 'keine')}</li>`);
+     if (!g.aussehen) z.push(`<li><b>Aussehen:</b> ${esc(THEME_TXT[ew.theme] || ew.theme)} · ${esc(AKZENT_TXT[ew.akzent])} · Schrift ${esc(FS_TXT[ew.fs].toLowerCase())} · Abstände ${esc(DICHTE_TXT[ew.dichte].toLowerCase())}${ew.bewegung ? ' · ohne Animation' : ''}${ew.keinRot ? ' · ohne Rot' : ''}${ew.verbergen ? ' · Beträge unscharf' : ''} · Logos ${ew.logos ? 'an' : 'aus'}</li>`);
+     if (!g.bank && ew.bank) z.push('<li><b>Danach:</b> Sync &amp; Bank öffnen</li>');
+     body = `<p class="small mut">Das wird jetzt eingestellt. Übersprungene Schritte bleiben, wie sie sind.</p>${z.length ? `<ul class="ew-sum">${z.join('')}</ul>` : '<p class="card">Du hast alles übersprungen. Es ändert sich nichts.</p>'}
+@@ -4393,7 +4393,7 @@ function ewSchritt(ew) {
+         ew.ziele = neu;
+       }
+       else if (id === 'ansicht') { ew.calm = !!fd().get('calm'); ew.tiles = alle('tiles').filter(t => EW_TILES.includes(t)); }
+-      else if (id === 'module') { ew.mods = alle('mods').filter(m => EW_MODS[m]); ew.tabPlanen = !!fd().get('tabPlanen'); ew.tabKi = !!fd().get('tabKi'); }
++      else if (id === 'module') { ew.mods = alle('mods').filter(m => EW_MODS[m]); }
+       else if (id === 'aussehen') { const d = fd(); ew.theme = d.get('theme') || ew.theme; ew.akzent = d.get('akzent') || ew.akzent; ew.fs = d.get('fs') || ew.fs; ew.dichte = d.get('dichte') || ew.dichte; ew.bewegung = !!d.get('bewegung'); ew.keinRot = !!d.get('keinRot'); ew.verbergen = !!d.get('verbergen'); ew.logos = !!d.get('logos'); }
+       else if (id === 'bank') ew.bank = !!fd().get('bank');
+     };
+@@ -4414,7 +4414,6 @@ function ewAnwenden(ew) {
+   }
+   if (!sk.module) {
+     const c = mkCfg(); c.hidden = c.hidden.filter(id => !EW_MODS[id]).concat(Object.keys(EW_MODS).filter(id => !ew.mods.includes(id))); mkSave(c);
+-    GER.tabPlanen = ew.tabPlanen; GER.tabKi = ew.tabKi;
+   }
+   if (!sk.aussehen) {
+     GER.theme = ew.theme; GER.akzent = ew.akzent; GER.fs = ew.fs; GER.dichte = ew.dichte; GER.keinRot = ew.keinRot; GER.verbergen = ew.verbergen;

@@ -45,8 +45,14 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.click('[data-act=hbSize][data-arg="1"]'); await p.waitForTimeout(200);
   ok((await order()).includes('low:m'), '+ Größer: Klein → Mittel');
   ok(await p.isDisabled('[data-act=hbSize][data-arg="1"]'), 'Größer gesperrt bei größter erlaubter Größe');
+  const FEST = await p.evaluate(() => document.documentElement.dataset.kernstamm === '1'); // Dev-Patch 99zh (feste Plätze)
+  let o;
+  if (FEST) {
+    ok(!(await p.$('[data-act=hbMove]')) && !(await p.$('.hb-drag')), 'Feste Plätze: keine Verschieben-Tasten und keine Griffe');
+    o = await order(); ok(o.indexOf('low:m') < o.indexOf('fixed:s'), 'Reihenfolge bleibt fest (Tiefster Stand vor Fixkosten)');
+  } else {
   await p.click('[data-act=hbMove][data-arg="-1"]'); await p.waitForTimeout(200);
-  let o = await order();
+  o = await order();
   ok(o.indexOf('low:m') === o.indexOf('soon:s') - 1, '◀ Vor: eine Stelle nach vorne');
   // Ziehen: Fixkosten vor „Tiefster Stand“
   const h = await p.$('[data-hb=fixed] .hb-drag'); await h.evaluate(n => n.scrollIntoView({ block: 'center' })); await p.waitForTimeout(100);
@@ -55,6 +61,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.mouse.move(tb.x + 20, tb.y + 20, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(300);
   o = await order();
   ok(o.indexOf('fixed:s') < o.indexOf('low:m'), 'Ziehen am Griff verschiebt die Kachel');
+  }
   // Ausblenden + Rückgängig + Einblenden
   await p.click('[data-hb=goals]'); await p.click('[data-act=hbHide]'); await p.waitForTimeout(200);
   ok(!(await order()).some(x => x.startsWith('goals')) && await p.isVisible('[data-act=hbShow][data-arg=goals]'), 'Ausblenden: Kachel unter „Ausgeblendet“');
@@ -66,7 +73,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // Speichern über Neuladen
   await p.reload(); await p.waitForTimeout(600);
   o = await order();
-  ok(o.includes('low:m') && o.indexOf('fixed:s') < o.indexOf('low:m'), 'Anordnung bleibt nach Neuladen erhalten');
+  if (FEST) { const stL = await stored(); ok(stL && stL.items.some(i => i[0] === 'low' && i[1] === 'm') && stL.items.findIndex(i => i[0] === 'low') < stL.items.findIndex(i => i[0] === 'fixed'), 'Größe bleibt nach Neuladen erhalten, Reihenfolge fest'); }
+  else ok(o.includes('low:m') && o.indexOf('fixed:s') < o.indexOf('low:m'), 'Anordnung bleibt nach Neuladen erhalten');
   ok(!(await order()).some(x => x.startsWith('goals')), 'Ausgeblendete Kachel bleibt weg');
   const st = await stored();
   ok(st && st.v === 1 && !JSON.stringify(st).match(/\d+,\d\d|€/), 'Gespeichert werden nur Namen und Größen, keine Beträge');

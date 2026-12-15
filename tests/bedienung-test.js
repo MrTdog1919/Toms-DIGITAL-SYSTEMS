@@ -69,7 +69,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.evaluate(() => window.scrollTo(0, 900)); await p.waitForTimeout(400);
   ok((await p.innerText('.top-in > b')).includes('Einstellungen'), 'Beim Scrollen steht der Seitenname oben');
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(400);
-  ok((await p.innerText('.top-in > b')) === 'CentPilot', 'Oben wieder „CentPilot“');
+  if (await p.evaluate(() => document.documentElement.dataset.kernstamm === '1')) ok((await p.innerText('.top-in > b')) === 'Einstellungen', 'Kopf (fest): Seitenname steht immer oben (Dev-Patch 99zh)');
+  else ok((await p.innerText('.top-in > b')) === 'CentPilot', 'Oben wieder „CentPilot“');
 
   // --- Neue Einstellungen
   const ger = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.geraet') || '{}'), KEY);
@@ -133,10 +134,17 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.keyboard.press('v'); await p.waitForTimeout(300);
   ok(!(await ger()).verbergen && !(await p.$('#view .eur')), 'Taste V: Beträge wieder sichtbar');
   await p.evaluate(k => localStorage.setItem(k + '.geraet', JSON.stringify({ tabPlanen: false, tabKi: false })), KEY); await p.reload(); await p.waitForTimeout(500);
+  if (await p.evaluate(() => document.documentElement.dataset.kernstamm === '1')) { // Dev-Patch 99zh: Leiste ist fest
+    ok(await p.isVisible('.tabs a[data-v=planen]') && await p.isVisible('.tabs a[data-v=ki]') && await p.isVisible('.tabs a[data-v=umsaetze]'), 'Leiste ist fest: alte Einstellung „Planen/KI ausblenden“ wird ignoriert');
+    await swipe(300, 80); ok(await hash() === '#planen', 'Wischen: Heute → Planen, nichts wird übersprungen');
+    await p.keyboard.press('5'); await p.waitForTimeout(300); ok(await hash() === '#mehr', 'Taste 5 = fünfter Bereich (Mehr)');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300); ok(await hash() === '#planen', 'Esc = zurück');
+  } else {
   ok(await p.isHidden('.tabs a[data-v=planen]') && await p.isHidden('.tabs a[data-v=ki]') && await p.isVisible('.tabs a[data-v=umsaetze]'), 'Leiste: Planen und KI ausgeblendet');
   await swipe(300, 80); ok(await hash() === '#umsaetze', 'Wischen überspringt ausgeblendete Bereiche (Heute → Umsätze)');
   await p.keyboard.press('3'); await p.waitForTimeout(300); ok(await hash() === '#mehr', 'Taste 3 = dritter sichtbarer Bereich (Mehr)');
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); ok(await hash() === '#umsaetze', 'Esc = zurück');
+  }
   await p.keyboard.press(','); await p.waitForTimeout(300); ok(await hash() === '#mehr/einstellungen', 'Taste , = Einstellungen');
   await p.keyboard.press('/'); await p.waitForTimeout(300); ok(!(await p.isHidden('#sheet')), 'Taste / = Suche');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(await p.isHidden('#sheet'), 'Esc schließt das Fenster');
