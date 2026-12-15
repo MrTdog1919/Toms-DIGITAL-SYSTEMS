@@ -83,6 +83,10 @@ const darf = (f, n) => !window.CPL || CPL.can(f, LIC, n);
 // ---------- Konto (nur für Tarif/Lizenz, keine Finanzdaten), vorbereitet, standardmäßig AUS ----------
 const KONTO = window.CPK ? CPK.create({ prefix: KEY }) : null;
 const kontoAn = () => !!(KONTO && KONTO.enabled());
+// ---------- Profil (Dev-Patch 99zi): Name, Arbeitsweise, Ziele, Datenquellen, Datenschutz-Entscheidungen. Nur auf diesem Gerät. ----------
+const PROFIL = window.CPP ? CPP.create({ prefix: KEY }) : null;
+const PROFIL_NEIN_KEY = KEY + '.profilNein';
+let profilMsg = null, profilAsk = '';
 let kontoBusy = false, kontoMsg = null;
 // ---------- Rückmeldung (freiwillig, anonym; Senden standardmäßig AUS, dann nur Text kopieren) ----------
 const RUECKMELDUNG = window.CPF ? CPF.create({}) : null;
@@ -602,7 +606,7 @@ function viewToday() {
   ${ui.homeEdit ? '' : `<p class="greet">${gruss()}</p>`}
   <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
   ${ui.homeEdit ? '' : viewChoice()}
-  ${ui.homeEdit ? '' : ewAngebot()}
+  ${ui.homeEdit ? '' : ewAngebot()}${ui.homeEdit ? '' : profilAngebot()}
   ${wiederDa()}
   ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length })}
   ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
@@ -1894,7 +1898,7 @@ function kiNutzKontext() {
   return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
 }
 const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', feedback: 'Feedback' };
-const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten', 'kochen', 'fokus', 'gewohnheiten', 'feedback'];
+const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten', 'kochen', 'fokus', 'gewohnheiten', 'feedback', 'profil'];
 const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
 function kiAnpassen(a) {
   const z = a.ziel;
@@ -2906,6 +2910,7 @@ function viewMore(sub) {
   if (sub === 'gewohnheiten') return viewGewohn();
   if (sub === 'feedback' && window.CP_FREUND) return viewFeedback();
   if (sub === 'tarif') return viewTarif();
+  if (sub === 'profil') return viewProfil();
   if (sub === 'konto') return viewKonto();
   if (sub === 'rueckmeldung') return viewRueckmeldung();
   if (sub === 'pilot') return viewPilot();
@@ -2953,7 +2958,7 @@ function viewMore(sub) {
       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
   }
   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
-    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['konto', 'Konto', kontoAn() ? (KONTO.current() ? 'Angemeldet: ' + KONTO.current().email : 'Anmelden für Plus auf allen Geräten') : 'Vorbereitet, noch aus'], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['rueckmeldung', 'Rückmeldung', 'Idee, Fehler oder Lob an Tom'], ['daten', 'Daten', 'Backup, neu starten']];
+    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['profil', 'Profil', profilSub()], ['konto', 'Konto', kontoAn() ? (KONTO.current() ? 'Angemeldet: ' + KONTO.current().email : 'Anmelden für Plus auf allen Geräten') : 'Vorbereitet, noch aus'], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['rueckmeldung', 'Rückmeldung', 'Idee, Fehler oder Lob an Tom'], ['daten', 'Daten', 'Backup, neu starten']];
   const F = C.forecast;
   const tiles = [
     ...(window.CP_FREUND ? [['#mehr/feedback', '💬', 'Feedback an Tom', 'Fehler, Ideen, Lob']] : []),
@@ -3034,7 +3039,7 @@ const MEHR_BEREICHE = [
   ['Geld', ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'ausblick', 'import', 'categories', 'rules']],
   ['Alltag', ['kochen', 'fokus', 'gewohnheiten', 'baukasten']],
   ['Wissen & Hilfe', ['pilot', 'feedback', 'rueckmeldung']],
-  ['Konto & Einstellungen', ['konto', 'tarif', 'bank', 'verbindungen', 'daten', 'einstellungen']],
+  ['Konto & Einstellungen', ['profil', 'konto', 'tarif', 'bank', 'verbindungen', 'daten', 'einstellungen']],
 ];
 function mkCfg() {
   let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
@@ -3808,6 +3813,9 @@ function bind(v, sub) {
     if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
     if (a === 'tbAus') { tbSet(''); route(); toast('Titelbild entfernt'); return; }
     if (a === 'einrichten') { einrichten(); return; }
+    if (a === 'profilNein') { try { localStorage.setItem(PROFIL_NEIN_KEY, '1'); } catch (e) { } route(); toast('Okay. Du findest es unter Mehr → Profil.'); return; }
+    if (a === 'profilErst') { profilErst(); return; }
+    if (a.startsWith('profil') || a === 'datenAllDel' || a === 'datenAllAsk') { if (profilAct(a, arg)) return; }
     if (a === 'einrichtNein') { ewSchreiben({ nein: true }); route(); toast('Okay. Du findest ihn unter Mehr → Einstellungen.'); return; }
     if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
     if (a === 'setHome') { ui.homeEdit = true; ui.homeSel = null; ui.homeOpen = {}; nav('#heute'); return; }
@@ -3969,6 +3977,13 @@ function bind(v, sub) {
         const hits = ui.banks.filter(b => b.name.toLowerCase().includes(term)).slice(0, 12);
         box.innerHTML = hits.length ? `<div class="list" style="margin:0">${hits.map(b => `<button class="li" data-act="bankGo" data-arg="${esc(b.name)}"><span class="main"><span class="t">${esc(b.name)}</span><span class="s">Freigabe bis ${b.maxDays || '?'} Tage</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>` : 'Keine Bank gefunden. Anderen Namen versuchen.';
       } catch (err) { box.textContent = err.message; }
+    };
+  }
+  if (v === 'mehr' && sub === 'profil' && $('#prFile')) {
+    $('#prFile').onchange = async e => {
+      try { const d = JSON.parse(await e.target.files[0].text()); const r = PROFIL.importieren(d); if (!r.ok) throw 0; profilAnwenden(); profilMsg = { t: 'Profil geladen ✓' }; }
+      catch (err) { profilMsg = { bad: true, t: 'Das ist keine CentPilot-Profildatei.' }; }
+      route();
     };
   }
   if (v === 'mehr' && sub === 'daten') {
@@ -4280,7 +4295,7 @@ function setupSheet() {
       S = { ...MP.emptyState(), ...keep, cloudVer: S.cloudVer, resetAt: Date.now() };
       S.settings = { startBalance: num(f.bal), startDate: MP.localToday(), buffer: num(f.buf), testDate: '' };
       save(); pushNow(true); closeSheet(); ui.month = null; nav('#heute');
-      toast('Fertig! Tipp: Fixkosten unter Mehr eintragen.'); setTimeout(() => einrichten({ erst: true }), 400);
+      toast('Fertig! Tipp: Fixkosten unter Mehr eintragen.'); setTimeout(() => profilErst(() => einrichten({ erst: true })), 400);
     };
   });
 }
@@ -4337,6 +4352,9 @@ function ewOpt(type, name, val, on, titel, sub) {
 }
 function einrichten(o) {
   const ew = ewStart(); ew.erst = !!(o && o.erst);
+  const pr = PROFIL && PROFIL.lesen(); // Profil vorhanden: Arbeitsweise und Ziele sind schon vorgewählt
+  if (pr && pr.art && EW_PROFIL[pr.art]) { const d = EW_PROFIL[pr.art][3]; ew.profil = pr.art; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; ew.undoSec = d.undoSec; }
+  if (pr && pr.ziele.length) ew.ziele = pr.ziele.filter(z => EW_ZIELE[z]);
   ewSchritt(ew);
 }
 function ewSchritt(ew) {
@@ -4423,6 +4441,7 @@ function ewAnwenden(ew) {
   }
   save(); gerSave(); gerApply(); tabsAnwenden();
   ewSchreiben({ fertig: true, nein: false, profil: ew.profil, ziele: ew.ziele, datum: new Date().toISOString().slice(0, 10) });
+  profilVomAssistent(ew);
   closeSheet(); route();
   const undo = () => {
     S.settings = alt.s; save();
@@ -4431,6 +4450,119 @@ function ewAnwenden(ew) {
   };
   if (ew.bank && !sk.bank) { nav('#mehr/bank'); toast('Eingerichtet ✓', undo); }
   else toast('Eingerichtet ✓ Passt etwas nicht? Rückgängig oder Einstellungen.', undo);
+}
+
+// ---------- Profil (Dev-Patch 99zi) ----------
+// Ein Profil je Gerät: Name (freiwillig), Arbeitsweise, Ziele, gewünschte Datenquellen und die Datenschutz-Entscheidungen.
+// Alles bleibt auf diesem Gerät (Speicher <KEY>.profil), nichts wird hochgeladen. Alle Entscheidungen sind anfangs „nein“.
+// Export als Datei und Löschen sind eingebaut. Wer ein Profil hat, bekommt Firmenlogos nur nach Zustimmung (sonst aus).
+const PROFIL_QUELLEN = { csv: ['⬇️', 'Kontoauszug (CSV) importieren'], bank: ['🏦', 'Bankabruf'], kalender: ['📅', 'Google Kalender'], postfach: ['📬', 'Postfach (E-Mail)'] };
+function profilSub() {
+  const p = PROFIL && PROFIL.lesen();
+  if (!p) return 'Noch nicht angelegt';
+  const n = PROFIL.offen().length;
+  return (p.name || 'Ohne Namen') + (n ? ` · ${n} Entscheidung${n === 1 ? '' : 'en'} offen` : ' · Datenschutz geklärt');
+}
+function profilAngebot() {
+  if (!PROFIL || PROFIL.vorhanden() || !S.settings.startDate || !S.settings.viewChosen || S.welcome) return '';
+  try { if (localStorage.getItem(PROFIL_NEIN_KEY)) return ''; } catch (e) { }
+  return `<div class="card choice pr-angebot"><b>👤 Dein Profil</b><p class="small mut" style="margin:4px 0 8px">Name (freiwillig) und deine Datenschutz-Entscheidungen. Alles bleibt auf diesem Gerät.</p>
+    <div class="acts"><button type="button" class="btn" data-act="profilErst">Profil anlegen</button><button type="button" class="btn sec" data-act="profilNein">Nein danke</button></div></div>`;
+}
+const profilEinwHtml = p => Object.entries(CPP.EINWILLIGUNGEN).map(([id, e]) => {
+  const x = p && p.einwilligungen[id]; const an = !!(x && x.ja && x.v === e.v);
+  return `<label class="ew-o"><input type="checkbox" name="einw" value="${id}" ${an ? 'checked' : ''}><span><b>${esc(e.titel)}</b><small>${esc(e.text)}</small></span></label>`;
+}).join('');
+// Erster Start: ein Fenster mit Name und Entscheidungen. „Später“ legt nichts an (Karte auf Heute und Mehr → Profil bleiben).
+function profilErst(weiter) {
+  const nach = () => { closeSheet(); weiter && weiter(); };
+  if (!PROFIL || PROFIL.vorhanden()) return nach();
+  openSheet(`<div class="ew"><h2 style="margin-top:0">👤 Dein Profil</h2>
+    <p class="small mut">Das Profil gehört nur dir und bleibt auf diesem Gerät. Du entscheidest, was CentPilot nutzen darf. Alles ist anfangs aus und lässt sich jederzeit unter Mehr → Profil ändern.</p>
+    <form id="prForm" autocomplete="off"><label class="f"><span>Wie darf CentPilot dich nennen? (freiwillig)</span><input name="name" maxlength="${CPP.NAME_MAX}" autocomplete="off" placeholder="Vorname oder Spitzname"></label>
+    <p class="small"><b>Was darf CentPilot nutzen?</b> <span class="mut">(nichts davon ist Pflicht)</span></p><fieldset class="ew-fs"><legend class="sr">Entscheidungen</legend>${profilEinwHtml(null)}</fieldset>
+    <div class="acts" style="margin-top:12px"><button type="submit" class="btn">Profil speichern</button></div>
+    <div class="acts"><button type="button" class="btn sec" data-pr="spaeter">Später</button></div></form></div>`, root => {
+    root.querySelector('[data-pr=spaeter]').onclick = nach;
+    root.querySelector('#prForm').onsubmit = e => {
+      e.preventDefault(); const fd = new FormData(e.target), an = fd.getAll('einw');
+      const r = PROFIL.anlegen({ name: fd.get('name'), art: (ewLesen().profil || ''), ziele: ewLesen().ziele || [], einwilligungen: Object.fromEntries(Object.keys(CPP.EINWILLIGUNGEN).map(id => [id, an.includes(id)])) });
+      if (!r.ok) { toast('Speichern nicht möglich. Bitte Speicher/Privatmodus prüfen.'); return; }
+      profilAnwenden(); toast('Profil gespeichert ✓'); nach();
+    };
+  });
+}
+// Setzt, was sich aus den Entscheidungen direkt ergibt (heute: Firmenlogos). Weitere Dienste fragen weiterhin selbst nach ihrer Einrichtung.
+function profilAnwenden() {
+  if (!PROFIL || !PROFIL.vorhanden()) return;
+  try { localStorage.setItem(LOGO_KEY, PROFIL.erlaubt('logos') ? 'an' : 'aus'); } catch (e) { }
+}
+function profilVomAssistent(ew) {
+  if (!PROFIL || !PROFIL.vorhanden()) return;
+  PROFIL.aendern({ art: ew.profil || undefined, ziele: ew.ziele });
+  if (!ew.skip.aussehen) PROFIL.setzeEinwilligung('logos', !!ew.logos);
+}
+function viewProfil() {
+  const p = PROFIL && PROFIL.lesen();
+  if (!PROFIL) return '<h1>Profil</h1><div class="card">Das Profil ist in dieser Ausgabe nicht enthalten.</div>';
+  const msg = profilMsg ? `<p class="note ${profilMsg.bad ? 'warn' : ''}" role="status">${esc(profilMsg.t)}</p>` : '';
+  const ziele = Object.entries(EW_ZIELE).map(([k, z]) => ewOpt('checkbox', 'ziel', k, p && p.ziele.includes(k), `${z[0]} ${z[1]}`, '')).join('');
+  const quellen = Object.entries(PROFIL_QUELLEN).map(([k, q]) => ewOpt('checkbox', 'quelle', k, p && p.quellen[k], `${q[0]} ${q[1]}`, '')).join('');
+  const arten = Object.entries(EW_PROFIL).map(([k, a]) => ewOpt('radio', 'art', k, p && p.art === k, `${a[0]} ${a[1]}`, '')).join('');
+  const offen = p ? PROFIL.offen() : [];
+  const loeschen = profilAsk === 'profil' ? `<p class="small">Das Profil und deine Datenschutz-Entscheidungen werden gelöscht. Umsätze und Einstellungen bleiben.</p><div class="acts"><button class="btn dang" data-act="profilLoeschDo">Ja, Profil löschen</button><button class="btn sec" data-act="profilAskNo">Abbrechen</button></div>`
+    : profilAsk === 'alles' ? `<p class="small"><b>Löscht auf diesem Gerät alles von CentPilot:</b> Profil, Umsätze, Einträge, Einstellungen, Sync-Passwort. Auf Servern (Sync, Bankabruf) bleibt, was dort liegt: Bank trennen und Sync-Daten löschst du unter Mehr → Sync &amp; Bank. Planen (Life OS) und Google-Anmeldung löschst du in Planen.</p><div class="acts"><button class="btn dang" data-act="datenAllDel">Ja, alles auf diesem Gerät löschen</button><button class="btn sec" data-act="profilAskNo">Abbrechen</button></div>`
+    : `<div class="acts"><button class="btn sec" data-act="profilAsk" data-arg="profil" ${p ? '' : 'disabled'}>Profil löschen</button><button class="btn sec" data-act="profilAsk" data-arg="alles">Alle Daten auf diesem Gerät löschen</button></div>`;
+  return `<h1>Profil</h1>
+  <p class="small mut">Gehört nur dir und bleibt auf diesem Gerät. Nichts wird hochgeladen oder mit anderen geteilt.</p>
+  <form id="prForm" autocomplete="off">
+    <label class="f"><span>Name (freiwillig)</span><input name="name" maxlength="${CPP.NAME_MAX}" value="${esc(p ? p.name : '')}" placeholder="Vorname oder Spitzname"></label>
+    <p class="small"><b>Wie soll CentPilot sein?</b></p><fieldset class="ew-fs"><legend class="sr">Arbeitsweise</legend>${arten}</fieldset>
+    <p class="small"><b>Was ist dir wichtig?</b></p><fieldset class="ew-fs"><legend class="sr">Ziele</legend>${ziele}</fieldset>
+    <p class="small"><b>Woher kommen deine Umsätze?</b> <span class="mut">(Handeingabe ist immer möglich)</span></p><fieldset class="ew-fs"><legend class="sr">Datenquellen</legend>${quellen}</fieldset>
+    <p class="small"><b>Datenschutz-Entscheidungen</b></p>${offen.length && p ? `<p class="note warn">Noch nicht entschieden: ${offen.map(i => esc(CPP.EINWILLIGUNGEN[i].titel)).join(', ')}. Ohne Zustimmung bleibt es aus.</p>` : ''}
+    <fieldset class="ew-fs"><legend class="sr">Entscheidungen</legend>${profilEinwHtml(p)}</fieldset>
+    ${msg}
+    <div class="acts" style="margin-top:12px"><button type="button" class="btn" data-act="profilSpeichern">${p ? 'Speichern' : 'Profil anlegen'}</button></div>
+  </form>
+  <div class="card"><p><b>Meine Daten</b></p><p class="small mut">Das Profil als Datei sichern (ohne Umsätze, ohne Passwörter) oder auf einem anderen Gerät laden. Umsätze sicherst du unter Mehr → Daten.</p>
+    <div class="acts"><button class="btn sec" data-act="profilExport" ${p ? '' : 'disabled'}>Profil exportieren</button><label class="btn sec" style="text-align:center">Profil laden<input type="file" id="prFile" accept=".json,application/json" hidden></label><button class="btn sec" data-act="einrichten">🧭 Assistent</button></div></div>
+  <div class="card"><p><b>Löschen</b></p>${loeschen}</div>`;
+}
+function profilAct(a, arg) {
+  if (!PROFIL) return false;
+  const frm = document.getElementById('prForm');
+  if (a === 'profilSpeichern' && frm) {
+    const fd = new FormData(frm), an = fd.getAll('einw');
+    const q = Object.fromEntries(Object.keys(PROFIL_QUELLEN).map(k => [k, fd.getAll('quelle').includes(k)]));
+    const einw = Object.fromEntries(Object.keys(CPP.EINWILLIGUNGEN).map(id => [id, an.includes(id)]));
+    let r;
+    if (!PROFIL.vorhanden()) r = PROFIL.anlegen({ name: fd.get('name'), art: fd.get('art') || '', ziele: fd.getAll('ziel'), quellen: q, einwilligungen: einw });
+    else {
+      r = PROFIL.aendern({ name: fd.get('name'), art: fd.get('art') || undefined, ziele: fd.getAll('ziel'), quellen: q });
+      const alt = PROFIL.lesen().einwilligungen;
+      for (const id of Object.keys(einw)) { const x = alt[id]; if (!x || x.ja !== einw[id] || x.v !== CPP.EINWILLIGUNGEN[id].v) PROFIL.setzeEinwilligung(id, einw[id]); }
+    }
+    profilMsg = r.ok ? { t: 'Gespeichert ✓' } : { bad: true, t: 'Speichern nicht möglich. Bitte Speicher/Privatmodus prüfen.' };
+    if (r.ok) profilAnwenden();
+    route(); return true;
+  }
+  if (a === 'profilAsk') { profilAsk = arg; route(); return true; }
+  if (a === 'profilAskNo') { profilAsk = ''; route(); return true; }
+  if (a === 'profilLoeschDo') { PROFIL.loeschen(); profilAsk = ''; profilMsg = { t: 'Profil gelöscht.' }; route(); return true; }
+  if (a === 'datenAllDel') {
+    // Nur Einträge dieser App-Ausgabe (Präfix KEY). Planen (lifeos.*) und andere Ausgaben auf derselben Adresse bleiben unberührt.
+    try { Object.keys(localStorage).filter(k => k === KEY || k.startsWith(KEY + '.')).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+    S = MP.emptyState(); S.welcome = true; profilAsk = ''; profilMsg = null;
+    location.hash = ''; location.reload(); return true;
+  }
+  if (a === 'profilExport') {
+    const ex = PROFIL.exportieren(); if (!ex) return true;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(ex, null, 1)], { type: 'application/json' })); const link = document.createElement('a');
+    link.href = url; link.download = `CentPilot-Profil-${MP.localToday()}.json`; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Profil exportiert'); return true;
+  }
+  return false;
 }
 
 // Einstellung „Beim Öffnen starten mit“: nur beim frischen Öffnen, nicht beim Neuladen einer Seite

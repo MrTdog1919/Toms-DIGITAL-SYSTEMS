@@ -1,5 +1,11 @@
 # Änderungen
 
+## Dev (15.12.2026) – Profil für weitere Nutzer (Dev-Patch 99zi, Live unverändert)
+- **Profil je Gerät:** Name (freiwillig), Arbeitsweise, Ziele, Datenquellen und 8 Datenschutz-Entscheidungen (alle anfangs „nein“, mit Datum und Textversion). Nur auf dem Gerät, nichts wird hochgeladen.
+- **Erster Start:** nach „Einrichten“ ein Profil-Fenster, danach der Einrichtungsassistent (übernimmt Arbeitsweise und Ziele ins Profil). Heute zeigt bis dahin die Karte „Dein Profil“.
+- **Mehr → Profil:** ändern, Profil exportieren/laden, Profil löschen, alle Daten dieser App-Ausgabe auf dem Gerät löschen (Planen und fremde Einträge bleiben).
+- Mit Profil gilt die Logo-Entscheidung (ohne Zustimmung aus). Kern `billing/profil.js`, Doku `docs/projekt/PROFIL.md`, Test `tests/profil-test.js`.
+
 ## Dev (15.12.2026) – Kernstamm: feste Plätze (Dev-Patch 99zh, v0.27.0, Live unverändert)
 - **Leiste unten fest:** immer Heute, Planen, KI, Umsätze, Mehr. Die Schalter „Planen/KI in der Leiste“ (Einstellungen, Einrichtungsassistent) entfallen.
 - **Mehr in vier festen Bereichen** (Geld, Alltag, Wissen & Hilfe, Konto & Einstellungen). Keine Sortierung nach Nutzung mehr, kein Verschieben, kein „Das hast du nie geöffnet“-Vorschlag, nichts mehr automatisch unter „Weitere“. Ausblenden bleibt freiwillig („Anpassen“). Einmalig werden alle Kacheln wieder angezeigt.

@@ -51,7 +51,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
       + ((await p.$('.tiles.mk a[href="#mehr/fokus"], .mk-weitere a[href="#mehr/fokus"]')) ? 1 : 0) // Dev-Patch 99q: Kachel „Fokus“
       + ((await p.$('.tiles.mk a[href="#mehr/gewohnheiten"], .mk-weitere a[href="#mehr/gewohnheiten"]')) ? 1 : 0)
       + ((await p.$('.tiles.mk a[href="#mehr/konto"], .mk-weitere a[href="#mehr/konto"]')) ? 1 : 0) // Business Engine: Kachel „Konto“ (aus)
-      + ((await p.$('.tiles.mk a[href="#mehr/rueckmeldung"], .mk-weitere a[href="#mehr/rueckmeldung"]')) ? 1 : 0); // Business Engine: Kachel „Rückmeldung“
+      + ((await p.$('.tiles.mk a[href="#mehr/rueckmeldung"], .mk-weitere a[href="#mehr/rueckmeldung"]')) ? 1 : 0)
+      + ((await p.$('.tiles.mk a[href="#mehr/profil"], .mk-weitere a[href="#mehr/profil"]')) ? 1 : 0); // Dev-Patch 99zi: Kachel „Profil“
     ok((await p.$$('.tiles.mk .tile')).length + (await p.$$('.mk-weitere a')).length === nTiles + zus && !(await p.$('#view .list a.li')), `Mehr: ${nTiles + zus} quadratische Kacheln, keine Unterliste`);
     const bx = await (await p.$('.tiles.mk .tile')).boundingBox(); ok(Math.abs(bx.width - bx.height) < 2, 'Mehr-Kachel ist quadratisch');
   } else ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);
