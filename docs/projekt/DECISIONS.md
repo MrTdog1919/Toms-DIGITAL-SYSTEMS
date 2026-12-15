@@ -24,3 +24,4 @@
 | Bestandsschutz-Modell für Tarife | Geschäftsmodell | vor Release |
 | Quanten-Cloud live prüfen (IBM Plan „open“ zuerst) | Konto + Zugangsschlüssel beim Anbieter | wenn gewünscht |
 | Server-Sperre und `MP_TOKEN` löschen | Änderung am Produktivserver | wenn alle Geräte aktuell sind |
+| Verkaufsgrundlagen (Free/Plus-Grenzen, LICENSE/privat, Marke, Gewerbe, Impressum, Konten einschalten) | Voraussetzung für Verkauf | siehe `docs/business-engine/ENTSCHEIDUNGSPAKET.md` (8 Zeilen, je Ja/Nein) |

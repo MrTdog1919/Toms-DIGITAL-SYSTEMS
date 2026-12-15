@@ -13,7 +13,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,12 +39,15 @@ jobs:
       - name: Lizenz Free/Plus/Lifetime (Rechenkern, Stripe nachgebildet)
         run: |
           node tests/billing-test.js
+          node tests/konto-test.js
+          node tests/feedback-test.js
+          node tests/health-check-test.js
           node tools/build-billing.mjs
           git diff --quiet -- sync/billing/_shared/ || { echo "sync/billing/_shared/ veraltet: node tools/build-billing.mjs ausführen"; exit 1; }
       - name: Entwickler-Version aktuell?
         run: |
           node tools/build-dev.mjs
-          git diff --quiet -- dev/app.js dev/core.js dev/app.css dev/wissen-db.js dev/license.js || { echo "dev/ ist nicht neu gebaut: node tools/build-dev.mjs ausführen"; git diff --stat -- dev/; exit 1; }
+          git diff --quiet -- dev/app.js dev/core.js dev/app.css dev/wissen-db.js dev/license.js dev/konto.js dev/feedback.js || { echo "dev/ ist nicht neu gebaut: node tools/build-dev.mjs ausführen"; git diff --stat -- dev/; exit 1; }
           node tools/build-freund.mjs
           git diff --quiet -- freund/app.js freund/core.js freund/app.css || { echo "freund/ ist nicht neu gebaut: node tools/build-freund.mjs ausführen"; git diff --stat -- freund/; exit 1; }
           node tests/beta-feedback-test.mjs
@@ -117,6 +120,8 @@ jobs:
           node tests/gcal-ui-test.js $U centpilot.dev.v1
           node tests/mehr-kacheln-test.js $U centpilot.dev.v1
           node tests/ki-steuerung-test.js $U centpilot.dev.v1
+          node tests/konto-test.js $U centpilot.dev.v1
+          node tests/feedback-test.js $U centpilot.dev.v1
           node tests/finanzguru-test.js $U centpilot.dev.v1
           node tests/alltag-test.js $U centpilot.dev.v1
           node tests/baukasten-test.js $U centpilot.dev.v1

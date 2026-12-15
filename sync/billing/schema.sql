@@ -91,3 +91,18 @@ select
     filter (where e.status in ('PLUS_MONTHLY', 'PLUS_YEARLY')), 0) / 100.0 as arr_eur
 from public.user_entitlements e;
 revoke all on public.kpi_overview from anon, authenticated;
+
+-- Anonyme, freiwillige Rückmeldungen aus der App (Business Engine, Maßnahme 2). Keine Kennung, keine IP, kein Konto.
+-- Schreiben nur über die Funktion „feedback“ (Service-Role). Lesen nur Tom im Supabase-Dashboard.
+create table if not exists public.feedback (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  art text not null check (art in ('idee', 'fehler', 'frage', 'lob', 'preis')),
+  text text not null check (char_length(text) between 5 and 1000),
+  version text,
+  stand text not null default 'dev' check (stand in ('dev', 'live', 'beta'))
+);
+create index if not exists feedback_created on public.feedback(created_at);
+alter table public.feedback enable row level security;
+revoke all on public.feedback from anon, authenticated;
+-- keine Policy → nur Service-Role
