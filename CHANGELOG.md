@@ -1,5 +1,10 @@
 # Änderungen
 
+## LIVE (15.12.2026) – Dev und Live sind jetzt dieselbe App (v0.29.0)
+- Alle bisherigen Dev-Funktionen (Einrichtungsassistent, Kernstamm/feste Plätze, Konto + Feedback, KI im Siri-Stil, Postfach, Fristen-/Rechnungs-Zeitleiste u. a.) sind in der Haupt-App (Live). `tools/dev-patches/` ist leer; neue Funktionen kommen direkt in den Hauptordner und gehen mit dem Merge sofort live.
+- **Fehler behoben:** `konto.js` und `feedback.js` fehlten im Hauptordner (404 beim Start, der Offline-Speicher konnte nicht aufgebaut werden). Beide liegen jetzt im Hauptordner (Kopie aus `billing/`).
+- `/dev/` bleibt als Vorschau, die nie zurückschreibt (zum gefahrlosen Ausprobieren).
+
 ## Dev (15.12.2026) – Profil für weitere Nutzer (Dev-Patch 99zm, Live unverändert)
 - **Profil je Gerät:** Name (freiwillig), Arbeitsweise, Ziele, Datenquellen und 8 Datenschutz-Entscheidungen (alle anfangs „nein“, mit Datum und Textversion). Nur auf dem Gerät, nichts wird hochgeladen.
 - **Erster Start:** nach „Einrichten“ ein Profil-Fenster, danach der Einrichtungsassistent (übernimmt Arbeitsweise und Ziele ins Profil). Heute zeigt bis dahin die Karte „Dein Profil“.
