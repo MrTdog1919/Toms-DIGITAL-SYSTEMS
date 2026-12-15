@@ -1,5 +1,13 @@
 # Änderungen
 
+## Dev (15.12.2026) – KI im Siri-Stil, Schritt 2 + Postfach (Dev-Patche 99zk + 99zl, v0.29.0, Live unverändert)
+- **Umsatzfragen rechnet die App selbst:** „Wie viel habe ich bei REWE ausgegeben?“, „Was habe ich diesen Monat ausgegeben?“ (auch letzten Monat, dieses Jahr, insgesamt). Keine Buchung geht an die KI, 0 €.
+- **„Merk dir …“:** kurze Notizen für die KI, nur im Gerät, im Profil einsehbar und löschbar („Vergiss alles Gemerkte“).
+- **Lernt Muster aus deinen Umsätzen** (lokal berechnet): Wochentag mit den meisten Ausgaben, Kategorien über dem Schnitt. Geht nur mit, wenn „Überblick mitschicken“ an ist.
+- **Profil-Vorlagen** (ADHS-freundlich, Neutral, Ausführlich) für neue Nutzer.
+- **Mails → Terminvorschläge:** Im Postfach-Block „Termine in Mails finden“, nur mit Häkchen und Tippen. Betreff und kurzer Auszug von höchstens 15 Mails (14 Tage, ohne Werbung) gehen einmalig an die KI, die Kalendereinträge vorschlägt. Eintragen erst nach „Übernehmen“. Neue Aktion `termine` in `sync/gmail` (Server muss neu bereitgestellt werden).
+- Postfach (Gmail) aus Entwurf-PR #89 übernommen (Patch 99zk), Tests `gmail-test`, `postfach-ui-test`, `ki-siri2-test`.
+
 ## Dev (15.12.2026) – KI im Siri-Stil, Schritt 1 (Dev-Patch 99zi, v0.28.0, Live unverändert)
 - **Schnelle Befehle ohne Server:** „Öffne Fixkosten“, „Zeig mir Planen“, „Geh zu Einstellungen“ öffnen die Seite sofort (offline, 0 €). Nur reine Seitenbefehle; alles andere geht wie bisher an die KI.
 - **KI öffnet Seiten selbst:** schlägt sie nur eine Seite vor, öffnet die App sie ohne Nachfrage. Ändern, Löschen und Geld bleiben bei „Übernehmen“.

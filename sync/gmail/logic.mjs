@@ -108,3 +108,12 @@ export function batchBody(ids, labelId, undo) {
   if (typeof labelId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(labelId)) throw new Error("Label ungültig");
   return undo ? { ids, addLabelIds: ["INBOX"], removeLabelIds: [labelId] } : { ids, addLabelIds: [labelId], removeLabelIds: ["INBOX"] };
 }
+
+/** Mails für „Termine finden“: nur Absendername, Betreff und kurzer Auszug (Gmail-Snippet), höchstens 15, gekürzt. Nie volle Adresse. */
+export const MAX_TERMIN_MAILS = 15;
+export const TERMIN_QUERY = "in:inbox newer_than:14d -category:promotions -category:social -category:forums";
+export function terminMails(msgs) {
+  return (Array.isArray(msgs) ? msgs : []).map(m => ({
+    von: parseFrom(m.from).name, betreff: txt(m.subject, 100), auszug: txt(m.snippet, 200), datum: /^\d{4}-\d{2}-\d{2}$/.test(m.datum || "") ? m.datum : "",
+  })).filter(m => m.betreff || m.auszug).slice(0, MAX_TERMIN_MAILS);
+}

@@ -1,5 +1,5 @@
 // Gmail, reine Regeln: node tests/gmail-test.mjs   (kein Netz, keine Zugangsdaten)
-import { makeState, checkState, seal, unseal, authUrl, parseFrom, okDomain, okId, groupQuery, senderStats, suggestions, batchBody, SCOPE, STATE_MAX_AGE_MS, MAX_PER_RUN } from '../sync/gmail/logic.mjs';
+import { makeState, checkState, seal, unseal, authUrl, parseFrom, okDomain, okId, groupQuery, senderStats, suggestions, batchBody, terminMails, TERMIN_QUERY, SCOPE, STATE_MAX_AGE_MS, MAX_PER_RUN } from '../sync/gmail/logic.mjs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 const throws = f => { try { f(); return false; } catch { return true; } };
@@ -23,4 +23,7 @@ ok(sg.length === 3 && sg[0].id === 'm1' && sg[0].gruppe.kategorie === 'werbung' 
 const bb = batchBody(['18c3a1b2d4e5f607'], 'Label_1', false), un = batchBody(['18c3a1b2d4e5f607'], 'Label_1', true);
 ok(bb.removeLabelIds[0] === 'INBOX' && bb.addLabelIds[0] === 'Label_1' && un.addLabelIds[0] === 'INBOX' && un.removeLabelIds[0] === 'Label_1' && !JSON.stringify([bb, un]).includes('TRASH'), 'Aufräumen = nur Posteingang raus + Label, rückgängig möglich, nie Papierkorb');
 ok(throws(() => batchBody([], 'L')) && throws(() => batchBody(Array(MAX_PER_RUN + 1).fill('18c3a1b2d4e5f607'), 'L')) && throws(() => batchBody(['../x'], 'L')) && throws(() => batchBody(['18c3a1b2d4e5f607'], 'a b')), 'Grenzen: höchstens ' + MAX_PER_RUN + ' Mails, nur gültige IDs');
+const tm = terminMails([{ from: 'Dr. Weber <praxis@weber-zahn.de>', subject: 'Terminerinnerung Zahnarzt  Freitag', snippet: 'Wir erinnern Sie an Ihren Termin am 18.12. um 15:00 Uhr. ' + 'x'.repeat(400), datum: '2026-12-14' }, { from: 'a@b.de', subject: '', snippet: '' }, ...Array(30).fill({ from: 'x@y.de', subject: 'Hallo', snippet: 'Text' })]);
+ok(tm.length === 15 && tm[0].von === 'Dr. Weber' && tm[0].auszug.length === 200 && tm[0].betreff === 'Terminerinnerung Zahnarzt Freitag' && !JSON.stringify(tm).includes('weber-zahn.de'), 'Termin-Mails: höchstens 15, gekürzt, nie volle Adresse, leere fallen weg');
+ok(/newer_than:14d/.test(TERMIN_QUERY) && /-category:promotions/.test(TERMIN_QUERY) && !/trash|delete/i.test(TERMIN_QUERY), 'Termin-Suche: feste Abfrage, nur 14 Tage, ohne Werbung');
 console.log(fails ? fails + ' FEHLER' : 'Gmail-Regeln ok'); process.exit(fails ? 1 : 0);

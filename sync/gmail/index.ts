@@ -2,16 +2,18 @@
 // Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (dieselben wie bei gcal), MP_AUTH/MP_TOKEN (gibt es schon).
 // Zusätzlich im Google-Client eintragen: Weiterleitungs-URI https://<projekt>.supabase.co/functions/v1/gmail
 // Der Google-Refresh-Token liegt verschlüsselt in cp2_gmail (Schlüssel aus SUPABASE_SERVICE_ROLE_KEY abgeleitet), nie in der App.
-// Es werden nur Kopfzeilen gelesen (Absender, Abmelde-Link-Hinweis, gelesen/ungelesen). Betreff und Mailtext gehen nie an die App.
+// Für Überblick und Aufräumen werden nur Kopfzeilen gelesen (Absender, Abmelde-Link-Hinweis, gelesen/ungelesen), nie Betreff oder Text.
+// Nur die Aktion „termine“ (auf ausdrücklichen Wunsch, Opt-in in der App) liefert Absendername, Betreff und einen kurzen Auszug von höchstens 15 Mails der letzten 14 Tage.
 // Routen (POST nur mit Sync-Passwort, Header x-mp-auth oder x-mp-token):
 //   GET  ?code=…&state=…        Rücksprung von Google
 //   {op:"status"}               → {ok, configured, connected}
 //   {op:"start"}                → {ok, url}
 //   {op:"overview"}             → {ok, counts:{…}, absender:[{name,domain,count,unread,newsletter}], vorschlaege:[{id,gruppe,titel,anzahl,grund}]}
+//   {op:"termine"}              → {ok, mails:[{von,betreff,auszug,datum}]}  nur auf Wunsch, für Terminvorschläge der KI
 //   {op:"cleanup", gruppe}      → {ok, moved, ids}   Gruppe = feste Auswahl (logic.mjs), „aus dem Posteingang nehmen + Label“, nie löschen
 //   {op:"undo", ids}            → {ok, back}         zurück in den Posteingang
 //   {op:"disconnect"}           → Verbindung lösen (Token bei Google widerrufen + löschen)
-import { API, authUrl, batchBody, checkState, groupQuery, KATEGORIEN, LABEL_NAME, makeState, MAX_PER_RUN, okId, SAMPLE, senderStats, seal, suggestions, TOKEN_URL, unseal } from "./logic.mjs";
+import { API, authUrl, batchBody, checkState, groupQuery, KATEGORIEN, LABEL_NAME, makeState, MAX_PER_RUN, okId, SAMPLE, senderStats, seal, suggestions, terminMails, TERMIN_QUERY, TOKEN_URL, unseal } from "./logic.mjs";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-mp-token, x-mp-auth, authorization, apikey", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -99,6 +101,13 @@ Deno.serve(async (req) => {
       }
       const stats = senderStats(heads);
       return json({ ok: true, counts: { posteingang: inbox.messagesTotal || 0, ungelesen: inbox.messagesUnread || 0, alt }, stichprobe: heads.length, absender: stats.slice(0, 8), vorschlaege: suggestions(alt, stats) });
+    }
+    if (b.op === "termine") {
+      const at = await accessToken();
+      const l = await g(at, `/messages?maxResults=15&q=${encodeURIComponent(TERMIN_QUERY)}`);
+      const raw = await Promise.all((l.messages || []).slice(0, 15).map((m: any) => g(at, `/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`).catch(() => null)));
+      const h = (m: any, n: string) => (m.payload?.headers || []).find((x: any) => x.name?.toLowerCase() === n)?.value;
+      return json({ ok: true, mails: terminMails(raw.filter(Boolean).map((m: any) => ({ from: h(m, "from"), subject: h(m, "subject"), snippet: m.snippet, datum: m.internalDate ? new Date(Number(m.internalDate)).toISOString().slice(0, 10) : "" }))) });
     }
     if (b.op === "cleanup") {
       const { q } = groupQuery(b.gruppe);
