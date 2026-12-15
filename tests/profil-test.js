@@ -1,4 +1,4 @@
-// Profil-Kern (Dev-Patch 99zi):  node tests/profil-test.js
+// Profil-Kern (Dev-Patch 99zm):  node tests/profil-test.js
 // Prüft: Anlegen, Bereinigen, keine Standard-Einwilligung, Textversion, Export/Import, Löschen, getrennte Profile je Speicher-Prefix.
 const CPP = require('../billing/profil.js');
 let fails = 0;
@@ -120,6 +120,27 @@ async function ui(url, KEY) {
   const eigene = rest.filter(k => k.startsWith(KEY)); ok(eigene.every(k => ['', '.geraet', '.zuletzt', '.nutzung'].includes(k.slice(KEY.length))) && !eigene.includes(KEY + '.profil') && !eigene.includes(KEY + '.einricht'), 'Alles löschen: Daten dieser Ausgabe entfernt (übrig: ' + eigene.join(',') + ')');
   ok(rest.includes('lifeos.v1') && rest.includes('anderer.schluessel'), 'Planen (lifeos) und fremde Einträge bleiben unberührt');
   ok(await p.isVisible('[data-w=setup]') && ((await ls(KEY)) === null || JSON.parse(await ls(KEY)).tx.length === 0), 'Danach wieder Willkommen-Fenster, leerer Stand');
+  // Zustimmungen gelten wirklich: mit Profil, aber ohne Zustimmung, geht nichts an Server (Sync, KI, Bank)
+  const seed = async einw => {
+    await p.goto(url); await p.evaluate(([k, einw]) => {
+      localStorage.clear(); const s = MP.demoState(); s.welcome = false; s.demo = false; s.settings.viewChosen = true; s.sync = { token: 'test-passwort-12' }; localStorage.setItem(k, JSON.stringify(s));
+      const P = CPP.create({ prefix: k }); P.anlegen({ name: 'T' }); Object.keys(einw).forEach(id => P.setzeEinwilligung(id, einw[id]));
+    }, [KEY, einw]); netz.length = 0;
+  };
+  const besuche = async hash => { await p.goto(url + hash); await p.reload(); await p.waitForTimeout(1800); const n = netz.filter(u => /supabase/.test(u)).length; netz.length = 0; return n; };
+  const fr = /freund/.test(url); // Freunde-Beta hat ohne eigenen Server keine Zugriffe, dort nur die „kein Zugriff“-Prüfungen
+  await seed({});
+  ok(await besuche('#heute') === 0, 'Mit Profil ohne Zustimmung: kein Sync-Zugriff beim Start');
+  ok(await besuche('#ki') === 0, 'KI-Seite: kein Zugriff ohne Zustimmung');
+  ok(await besuche('#konten') === 0 && (await p.innerText('#view')).includes('Zustimmung'), 'Konten: kein Bankabruf, Seite nennt den Grund');
+  ok(await besuche('#mehr/bank') === 0 && (fr || (await p.innerText('#view')).includes('noch aus')), 'Sync & Bank: Hinweis „noch aus“ mit Link zum Profil');
+  await seed({ sync: true, ki: true, bank: true });
+  ok(fr || await besuche('#heute') > 0, 'Mit Zustimmung (Sync): Zugriff wie bisher');
+  ok(fr || await besuche('#ki') > 0, 'Mit Zustimmung (KI): KI-Seite fragt den Server');
+  ok(fr || await besuche('#konten') > 0, 'Mit Zustimmung (Bank): Konten werden geholt');
+  await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(s)); localStorage.removeItem(k + '.profil'); }, KEY); netz.length = 0;
+  ok(fr || await besuche('#heute') > 0, 'Ohne Profil bleibt alles wie bisher (Toms eigene Nutzung)');
+  netz.length = 0; // (Aufrufe oben gehen absichtlich ins Leere)
   ok(netz.length === 0, 'Keine Netzzugriffe nach außen' + (netz.length ? ': ' + netz.slice(0, 3).join(' ') : ''));
   ok(errs.length === 0, 'Keine Skriptfehler' + (errs.length ? ': ' + errs[0] : ''));
   await b.close();

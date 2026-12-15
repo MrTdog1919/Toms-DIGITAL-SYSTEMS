@@ -1,30 +1,34 @@
 diff --git a/app.css b/app.css
-index 87d213b..5aebf91 100644
+index 6357bd0..a4a2891 100644
 --- a/app.css
 +++ b/app.css
-@@ -1038,3 +1038,6 @@ h3{font-size:17px;font-weight:650;line-height:1.3;margin:18px 0 8px;color:var(--
- .tiles.mk.edit .mk-ctl{justify-content:center}
- .top-in>b{max-width:calc(100vw - 230px)}
- .top .tag.dev{padding:2px 7px;flex:none}
+@@ -1054,3 +1054,6 @@ h3{font-size:18px;font-weight:700}
+ .mk-head+.mk-bereich{margin-top:12px;border-top:0;padding-top:2px}
+ .tile.mkt b{font-weight:500}
+ .tile.mkt small{font-weight:400}
 +
-+/* Profil (Dev-Patch 99zi) */
++/* Profil (Dev-Patch 99zm) */
 +.pr-angebot{margin-top:12px}
 diff --git a/app.js b/app.js
-index 904ff81..39a0945 100644
+index 9baecb5..7f802ef 100644
 --- a/app.js
 +++ b/app.js
-@@ -83,6 +83,10 @@ const darf = (f, n) => !window.CPL || CPL.can(f, LIC, n);
+@@ -83,6 +83,14 @@ const darf = (f, n) => !window.CPL || CPL.can(f, LIC, n);
  // ---------- Konto (nur für Tarif/Lizenz, keine Finanzdaten), vorbereitet, standardmäßig AUS ----------
  const KONTO = window.CPK ? CPK.create({ prefix: KEY }) : null;
  const kontoAn = () => !!(KONTO && KONTO.enabled());
-+// ---------- Profil (Dev-Patch 99zi): Name, Arbeitsweise, Ziele, Datenquellen, Datenschutz-Entscheidungen. Nur auf diesem Gerät. ----------
++// ---------- Profil (Dev-Patch 99zm): Name, Arbeitsweise, Ziele, Datenquellen, Datenschutz-Entscheidungen. Nur auf diesem Gerät. ----------
 +const PROFIL = window.CPP ? CPP.create({ prefix: KEY }) : null;
 +const PROFIL_NEIN_KEY = KEY + '.profilNein';
 +let profilMsg = null, profilAsk = '';
++// Gilt eine Entscheidung? Ohne Profil (z. B. Toms eigene Version) bleibt alles wie bisher. Mit Profil gilt nur, was ausdrücklich erlaubt ist.
++const profilOk = id => !PROFIL || !PROFIL.vorhanden() || PROFIL.erlaubt(id);
++const profilFehlt = id => `Dafür fehlt deine Zustimmung (${CPP.EINWILLIGUNGEN[id].titel}). Du findest sie unter Mehr → Profil.`;
++function profilPruefen(id) { if (!profilOk(id)) throw new Error(profilFehlt(id)); }
  let kontoBusy = false, kontoMsg = null;
  // ---------- Rückmeldung (freiwillig, anonym; Senden standardmäßig AUS, dann nur Text kopieren) ----------
  const RUECKMELDUNG = window.CPF ? CPF.create({}) : null;
-@@ -602,7 +606,7 @@ function viewToday() {
+@@ -602,7 +610,7 @@ function viewToday() {
    ${ui.homeEdit ? '' : `<p class="greet">${gruss()}</p>`}
    <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
    ${ui.homeEdit ? '' : viewChoice()}
@@ -33,7 +37,65 @@ index 904ff81..39a0945 100644
    ${wiederDa()}
    ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length })}
    ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
-@@ -1894,7 +1898,7 @@ function kiNutzKontext() {
+@@ -628,6 +636,7 @@ function vorZeit(ms) { const m = Math.round((Date.now() - ms) / 60000); return m
+ function kontenNeu() { if (/^#konten/.test(location.hash) && document.querySelector('#view .ko-seite')) { $('#view').innerHTML = viewKonten(); bind('konten'); } }
+ async function saldenHolen(force) {
+   if (!S.sync || !S.sync.token || ko.load) return;
++  if (!profilOk('bank')) { ko.err = profilFehlt('bank'); kontenNeu(); return; }
+   ko.load = true; ko.err = ''; kontenNeu();
+   try {
+     const r = await fetch(BAL_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ force: !!force }) });
+@@ -718,6 +727,7 @@ function vertragLesenSheet() {
+         else if (file && /^image\//.test(file.type)) payload.image = { media_type: 'image/jpeg', data: await bildKlein(file) };
+         else if (file) throw new Error('Bitte ein Foto oder ein PDF wählen.');
+         if (text) payload.text = text;
++        profilPruefen('ki');
+         let r;
+         try { r = await fetch(KI_VERTRAG_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify(payload) }); }
+         catch (e2) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'Die KI-Funktion ist nicht erreichbar.'); }
+@@ -858,6 +868,7 @@ function viewWoche() {
+ const WCODE = c => c === 0 ? ['☀️', 'Klar'] : c <= 2 ? ['🌤️', 'Leicht bewölkt'] : c === 3 ? ['☁️', 'Bewölkt'] : c <= 48 ? ['🌫️', 'Nebel'] : c <= 57 ? ['🌦️', 'Nieselregen'] : c <= 67 ? ['🌧️', 'Regen'] : c <= 77 ? ['🌨️', 'Schnee'] : c <= 82 ? ['🌧️', 'Schauer'] : c <= 86 ? ['🌨️', 'Schneeschauer'] : ['⛈️', 'Gewitter'];
+ async function wetterLaden(force) {
+   const o = dienste().wetter; if (!o) return null;
++  profilPruefen('wetter');
+   if (dn.w && !force && Date.now() - dn.wAt < 30 * 60000) return dn.w;
+   try { const c = JSON.parse(localStorage.getItem(DIENST_KEY + '.wcache') || 'null'); if (!force && c && c.ort === o.name && Date.now() - c.at < 30 * 60000 && c.d && c.d.daily && (c.d.daily.time || []).length >= 7) { dn.w = c.d; dn.wAt = c.at; return dn.w; } } catch (e) { }
+   const q = new URLSearchParams({ latitude: o.lat.toFixed(2), longitude: o.lon.toFixed(2), current: 'temperature_2m,weather_code,precipitation', hourly: 'temperature_2m,precipitation_probability,weather_code', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'Europe/Berlin', forecast_days: '7' });
+@@ -886,7 +897,7 @@ function tagWetter() { // eine Zeile Wetter direkt in „Mein Tag“ statt eigen
+   const o = dienste().wetter;
+   if (!o) return '<a class="tg-wetter mut" href="#mehr/verbindungen">🌤️ Wetter: Ort wählen</a>';
+   wetterHolen(); const w = dn.w;
+-  if (!w) return `<span class="tg-wetter mut">🌤️ ${esc(o.name)} · ${dn.wErr ? 'Wetter nicht erreichbar' : 'lädt …'}</span>`;
++  if (!w) return `<span class="tg-wetter mut">🌤️ ${esc(o.name)} · ${!profilOk('wetter') ? 'Wetter aus (Profil)' : dn.wErr ? 'Wetter nicht erreichbar' : 'lädt …'}</span>`;
+   const [ic, txt] = WCODE(w.current.weather_code), d = w.daily;
+   return `<a class="tg-wetter" href="#woche"><span aria-hidden="true">${ic}</span> <b>${Math.round(w.current.temperature_2m)}°</b> ${esc(txt)} · ${Math.round(d.temperature_2m_min[0])}°/${Math.round(d.temperature_2m_max[0])}° · ${esc(wetterHinweis(w))}</a>`;
+ }
+@@ -909,6 +920,7 @@ function wetterHtml(size) {
+ // --- Abfahrten (VBB, optional) ---
+ async function vbbLaden(force) {
+   const o = dienste().vbb; if (!o) return null;
++  profilPruefen('wetter');
+   if (dn.v && !force && Date.now() - dn.vAt < 60000) return dn.v;
+   const r = await fetch(`https://v6.vbb.transport.rest/stops/${encodeURIComponent(o.id)}/departures?duration=90&results=6&remarks=false`, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+   if (!r.ok) throw new Error('Fahrplan gerade nicht erreichbar.');
+@@ -947,6 +959,7 @@ function bindDienste() {
+   f.onsubmit = async e => {
+     e.preventDefault(); const q = new FormData(f).get('q').trim(); if (!q) return;
+     try {
++      profilPruefen('wetter');
+       if (f.dataset.art === 'wetter') {
+         const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: '6', language: 'de' }), { referrerPolicy: 'no-referrer', credentials: 'omit' });
+         const j = await r.json(); dn.such = (j.results || []).map(x => ({ name: x.name, info: [x.admin1, x.country].filter(Boolean).join(', '), lat: x.latitude, lon: x.longitude }));
+@@ -1881,7 +1894,7 @@ async function kiChatCtx0() {
+   return s;
+ }
+ 
+-// ---------- Siri-Stil (Dev-Patch 99zi, 15.12.2026) ----------
++// ---------- Siri-Stil (Dev-Patch 99zm, 15.12.2026) ----------
+ // 1) Schnelle Befehle ohne Server: „Öffne Fixkosten“ – sofort, offline, 0 €. 2) Seite öffnen darf die KI selbst (nur navigieren, nie ändern).
+ // 3) Profil für die KI (nur auf diesem Gerät, geht nur mit der Frage mit). 4) Überblick 20 s zwischenspeichern: schnellere Antworten.
+ var KP_KEY = KEY + '.kiprofil';
+@@ -2021,7 +2034,7 @@ function kiNutzKontext() {
    return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
  }
  const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', feedback: 'Feedback' };
@@ -42,7 +104,47 @@ index 904ff81..39a0945 100644
  const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
  function kiAnpassen(a) {
    const z = a.ziel;
-@@ -2906,6 +2910,7 @@ function viewMore(sub) {
+@@ -2046,6 +2059,7 @@ function kiNeu(a) {
+   return { title: a.titel || z.title, date: a.datum || z.date, start: neuStart, end };
+ }
+ async function kiChatPost(body) {
++  profilPruefen('ki');
+   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Die KI braucht dein Sync-Passwort (Mehr → Sync & Bankabruf).');
+   let r; try { r = await fetch(kiChatUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+   catch (e) { throw new Error('Keine Verbindung zum KI-Server.'); }
+@@ -2061,6 +2075,7 @@ var KC_KEY = KEY + '.kichat', KW_KEY = KEY + '.kiwort', KC_MAX = 60;
+ function kiMerken() { try { localStorage.setItem(KC_KEY, JSON.stringify({ v: 1, msgs: kc.msgs.slice(-KC_MAX) })); } catch (e) { } }
+ (function kiVerlaufLaden() { try { const d = JSON.parse(localStorage.getItem(KC_KEY) || 'null'); if (d && Array.isArray(d.msgs)) kc.msgs = d.msgs.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-KC_MAX); } catch (e) { } })();
+ async function kiChatStream(body, onDelta, signal) {
++  profilPruefen('ki');
+   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Die KI braucht dein Sync-Passwort (Mehr → Sync & Bankabruf).');
+   let r; try { r = await fetch(kiChatUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify({ ...body, stream: true }), signal }); }
+   catch (e) { if (e && e.name === 'AbortError') throw e; throw new Error('Keine Verbindung zum KI-Server.'); }
+@@ -2540,6 +2555,7 @@ function bindBaukasten() {
+ const gcalUrl = () => SYNC_URL.replace('/mp-sync', '/gcal');
+ const gc = { st: null, ev: null, at: 0, wait: false };
+ async function gcalPost(body) {
++  profilPruefen('kalender');
+   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Google Kalender braucht dein Sync-Passwort.');
+   let r; try { r = await fetch(gcalUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+   catch (e) { throw new Error('Keine Verbindung zum Kalender-Server.'); }
+@@ -2594,6 +2610,7 @@ const pf = { st: null, data: null, busy: false, wait: false, undo: null, msg: ''
+ const pfUrl = () => SYNC_URL.replace('/mp-sync', '/gmail');
+ const pfVor = id => pf.data && (pf.data.vorschlaege || []).find(v => v.id === id) || null;
+ async function pfPost(body) {
++  profilPruefen('postfach');
+   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Das Postfach braucht dein Sync-Passwort.');
+   let r; try { r = await fetch(pfUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+   catch (e) { throw new Error('Keine Verbindung zum Postfach-Server.'); }
+@@ -2860,6 +2877,7 @@ async function kiCheck() {
+   if (!groups.length) { toast('Keine unklaren Buchungen gefunden ✓'); return; }
+   ui.kiBusy = true; route();
+   try {
++    profilPruefen('ki');
+     let r;
+     try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ groups: groups.map(({ txIds, ...g }) => g), categories: outCats().filter(c => !trCats().includes(c)) }) }); }
+     catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'KI-Funktion nicht erreichbar.'); }
+@@ -3152,6 +3170,7 @@ function viewMore(sub) {
    if (sub === 'gewohnheiten') return viewGewohn();
    if (sub === 'feedback' && window.CP_FREUND) return viewFeedback();
    if (sub === 'tarif') return viewTarif();
@@ -50,7 +152,16 @@ index 904ff81..39a0945 100644
    if (sub === 'konto') return viewKonto();
    if (sub === 'rueckmeldung') return viewRueckmeldung();
    if (sub === 'pilot') return viewPilot();
-@@ -2953,7 +2958,7 @@ function viewMore(sub) {
+@@ -3160,7 +3179,7 @@ function viewMore(sub) {
+   if (sub === 'bank') {
+     const sy = S.sync || {};
+     const st = S.syncStatus || [];
+-    return `<h1>Sync & Bankabruf</h1>${freundServerZeile()}
++    return `<h1>Sync & Bankabruf</h1>${['sync', 'bank'].filter(i => !profilOk(i)).length ? `<p class="note warn">In deinem Profil ist noch aus: ${['sync', 'bank'].filter(i => !profilOk(i)).map(i => CPP.EINWILLIGUNGEN[i].titel).join(', ')}. Solange es aus ist, wird nichts übertragen. <a href="#mehr/profil">Zum Profil</a></p>` : ''}${freundServerZeile()}
+     <div class="card"><b>Gerätesync (PC ↔ iPhone)</b><p class="small mut" id="syncInfo" style="margin:4px 0 0">${syncInfoText()}</p></div>
+     <p class="mut small">Mit demselben Sync-Passwort auf allen Geräten siehst du überall dieselben Daten. Änderungen kommen nach wenigen Sekunden auf dem anderen Gerät an.</p>
+     <p class="mut small">CentPilot holt deine Umsätze zweimal täglich (6 und 18 Uhr) automatisch über die offizielle Bankschnittstelle (Enable Banking). Beim Öffnen der App kommen sie hier an.</p>
+@@ -3199,7 +3218,7 @@ function viewMore(sub) {
        <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
    }
    const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
@@ -59,7 +170,7 @@ index 904ff81..39a0945 100644
    const F = C.forecast;
    const tiles = [
      ...(window.CP_FREUND ? [['#mehr/feedback', '💬', 'Feedback an Tom', 'Fehler, Ideen, Lob']] : []),
-@@ -3034,7 +3039,7 @@ const MEHR_BEREICHE = [
+@@ -3280,7 +3299,7 @@ const MEHR_BEREICHE = [
    ['Geld', ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'ausblick', 'import', 'categories', 'rules']],
    ['Alltag', ['kochen', 'fokus', 'gewohnheiten', 'baukasten']],
    ['Wissen & Hilfe', ['pilot', 'feedback', 'rueckmeldung']],
@@ -68,7 +179,25 @@ index 904ff81..39a0945 100644
  ];
  function mkCfg() {
    let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
-@@ -3808,6 +3813,9 @@ function bind(v, sub) {
+@@ -3369,7 +3388,7 @@ async function kontoTun(art) {
+ 
+ function fbInfo() { return { version: ((document.body.textContent.match(/CentPilot[^·]*?v(\d+\.\d+\.\d+)/) || [])[1]) || '', stand: DEV ? 'dev' : 'live' }; }
+ function viewRueckmeldung() {
+-  const an = !!(RUECKMELDUNG && RUECKMELDUNG.enabled());
++  const an = !!(RUECKMELDUNG && RUECKMELDUNG.enabled() && profilOk('feedback'));
+   const arten = window.CPF ? CPF.ARTEN : { idee: 'Idee', fehler: 'Fehler', frage: 'Frage', lob: 'Lob', preis: 'Preis / Kaufen' };
+   const msg = fbMsg ? `<p class="note ${fbMsg.bad ? 'warn' : ''}" role="status">${esc(fbMsg.t)}</p>` : '';
+   const vorschau = window.CPF && fbText.trim() ? esc(CPF.bereinigen(fbText)) : '';
+@@ -3387,7 +3406,7 @@ async function feedbackTun() {
+   fbText = ($('#fbText') || {}).value || fbText;
+   const info = fbInfo(), p = CPF.pruefen(fbArt, fbText);
+   if (p) { fbMsg = { bad: true, t: p }; route(); return; }
+-  if (!RUECKMELDUNG.enabled()) {
++  if (!RUECKMELDUNG.enabled() || !profilOk('feedback')) {
+     try { await navigator.clipboard.writeText(CPF.kopierText(fbArt, fbText, info)); fbMsg = { t: 'Kopiert. Du kannst den Text jetzt an Tom schicken.' }; }
+     catch (e) { fbMsg = { bad: true, t: 'Kopieren hat nicht geklappt. Bitte den Text unten markieren und selbst kopieren.' }; }
+     route(); return;
+@@ -4054,6 +4073,9 @@ function bind(v, sub) {
      if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
      if (a === 'tbAus') { tbSet(''); route(); toast('Titelbild entfernt'); return; }
      if (a === 'einrichten') { einrichten(); return; }
@@ -78,7 +207,7 @@ index 904ff81..39a0945 100644
      if (a === 'einrichtNein') { ewSchreiben({ nein: true }); route(); toast('Okay. Du findest ihn unter Mehr → Einstellungen.'); return; }
      if (a === 'gerReset') { GER = { ...GER_STD }; gerSave(); gerApply(); route(); toast('Anzeige auf Standard ✓'); return; }
      if (a === 'setHome') { ui.homeEdit = true; ui.homeSel = null; ui.homeOpen = {}; nav('#heute'); return; }
-@@ -3971,6 +3979,13 @@ function bind(v, sub) {
+@@ -4220,6 +4242,13 @@ function bind(v, sub) {
        } catch (err) { box.textContent = err.message; }
      };
    }
@@ -92,7 +221,31 @@ index 904ff81..39a0945 100644
    if (v === 'mehr' && sub === 'daten') {
      $('#jsonFile').onchange = async e => {
        try { const d = JSON.parse(await e.target.files[0].text()); if (!d.tx || !d.settings) throw 0; const local = { sync: S.sync, syncStatus: S.syncStatus, cloudVer: S.cloudVer }; S = { ...MP.emptyState(), ...MP.sharedPart(d), ...local, resetAt: Date.now() }; S.demo = false; refresh(); pushNow(true); toast('Backup geladen ✓'); }
-@@ -4280,7 +4295,7 @@ function setupSheet() {
+@@ -4319,6 +4348,7 @@ async function authHeaders(tok) { return legacyAuth ? { 'x-mp-token': tok } : {
+ async function api(route, body, raw) {
+   if (window.CP_FREUND && !freundServer()) throw new Error('Erst den eigenen Bankabruf einrichten (Mehr → Sync & Bank).');
+   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');
++  profilPruefen(/^state/.test(route) ? 'sync' : 'bank'); // Zustimmung aus dem Profil (ohne Profil unverändert)
+   let r, d;
+   for (let attempt = 0; attempt < 2; attempt++) {
+     try { r = await fetch(`${SYNC_URL}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body || {}) }); }
+@@ -4384,6 +4414,7 @@ function applyRemote(data, version, merge) {
+ }
+ let sealBad = ''; // Sync-Passwort, mit dem der Server-Stand NICHT zu entschlüsseln war: damit nie überschreiben
+ async function pushNow(force) {
++  if (!profilOk('sync')) return; // ohne Zustimmung im Profil geht nichts an den Server
+   if (!S.sync || !S.sync.token || S.demo || S.welcome) return;
+   if (sealBad && sealBad === S.sync.token) return; // falsches Passwort: nichts zum Server schicken, sonst wären die echten Daten weg
+   if (pushing) { pushAgain = true; return; }
+@@ -4407,6 +4438,7 @@ async function pushNow(force) {
+ }
+ const busy = () => { const a = document.activeElement; return a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
+ async function pollCloud(force) {
++  if (!profilOk('sync')) return;
+   if (!S.sync || !S.sync.token || S.demo || pushing) return;
+   if (!force && (busy() || (!$('#sheet').hidden && !S.welcome))) return; // nicht stören, während du tippst
+   let d;
+@@ -4529,7 +4561,7 @@ function setupSheet() {
        S = { ...MP.emptyState(), ...keep, cloudVer: S.cloudVer, resetAt: Date.now() };
        S.settings = { startBalance: num(f.bal), startDate: MP.localToday(), buffer: num(f.buf), testDate: '' };
        save(); pushNow(true); closeSheet(); ui.month = null; nav('#heute');
@@ -101,7 +254,7 @@ index 904ff81..39a0945 100644
      };
    });
  }
-@@ -4337,6 +4352,9 @@ function ewOpt(type, name, val, on, titel, sub) {
+@@ -4586,6 +4618,9 @@ function ewOpt(type, name, val, on, titel, sub) {
  }
  function einrichten(o) {
    const ew = ewStart(); ew.erst = !!(o && o.erst);
@@ -111,7 +264,7 @@ index 904ff81..39a0945 100644
    ewSchritt(ew);
  }
  function ewSchritt(ew) {
-@@ -4423,6 +4441,7 @@ function ewAnwenden(ew) {
+@@ -4672,6 +4707,7 @@ function ewAnwenden(ew) {
    }
    save(); gerSave(); gerApply(); tabsAnwenden();
    ewSchreiben({ fertig: true, nein: false, profil: ew.profil, ziele: ew.ziele, datum: new Date().toISOString().slice(0, 10) });
@@ -119,11 +272,11 @@ index 904ff81..39a0945 100644
    closeSheet(); route();
    const undo = () => {
      S.settings = alt.s; save();
-@@ -4433,6 +4452,119 @@ function ewAnwenden(ew) {
+@@ -4682,6 +4718,119 @@ function ewAnwenden(ew) {
    else toast('Eingerichtet ✓ Passt etwas nicht? Rückgängig oder Einstellungen.', undo);
  }
  
-+// ---------- Profil (Dev-Patch 99zi) ----------
++// ---------- Profil (Dev-Patch 99zm) ----------
 +// Ein Profil je Gerät: Name (freiwillig), Arbeitsweise, Ziele, gewünschte Datenquellen und die Datenschutz-Entscheidungen.
 +// Alles bleibt auf diesem Gerät (Speicher <KEY>.profil), nichts wird hochgeladen. Alle Entscheidungen sind anfangs „nein“.
 +// Export als Datei und Löschen sind eingebaut. Wer ein Profil hat, bekommt Firmenlogos nur nach Zustimmung (sonst aus).

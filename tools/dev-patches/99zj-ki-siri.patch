@@ -1,0 +1,144 @@
+diff --git a/app.js b/app.js
+index 904ff81..cb3981b 100644
+--- a/app.js
++++ b/app.js
+@@ -1858,7 +1858,7 @@ function kiBridge(msg) {
+     fr.contentWindow.postMessage({ ...msg, id }, loTarget());
+   });
+ }
+-async function kiChatCtx() {
++async function kiChatCtx0() {
+   kc.refs = {};
+   const essen = kochThema(((kc.msgs.filter(m => m.role === 'user').pop()) || {}).content);
+   if (!kc.ctx) return essen ? kochKontext().trim() : ''; // ohne Haken nur die Koch-Vorlieben, und nur bei Fragen ums Essen
+@@ -1878,6 +1878,47 @@ async function kiChatCtx() {
+   } catch (er) { /* Google nicht erreichbar */ }
+   return s;
+ }
++
++// ---------- Siri-Stil (Dev-Patch 99zi, 15.12.2026) ----------
++// 1) Schnelle Befehle ohne Server: „Öffne Fixkosten“ – sofort, offline, 0 €. 2) Seite öffnen darf die KI selbst (nur navigieren, nie ändern).
++// 3) Profil für die KI (nur auf diesem Gerät, geht nur mit der Frage mit). 4) Überblick 20 s zwischenspeichern: schnellere Antworten.
++var KP_KEY = KEY + '.kiprofil';
++function kiProfil() {
++  let d = {}; try { d = JSON.parse(localStorage.getItem(KP_KEY) || 'null') || {}; } catch (e) { d = {}; }
++  return { name: String(d.name || '').slice(0, 40), stil: ['kurz', 'normal', 'ausfuehrlich'].includes(d.stil) ? d.stil : 'kurz', notiz: String(d.notiz || '').slice(0, 400), auto: d.auto !== false };
++}
++function kiProfilSave(p) { try { localStorage.setItem(KP_KEY, JSON.stringify(p)); } catch (e) { } }
++function kiProfilText() {
++  const p = kiProfil(); if (!p.name && !p.notiz && p.stil === 'kurz') return '';
++  const t = []; if (p.name) t.push('Anrede/Name: ' + p.name); t.push('Antwortstil: ' + { kurz: 'sehr kurz', normal: 'normal', ausfuehrlich: 'ausführlich' }[p.stil]); if (p.notiz) t.push('Hinweise des Nutzers: ' + p.notiz);
++  return 'Profil (vom Nutzer selbst eingetragen): ' + t.join('; ') + '.\n';
++}
++const KI_ZIELE = [
++  [/^(heute|startseite|start|tagesübersicht|übersicht)$/, '#heute', 'Heute'], [/^(planen|planer|kalender|termine|aufgaben|termine und aufgaben)$/, '#planen', 'Planen'],
++  [/^(umsätze|umsatz|buchungen|ausgaben|kontoauszüge?)$/, '#umsaetze', 'Umsätze'], [/^(ausblick|prognose|vorschau)$/, '#ausblick', 'Ausblick'],
++  [/^(mehr|menü|alle bereiche)$/, '#mehr', 'Mehr'], [/^(fixkosten|abos|abonnements|feste kosten)$/, '#mehr/recurring', 'Fixkosten'],
++  [/^(einnahmen|einkommen|gehalt)$/, '#mehr/incomes', 'Einnahmen'], [/^(sparziele|ziele|sparen)$/, '#mehr/goals', 'Sparziele'],
++  [/^(schulden|kredite)$/, '#mehr/debts', 'Schulden'], [/^(statistik|auswertung)$/, '#mehr/statistik', 'Statistik'],
++  [/^(einstellungen|optionen|einstellung)$/, '#mehr/einstellungen', 'Einstellungen'], [/^(baukasten|threads)$/, '#baukasten', 'Baukasten'],
++  [/^(kochen|rezepte)$/, '#mehr/kochen', 'Kochen'], [/^(fokus|fokusmodus)$/, '#mehr/fokus', 'Fokus'], [/^(gewohnheiten|routinen)$/, '#mehr/gewohnheiten', 'Gewohnheiten'],
++  [/^(kategorien)$/, '#mehr/categories', 'Kategorien'], [/^(regeln)$/, '#mehr/rules', 'Regeln'], [/^(import|csv-import)$/, '#mehr/import', 'Import'],
++  [/^(tarif|mein tarif|abo von centpilot)$/, '#mehr/tarif', 'Mein Tarif'], [/^(sync|bank|sync und bank|bankabruf|banken)$/, '#mehr/bank', 'Sync & Bank'],
++  [/^(daten|datenschutz|meine daten)$/, '#mehr/daten', 'Daten'], [/^(pilot|hilfe|wissen)$/, '#mehr/pilot', 'Pilot'], [/^(feedback|rückmeldung)$/, '#mehr/feedback', 'Feedback'],
++];
++const KI_BEFEHL = /^(?:hey centpilot[,.!]?\s*)?(?:bitte\s+)?(?:öffne|öffnen|zeig(?:e)?(?:\s+mir)?|geh(?:e)?(?:\s+bitte)?\s+(?:zu|zur|zum|auf|in)|bring\s+mich\s+(?:zu|zur|zum|auf)|navigiere\s+(?:zu|zur|zum)|wechsle\s+(?:zu|zur|zum|auf))\s+(?:(?:die|der|den|das|dem|meine|meinen|mein|meiner|meinem)\s+)?(.+?)\s*(?:bitte)?\s*[.!?]*$/i;
++// Nur wenn der ganze Satz ein reiner Seitenbefehl ist; alles andere geht wie bisher an die KI
++function kiSchnell(q) {
++  const m = String(q || '').trim().match(KI_BEFEHL); if (!m) return null;
++  const z = m[1].toLowerCase().replace(/\s+(seite|ansicht|bereich)$/, '').trim();
++  return KI_ZIELE.find(x => x[0].test(z)) || null;
++}
++async function kiChatCtx() {
++  const essen = !!kochThema(((kc.msgs.filter(m => m.role === 'user').pop()) || {}).content), key = (kc.ctx ? 1 : 0) + '|' + (essen ? 1 : 0), c = kc.ctxCache;
++  let s;
++  if (c && c.key === key && Date.now() - c.t < 20000) { kc.refs = { ...c.refs }; s = c.s; }
++  else { s = await kiChatCtx0(); kc.ctxCache = { t: Date.now(), key, s, refs: { ...kc.refs } }; }
++  return kiProfilText() + s;
++}
+ // Ausgaben nur als Summen je Kategorie + größte Händler (keine einzelnen Buchungen, keine IBAN)
+ function kiGeldKontext() {
+   try {
+@@ -2050,6 +2091,15 @@ function kiMsgHtml(m, mi) {
+   const zerBtn = sch.length ? `<div class="kc-acts"><div class="kc-act"><span class="kc-ic" aria-hidden="true">🪜</span><div class="kc-am"><b>${sch.length} ${sch.length === 1 ? 'Schritt' : 'Schritte'} als Aufgaben anlegen</b><small>${esc(sch.slice(0, 3).join(', '))}${sch.length > 3 ? ' …' : ''}</small>${m.zerOk ? '<span class="kc-st ok">✓ In Planen</span>' : `<div class="kc-btns"><button type="button" class="btn" data-act="kiZer" data-arg="${mi}">Als Aufgaben anlegen</button></div>`}</div></div></div>` : '';
+   return `<div class="kc-msg ${ai ? 'ai md' : 'me'}">${ai ? `<div class="kc-txt bk-md">${bkMd(m.content)}</div>` : `<span class="kc-txt">${esc(m.content)}</span>`}</div>${acts ? `<div class="kc-acts">${acts}</div>` : ''}${ekBtn}${zerBtn}${tools}`;
+ }
++function kiProfilHtml() {
++  const p = kiProfil();
++  return `<details class="kc-info" id="kpBox"><summary>🙋 Mein Profil für die KI</summary>
++    <label class="f"><span>Wie soll ich dich nennen?</span><input id="kpName" type="text" maxlength="40" value="${esc(p.name)}" autocomplete="off"></label>
++    <label class="f"><span>Antwortstil</span><select id="kpStil"><option value="kurz" ${p.stil === 'kurz' ? 'selected' : ''}>Sehr kurz (Standard)</option><option value="normal" ${p.stil === 'normal' ? 'selected' : ''}>Normal</option><option value="ausfuehrlich" ${p.stil === 'ausfuehrlich' ? 'selected' : ''}>Ausführlich</option></select></label>
++    <label class="f"><span>Was soll die KI über dich wissen? (z. B. Tagesrhythmus, was dir hilft)</span><textarea id="kpNotiz" rows="3" maxlength="400">${esc(p.notiz)}</textarea></label>
++    <label class="kc-ctx"><input type="checkbox" id="kpAuto" ${p.auto ? 'checked' : ''}> Seiten selbst öffnen, wenn ich es sage („Öffne Fixkosten“). Ändern tut die KI nie ohne dein Tippen.</label>
++    <p class="small mut">Bleibt nur auf diesem Gerät und geht nur mit deiner Frage an die KI. Keine Passwörter, PINs oder Kontonummern eintragen.</p></details>`;
++}
+ function viewKiChat() {
+   const st = kc.status, ready = !!(st && st.ready);
+   const head = !S.sync || !S.sync.token ? '<div class="card"><b>Die KI braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
+@@ -2071,7 +2121,7 @@ function viewKiChat() {
+     <label class="kc-ctx"><input type="checkbox" id="kwVor" ${kw.vorlesen ? 'checked' : ''}> Antworten auf Sprachfragen vorlesen</label>
+     <p class="small mut">So geht's: „Hey CentPilot, was steht morgen an?“ oder erst „Hey CentPilot“ sagen, Ton abwarten, dann sprechen. Vorschläge bestätigst du mit „Ja“ (Löschen und Geld nur per Tippen). Die Spracherkennung macht dein Browser bzw. Gerät (Safari: Apple, Chrome: Google). Funktioniert nur, solange die App offen und der Bildschirm an ist, und braucht mehr Akku.</p>
+     <p class="small mut">Bei gesperrtem iPhone: Siri-Kurzbefehl „Hey Siri, CentPilot“ – <a href="https://github.com/MrTdog1919/Toms-DIGITAL-SYSTEMS/blob/claude/project-thread-uuxvih/docs/SIRI-GEMINI.md" target="_blank" rel="noopener">Anleitung (2 Minuten)</a>.</p></details>` : ''}
+-  <details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Auf dem Server wird nichts gespeichert; der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/dev/#ki?frage=…</code></p></details>
++  ${kiProfilHtml()}<details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Auf dem Server wird nichts gespeichert; der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/dev/#ki?frage=…</code></p></details>
+   <form id="kcForm" class="kc-form" autocomplete="off">
+     <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${kc.hoert ? ' an' : ''}" data-act="kiMic" aria-pressed="${kc.hoert}" aria-label="${kc.hoert ? 'Spracheingabe stoppen' : 'Sprechen'}" ${off}>${kc.hoert ? '⏹' : '🎤'}</button>` : ''}
+       <label class="f kc-feld"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="1" maxlength="2000" ${off} placeholder="${kc.hoert ? 'Ich höre zu …' : kiSprache() ? 'Schreib oder sprich …' : 'Schreib, was du brauchst …'}"></textarea></label>
+@@ -2095,21 +2145,30 @@ async function kiChatCheck() {
+ async function kiSend(q) {
+   q = String(q || '').trim(); if (!q || kc.busy) return;
+   const stimme = !!kc.stimme; kc.stimme = false;
++  const sch = kiProfil().auto ? kiSchnell(q) : null;
++  if (sch) { // Schneller Befehl: sofort öffnen, ohne Server und ohne Kosten
++    const lok = { role: 'assistant', content: 'Ich öffne **' + sch[2] + '**.', actions: [] };
++    kc.msgs.push({ role: 'user', content: q }, lok); kc.err = ''; kiMerken(); toast('Öffne ' + sch[2]); nav(sch[1]);
++    if (stimme) kiNachAntwort(lok);
++    return;
++  }
+   kc.msgs.push({ role: 'user', content: q }); kc.busy = true; kc.err = ''; kc.live = ''; kc.gestoppt = false;
+   kc.ctl = typeof AbortController !== 'undefined' ? new AbortController() : null; kiChatRender();
+-  let neu = null;
++  let neu = null, autoNav = '';
+   try {
+     kiMicStop();
+     const hist = kc.msgs.slice(-20).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
+     const d = await kiChatStream({ messages: hist, context: await kiChatCtx() }, x => { kc.live += x; kiLiveZeigen(); }, kc.ctl && kc.ctl.signal);
+     const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: kc.refs[a.ref] && (a.art !== 'erledigen' || kc.refs[a.ref].typ === 'a') ? { ...kc.refs[a.ref] } : null } : a);
+     neu = { role: 'assistant', content: d.reply, actions: acts }; kc.msgs.push(neu);
++    if (kiProfil().auto && acts.length === 1 && acts[0].art === 'seite' && KI_SEITE[acts[0].seite]) { acts[0].st = 'ok'; autoNav = KI_SEITE[acts[0].seite]; } // nur Navigieren darf die KI selbst
+     if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
+   } catch (er) {
+     if (kc.gestoppt && kc.live.trim()) kc.msgs.push({ role: 'assistant', content: kc.live.trim() + '\n\n*(gestoppt)*', actions: [] });
+     else { kc.msgs.pop(); kc.entwurf = q; if (!kc.gestoppt) kc.err = er.message; if (er.d && er.d.usedUsd != null && kc.status) kc.status.usedUsd = er.d.usedUsd; }
+   }
+   kc.busy = false; kc.live = ''; kc.ctl = null; kiChatRender(); const t = $('#kcQ'); if (t && !kc.err && !stimme) t.focus();
++  if (autoNav) { kiMerken(); nav(autoNav); }
+   if (stimme) { if (neu) kiNachAntwort(neu); else if (kw.an) { if (kw.vorlesen && kc.err) kiSprich(kc.err); kwSetze('warte'); kwStart(true); } }
+ }
+ // Termine gehen in den Google Kalender, sobald er verbunden ist (oder wenn die KI es ausdrücklich vorschlägt).
+@@ -2117,6 +2176,7 @@ function kiZuGoogle(a) { return a.art === 'termin' && (a.google || !!(typeof gc
+ async function kiDo(arg, ja) {
+   const [mi, ai] = String(arg).split('.').map(Number); const a = ((kc.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
+   if (!ja) { a.st = 'nein'; return kiChatRender(); }
++  kc.ctxCache = null; // nach einer Änderung den Überblick neu holen
+   a.err = '';
+   try {
+     if (a.art === 'seite') { a.st = 'ok'; return nav(KI_SEITE[a.seite] || '#heute'); }
+@@ -2172,6 +2232,8 @@ function kiChatBind() {
+   if (q && kc.entwurf) { q.value = kc.entwurf; kc.entwurf = ''; }
+   const kwA = $('#kwAn'); if (kwA) kwA.onchange = () => { kw.an = kwA.checked; kwSpeichern(); if (kw.an) { kwSetze('aus'); kwStart(true); toast('Sag „Hey CentPilot“ und dann deine Frage.'); } else { kwHalt(); kwSetze('aus'); kwPill(); } };
+   const kwV = $('#kwVor'); if (kwV) kwV.onchange = () => { kw.vorlesen = kwV.checked; kwSpeichern(); };
++  const kpS = () => { const n = $('#kpName'); if (!n) return; kiProfilSave({ name: n.value.trim(), stil: $('#kpStil').value, notiz: $('#kpNotiz').value.trim(), auto: $('#kpAuto').checked }); };
++  ['#kpName', '#kpStil', '#kpNotiz', '#kpAuto'].forEach(id => { const el = $(id); if (el) el.onchange = () => { kpS(); toast('Profil gespeichert'); }; });
+   if (q) q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; };
+   if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
+   f.onsubmit = e => { e.preventDefault(); kiSend($('#kcQ').value); };
+@@ -2997,7 +3059,7 @@ function viewMore(sub) {
+   ${bereiche.map(sektion).join('')}
+   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
+   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
+-  <p class="note">CentPilot v0.27.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
++  <p class="note">CentPilot v0.28.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+ }
+ // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
+ // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

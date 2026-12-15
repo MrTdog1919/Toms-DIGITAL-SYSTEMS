@@ -1,10 +1,24 @@
 # Änderungen
 
-## Dev (15.12.2026) – Profil für weitere Nutzer (Dev-Patch 99zi, Live unverändert)
+## Dev (15.12.2026) – Profil für weitere Nutzer (Dev-Patch 99zm, Live unverändert)
 - **Profil je Gerät:** Name (freiwillig), Arbeitsweise, Ziele, Datenquellen und 8 Datenschutz-Entscheidungen (alle anfangs „nein“, mit Datum und Textversion). Nur auf dem Gerät, nichts wird hochgeladen.
 - **Erster Start:** nach „Einrichten“ ein Profil-Fenster, danach der Einrichtungsassistent (übernimmt Arbeitsweise und Ziele ins Profil). Heute zeigt bis dahin die Karte „Dein Profil“.
 - **Mehr → Profil:** ändern, Profil exportieren/laden, Profil löschen, alle Daten dieser App-Ausgabe auf dem Gerät löschen (Planen und fremde Einträge bleiben).
-- Mit Profil gilt die Logo-Entscheidung (ohne Zustimmung aus). Kern `billing/profil.js`, Doku `docs/projekt/PROFIL.md`, Test `tests/profil-test.js`.
+- **Entscheidungen wirken:** Mit Profil läuft nur, was erlaubt ist: Logos, Wetter und Abfahrten, KI (Chat, Vertrag lesen, Erkennung), Google Kalender, Postfach, Bankabruf (Konten, Bank), Sync und Rückmeldung senden (sonst nur Text kopieren). Ohne Zustimmung geht nichts nach außen, die Seiten sagen warum. Ohne Profil bleibt alles wie bisher. Kern `billing/profil.js`, Doku `docs/projekt/PROFIL.md`, Test `tests/profil-test.js`.
+## Dev (15.12.2026) – KI im Siri-Stil, Schritt 2 + Postfach (Dev-Patche 99zk + 99zl, v0.29.0, Live unverändert)
+- **Umsatzfragen rechnet die App selbst:** „Wie viel habe ich bei REWE ausgegeben?“, „Was habe ich diesen Monat ausgegeben?“ (auch letzten Monat, dieses Jahr, insgesamt). Keine Buchung geht an die KI, 0 €.
+- **„Merk dir …“:** kurze Notizen für die KI, nur im Gerät, im Profil einsehbar und löschbar („Vergiss alles Gemerkte“).
+- **Lernt Muster aus deinen Umsätzen** (lokal berechnet): Wochentag mit den meisten Ausgaben, Kategorien über dem Schnitt. Geht nur mit, wenn „Überblick mitschicken“ an ist.
+- **Profil-Vorlagen** (ADHS-freundlich, Neutral, Ausführlich) für neue Nutzer.
+- **Mails → Terminvorschläge:** Im Postfach-Block „Termine in Mails finden“, nur mit Häkchen und Tippen. Betreff und kurzer Auszug von höchstens 15 Mails (14 Tage, ohne Werbung) gehen einmalig an die KI, die Kalendereinträge vorschlägt. Eintragen erst nach „Übernehmen“. Neue Aktion `termine` in `sync/gmail` (Server muss neu bereitgestellt werden).
+- Postfach (Gmail) aus Entwurf-PR #89 übernommen (Patch 99zk), Tests `gmail-test`, `postfach-ui-test`, `ki-siri2-test`.
+
+## Dev (15.12.2026) – KI im Siri-Stil, Schritt 1 (Dev-Patch 99zi, v0.28.0, Live unverändert)
+- **Schnelle Befehle ohne Server:** „Öffne Fixkosten“, „Zeig mir Planen“, „Geh zu Einstellungen“ öffnen die Seite sofort (offline, 0 €). Nur reine Seitenbefehle; alles andere geht wie bisher an die KI.
+- **KI öffnet Seiten selbst:** schlägt sie nur eine Seite vor, öffnet die App sie ohne Nachfrage. Ändern, Löschen und Geld bleiben bei „Übernehmen“.
+- **Profil für die KI** (Tab KI): Name, Antwortstil, Hinweise. Nur im Gerät, geht nur mit der Frage mit. Schalter „Seiten selbst öffnen“.
+- **Flüssiger:** Überblick (Termine, Aufgaben, Ausgaben je Kategorie) wird 20 s zwischengespeichert, weitere Fragen starten schneller.
+- Test: `tests/ki-siri-test.js` (in der CI).
 
 ## Dev (15.12.2026) – Kernstamm: feste Plätze (Dev-Patch 99zh, v0.27.0, Live unverändert)
 - **Leiste unten fest:** immer Heute, Planen, KI, Umsätze, Mehr. Die Schalter „Planen/KI in der Leiste“ (Einstellungen, Einrichtungsassistent) entfallen.
