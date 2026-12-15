@@ -27,7 +27,7 @@ Ziel (Tom, 15.12.2026): CentPilot soll später auch anderen Leuten gegeben werde
 
 ## Wirkung
 Mit Profil gilt jede Entscheidung an der Stelle, wo die Daten die App verlassen (`profilPruefen(id)` in app.js):
-- logos: Firmenlogos · wetter: Wetter, Abfahrten, Ortssuche · ki: KI-Chat, Vertrag lesen, Erkennung · kalender: gcalPost · postfach: pfPost · bank: Konten/Bankabruf · sync: Gerätesync (Abruf und Hochladen) · feedback: Rückmeldung senden (sonst „Text kopieren“).
+- logos: Firmenlogos · wetter: Wetter, Abfahrten, Ortssuche · ki: KI-Chat, Vertrag lesen, Erkennung · kalender: gcalPost · postfach: pfPost und Gmail unter Google-Dienste · drive: Google Drive unter Google-Dienste (Dev-Patch 99zn; kalender gilt dort auch) · bank: Konten/Bankabruf · sync: Gerätesync (Abruf und Hochladen) · feedback: Rückmeldung senden (sonst „Text kopieren“).
 - Ausnahme: das Feedback-Formular der Freunde-Beta sendet nur auf deinen ausdrücklichen Tipp und bleibt davon unberührt.
 - Ohne Profil (Toms eigene Nutzung) bleibt alles wie bisher.
 

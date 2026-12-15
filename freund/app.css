@@ -1058,5 +1058,15 @@ h3{font-size:18px;font-weight:700}
 /* Profil (Dev-Patch 99zm) */
 .pr-angebot{margin-top:12px}
 
+/* Google-Dienste (Dev-Patch 99zn) */
+.gg-d h2{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;margin-top:0}
+.gg-d h2 small{font-size:14px;font-weight:500}
+.gg-ok{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 0;cursor:pointer}
+.gg-ok input{width:24px;height:24px;flex:none;margin-top:2px}
+.gg-l{margin:8px 0;padding:0;list-style:none}
+.gg-l .li{display:flex;gap:8px;align-items:center}
+.gg-l .btn{flex:none;min-height:44px}
+#ggMsg:focus{outline:2px solid var(--acc);outline-offset:2px}
+
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}

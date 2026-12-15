@@ -42,6 +42,7 @@ jobs:
           node tests/konto-test.js
           node tests/feedback-test.js
           node tests/profil-test.js
+          node tests/google-test.js
           node tests/health-check-test.js
           node tools/build-billing.mjs
           git diff --quiet -- sync/billing/_shared/ || { echo "sync/billing/_shared/ veraltet: node tools/build-billing.mjs ausführen"; exit 1; }
@@ -124,6 +125,7 @@ jobs:
           node tests/konto-test.js $U centpilot.dev.v1
           node tests/feedback-test.js
           node tests/profil-test.js $U centpilot.dev.v1
+          node tests/google-ui-test.js $U centpilot.dev.v1
           node tests/finanzguru-test.js $U centpilot.dev.v1
           node tests/alltag-test.js $U centpilot.dev.v1
           node tests/baukasten-test.js $U centpilot.dev.v1

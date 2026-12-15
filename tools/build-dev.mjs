@@ -28,7 +28,7 @@ const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
 if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
 // Stempel = Zeitpunkt des letzten Commits der Eingabedateien (JJJJMMTTHHMM, UTC). Gleicher Stand = gleicher Build,
 // und die App-Update-Prüfung (tools/build-native.mjs) kann weiter nach Zeit vergleichen.
-const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'billing/license.js', 'billing/konto.js', 'billing/profil.js', 'billing/feedback.js'];
+const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'billing/license.js', 'billing/konto.js', 'billing/profil.js', 'billing/feedback.js', 'billing/google.js'];
 let ct = '';
 try { ct = execFileSync('git', ['log', '-1', '--format=%ct', '--', ...eingaben], { cwd: root, stdio: 'pipe' }).toString().trim(); } catch (e) { }
 const zeit = new Date((ct ? +ct : Math.floor(Date.now() / 1000)) * 1000);
@@ -63,6 +63,7 @@ fs.writeFileSync(path.join(dev, 'wissen-db.js'), read('wissen-db.js')); // Wisse
 fs.copyFileSync(path.join(root, 'billing/license.js'), path.join(dev, 'license.js')); // Lizenz-Kern (Tarife), Flags standardmäßig aus
 fs.copyFileSync(path.join(root, 'billing/konto.js'), path.join(dev, 'konto.js')); // Konto-Kern (Anmeldung für Lizenz), ohne Server-Eintrag aus
 fs.copyFileSync(path.join(root, 'billing/profil.js'), path.join(dev, 'profil.js')); // Profil-Kern (Name, Ziele, Datenschutz-Entscheidungen), nur auf dem Gerät
+fs.copyFileSync(path.join(root, 'billing/google.js'), path.join(dev, 'google.js')); // Google-Dienste (Gmail, Kalender, Drive), nur im Browser, ohne Server
 fs.copyFileSync(path.join(root, 'billing/feedback.js'), path.join(dev, 'feedback.js')); // Feedback-Kern (anonym, freiwillig), ohne Server-Eintrag nur „Text kopieren“
 fs.writeFileSync(path.join(dev, 'app.css'), read('app.css') + '\n/* Entwickler-Version */\n.tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}\n.tag.dev+.tag{margin-left:8px}\n#bankBox,[data-act=bankOff]{display:none!important}\n');
 fs.writeFileSync(path.join(dev, 'index.html'), html);

@@ -1,0 +1,274 @@
+diff --git a/app.css b/app.css
+index a4a2891..a5cd60c 100644
+--- a/app.css
++++ b/app.css
+@@ -1057,3 +1057,13 @@ h3{font-size:18px;font-weight:700}
+ 
+ /* Profil (Dev-Patch 99zm) */
+ .pr-angebot{margin-top:12px}
++
++/* Google-Dienste (Dev-Patch 99zn) */
++.gg-d h2{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;margin-top:0}
++.gg-d h2 small{font-size:14px;font-weight:500}
++.gg-ok{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 0;cursor:pointer}
++.gg-ok input{width:24px;height:24px;flex:none;margin-top:2px}
++.gg-l{margin:8px 0;padding:0;list-style:none}
++.gg-l .li{display:flex;gap:8px;align-items:center}
++.gg-l .btn{flex:none;min-height:44px}
++#ggMsg:focus{outline:2px solid var(--acc);outline-offset:2px}
+diff --git a/app.js b/app.js
+index 7f802ef..0b659f7 100644
+--- a/app.js
++++ b/app.js
+@@ -946,6 +946,7 @@ function viewDienste() {
+   return `<h1>Verbindungen</h1><p class="mut small">Alle Dienste, mit denen CentPilot spricht. Du kannst jeden jederzeit trennen. Ort und Haltestelle bleiben nur auf diesem Gerät.</p>
+   ${reihe('🏦', 'Bank & Gerätesync', tok ? `verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'nicht eingerichtet', tok, '<a class="btn sec" href="#mehr/bank">Öffnen</a>')}
+   ${reihe('📆', 'Google Kalender', !tok ? 'braucht zuerst das Sync-Passwort' : g.connected ? 'verbunden · Termine lesen und eintragen' : g.err ? esc(g.err) : gc.st ? 'nicht verbunden' : 'wird geprüft …', g.connected, !tok ? '' : g.connected ? '<button class="btn sec" data-act="gcOff">Trennen</button>' : g.configured ? '<button class="btn" data-act="gcConnect">Verbinden</button>' : '')}
++  ${reihe('🔷', 'Google-Dienste', 'Gmail, Kalender, Drive · ' + ggSub(), !!(GG && CPG.IDS.some(id => GG.status(id).verbunden)), '<a class="btn sec" href="#mehr/google">Öffnen</a>')}
+   ${reihe('🌤️', 'Wetter', d.wetter ? esc(d.wetter.name) + ' · Open-Meteo' : 'aus · Ort wählen', !!d.wetter, d.wetter ? '<button class="btn sec" data-act="dvAus" data-arg="wetter">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="wetter">Ändern</button>' : '<button class="btn" data-act="dvSuch" data-arg="wetter">Ort wählen</button>')}
+   ${such('wetter', 'z. B. Bernau bei Berlin')}
+   ${reihe('🚆', 'Abfahrten (VBB, optional)', d.vbb ? esc(d.vbb.name) : 'aus · nur für Bus & Bahn in Berlin/Brandenburg', !!d.vbb, d.vbb ? '<button class="btn sec" data-act="dvAus" data-arg="vbb">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="vbb">Ändern</button>' : '<button class="btn sec" data-act="dvSuch" data-arg="vbb">Einschalten</button>')}
+@@ -991,6 +992,161 @@ function dienstAct(a, arg) {
+   }
+ }
+ 
++// ---------- Google-Dienste (Dev-Patch 99zn): Gmail, Kalender und Drive einzeln, direkt zwischen Gerät und Google ----------
++// Kern: google.js (CPG). Kein Server, kein Refresh-Token. Abgerufene Inhalte liegen nur im Arbeitsspeicher (gg.daten),
++// werden nicht gespeichert, nicht synchronisiert und nie an die KI geschickt.
++const GG = window.CPG ? CPG.create({ prefix: KEY }) : null;
++const gg = { daten: {}, busy: '', msg: null, frage: '', undo: null, err: {} };
++const ggRedirect = () => location.origin + location.pathname;
++const ggProfilOk = id => profilOk(CPG.DIENSTE[id].profil);
++function ggSub() { if (!GG) return 'nicht verfügbar'; const n = CPG.IDS.filter(id => GG.eingeschaltet(id)).length; return n ? `${n} von 3 eingeschaltet` : 'alle aus'; }
++function ggWiderruf(tok) { if (!tok) return Promise.resolve(); const w = GG.widerrufAnfrage(tok); return fetch(w.url, w.init).catch(() => { }); }
++// Rückkehr von der Google-Anmeldung (#access_token=…&state=…): sofort aus der Adresse entfernen, dann prüfen.
++function ggAntwortPruefen() {
++  if (!GG) return;
++  let r = null; try { r = GG.antwort(location.hash); } catch (e) { r = null; }
++  if (!r) return;
++  history.replaceState(null, '', location.pathname + '#mehr/google');
++  if (!r.ok && r.token) ggWiderruf(r.token);
++  const t = r.dienst && CPG.DIENSTE[r.dienst] ? CPG.DIENSTE[r.dienst].titel : 'Google';
++  gg.msg = r.ok ? { t: t + ' verbunden ✓' } : { bad: true, t: r.grund };
++  if (r.ok) setTimeout(() => ggLaden(r.dienst), 0);
++}
++async function ggHol(id, url, init) {
++  const r = await fetch(url, GG.anfrage(id, url, init));
++  if (r.status === 401) { GG.tokenWeg(id); throw new Error('Die Freigabe ist abgelaufen. Bitte neu bei Google anmelden.'); }
++  if (r.status === 403) throw new Error('Google verweigert den Zugriff. Ist die API im Google-Cloud-Projekt aktiviert?');
++  if (!r.ok) throw new Error('Google gerade nicht erreichbar (' + r.status + ').');
++  return r.status === 204 ? null : r.json();
++}
++async function ggLaden(id) {
++  if (!GG || !GG.token(id)) return;
++  gg.busy = id; gg.err[id] = ''; ggNeu();
++  try {
++    if (id === 'gmail') {
++      const B = 'https://gmail.googleapis.com/gmail/v1/users/me/';
++      const inbox = await ggHol(id, B + 'labels/INBOX');
++      const l = await ggHol(id, B + 'messages?' + new URLSearchParams({ labelIds: 'INBOX', maxResults: '10' }));
++      const ids = ((l && l.messages) || []).map(m => m.id).filter(x => /^[A-Za-z0-9]+$/.test(x)).slice(0, 10);
++      const mails = await Promise.all(ids.map(m => ggHol(id, B + 'messages/' + m + '?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date')));
++      gg.daten.gmail = { ungelesen: +(inbox && inbox.messagesUnread) || 0, gesamt: +(inbox && inbox.messagesTotal) || 0, mails: mails.map(CPG.gmailZeile) };
++    } else if (id === 'kalender') {
++      const von = new Date(), bis = new Date(Date.now() + 7 * 864e5);
++      const j = await ggHol(id, 'https://www.googleapis.com/calendar/v3/calendars/primary/events?' + new URLSearchParams({ timeMin: von.toISOString(), timeMax: bis.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '20', fields: 'items(summary,start,end,status)' }));
++      gg.daten.kalender = { termine: CPG.kalenderTermine(j) };
++    } else if (id === 'drive') {
++      const j = await ggHol(id, 'https://www.googleapis.com/drive/v3/files?' + new URLSearchParams({ q: "appProperties has { key='centpilot' and value='backup' } and trashed=false", fields: 'files(id,name,createdTime,size,webViewLink)', orderBy: 'createdTime desc', pageSize: '10', spaces: 'drive' }));
++      gg.daten.drive = { dateien: (j && j.files) || [] };
++    }
++  } catch (e) { gg.err[id] = e.message; }
++  gg.busy = ''; ggNeu();
++}
++async function ggDriveSpeichern() {
++  const grenze = 'cp' + Math.random().toString(36).slice(2);
++  const m = CPG.driveMultipart(`CentPilot-Backup-${MP.localToday()}.json`, JSON.stringify(MP.sharedPart(S), null, 1), grenze); // ohne Sync-Passwort
++  const j = await ggHol('drive', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime,webViewLink', { method: 'POST', headers: { 'Content-Type': m.typ }, body: m.body });
++  gg.undo = j && /^[A-Za-z0-9_-]+$/.test(j.id) ? { id: j.id, name: j.name } : null;
++  gg.msg = { t: 'Backup in Google Drive gespeichert ✓', undo: !!gg.undo };
++}
++async function ggAct(a, arg) {
++  if (!GG) return;
++  const id = CPG.DIENSTE[arg] ? arg : '';
++  gg.msg = null;
++  try {
++    if (a === 'ggAn' && id) {
++      if (!ggProfilOk(id)) { gg.msg = { bad: true, t: profilFehlt(CPG.DIENSTE[id].profil) }; return ggNeu(); }
++      const ck = $('#gg-' + id + ' input[name=ggOk]');
++      if (!ck || !ck.checked) { gg.msg = { bad: true, t: 'Bitte zuerst das Häkchen bei der Zustimmung setzen.' }; ggNeu(); const c = $('#gg-' + id + ' input[name=ggOk]'); if (c) c.focus(); return; }
++      GG.einschalten(id, true); gg.msg = { t: CPG.DIENSTE[id].titel + ' eingeschaltet. Jetzt bei Google anmelden.' }; return ggNeu();
++    }
++    if (a === 'ggVerb' && id) {
++      if (!ggProfilOk(id)) throw new Error(profilFehlt(CPG.DIENSTE[id].profil));
++      location.assign(GG.anmeldeUrl(id, ggRedirect())); return;
++    }
++    if ((a === 'ggAus' || a === 'ggTrenn') && id) {
++      const r = GG.ausschalten(id); delete gg.daten[id]; gg.err[id] = ''; if (id === 'drive') gg.undo = null;
++      await ggWiderruf(r.token);
++      gg.msg = { t: CPG.DIENSTE[id].titel + (r.token ? ' getrennt. Die Freigabe bei Google ist widerrufen.' : ' ausgeschaltet.') }; return ggNeu();
++    }
++    if (a === 'ggNeu' && id) return ggLaden(id);
++    if (a === 'ggDriveFrage') { gg.frage = 'drive'; return ggNeu(); }
++    if (a === 'ggDriveNein') { gg.frage = ''; return ggNeu(); }
++    if (a === 'ggDriveJa') { gg.frage = ''; gg.busy = 'drive'; ggNeu(); try { await ggDriveSpeichern(); } finally { gg.busy = ''; } return ggLaden('drive'); }
++    if (a === 'ggUndo' && gg.undo) {
++      const u = gg.undo; gg.undo = null;
++      await ggHol('drive', 'https://www.googleapis.com/drive/v3/files/' + u.id, { method: 'DELETE' });
++      gg.msg = { t: 'Rückgängig: Backup „' + u.name + '“ aus Drive gelöscht.' }; return ggLaden('drive');
++    }
++    if (a === 'ggAlleFrage') { gg.frage = 'alle'; return ggNeu(); }
++    if (a === 'ggAlleNein') { gg.frage = ''; return ggNeu(); }
++    if (a === 'ggAlle') {
++      const toks = GG.allesVergessen(); gg.daten = {}; gg.undo = null; gg.frage = ''; gg.err = {};
++      await Promise.all(toks.map(ggWiderruf));
++      gg.msg = { t: 'Alles zu Google auf diesem Gerät gelöscht. Alle Dienste sind aus.' }; return ggNeu();
++    }
++  } catch (e) { gg.busy = ''; gg.msg = { bad: true, t: e.message }; ggNeu(); }
++}
++function ggNeu() { if (location.hash === '#mehr/google') { route(); const m = $('#ggMsg'); if (m && gg.msg && gg.msg.bad) m.focus(); } }
++const ggZeit = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
++function ggInhalt(id) {
++  const d = gg.daten[id];
++  if (gg.busy === id) return '<p class="small mut" role="status">Wird geladen …</p>';
++  if (gg.err[id]) return `<p class="note warn" role="alert">${esc(gg.err[id])}</p>`;
++  if (!d) return '';
++  if (id === 'gmail') return `<p><b>${d.ungelesen}</b> ungelesen im Posteingang (${d.gesamt} insgesamt)</p>
++    <ul class="list gg-l" aria-label="Letzte 10 Mails im Posteingang">${d.mails.map(m => `<li class="li"><span class="main"><span class="t">${m.ungelesen ? '● ' : ''}${esc(m.von)}</span><span class="s">${esc(m.betreff)}</span></span></li>`).join('') || '<li class="empty">Posteingang leer.</li>'}</ul>`;
++  if (id === 'kalender') return `<ul class="list gg-l" aria-label="Termine der nächsten 7 Tage">${d.termine.map(t => `<li class="li"><span class="main"><span class="t">${esc(t.titel)}</span><span class="s">${t.ganztag ? esc(t.beginn) + ' · ganztägig' : esc(ggZeit(t.beginn))}</span></span></li>`).join('') || '<li class="empty">Keine Termine in den nächsten 7 Tagen.</li>'}</ul>`;
++  if (id === 'drive') return `<ul class="list gg-l" aria-label="Backups von CentPilot in Google Drive">${d.dateien.map(f => `<li class="li"><span class="main"><span class="t">${esc(f.name)}</span><span class="s">${esc(ggZeit(f.createdTime))}${f.size ? ' · ' + Math.round(f.size / 1024) + ' KB' : ''}</span></span>${/^https:\/\/drive\.google\.com\//.test(f.webViewLink || '') ? `<a class="btn sec" href="${esc(f.webViewLink)}" target="_blank" rel="noopener noreferrer">In Drive öffnen</a>` : ''}</li>`).join('') || '<li class="empty">Noch kein Backup in Drive.</li>'}</ul>`;
++  return '';
++}
++function viewGoogle() {
++  if (!GG) return '<h1>Google-Dienste</h1><p class="note warn">Diese Version enthält die Google-Dienste nicht.</p>';
++  const cid = GG.clientId(), msg = gg.msg; // bleibt bis zur nächsten Aktion stehen
++  const box = id => {
++    const D = CPG.DIENSTE[id], st = GG.status(id), e = st.einwilligung, busy = gg.busy === id;
++    const zustand = !st.an ? 'aus' : st.verbunden ? 'verbunden' : 'eingeschaltet, nicht angemeldet';
++    let knopf = '';
++    if (!st.an) knopf = `<label class="ck gg-ok"><input type="checkbox" name="ggOk" aria-describedby="gg-${id}-u"> Ich stimme zu: CentPilot darf ${esc(D.titel)} wie beschrieben nutzen. Ich kann das jederzeit widerrufen.</label>
++      <div class="acts"><button class="btn" data-act="ggAn" data-arg="${id}">Einschalten</button></div>`;
++    else if (!st.verbunden) knopf = `<div class="acts"><button class="btn" data-act="ggVerb" data-arg="${id}" ${cid ? '' : 'disabled aria-disabled="true"'}>Bei Google anmelden</button><button class="btn sec" data-act="ggAus" data-arg="${id}">Ausschalten</button></div>${cid ? '' : '<p class="small mut">Zuerst oben die Google-Client-ID eintragen.</p>'}`;
++    else knopf = `<div class="acts"><button class="btn sec" data-act="ggNeu" data-arg="${id}" ${busy ? 'disabled' : ''}>Aktualisieren</button>${id === 'drive' ? `<button class="btn" data-act="ggDriveFrage" ${busy ? 'disabled' : ''}>Backup in Drive speichern</button>` : ''}<button class="btn sec" data-act="ggTrenn" data-arg="${id}">Trennen</button></div>
++      ${id === 'drive' && gg.frage === 'drive' ? `<div class="note warn" role="alertdialog" aria-labelledby="gg-df"><p id="gg-df"><b>Backup in Google Drive speichern?</b> Es enthält alle deine Einträge (ohne Sync-Passwort) und liegt danach unverschlüsselt in deinem Drive.</p><div class="acts"><button class="btn" data-act="ggDriveJa">Ja, speichern</button><button class="btn sec" data-act="ggDriveNein">Abbrechen</button></div></div>` : ''}`;
++    return `<section class="card gg-d" id="gg-${id}" aria-labelledby="gg-${id}-h" ${busy ? 'aria-busy="true"' : ''}>
++      <h2 id="gg-${id}-h"><span aria-hidden="true">${D.ic}</span> ${esc(D.titel)} <small class="${st.verbunden ? 'pos' : 'mut'}">· ${zustand}</small></h2>
++      <p class="small"><b>Wofür:</b> ${esc(D.zweck)}</p>
++      <p class="small" id="gg-${id}-u"><b>Was CentPilot sieht:</b> ${esc(D.umfang)}</p>
++      <p class="small mut">Freigabe bei Google: <code>${esc(D.scope.replace('https://www.googleapis.com/auth/', ''))}</code>${e ? ` · ${e.ja ? 'zugestimmt' : 'widerrufen'} am ${esc(new Date(e.zeit).toLocaleDateString('de-DE'))}` : ''}</p>
++      ${ggProfilOk(id) ? '' : `<p class="note warn">${esc(profilFehlt(D.profil))} <a href="#mehr/profil">Zum Profil</a></p>`}
++      ${st.verbunden ? ggInhalt(id) : ''}${knopf}</section>`;
++  };
++  return `<h1>Google-Dienste</h1>
++  <p class="mut small">Gmail, Kalender und Drive verbindest du einzeln. Alles ist anfangs aus. Die Verbindung läuft direkt zwischen diesem Gerät und Google, ohne CentPilot-Server. Was du hier siehst, wird nicht gespeichert und nie an die KI geschickt. Eine Anmeldung gilt höchstens 1 Stunde.</p>
++  <div id="ggMsg" tabindex="-1" aria-live="polite">${msg ? `<p class="note ${msg.bad ? 'warn' : ''}" ${msg.bad ? 'role="alert"' : ''}>${esc(msg.t)}${msg.undo ? ' <button class="btn sec" data-act="ggUndo">Rückgängig</button>' : ''}</p>` : ''}</div>
++  <details class="card" ${cid ? '' : 'open'}><summary><b>Google-Client-ID</b> <small class="${cid ? 'pos' : 'mut'}">${cid ? 'eingetragen' : 'fehlt'}</small></summary>
++    <form id="ggCid" autocomplete="off"><label class="f"><span>OAuth-Client-ID aus deinem Google-Cloud-Projekt</span><input name="cid" value="${esc(cid)}" placeholder="123456789012-abc….apps.googleusercontent.com" inputmode="url" spellcheck="false" autocapitalize="off"></label>
++    <div class="acts"><button class="btn">Speichern</button></div></form>
++    <p class="small mut">Die Client-ID ist kein Geheimnis. Ein Client-Secret braucht CentPilot nicht, gib es nirgends ein. Als Weiterleitungs-Adresse und JavaScript-Ursprung trägst du bei Google ein:<br><code>${esc(ggRedirect())}</code> und <code>${esc(location.origin)}</code></p></details>
++  ${CPG.IDS.map(box).join('')}
++  <div class="card"><p><b>Alles vergessen</b></p><p class="small mut">Trennt alle drei Dienste, widerruft die Freigaben bei Google und löscht Client-ID und Zustimmungen auf diesem Gerät. Deine Daten bei Google bleiben unverändert.</p>
++    <div class="acts">${gg.frage === 'alle' ? '<button class="btn dang" data-act="ggAlle">Ja, alles zu Google vergessen</button><button class="btn sec" data-act="ggAlleNein">Abbrechen</button>' : '<button class="btn sec" data-act="ggAlleFrage">Alles zu Google vergessen</button>'}</div></div>
++  <p class="note">Kalender eintragen und Postfach aufräumen im KI-Tab laufen weiter über deinen eigenen Server und sind davon getrennt. Mehr unter <a href="#mehr/daten">Mehr → Daten</a>.</p>`;
++}
++function bindGoogle() {
++  const f = $('#ggCid'); if (!f) return;
++  f.onsubmit = e => { e.preventDefault(); gg.msg = null; const r = GG.setClientId(new FormData(f).get('cid')); gg.msg = r.ok ? { t: 'Client-ID gespeichert ✓' } : { bad: true, t: r.grund }; ggNeu(); };
++}
++// Text für Mehr → Daten
++function ggDatenHtml() {
++  if (!window.CPG) return '';
++  return `<details class="card how" id="ggDaten"><summary><b>🔷 Google-Dienste (Gmail, Kalender, Drive)</b></summary><ul class="small">
++    <li><b>Datenfluss:</b> direkt zwischen diesem Gerät und Google. Kein CentPilot-Server, kein Refresh-Token. Die Anmeldung gilt höchstens 1 Stunde und liegt nur im Sitzungsspeicher des Browsers.</li>
++    <li><b>Getrennt:</b> Jeder Dienst wird einzeln eingeschaltet (anfangs aus), mit eigener Zustimmung und eigener Google-Freigabe. Eine Freigabe gilt nur für ihren Dienst.</li>
++    ${CPG.IDS.map(id => { const D = CPG.DIENSTE[id]; return `<li><b>${esc(D.titel)}</b> (<code>${esc(D.scope.replace('https://www.googleapis.com/auth/', ''))}</code>): ${esc(D.zweck)} ${esc(D.umfang)}</li>`; }).join('')}
++    <li><b>Keine KI:</b> Mails, Termine und Dateien aus diesem Bereich gehen nie an die KI und werden nicht gespeichert oder synchronisiert.</li>
++    <li><b>Widerrufen:</b> „Trennen“ widerruft die Freigabe sofort bei Google. Zusätzlich unter myaccount.google.com → Sicherheit → Drittanbieter-Apps.</li>
++  </ul><p><a class="btn sec" href="#mehr/google">Google-Dienste öffnen</a></p></details>`;
++}
++
+ // ---------- Startseite anpassen (Kacheln verschieben, größer/kleiner, ausblenden – wie am iPhone) ----------
+ // Die Anordnung gilt je Gerät (Handy und PC dürfen verschieden aussehen) und liegt in einem eigenen Speicher-Eintrag.
+ // Bestehende Speicher-Schlüssel bleiben unverändert. Keine Beträge im Layout, nur Namen und Größen.
+@@ -2033,7 +2189,7 @@ function kiNutzKontext() {
+   const cfg = mkCfg(); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
+   return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
+ }
+-const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', feedback: 'Feedback' };
++const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', google: 'Google-Dienste', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', feedback: 'Feedback' };
+ const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten', 'kochen', 'fokus', 'gewohnheiten', 'feedback', 'profil'];
+ const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
+ function kiAnpassen(a) {
+@@ -3165,6 +3321,7 @@ function viewMore(sub) {
+   if (sub === 'statistik') return viewStats();
+   if (sub === 'lab') { history.replaceState(history.state, '', '#mehr'); return viewMore(); } // Lab entfernt (Tom 12.12.)
+   if (sub === 'verbindungen') return viewDienste();
++  if (sub === 'google') return viewGoogle();
+   if (sub === 'kochen') return viewKochen();
+   if (sub === 'fokus') return viewFokus();
+   if (sub === 'gewohnheiten') return viewGewohn();
+@@ -3214,6 +3371,7 @@ function viewMore(sub) {
+       <li><b>Firmenlogos:</b> für bekannte Firmen lädt die App das Logo von DuckDuckGo (nur die Webadresse, z. B. netflix.com). Abschaltbar unter Einstellungen.</li>
+       <li><b>Deine Rechte:</b> Backup = Export deiner Daten. „Neu einrichten“ löscht auf dem Gerät, „Bank trennen“ beendet den Abruf.</li>
+     </ul></details>
++    ${ggDatenHtml()}
+     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
+       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
+   }
+@@ -3262,7 +3420,7 @@ function viewMore(sub) {
+   ${bereiche.map(sektion).join('')}
+   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
+   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
+-  <p class="note">CentPilot v0.29.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
++  <p class="note">CentPilot v0.30.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+ }
+ // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
+ // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
+@@ -4046,6 +4204,7 @@ function bind(v, sub) {
+   const view = $('#view');
+   tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99m)
+   if (v === 'mehr' && sub === 'verbindungen') bindDienste();
++  if (v === 'mehr' && sub === 'google') bindGoogle();
+   if (v === 'mehr' && sub === 'kochen') bindKochen();
+   if (v === 'mehr' && sub === 'fokus') bindFokus();
+   if (v === 'mehr' && sub === 'gewohnheiten') bindGewohn();
+@@ -4102,6 +4261,7 @@ function bind(v, sub) {
+     if (a === 'kiMic') { kiMic(); return; }
+     if (a === 'gcConnect') { gcalConnect(); return; }
+     if (/^dv[A-Z]/.test(a)) { dienstAct(a, arg); return; }
++    if (/^gg[A-Z]/.test(a)) { ggAct(a, arg); return; }
+     if (/^bk[A-Z]/.test(a)) { bkAct(a, arg); return; }
+     if (a === 'gcOff') { gcalDisconnect(); return; }
+     if (/^pf[A-Z]/.test(a)) { pfAct(a, arg); return; }
+@@ -4831,6 +4991,7 @@ function profilAct(a, arg) {
+   return false;
+ }
+ 
++ggAntwortPruefen(); // Rückkehr von der Google-Anmeldung (Dev-Patch 99zn), vor dem ersten route()
+ // Einstellung „Beim Öffnen starten mit“: nur beim frischen Öffnen, nicht beim Neuladen einer Seite
+ if (!history.state && !S.welcome && ['', '#heute'].includes(location.hash) && START_TABS[S.settings.startTab] && S.settings.startTab !== 'heute') history.replaceState({ mp: 0 }, '', '#' + S.settings.startTab);
+ route();
+diff --git a/index.html b/index.html
+index a82856f..652f9c3 100644
+--- a/index.html
++++ b/index.html
+@@ -40,6 +40,7 @@ window.addEventListener('error', function (e) {
+ <script src="core.js?v=0.25.0"></script>
+ <script src="konto.js?v=0.18.0"></script>
+ <script src="profil.js?v=0.18.0"></script>
++<script src="google.js?v=0.30.0"></script>
+ <script src="feedback.js?v=0.18.0"></script>
+ <script src="license.js?v=0.25.0"></script>
+ <script src="lifeos/core.js?v=0.25.0"></script>
+diff --git a/sw.js b/sw.js
+index 1f0dab5..10b21aa 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ // CentPilot Service Worker: App läuft offline. Version erhöhen, wenn sich Dateien ändern.
+ const V = 'mp-v0.25.0';
+-const FILES = ['./', 'index.html', 'app.css', 'wissen-db.js', 'core.js', 'license.js', 'konto.js', 'profil.js', 'feedback.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg', 'wartung.html'];
++const FILES = ['./', 'index.html', 'app.css', 'wissen-db.js', 'core.js', 'license.js', 'konto.js', 'profil.js', 'google.js', 'feedback.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg', 'wartung.html'];
+ self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
+ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== 'cp-logos').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+ self.addEventListener('fetch', e => {

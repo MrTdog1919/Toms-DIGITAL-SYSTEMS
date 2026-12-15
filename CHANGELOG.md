@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (15.12.2026) – Google-Dienste: Gmail, Kalender, Drive (Dev-Patch 99zn, v0.30.0, Live unverändert)
+- **Eine Schnittstelle, drei getrennte Dienste:** Mehr → Verbindungen → Google-Dienste. Jeder Dienst wird einzeln eingeschaltet (anfangs aus), mit eigener Zustimmung (Datum und Textversion) und eigener Google-Anmeldung.
+- **Kleinste Bereiche:** Gmail `gmail.metadata` (ungelesen und letzte 10 Absender mit Betreff, kein Mailtext), Kalender `calendar.events.readonly` (Termine der nächsten 7 Tage), Drive `drive.file` (Backup auf Tippen, nur eigene Dateien, „Rückgängig“).
+- **Ohne Server:** OAuth direkt im Browser, kein Client-Secret, kein Refresh-Token. Token nur in der Sitzung (höchstens 1 Stunde), Inhalte nur im Arbeitsspeicher, nichts geht an die KI.
+- **Trennen** widerruft die Freigabe bei Google, **Alles vergessen** löscht Client-ID und Zustimmungen. Mehr → Daten erklärt Datenfluss, Zweck, Umfang und Trennung.
+- Profil: neue Entscheidung „Google Drive verbinden“. Kern `billing/google.js`, Anleitung inklusive Google-Cloud-Schritten in `docs/projekt/GOOGLE-DIENSTE.md`, Tests `google-test.js` und `google-ui-test.js` (in der CI).
+
 ## Dev (15.12.2026) – Profil für weitere Nutzer (Dev-Patch 99zm, Live unverändert)
 - **Profil je Gerät:** Name (freiwillig), Arbeitsweise, Ziele, Datenquellen und 8 Datenschutz-Entscheidungen (alle anfangs „nein“, mit Datum und Textversion). Nur auf dem Gerät, nichts wird hochgeladen.
 - **Erster Start:** nach „Einrichten“ ein Profil-Fenster, danach der Einrichtungsassistent (übernimmt Arbeitsweise und Ziele ins Profil). Heute zeigt bis dahin die Karte „Dein Profil“.

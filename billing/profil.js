@@ -23,6 +23,7 @@
     wetter: { v: 1, titel: 'Wetter und Abfahrten anzeigen', text: 'Für das Wetter geht der gewählte Ort (auf etwa 1 km gerundet) an Open-Meteo, für Abfahrten die gewählte Haltestelle an den VBB-Dienst. Kein Konto, keine Finanzdaten.' },
     kalender: { v: 1, titel: 'Google Kalender verbinden', text: 'Termine werden aus deinem Google Kalender gelesen und, wenn du es bestätigst, dorthin geschrieben. Du meldest dich dafür selbst bei Google an.' },
     postfach: { v: 1, titel: 'Postfach (E-Mail) auswerten', text: 'Mails werden auf Rechnungen, Fristen und Termine durchsucht, damit Vorschläge entstehen. Aufräumen oder Eintragen passiert erst, wenn du tippst.' },
+    drive: { v: 1, titel: 'Google Drive verbinden', text: 'Auf dein Tippen speichert CentPilot ein Backup in deinem Google Drive. CentPilot sieht dort nur Dateien, die es selbst angelegt hat. Du meldest dich dafür selbst bei Google an.' },
     bank: { v: 1, titel: 'Bankabruf nutzen', text: 'Umsätze holt ein lizenzierter Kontoinformationsdienst (EU) nur lesend. Dein Bank-Passwort sieht CentPilot nie. Freigabe bis 180 Tage, jederzeit trennbar.' },
     sync: { v: 1, titel: 'Geräte synchronisieren', text: 'Deine Einträge werden auf dem Gerät mit deinem Sync-Passwort verschlüsselt und auf einem Server in der EU abgelegt. Der Server sieht nur unlesbare Daten.' },
     feedback: { v: 1, titel: 'Rückmeldung an den Entwickler senden', text: 'Nur der Text, den du selbst schreibst, plus Art, Seite, Version und Gerätetyp. Keine Finanzdaten, kein Name.' },
