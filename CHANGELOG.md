@@ -1,5 +1,12 @@
 # Änderungen
 
+## Dev (15.12.2026) – Kernstamm: feste Plätze (Dev-Patch 99zh, v0.27.0, Live unverändert)
+- **Leiste unten fest:** immer Heute, Planen, KI, Umsätze, Mehr. Die Schalter „Planen/KI in der Leiste“ (Einstellungen, Einrichtungsassistent) entfallen.
+- **Mehr in vier festen Bereichen** (Geld, Alltag, Wissen & Hilfe, Konto & Einstellungen). Keine Sortierung nach Nutzung mehr, kein Verschieben, kein „Das hast du nie geöffnet“-Vorschlag, nichts mehr automatisch unter „Weitere“. Ausblenden bleibt freiwillig („Anpassen“). Einmalig werden alle Kacheln wieder angezeigt.
+- **Heute in fester Reihenfolge:** Kacheln lassen sich nur noch in der Größe ändern oder ausblenden, nicht mehr verschieben.
+- **Kopf einheitlich:** Mitte zeigt immer den Seitennamen (auf Heute „CentPilot“). Ausblick leuchtet jetzt unter „Umsätze“.
+- Doku: `docs/projekt/KERNSTAMM.md`. Tests angepasst (home, mehr-kacheln, aufraeumen, ki-steuerung, bedienung, einrichtung, tarif, pilot, gewohnheiten) und die alten roten Tests nav-test und ux-test repariert.
+
 ## Dev (15.12.2026) – Freunde-Beta: automatischer Abruf (Dev-Patch 99zd)
 - Mehr → Sync & Bank (nur Freunde-Beta): „Automatischer Abruf“ zeigt SQL mit der eigenen Projekt-Adresse des Testers (pg_cron + pg_net, 6 und 18 Uhr Winterzeit). Optional, Schalter zum Abschalten in der Anleitung. Toms Server wird nie angesprochen.
 - Test: `tests/freund-test.js` erweitert.

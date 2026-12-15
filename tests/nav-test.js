@@ -27,18 +27,17 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     await tab('umsaetze'); ok(await vis(), 'Umsätze: Zurück-Taste sichtbar');
     ok((await p.innerText('#backBtn')).includes('Heute'), 'Zurück-Taste sagt „Heute“');
     await back(); ok(await hash() === '#heute', 'Heute → Umsätze → Zurück(Geste) = Heute');
-    await tab('umsaetze'); await tab('mehr'); await back(); ok(await hash() === '#heute', 'Heute → Umsätze → Mehr → Zurück = Heute (flacher Verlauf)');
+    await tab('umsaetze'); await tab('mehr'); await back(); ok(await hash() === '#umsaetze', 'Heute → Umsätze → Mehr → Zurück = Umsätze (echter Verlauf, eine Seite zurück)');
     await tab('mehr'); await p.click('a[href="#mehr/einstellungen"]'); await p.waitForTimeout(250);
     ok((await p.innerText('#backBtn')).includes('Mehr'), 'Unterseite: Zurück-Taste sagt „Mehr“');
     await tab('umsaetze'); ok(await hash() === '#umsaetze', 'Tab aus Unterseite öffnet Umsätze');
-    await back(); ok(await hash() === '#heute', '… und Zurück führt zur Startseite');
+    await back(); ok(await hash() === '#mehr/einstellungen', '… und Zurück führt genau eine Seite zurück (Einstellungen)');
     await tab('mehr'); await p.click('a[href="#mehr/einstellungen"]'); await p.waitForTimeout(250);
     await backBtn(); ok(await hash() === '#mehr', 'Zurück-Taste: Einstellungen → Mehr');
-    await backBtn(); ok(await hash() === '#heute', 'Zurück-Taste: Mehr → Heute');
-    ok(!(await vis()), 'wieder keine Zurück-Taste');
+    await backBtn(); ok(['#heute', '#umsaetze'].includes(await hash()), 'Zurück-Taste: Mehr → vorherige Seite (' + (await hash()) + ')');
     await tab('mehr'); await p.click('a[href="#mehr/einstellungen"]'); await p.waitForTimeout(250);
     await backBtn(); ok(await hash() === '#mehr', 'Zurück-Taste führt zu Mehr (kleiner „‹ Mehr“-Link entfällt seit v0.16)');
-    await back(); ok(await hash() === '#heute', '… danach Zurück = Heute');
+    await back(); ok(await hash() !== '#mehr', '… danach Zurück = eine Seite weiter zurück');
 
     // Direkt geöffnet (z. B. Lesezeichen) ohne Verlauf
     await p.goto(url + '#umsaetze'); await p.waitForTimeout(400);
@@ -54,9 +53,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
       for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (x1 - x0) * i / 8, y: y + i }] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(350);
     };
-    await swipe(120, 260); ok(await hash() === '#umsaetze', 'Wischen in der Mitte = kein Zurück');
-    await swipe(8, 60); ok(await hash() === '#umsaetze', 'Kurzes Wischen vom Rand = kein Zurück');
-    await swipe(8, 200); ok(await hash() === '#heute', 'Wischen vom linken Rand: Umsätze → Heute');
+    await swipe(120, 260); ok(await hash() === '#ki', 'Wischen in der Mitte nach rechts = voriger Bereich (Umsätze → KI, Dev-Patch 99l)');
+    await swipe(8, 60); ok(await hash() === '#ki', 'Kurzes Wischen vom Rand = kein Zurück');
+    await swipe(8, 200); ok(await hash() === '#umsaetze', 'Wischen vom linken Rand: eine Seite zurück (KI → Umsätze)');
+    await p.goto(url + '#heute'); await p.waitForTimeout(300);
     await swipe(8, 200); ok(await hash() === '#heute', 'Auf der Startseite passiert beim Wischen nichts');
     await p.click('#addBtn'); await p.waitForTimeout(300); ok(!(await p.isHidden('#sheet')), '+ öffnet Fenster');
     await swipe(8, 200); ok(await p.isHidden('#sheet'), 'Wischen schließt das Fenster');

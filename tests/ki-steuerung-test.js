@@ -77,9 +77,12 @@ const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin'
   // Vorschlag für nie genutzte Kacheln (Nutzung seit 30 Tagen)
   await p.evaluate(k => { const o = JSON.parse(localStorage.getItem(k + '.nutzung')); o.seit = MP.addDays(o.seit, -30); localStorage.setItem(k + '.nutzung', JSON.stringify(o)); }, KEY);
   await p.evaluate(() => { location.hash = '#heute'; }); await p.waitForTimeout(300); await p.evaluate(() => { location.hash = '#mehr'; }); await p.waitForTimeout(500);
+  if (await p.evaluate(() => document.documentElement.dataset.kernstamm === '1')) ok(!(await p.$('.mk-tipp')), 'Mehr schlägt nichts mehr vor: Plätze sind fest (Dev-Patch 99zh)');
+  else {
   ok(await p.isVisible('.mk-tipp'), 'Mehr schlägt vor, nie Genutztes auszublenden');
   await p.click('[data-act=mkNieWeg]'); await p.waitForTimeout(300);
   ok(!(await p.isVisible('.mk-tipp')), '„Behalten“ blendet den Vorschlag aus');
+  }
   await p.evaluate(() => { location.hash = '#ki'; }); await p.waitForTimeout(600);
   // Spracheingabe
   ok(await p.isVisible('[data-act=kiMic]'), 'Knopf „Sprechen“ sichtbar');

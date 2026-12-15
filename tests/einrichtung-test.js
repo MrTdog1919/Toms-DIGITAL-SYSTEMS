@@ -41,7 +41,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok((await titel()).includes('Bereiche'), 'Schritt 4: Bereiche');
   const mods = await p.$$eval('#ewForm input[name=mods]:checked', e => e.map(x => x.value));
   ok(mods.includes('fokus') && mods.includes('goals') && mods.includes('kochen') && !mods.includes('debts'), 'Bereiche: ' + mods.join(','));
-  await p.uncheck('#ewForm input[name=tabKi]'); await kl('[data-ew=weiter]'); await p.waitForTimeout(150);
+  ok(!(await p.$('#ewForm input[name=tabKi]')) && !(await p.$('#ewForm input[name=tabPlanen]')), 'Leiste unten ist fest: keine Schalter dafür'); await kl('[data-ew=weiter]'); await p.waitForTimeout(150);
   ok((await titel()).includes('Aussehen'), 'Schritt 5: Aussehen');
   ok(await p.isChecked('#ewForm input[name=bewegung]') && await p.isChecked('#ewForm input[name=keinRot]'), 'Ruhig-Profil: Bewegung reduziert, Rot vermeiden');
   await p.click('#ewForm label:has(input[name=theme][value=dunkel])'); await p.click('#ewForm label:has(input[name=akzent][value=tuerkis])'); await p.uncheck('#ewForm input[name=logos]');
@@ -55,14 +55,14 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(vorher === undefined, 'Vor „Fertig“ ist noch nichts geändert');
   await kl('[data-ew=weiter]'); await p.waitForTimeout(400);
   const g = await ls('.geraet'), h = await ls('.home'), m = await ls('.mehr');
-  ok(g.theme === 'dunkel' && g.akzent === 'tuerkis' && g.bewegung === true && g.keinRot === true && g.tabKi === false && g.dichte === 'luftig', 'Gerät: Design, Bewegung, Rot, Leiste, Abstände gespeichert');
+  ok(g.theme === 'dunkel' && g.akzent === 'tuerkis' && g.bewegung === true && g.keinRot === true && g.dichte === 'luftig', 'Gerät: Design, Bewegung, Rot, Leiste, Abstände gespeichert');
   ok((await p.evaluate(k => JSON.parse(localStorage.getItem(k)).settings, KEY)).calm === true, 'Ruhig-Modus an');
   ok(h.hidden && h.hidden.includes('pots') && !h.hidden.includes('goals') && !h.items.some(i => i[0] === 'pots'), 'Startseite: Töpfe ausgeblendet, Sparziele sichtbar');
   ok(m.hidden && m.hidden.includes('debts') && !m.hidden.includes('kochen') && !m.hidden.includes('fokus'), 'Mehr: Schulden aus, Kochen + Fokus an');
   ok(await p.evaluate(k => localStorage.getItem(k + '.logos'), KEY) === 'aus', 'Firmenlogos aus');
   ok((await ls('.einricht')).fertig === true && (await ls('.einricht')).profil === 'ruhig', 'Einrichtung als erledigt gemerkt');
   ok(await p.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'Dunkles Design sofort aktiv');
-  ok(await p.evaluate(() => getComputedStyle(document.querySelector('.tabs a[data-v=ki]')).display) === 'none', 'KI-Taste unten ausgeblendet');
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector('.tabs a[data-v=ki]')).display) !== 'none', 'KI-Taste unten bleibt (feste Leiste)');
   ok(await p.isVisible('#toast .undo'), '„Rückgängig“ wird angeboten');
 
   // Rückgängig

@@ -16,28 +16,44 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.goto(url + '#mehr'); await p.reload(); await p.waitForTimeout(700);
   const ids = () => p.$$eval('#view .mk .mkt', a => a.map(n => n.dataset.id || n.getAttribute('href')));
   const n0 = (await ids()).length;
+  const FEST = await p.evaluate(() => document.documentElement.dataset.kernstamm === '1'); // Dev-Patch 99zh (feste Plätze); die Haupt-App hat das noch nicht
+  if (FEST) {
+    ok(n0 >= 18, `Mehr zeigt alle ${n0} Kacheln (feste Plätze, nichts unter „Weitere“)`);
+    const bereiche = await p.$$eval('#view h2.mk-bereich', a => a.map(n => n.textContent));
+    ok(bereiche.join('|') === 'Geld|Alltag|Wissen & Hilfe|Konto & Einstellungen' && !(await p.$('#view .list')), 'Vier feste Bereiche in fester Reihenfolge: ' + bereiche.join(', '));
+    const sek = await p.$$eval('#view .tiles.mk', a => a.map(t => [...t.querySelectorAll('.mkt')].map(n => n.getAttribute('href'))));
+    ok(sek[0][0] === '#mehr/recurring' && sek[3][sek[3].length - 1] === '#mehr/einstellungen', 'Feste Plätze: Fixkosten ganz vorn, Einstellungen ganz hinten');
+  } else {
   ok(n0 >= 8 && n0 <= 12, `Mehr zeigt ${n0} Kacheln`);
   ok(!(await p.$('#view h2')) && !(await p.$('#view .list')), 'Keine Unterkategorie, keine Liste');
+  }
   const bx = await (await p.$('#view .mkt')).boundingBox();
   ok(Math.abs(bx.width - bx.height) < 2, 'Kacheln sind quadratisch');
   ok(await p.$eval('#view .mkt', n => getComputedStyle(n).animationName.includes('mkIn')), 'Kacheln sind animiert');
   ok((await p.$$('#view .mkt .mk-bild svg')).length === n0, 'Jede Kachel hat ein Bild');
   ok(bx.width < 130, `Kacheln sind klein (${Math.round(bx.width)} px, 3 pro Reihe)`);
   for (const h of ['#mehr/einstellungen', '#mehr/daten', '#mehr/verbindungen']) ok(!!(await p.$(`#view a.mkt[href="${h}"]`)), `Kachel ${h}`);
-  for (const h of ['#mehr/bank', '#mehr/categories', '#mehr/rules', '#import']) ok(!!(await p.$(`#view .mk-weitere a[href="${h}"]`)), `Selten genutzt unter „Weitere“: ${h}`);
+  if (FEST) {
+    for (const h of ['#mehr/bank', '#mehr/categories', '#mehr/rules', '#import']) ok(!!(await p.$(`#view a.mkt[href="${h}"]`)), `Kachel ${h} hat einen festen Platz`);
+    // Nutzung darf nichts verschieben: 5× eine hintere Kachel öffnen, Reihenfolge bleibt gleich
+    const vorher = (await ids()).join(',');
+    for (let i = 0; i < 5; i++) { await p.goto(url + '#mehr/rules'); await p.waitForTimeout(150); await p.goto(url + '#mehr'); await p.waitForTimeout(250); }
+    ok((await ids()).join(',') === vorher, 'Reihenfolge bleibt fest, auch nach häufiger Nutzung');
+  } else for (const h of ['#mehr/bank', '#mehr/categories', '#mehr/rules', '#import']) ok(!!(await p.$(`#view .mk-weitere a[href="${h}"]`)), `Selten genutzt unter „Weitere“: ${h}`);
   // Anpassen
   await p.click('[data-act=mkEdit]'); await p.waitForTimeout(200);
   const e0 = await ids();
   const v0 = await p.$$eval('#view .mk .mkt:not(.aus)', a => a.map(n => n.dataset.id)); // sichtbare (99h: selten genutzte sind ab Werk aus)
   ok(e0.length >= n0 && await p.isVisible('[data-act=mkReset]'), 'Anpassen-Modus mit Steuerung');
-  await p.click(`[data-act=mkMove][data-arg="${e0[1]}:-1"]`); await p.waitForTimeout(150);
-  const e1 = await ids(); ok(e1[0] === e0[1] && e1[1] === e0[0], 'Verschieben ◀ tauscht die Reihenfolge');
+  if (FEST) ok(!(await p.$('[data-act=mkMove]')), 'Kein Verschieben mehr: die Plätze sind fest');
+  else { await p.click(`[data-act=mkMove][data-arg="${e0[1]}:-1"]`); await p.waitForTimeout(150);
+  const e1 = await ids(); ok(e1[0] === e0[1] && e1[1] === e0[0], 'Verschieben ◀ tauscht die Reihenfolge'); }
   await p.click(`[data-act=mkHide][data-arg="${v0[3]}"]`); await p.waitForTimeout(150);
   ok(await p.$eval(`.mkt[data-id="${v0[3]}"]`, n => n.classList.contains('aus')), 'Ausblenden markiert die Kachel');
   await p.click('[data-act=mkEdit]'); await p.waitForTimeout(150);
   ok((await ids()).length === n0 - 1, 'Nach „Fertig“: ausgeblendete Kachel fehlt');
   await p.reload(); await p.waitForTimeout(600);
-  const r = await ids(); ok(r.length === n0 - 1 && r[0].includes(e0[1]), 'Einstellung bleibt nach Neuladen (nur dieses Gerät)');
+  const r = await ids(); ok(r.length === n0 - 1 && r[0].includes(FEST ? e0[0] : e0[1]), 'Einstellung bleibt nach Neuladen (nur dieses Gerät)');
   ok(await p.evaluate(k => !(JSON.parse(localStorage.getItem(k) || '{}').mehr), KEY), 'Nicht im synchronisierten Datenbestand');
   await p.click('[data-act=mkEdit]'); await p.click('[data-act=mkReset]'); await p.click('[data-act=mkEdit]'); await p.waitForTimeout(150);
   ok((await ids()).length === n0, 'Standard wiederherstellen');
