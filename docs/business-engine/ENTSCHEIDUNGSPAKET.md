@@ -1,6 +1,6 @@
 # Entscheidungspaket Verkaufsgrundlagen (Business Engine, Maßnahme 4)
 
-Stand: 15.12.2026 · Status: **Vorschlag, nichts entschieden.** Jede Zeile braucht ein Ja/Nein von Tom.
+Stand: 15.12.2026 · Status: **Tom hat am 15.12.2026 „Alles übernehmen“ geschrieben. Gelesen als: Die Vorschläge der Spalte „Vorschlag der KI“ gelten als Richtung. Umgesetzt wird davon nur, was nichts kostet, nichts einschaltet und nichts veröffentlicht.** Zeilen mit Geld, Behörden, Einschalten oder Veröffentlichen brauchen weiter ein ausdrückliches Okay von Tom, wenn es so weit ist.
 Keine Rechts- oder Steuerberatung. Alles Rechtliche (Gewerbe, Marke, Impressum, Datenschutz) vor dem Start mit der zuständigen Stelle bzw. einer Fachperson klären. Keine Ausgabe ohne Toms Freigabe (Rahmen: max. 50 € Startkapital).
 
 Quellen: `docs/business-engine/AUDIT-PHASE1.md`, `docs/projekt/DECISIONS.md`, `docs/projekt/MONETIZATION.md`, `docs/MONETARISIERUNG.md`.
@@ -25,3 +25,15 @@ Quellen: `docs/business-engine/AUDIT-PHASE1.md`, `docs/projekt/DECISIONS.md`, `d
 
 ## Was die KI bis dahin NICHT tut
 Nichts einschalten, nichts bezahlen, keine Behörden- oder Kundenkontakte, kein Impressum veröffentlichen, kein Produktivserver-Eintrag.
+
+## Stand nach „Alles übernehmen“ (15.12.2026)
+| # | Richtung übernommen | Ausgeführt? |
+|---|---|---|
+| 1 | Free/Plus-Grenzen nach Vorschlag, Bestandsschutz für Tom + Beta-Tester | Nein. Nur Richtung. Umbau in /dev/ erst als eigener Schritt, nichts wird gesperrt |
+| 2 | LICENSE „alle Rechte vorbehalten“ (Variante a) | Nein. Datei noch nicht angelegt. Draft-PR folgt auf Zuruf |
+| 3 | Marken-Recherche DPMA/EUIPO | Nein. Tom recherchiert selbst, trägt Ergebnis hier ein |
+| 4 | Gewerbe erst vor der ersten Zahlung | Nein. Nichts angemeldet |
+| 5 | Impressum + Datenschutztext | Nein. Entwurf folgt, Veröffentlichung nur mit Toms Angaben |
+| 6 | Konten + Feedback erst nach 3 und 5 einschalten | Nein. Bleiben aus, kein Server bereitgestellt |
+| 7 | Stripe zuerst Testmodus | Nein. Kein Konto angelegt |
+| 8 | Quantum/Plattform einfrieren | Ja als Regel: keine Erweiterung, Bestand bleibt |
