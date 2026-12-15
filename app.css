@@ -1054,3 +1054,6 @@ h3{font-size:18px;font-weight:700}
 .mk-head+.mk-bereich{margin-top:12px;border-top:0;padding-top:2px}
 .tile.mkt b{font-weight:500}
 .tile.mkt small{font-weight:400}
+
+/* Profil (Dev-Patch 99zm) */
+.pr-angebot{margin-top:12px}

@@ -5,6 +5,11 @@
 - **Fehler behoben:** `konto.js` und `feedback.js` fehlten im Hauptordner (404 beim Start, der Offline-Speicher konnte nicht aufgebaut werden). Beide liegen jetzt im Hauptordner (Kopie aus `billing/`).
 - `/dev/` bleibt als Vorschau, die nie zurückschreibt (zum gefahrlosen Ausprobieren).
 
+## Dev (15.12.2026) – Profil für weitere Nutzer (Dev-Patch 99zm, Live unverändert)
+- **Profil je Gerät:** Name (freiwillig), Arbeitsweise, Ziele, Datenquellen und 8 Datenschutz-Entscheidungen (alle anfangs „nein“, mit Datum und Textversion). Nur auf dem Gerät, nichts wird hochgeladen.
+- **Erster Start:** nach „Einrichten“ ein Profil-Fenster, danach der Einrichtungsassistent (übernimmt Arbeitsweise und Ziele ins Profil). Heute zeigt bis dahin die Karte „Dein Profil“.
+- **Mehr → Profil:** ändern, Profil exportieren/laden, Profil löschen, alle Daten dieser App-Ausgabe auf dem Gerät löschen (Planen und fremde Einträge bleiben).
+- **Entscheidungen wirken:** Mit Profil läuft nur, was erlaubt ist: Logos, Wetter und Abfahrten, KI (Chat, Vertrag lesen, Erkennung), Google Kalender, Postfach, Bankabruf (Konten, Bank), Sync und Rückmeldung senden (sonst nur Text kopieren). Ohne Zustimmung geht nichts nach außen, die Seiten sagen warum. Ohne Profil bleibt alles wie bisher. Kern `billing/profil.js`, Doku `docs/projekt/PROFIL.md`, Test `tests/profil-test.js`.
 ## Dev (15.12.2026) – KI im Siri-Stil, Schritt 2 + Postfach (Dev-Patche 99zk + 99zl, v0.29.0, Live unverändert)
 - **Umsatzfragen rechnet die App selbst:** „Wie viel habe ich bei REWE ausgegeben?“, „Was habe ich diesen Monat ausgegeben?“ (auch letzten Monat, dieses Jahr, insgesamt). Keine Buchung geht an die KI, 0 €.
 - **„Merk dir …“:** kurze Notizen für die KI, nur im Gerät, im Profil einsehbar und löschbar („Vergiss alles Gemerkte“).

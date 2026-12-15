@@ -91,7 +91,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // Erstes Einrichten nach dem Startkonto
   await p.evaluate(k => { localStorage.clear(); }, KEY); await p.goto(url); await p.reload(); await p.waitForTimeout(500);
   await kl('[data-w=setup]'); await p.waitForTimeout(200);
-  await p.fill('input[name=bal]', '1200'); await p.click('#setupForm button'); await p.waitForTimeout(900);
+  await p.fill('input[name=bal]', '1200'); await p.click('#setupForm button'); await p.waitForTimeout(700);
+  ok(await p.isVisible('#prForm'), 'Nach der Einrichtung: erst das Profil-Fenster'); await kl('[data-pr=spaeter]'); await p.waitForTimeout(900);
   ok(await p.isVisible('#ewForm') && (await titel()).includes('Wie soll CentPilot sein'), 'Neue Nutzer: Assistent startet nach dem Startkontostand');
   await kl('[data-ew=abbruch]'); await p.waitForTimeout(200);
   ok((await ls('.einricht')).nein === true, 'Neue Nutzer: „Später“ merkt sich das (kein Dauer-Angebot)');
