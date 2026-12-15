@@ -132,6 +132,7 @@ jobs:
           node tests/konten-test.js $U centpilot.dev.v1
           node tests/vertraege-test.js $U centpilot.dev.v1
           node tests/fristen-test.js $U centpilot.dev.v1
+          node tests/zeitleiste-test.js $U centpilot.dev.v1
           node tests/vertrag-lesen-test.js $U centpilot.dev.v1
           node tests/einrichtung-test.js $U centpilot.dev.v1
           node tests/freund-test.js http://localhost:8000/freund/
