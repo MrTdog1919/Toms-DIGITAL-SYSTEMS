@@ -3552,9 +3552,37 @@ function freundServerSetzen(eingabe) {
   try { localStorage.setItem(FREUND_SRV_KEY, JSON.stringify({ url })); } catch (e) { return false; }
   return true;
 }
+// Automatischer Abruf morgens und abends (wie bei Tom: pg_cron + pg_net rufen mp-sync/run mit dem internen cron_key auf)
+function frZeitSql() {
+  const url = freundServer() || 'https://DEINE-KENNUNG.supabase.co';
+  return `-- CentPilot: automatischer Bankabruf um 06:00 und 18:00 Uhr (Winterzeit; im Sommer 07:00 und 19:00). Einmal ausführen.
+create extension if not exists pg_cron;
+create extension if not exists pg_net with schema extensions;
+create or replace function public.mp_trigger_sync() returns void language plpgsql security definer set search_path = public, extensions as $$
+declare k text;
+begin
+  select value into k from public.mp_config where key = 'cron_key';
+  perform net.http_post(
+    url := '${url}/functions/v1/mp-sync/run',
+    headers := jsonb_build_object('Content-Type','application/json','x-cron-key',k),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 60000);
+end $$;
+revoke all on function public.mp_trigger_sync() from public, anon, authenticated;
+select cron.schedule('mp-sync-morgens', '0 5 * * *', 'select public.mp_trigger_sync()');
+select cron.schedule('mp-sync-abends', '0 17 * * *', 'select public.mp_trigger_sync()');
+`;
+}
+function frAbrufSheet() {
+  openSheet(`<h2>Automatischer Abruf</h2>
+    <p class="small">Dein Server ruft die Bank dann jeden Tag um 6 und 18 Uhr von selbst ab (Winterzeit). Optional, die App funktioniert auch ohne.</p>
+    <ol class="small"><li>Supabase öffnen, links <b>SQL Editor</b>, <b>New query</b>.</li><li>Hier auf <b>SQL kopieren</b> tippen und einfügen.</li><li>Auf <b>Run</b> tippen. Es muss „Success“ erscheinen.</li></ol>
+    <p class="note">Die Bank erlaubt nur wenige Abrufe pro Tag. Zwei feste Zeiten sind sicher. Zum Abschalten im SQL Editor: <code>select cron.unschedule('mp-sync-morgens'); select cron.unschedule('mp-sync-abends');</code></p>
+    <div class="acts"><button type="button" class="btn" data-act="frKopie" data-arg="zeit">📋 SQL kopieren</button></div><div id="frKopieOut"></div>`, root => { root.querySelector('[data-act=frKopie]').onclick = () => freundAct('frKopie', 'zeit'); });
+}
 function freundServerZeile() {
   if (!window.CP_FREUND || !freundServer()) return '';
-  return `<p class="small mut fr-srv">Dein eigener Server: ${esc(freundServer().replace('https://', ''))} · <button type="button" class="linkbtn" data-act="frServerWeg">Anderen Server eintragen</button></p>`;
+  return `<p class="small mut fr-srv">Dein eigener Server: ${esc(freundServer().replace('https://', ''))} · <button type="button" class="linkbtn" data-act="frServerWeg">Anderen Server eintragen</button> · <button type="button" class="linkbtn" data-act="frAbruf">Automatischer Abruf</button></p>`;
 }
 function welcomeFreund() {
   openSheet(`<h2>Willkommen zur CentPilot Beta 👋</h2>
@@ -3617,9 +3645,10 @@ function freundAct(a, arg) {
   if (a === 'frWeiter') { ui.frStep = (+ui.frStep || 0) + 1; route(); window.scrollTo(0, 0); return true; }
   if (a === 'frZurueck') { ui.frStep = Math.max(0, (+ui.frStep || 0) - 1); route(); window.scrollTo(0, 0); return true; }
   if (a === 'frServerWeg') { try { localStorage.removeItem(FREUND_SRV_KEY); } catch (e) { } ui.frStep = 0; toast('Server entfernt. Neu einrichten:'); route(); return true; }
+  if (a === 'frAbruf') { frAbrufSheet(); return true; }
   if (a === 'frKopie') {
     const out = $('#frKopieOut'), zeige = t => { if (out) out.innerHTML = `<p class="small mut">Kopieren ging nicht automatisch. Text markieren und kopieren:</p><textarea class="fr-ta" readonly rows="6">${esc(t)}</textarea>`; };
-    const holen = arg === 'sql' ? Promise.resolve(FR_SQL) : fetch(FR_RAW).then(r => { if (!r.ok) throw new Error('Laden nicht möglich'); return r.text(); });
+    const holen = arg === 'sql' ? Promise.resolve(FR_SQL) : arg === 'zeit' ? Promise.resolve(frZeitSql()) : fetch(FR_RAW).then(r => { if (!r.ok) throw new Error('Laden nicht möglich'); return r.text(); });
     try {
       if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
         navigator.clipboard.write([new ClipboardItem({ 'text/plain': holen.then(t => new Blob([t], { type: 'text/plain' })) })]).then(() => toast('Kopiert ✓ Jetzt im Editor einfügen'), () => holen.then(zeige, () => toast('Laden nicht möglich. Bist du online?')));
