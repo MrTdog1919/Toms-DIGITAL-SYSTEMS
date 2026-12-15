@@ -1027,5 +1027,10 @@ h3{font-size:17px;font-weight:650;line-height:1.3;margin:18px 0 8px;color:var(--
 .zl-i .chip{flex:none;font-size:13px}
 .chip.zl-warn{background:#fdecc8;color:#8a5a00}.chip.zl-bad{background:#fbe1df;color:#a3221a}
 
+/* Rechnungs-Zeitleiste in Ausblick (Dev-Patch 99zc) */
+.zl-i.zl-in{border-left-color:var(--green)}
+.zl-i .s b.neg{color:var(--red)}.zl-i .s b.warnt{color:#8a5a00}
+.day>span:last-child{font-variant-numeric:tabular-nums}
+
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}

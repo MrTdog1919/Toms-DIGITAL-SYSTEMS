@@ -1,6 +1,6 @@
 # Änderungen
 
-## Dev (15.12.2026) – Freunde-Beta: automatischer Abruf (Dev-Patch 99zc)
+## Dev (15.12.2026) – Freunde-Beta: automatischer Abruf (Dev-Patch 99zd)
 - Mehr → Sync & Bank (nur Freunde-Beta): „Automatischer Abruf“ zeigt SQL mit der eigenen Projekt-Adresse des Testers (pg_cron + pg_net, 6 und 18 Uhr Winterzeit). Optional, Schalter zum Abschalten in der Anleitung. Toms Server wird nie angesprochen.
 - Test: `tests/freund-test.js` erweitert.
 
