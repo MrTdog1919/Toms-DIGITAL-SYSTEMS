@@ -1,5 +1,20 @@
 # Änderungen
 
+## Dev (15.12.2026) – KI im Siri-Stil, Schritt 2 + Postfach (Dev-Patche 99zk + 99zl, v0.29.0, Live unverändert)
+- **Umsatzfragen rechnet die App selbst:** „Wie viel habe ich bei REWE ausgegeben?“, „Was habe ich diesen Monat ausgegeben?“ (auch letzten Monat, dieses Jahr, insgesamt). Keine Buchung geht an die KI, 0 €.
+- **„Merk dir …“:** kurze Notizen für die KI, nur im Gerät, im Profil einsehbar und löschbar („Vergiss alles Gemerkte“).
+- **Lernt Muster aus deinen Umsätzen** (lokal berechnet): Wochentag mit den meisten Ausgaben, Kategorien über dem Schnitt. Geht nur mit, wenn „Überblick mitschicken“ an ist.
+- **Profil-Vorlagen** (ADHS-freundlich, Neutral, Ausführlich) für neue Nutzer.
+- **Mails → Terminvorschläge:** Im Postfach-Block „Termine in Mails finden“, nur mit Häkchen und Tippen. Betreff und kurzer Auszug von höchstens 15 Mails (14 Tage, ohne Werbung) gehen einmalig an die KI, die Kalendereinträge vorschlägt. Eintragen erst nach „Übernehmen“. Neue Aktion `termine` in `sync/gmail` (Server muss neu bereitgestellt werden).
+- Postfach (Gmail) aus Entwurf-PR #89 übernommen (Patch 99zk), Tests `gmail-test`, `postfach-ui-test`, `ki-siri2-test`.
+
+## Dev (15.12.2026) – KI im Siri-Stil, Schritt 1 (Dev-Patch 99zi, v0.28.0, Live unverändert)
+- **Schnelle Befehle ohne Server:** „Öffne Fixkosten“, „Zeig mir Planen“, „Geh zu Einstellungen“ öffnen die Seite sofort (offline, 0 €). Nur reine Seitenbefehle; alles andere geht wie bisher an die KI.
+- **KI öffnet Seiten selbst:** schlägt sie nur eine Seite vor, öffnet die App sie ohne Nachfrage. Ändern, Löschen und Geld bleiben bei „Übernehmen“.
+- **Profil für die KI** (Tab KI): Name, Antwortstil, Hinweise. Nur im Gerät, geht nur mit der Frage mit. Schalter „Seiten selbst öffnen“.
+- **Flüssiger:** Überblick (Termine, Aufgaben, Ausgaben je Kategorie) wird 20 s zwischengespeichert, weitere Fragen starten schneller.
+- Test: `tests/ki-siri-test.js` (in der CI).
+
 ## Dev (15.12.2026) – Kernstamm: feste Plätze (Dev-Patch 99zh, v0.27.0, Live unverändert)
 - **Leiste unten fest:** immer Heute, Planen, KI, Umsätze, Mehr. Die Schalter „Planen/KI in der Leiste“ (Einstellungen, Einrichtungsassistent) entfallen.
 - **Mehr in vier festen Bereichen** (Geld, Alltag, Wissen & Hilfe, Konto & Einstellungen). Keine Sortierung nach Nutzung mehr, kein Verschieben, kein „Das hast du nie geöffnet“-Vorschlag, nichts mehr automatisch unter „Weitere“. Ausblenden bleibt freiwillig („Anpassen“). Einmalig werden alle Kacheln wieder angezeigt.

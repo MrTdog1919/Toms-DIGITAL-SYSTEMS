@@ -1018,6 +1018,13 @@ h3{font-size:17px;font-weight:650;line-height:1.3;margin:18px 0 8px;color:var(--
 .sheet h2,.ew h2,.choice h2{margin-top:0}
 .day{font-size:14px;font-weight:700;letter-spacing:.02em;color:var(--accInk)}
 
+/* Postfach (Dev-Patch 99zb) */
+.pf-box{align-items:flex-start;flex-wrap:wrap}
+.pf-ab{margin:0;padding-left:18px}
+.pf-v{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+.pf-v small{display:block;color:var(--mut)}
+.pf-undo{min-height:44px;padding:4px 12px;margin-left:6px}
+
 /* Fristen-Zeitleiste (Dev-Patch 99zb) */
 .zl h3{margin:16px 4px 6px;font-size:15px;color:var(--mut);font-weight:700}
 .zl-i{border-left:4px solid var(--line)}
