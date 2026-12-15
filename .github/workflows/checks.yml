@@ -127,6 +127,7 @@ jobs:
           node tests/baukasten-test.js $U centpilot.dev.v1
           node tests/wochenblick-test.js $U centpilot.dev.v1
           node tests/ki-claude-test.js $U centpilot.dev.v1
+          node tests/ki-siri-test.js $U centpilot.dev.v1
           node tests/aufraeumen-test.js $U centpilot.dev.v1
           node tests/wieder-da-test.js $U centpilot.dev.v1
           node tests/wegwischen-test.js $U centpilot.dev.v1
