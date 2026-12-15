@@ -37,6 +37,7 @@
     if (/already.*(registered|exists)|user_already_exists/.test(t)) return 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.';
     if (/weak|password/.test(t)) return 'Das Passwort ist zu schwach.';
     if (status === 429 || /rate|too many/.test(t)) return 'Zu viele Versuche. Bitte später noch einmal.';
+    if (status === 409) return 'Bitte zuerst das Abo kündigen.';
     if (status === 401) return 'Bitte neu anmelden.';
     if (status >= 500) return 'Der Server ist gerade nicht erreichbar. Bitte später noch einmal.';
     return 'Das hat nicht geklappt. Bitte später noch einmal.';
@@ -131,6 +132,18 @@
         if (!r.ok) return r;
         if (r.body.token) store.set(LK, r.body.token);
         return { ok: true, status: r.body.status, product: r.body.product, until: r.body.until };
+      },
+
+      // Konto endgültig löschen (DSGVO). Der Server löscht Konto, Käufe-Zuordnung und Lizenz-Cache.
+      // Finanzdaten liegen nie auf diesem Server und bleiben auf dem Gerät. Bestätigung "LÖSCHEN" ist Pflicht.
+      async loeschen(bestaetigung) {
+        if (String(bestaetigung || '').trim().toUpperCase() !== 'LÖSCHEN') return { ok: false, error: 'Zur Bestätigung bitte LÖSCHEN eintippen.' };
+        const t = await api.token();
+        if (!t) return { ok: false, error: 'Bitte anmelden.' };
+        const r = await call('/functions/v1/license/delete', { bestaetigung: 'LÖSCHEN' }, t);
+        if (!r.ok) return r.status === 409 ? { ok: false, error: (r.body && r.body.error) || 'Bitte zuerst das Abo kündigen.' } : r;
+        save(null); store.del(LK);
+        return { ok: true, info: 'Dein Konto wurde gelöscht. Deine Daten auf diesem Gerät sind unverändert.' };
       },
 
       // Abmelden: Sitzung und Lizenz-Token auf DIESEM Gerät löschen. Finanzdaten bleiben unberührt.

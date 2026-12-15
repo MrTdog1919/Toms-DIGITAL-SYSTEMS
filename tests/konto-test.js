@@ -38,6 +38,13 @@ function fakeServer() {
       if (!/^Bearer at\d+$/.test(init.headers.authorization || '')) return res(401, { ok: false, error: 'Bitte anmelden' });
       return res(200, { ok: true, status: 'FREE', product: 'cp_free', until: null, plus: false, token: 'lizenz.token.x' });
     }
+    if (path === '/functions/v1/license/delete') {
+      if (!/^Bearer at\d+$/.test(init.headers.authorization || '')) return res(401, { ok: false, error: 'Bitte anmelden' });
+      if (body.bestaetigung !== 'LÖSCHEN') return res(400, { ok: false });
+      if (fakeServer.abo) return res(409, { ok: false, error: 'Bitte zuerst das Abo kündigen. Danach kannst du das Konto löschen.' });
+      const e = Object.keys(users)[0]; if (e) delete users[e];
+      return res(200, { ok: true });
+    }
     return res(404, {});
   }
   return { fetch, users, calls };
@@ -87,12 +94,25 @@ const memStore = () => { const m = {}; return { m, get: k => (k in m ? m[k] : nu
   r = await K.logout();
   ok(r.ok && !K.current() && !('test.v1.lizenz' in st.m), 'Abmelden löscht Sitzung + Lizenz-Token auf dem Gerät');
   ok(await K.token() === null, 'Nach Abmelden kein Token');
+  // Konto löschen (DSGVO)
+  await K.login('tom@beispiel.de', 'gutes-passwort-1'); await K.lizenz();
+  const vorCalls = srv.calls.length;
+  r = await K.loeschen('nein');
+  ok(!r.ok && /LÖSCHEN/.test(r.error) && srv.calls.length === vorCalls && K.current(), 'Löschen ohne Bestätigung: kein Netzaufruf, Konto bleibt');
+  fakeServer.abo = true;
+  r = await K.loeschen('löschen');
+  ok(!r.ok && /Abo kündigen/.test(r.error) && K.current(), 'Löschen bei laufendem Abo: abgelehnt, bleibt angemeldet');
+  fakeServer.abo = false;
+  r = await K.loeschen(' löschen ');
+  ok(r.ok && !K.current() && !('test.v1.lizenz' in st.m) && !srv.users['tom@beispiel.de'], 'Löschen: Server-Konto weg, Sitzung + Lizenz-Token auf dem Gerät weg');
+  ok(!('test.v1.konto' in st.m), 'Nach Löschen nichts mehr gespeichert');
+  srv.users['tom@beispiel.de'] = { id: 'u0', email: 'tom@beispiel.de', pw: 'gutes-passwort-1', confirmed: true };
   // Abgelaufene Erneuerung → abgemeldet
   await K.login('tom@beispiel.de', 'gutes-passwort-1');
   st.m['test.v1.konto'] = JSON.stringify({ ...JSON.parse(st.m['test.v1.konto']), refresh_token: 'weg', expires_at: 0 });
   ok(await K.token() === null && !K.current(), 'Ungültige Erneuerung: sauber abgemeldet');
   // Datenschutz: keine Finanzdaten in Anfragen
-  const erlaubt = new Set(['email', 'password', 'refresh_token']);
+  const erlaubt = new Set(['email', 'password', 'refresh_token', 'bestaetigung']);
   ok(srv.calls.every(c => Object.keys(c.body).every(k => erlaubt.has(k))), 'Anfragen enthalten nur E-Mail/Passwort/Token, keine Finanzdaten');
   // Netzfehler
   const K2 = CPK.create({ store: memStore(), fetch: async () => { throw new TypeError('Failed to fetch'); } });
@@ -139,7 +159,17 @@ const memStore = () => { const m = {}; return { m, get: k => (k in m ? m[k] : nu
         ok(srv2.calls.some(c => c.url.endsWith('/functions/v1/license/me')), '[an] Lizenz wird nach Anmelden geholt');
         await p.click('[data-act=kontoLogout]'); await p.waitForTimeout(500);
         ok(!!(await p.$('#kMail')) && (await txt()).includes('Abgemeldet'), '[an] Abmelden: Formular wieder da');
-        const erlaubt2 = new Set(['email', 'password', 'refresh_token']);
+        // Konto löschen (Oberfläche)
+        await p.fill('#kMail', 'tom@beispiel.de'); await p.fill('#kPw', 'gutes-passwort-1');
+        await p.click('[data-act=kontoLogin]'); await p.waitForTimeout(700);
+        const vorDel = srv2.calls.length;
+        await p.click('details:has([data-act=kontoDel]) summary'); await p.fill('#kDel', 'nein');
+        await p.click('[data-act=kontoDel]'); await p.waitForTimeout(400);
+        ok(!!(await p.$('.note.warn')) && srv2.calls.length === vorDel, '[an] Löschen ohne Bestätigung: Meldung, kein Serveraufruf');
+        await p.click('details:has([data-act=kontoDel]) summary'); await p.fill('#kDel', 'LÖSCHEN');
+        await p.click('[data-act=kontoDel]'); await p.waitForTimeout(600);
+        ok(!!(await p.$('#kMail')) && (await txt()).includes('Konto wurde gelöscht') && !srv2.users['tom@beispiel.de'], '[an] Konto gelöscht: Formular wieder da, Server-Konto weg');
+        const erlaubt2 = new Set(['email', 'password', 'refresh_token', 'bestaetigung']);
         ok(srv2.calls.every(c => Object.keys(c.body).every(k => erlaubt2.has(k))), '[an] Keine Finanzdaten an den Server');
       }
       ok(await p.evaluate(k => localStorage.getItem(k), KEY) === vorher, `[${an ? 'an' : 'aus'}] Finanzdaten unverändert`);

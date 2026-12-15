@@ -1,5 +1,5 @@
 // CentPilot Produkt-Server: Funktion „license“ (Supabase Edge Function, Deno).
-// Routen:  me (Lizenz abrufen + signierter Token), checkout (Stripe Checkout starten, nur wenn MONETIZATION_ENABLED=true)
+// Routen:  me (Lizenz abrufen + signierter Token), delete (Konto löschen), checkout (Stripe Checkout starten, nur wenn MONETIZATION_ENABLED=true)
 // Status: Entwurf. Nicht bereitgestellt, nicht gegen echtes Supabase/Stripe getestet (Konten fehlen).
 // NUR im neuen Projekt „centpilot-prod“ bereitstellen, nicht in „moneypilot-sync“.
 // Secrets (nie ins Repo):
@@ -70,6 +70,20 @@ Deno.serve(async req => {
       };
       const s = await stripe("checkout/sessions", form);
       return json({ ok: true, url: s.url });
+    }
+    if (route === "delete") {
+      // Konto löschen (DSGVO). Läuft ein Abo, wird nicht gelöscht, damit nicht weiter abgebucht wird.
+      const { bestaetigung } = await req.json().catch(() => ({}));
+      if (bestaetigung !== "LÖSCHEN") return json({ ok: false, error: "Bestätigung fehlt" }, 400);
+      const cur = await licenseFor(user.id);
+      if (cur.status === "PLUS_MONTHLY" || cur.status === "PLUS_YEARLY" || cur.status === "PAYMENT_PENDING") {
+        return json({ ok: false, error: "Bitte zuerst das Abo kündigen. Danach kannst du das Konto löschen." }, 409);
+      }
+      // Zahlungsprotokoll behalten (Aufbewahrungspflicht), aber von der Person lösen. Käufe + Lizenz-Cache fallen per cascade weg.
+      await db.from("payment_events").update({ user_id: null }).eq("user_id", user.id);
+      const { error } = await db.auth.admin.deleteUser(user.id);
+      if (error) throw error;
+      return json({ ok: true });
     }
     return json({ ok: false, error: "Unbekannt" }, 404);
   } catch (e) {

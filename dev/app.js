@@ -84,6 +84,10 @@ const darf = (f, n) => !window.CPL || CPL.can(f, LIC, n);
 const KONTO = window.CPK ? CPK.create({ prefix: KEY }) : null;
 const kontoAn = () => !!(KONTO && KONTO.enabled());
 let kontoBusy = false, kontoMsg = null;
+// ---------- Rückmeldung (freiwillig, anonym; Senden standardmäßig AUS, dann nur Text kopieren) ----------
+const FEEDBACK = window.CPF ? CPF.create({}) : null;
+let kontoDelWert = '';
+let fbArt = 'idee', fbText = '', fbMsg = null, fbBusy = false;
 function lizenzNeu() { if (window.CPL && CPL_PUB) CPL.verifyToken(localStorage.getItem(KEY + '.lizenz'), CPL_PUB).then(l => { LIC = l; if (/^#mehr/.test(location.hash)) route(); }).catch(() => { LIC = null; }); }
 function plusHinweis(f) { const n = (window.CPL && CPL.FEATURES[f] || {}).name || 'Diese Funktion'; toast(`${n} gehört zu CentPilot Plus. Deine Daten bleiben erhalten.`); nav('#mehr/tarif'); }
 
@@ -1478,6 +1482,7 @@ function viewMore(sub) {
   if (sub === 'lab') return viewLab();
   if (sub === 'tarif') return viewTarif();
   if (sub === 'konto') return viewKonto();
+  if (sub === 'feedback') return viewFeedback();
   if (sub === 'pilot') return viewPilot();
   if (sub === 'einstellungen') return viewSettings();
   if (sub === 'bank') {
@@ -1522,7 +1527,7 @@ function viewMore(sub) {
       <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
   }
   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['erfolge', 'Stimmung & Erfolge', 'Gefühl bei Käufen, Serien, Abzeichen'], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
-    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['konto', 'Konto', kontoAn() ? (KONTO.current() ? 'Angemeldet: ' + KONTO.current().email : 'Anmelden für Plus auf allen Geräten') : 'Vorbereitet, noch aus'], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['lab', 'Research Lab', 'Quantum & KI auf deinem PC (Entwickler)'], ['daten', 'Daten', 'Backup, neu starten']];
+    ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['konto', 'Konto', kontoAn() ? (KONTO.current() ? 'Angemeldet: ' + KONTO.current().email : 'Anmelden für Plus auf allen Geräten') : 'Vorbereitet, noch aus'], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['lab', 'Research Lab', 'Quantum & KI auf deinem PC (Entwickler)'], ['feedback', 'Rückmeldung', 'Idee, Fehler oder Lob an Tom'], ['daten', 'Daten', 'Backup, neu starten']];
   const F = C.forecast;
   const tiles = [
     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
@@ -1577,7 +1582,11 @@ function viewKonto() {
   <div class="card"><small class="mut">Angemeldet als</small><b style="display:block;font-size:18px;word-break:break-all">${esc(me.email)}</b>
   <p class="small" style="margin:6px 0 0">Tarif: ${esc(window.CPL ? CPL.label(LIC).title : 'Beta')}</p></div>${msg}
   <div class="acts"><button class="btn" data-act="kontoLizenz" ${kontoBusy ? 'disabled' : ''}>Tarif aktualisieren</button><button class="btn sec" data-act="kontoLogout" ${kontoBusy ? 'disabled' : ''}>Abmelden</button></div>
-  ${datenschutz}<p class="note">Abmelden löscht nur die Anmeldung auf diesem Gerät. Deine Finanzdaten bleiben.</p>`;
+  ${datenschutz}<p class="note">Abmelden löscht nur die Anmeldung auf diesem Gerät. Deine Finanzdaten bleiben.</p>
+  <details class="card" style="margin-top:12px"><summary><b>Konto löschen</b></summary>
+    <p class="small" style="margin:8px 0">Löscht dein Konto und die Zuordnung deines Tarifs auf dem Server. Eine gekaufte Lizenz geht damit verloren. Deine Daten auf diesem Gerät bleiben unverändert. Läuft noch ein Abo, bitte zuerst kündigen.</p>
+    <label class="f"><span>Zur Bestätigung LÖSCHEN eintippen</span><input id="kDel" autocomplete="off" autocapitalize="characters"></label>
+    <button class="btn sec" data-act="kontoDel" ${kontoBusy ? 'disabled' : ''}>Konto endgültig löschen</button></details>`;
   return `<h1>Konto</h1>${msg}
   <div class="card"><form id="kontoForm" novalidate>
     <label class="f"><span>E-Mail-Adresse</span><input id="kMail" name="email" type="email" autocomplete="username" inputmode="email" required></label>
@@ -1597,11 +1606,44 @@ async function kontoTun(art) {
     if (art === 'pw') r = await KONTO.passwortVergessen(mail);
     if (art === 'lizenz') r = await KONTO.lizenz();
     if (art === 'logout') { r = await KONTO.logout(); LIC = null; }
+    if (art === 'del') { r = await KONTO.loeschen(kontoDelWert); if (r.ok) LIC = null; }
     if (r && r.ok && r.angemeldet) { const l = await KONTO.lizenz(); if (!l.ok) r = { ok: true, info: 'Angemeldet. Tarif konnte noch nicht geladen werden.' }; }
   } catch (e) { r = { ok: false, error: 'Das hat nicht geklappt. Bitte später noch einmal.' }; }
   kontoBusy = false;
-  kontoMsg = r && !r.ok ? { bad: true, t: r.error } : r && r.info ? { t: r.info } : art === 'logout' ? { t: 'Abgemeldet.' } : art === 'lizenz' || (r && r.angemeldet) ? { t: 'Tarif aktualisiert.' } : null;
+  kontoMsg = r && !r.ok ? { bad: true, t: r.error } : r && r.info ? { t: r.info } : art === 'del' ? { t: 'Dein Konto wurde gelöscht.' } : art === 'logout' ? { t: 'Abgemeldet.' } : art === 'lizenz' || (r && r.angemeldet) ? { t: 'Tarif aktualisiert.' } : null;
   lizenzNeu(); route();
+}
+
+function fbInfo() { return { version: ((document.body.textContent.match(/CentPilot[^·]*?v(\d+\.\d+\.\d+)/) || [])[1]) || '', stand: DEV ? 'dev' : 'live' }; }
+function viewFeedback() {
+  const an = !!(FEEDBACK && FEEDBACK.enabled());
+  const arten = window.CPF ? CPF.ARTEN : { idee: 'Idee', fehler: 'Fehler', frage: 'Frage', lob: 'Lob', preis: 'Preis / Kaufen' };
+  const msg = fbMsg ? `<p class="note ${fbMsg.bad ? 'warn' : ''}" role="status">${esc(fbMsg.t)}</p>` : '';
+  const vorschau = window.CPF && fbText.trim() ? esc(CPF.bereinigen(fbText)) : '';
+  return `<h1>Rückmeldung</h1>
+  <p class="small">Was gefällt dir, was nervt, was fehlt? Kurz reicht. Das ist freiwillig.</p>
+  <div class="chips" role="group" aria-label="Art der Rückmeldung">${Object.keys(arten).map(k => `<button class="chip ${k === fbArt ? 'on' : ''}" data-act="fbArt" data-arg="${k}" aria-pressed="${k === fbArt}">${esc(arten[k])}</button>`).join('')}</div>
+  <label class="f"><span>Deine Rückmeldung</span><textarea id="fbText" rows="5" maxlength="1000" placeholder="Zum Beispiel: Ich wünsche mir …">${esc(fbText)}</textarea><small>Bitte keine Namen, Kontodaten oder Beträge schreiben. E-Mail-Adressen, IBAN und Telefonnummern werden vor dem Senden unkenntlich gemacht.</small></label>
+  ${msg}
+  <div class="acts"><button class="btn" data-act="fbSenden" ${fbBusy ? 'disabled' : ''}>${an ? 'Senden' : 'Text kopieren'}</button></div>
+  ${vorschau ? `<div class="card"><small class="mut">So würde es abgeschickt</small><p class="small" style="margin:4px 0 0;word-break:break-word">${vorschau}</p></div>` : ''}
+  <p class="note">${an ? 'Gesendet werden nur Art, Text, App-Version und Stand (Dev/Live). Keine Kennung, kein Konto, keine Finanzdaten, keine IP-Speicherung.' : 'Senden ist noch nicht eingeschaltet. „Text kopieren“ legt den Text in die Zwischenablage, du schickst ihn dann selbst an Tom. Es wird nichts übertragen.'}</p>`;
+}
+async function feedbackTun() {
+  if (!window.CPF || fbBusy) return;
+  fbText = ($('#fbText') || {}).value || fbText;
+  const info = fbInfo(), p = CPF.pruefen(fbArt, fbText);
+  if (p) { fbMsg = { bad: true, t: p }; route(); return; }
+  if (!FEEDBACK.enabled()) {
+    try { await navigator.clipboard.writeText(CPF.kopierText(fbArt, fbText, info)); fbMsg = { t: 'Kopiert. Du kannst den Text jetzt an Tom schicken.' }; }
+    catch (e) { fbMsg = { bad: true, t: 'Kopieren hat nicht geklappt. Bitte den Text unten markieren und selbst kopieren.' }; }
+    route(); return;
+  }
+  fbBusy = true; fbMsg = null; route();
+  const r = await FEEDBACK.senden(fbArt, fbText, info);
+  fbBusy = false; fbMsg = r.ok ? { t: r.info } : { bad: true, t: r.error };
+  if (r.ok) fbText = '';
+  route();
 }
 
 function viewTarif() {
@@ -1927,6 +1969,9 @@ function bind(v, sub) {
     if (a === 'kontoPw') { kontoTun('pw'); return; }
     if (a === 'kontoLizenz') { kontoTun('lizenz'); return; }
     if (a === 'kontoLogout') { kontoTun('logout'); return; }
+    if (a === 'kontoDel') { kontoDelWert = ($('#kDel') || {}).value || ''; kontoTun('del'); return; }
+    if (a === 'fbArt') { fbText = ($('#fbText') || {}).value || fbText; fbArt = arg; fbMsg = null; route(); return; }
+    if (a === 'fbSenden') { feedbackTun(); return; }
     if (a === 'tarifKauf') { toast('Kaufen ist noch nicht eingerichtet. Es wurde nichts berechnet.'); return; }
     if (a === 'csvExport' && !darf('csv_export')) { plusHinweis('csv_export'); return; }
     if (a === 'csvExport') {

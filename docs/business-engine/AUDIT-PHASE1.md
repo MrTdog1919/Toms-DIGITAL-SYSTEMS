@@ -94,3 +94,12 @@ Sortiert nach wirtschaftlichem Nutzen ÷ Aufwand. Kosten jeweils 0 €, außer a
 - Keine Kundenkommunikation, keine E-Mails, keine Werbung.
 - Nichts gemergt, nichts live gestellt.
 - Keine erfundenen Marktgrößen, Wettbewerbsdaten oder Nutzerzahlen.
+
+## 8. Stand der Top-5 (15.12.2026)
+| # | Maßnahme | Stand |
+|---|---|---|
+| 1 | Nachfrage prüfen | Wartet auf Tom. Beta bleibt ohne öffentliche Adresse (Tom 7.12.). Dev-Seite „Mehr → Rückmeldung“ hat „Text kopieren“, damit Testpersonen selbst an Tom schicken |
+| 2 | Anonymes Feedback | **Gebaut, aus:** `billing/feedback.js`, Server-Entwurf `sync/billing/feedback/`, Tabelle `feedback` (`sync/billing/schema.sql`), Test `tests/feedback-test.js`. Nicht bereitgestellt |
+| 3 | Benutzerkonten | **Gebaut, aus**, jetzt mit „Konto löschen“ (DSGVO), Server-Route `license/delete`. Datenschutztext fehlt noch |
+| 4 | Entscheidungspaket | **Fertig als Vorschlag:** `docs/business-engine/ENTSCHEIDUNGSPAKET.md`, wartet auf Toms Antworten |
+| 5 | Fokus + Health Check | **Health Check gebaut:** `node tools/health-check.mjs` (nur echte Quellen, sonst „keine Daten“). Fokus „Quantum einfrieren“ ist Entscheidung Nr. 8 im Paket |

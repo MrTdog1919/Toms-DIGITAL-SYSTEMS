@@ -22,3 +22,4 @@
 | Repo privat oder Lizenzdatei | Code heute öffentlich sichtbar; privat mit Pages kostet Geld | vor Verkauf |
 | Bestandsschutz-Modell für Tarife | Geschäftsmodell | vor Release |
 | Server-Sperre und `MP_TOKEN` löschen | Änderung am Produktivserver | wenn alle Geräte aktuell sind |
+| Verkaufsgrundlagen (Free/Plus-Grenzen, LICENSE/privat, Marke, Gewerbe, Impressum, Konten einschalten) | Voraussetzung für Verkauf | siehe `docs/business-engine/ENTSCHEIDUNGSPAKET.md` (8 Zeilen, je Ja/Nein) |
