@@ -69,6 +69,18 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   ok(await p.evaluate(k => (JSON.parse(localStorage.getItem(k + '.server') || '{}')).url, KEY) === 'https://abcdefghij.supabase.co', 'Verbunden: Server gespeichert (Adresse bereinigt)');
   ok(await p.isVisible('h1 >> text=Sync & Bankabruf') && (await p.innerText('.fr-srv')).includes('abcdefghij.supabase.co'), 'Danach: normale Bank-Seite mit eigenem Server');
 
+  // Automatischer Abruf (optional): SQL mit der eigenen Projekt-Adresse
+  await klick('[data-act=frAbruf]'); await p.waitForTimeout(300);
+  ok(await p.isVisible('[data-act=frKopie][data-arg=zeit]'), 'Automatischer Abruf: Fenster mit „SQL kopieren“');
+  await p.evaluate(() => {
+    window.__kopie = null; window.ClipboardItem = class { constructor(o) { this.o = o; } };
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async items => { const t = await items[0].o['text/plain']; window.__kopie = await t.text(); }, writeText: async t => { window.__kopie = t; } } });
+  });
+  await klick('[data-act=frKopie][data-arg=zeit]'); await p.waitForTimeout(500);
+  const zeitSql = await p.evaluate(() => window.__kopie) || '';
+  ok(!!zeitSql && zeitSql.includes("https://abcdefghij.supabase.co/functions/v1/mp-sync/run") && zeitSql.includes("'0 5 * * *'") && zeitSql.includes("'0 17 * * *'") && zeitSql.includes('x-cron-key') && !zeitSql.includes('hcmuusxtdonazyrupgui'), 'Zeitplan-SQL: eigener Server, 5 und 17 Uhr UTC, nie Toms Adresse');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+
   // Feedback
   await p.goto(url + '#mehr/feedback'); await p.waitForTimeout(500);
   ok(await p.isVisible('h1 >> text=Feedback an Tom'), 'Feedback-Seite');

@@ -1,5 +1,9 @@
 # Änderungen
 
+## Dev (15.12.2026) – Freunde-Beta: automatischer Abruf (Dev-Patch 99zc)
+- Mehr → Sync & Bank (nur Freunde-Beta): „Automatischer Abruf“ zeigt SQL mit der eigenen Projekt-Adresse des Testers (pg_cron + pg_net, 6 und 18 Uhr Winterzeit). Optional, Schalter zum Abschalten in der Anleitung. Toms Server wird nie angesprochen.
+- Test: `tests/freund-test.js` erweitert.
+
 ## Dev (14.12.2026) – Einrichtungsassistent (Dev-Patch 99z, v0.26.0, Live unverändert)
 - Neuer **Einrichtungsassistent**: In 7 Schritten stellt sich jeder CentPilot selbst zusammen. Profil (🧠 Ruhig & einfach, empfohlen bei ADHS · ⚖️ Ausgewogen · 📊 Alles im Blick), Ziele (Ausgaben, weniger Impulskäufe, Sparen, Schulden, Tag organisieren, Kochen), Startseite (Ruhig-Modus + Kacheln), Bereiche unter Mehr und Leiste unten, Aussehen (Farbschema, Akzent, Schrift, Abstände, Bewegung, Rot, Beträge unscharf, Firmenlogos), Bank & Geräte (optional), Zusammenfassung.
 - Jeder Schritt ist überspringbar („Überspringen“ = hier nichts ändern), „Zurück“ geht einen Schritt zurück, „Später einrichten“ bricht ab. Vor „Fertig“ wird nichts geändert, danach gibt es „Rückgängig“.

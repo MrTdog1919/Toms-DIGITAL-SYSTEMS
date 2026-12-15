@@ -16,7 +16,10 @@ Der Tester richtet seinen **eigenen** Server ein. Tom hat darauf keinen Zugriff,
 5. Drei Secrets: `EB_APP_ID`, `EB_PRIVATE_KEY`, `MP_TOKEN`
 6. In der App Projekt-Adresse und Sync-Passwort eintragen, „Verbindung prüfen“
 
-Danach in Mehr → Sync & Bank die Bank auswählen und freigeben. Abruf per Knopf „Jetzt abrufen“ (Bankgrenze ca. 4 pro Tag). Ein automatischer Abruf morgens und abends ist in dieser Version nicht eingerichtet.
+Danach in Mehr → Sync & Bank die Bank auswählen und freigeben. Abruf per Knopf „Jetzt abrufen“ (Bankgrenze ca. 4 pro Tag). Der automatische Abruf morgens und abends ist optional (siehe unten).
+
+### Optional: automatischer Abruf morgens und abends
+In Mehr → Sync & Bank oben auf „Automatischer Abruf“ tippen, „SQL kopieren“, im Supabase SQL Editor einfügen und auf Run tippen. Danach ruft dein Server die Bank täglich um 6 und 18 Uhr (Winterzeit) ab. Abschalten: `select cron.unschedule('mp-sync-morgens'); select cron.unschedule('mp-sync-abends');`. Das SQL folgt dem Muster von Toms Server, wurde aber mit einem fremden Supabase-Projekt noch nicht live ausprobiert.
 
 ## Was in der Beta bewusst fehlt
 KI-Chat, Baukasten und Google Kalender (sie laufen über Toms Schlüssel und Budget), Gerätesync auf Toms Server. Alles andere läuft lokal.
