@@ -14,6 +14,8 @@
 | 07.12.2026 | „CentPilot AI & Quantum Platform“: volle Plattform gewählt. Umsetzung als lokales Python-Modul `plattform/` in Etappen, App bleibt unverändert, 0 €. |
 | 07.12.2026 | Quantum Core Cloud-First: Adapter IBM/Braket/Azure hinter gemeinsamer Schnittstelle, standardmäßig gesperrt (Budget 0 €, Freigabe nur am PC). Plan: `docs/quantum-core/`. |
 
+| 15.12.2026 | „Alles übernehmen“: Vorschläge im Entscheidungspaket (`docs/business-engine/ENTSCHEIDUNGSPAKET.md`) gelten als Richtung. Quantum/Plattform eingefroren. Nichts eingeschaltet, nichts bezahlt, nichts veröffentlicht. |
+
 ## Offen (brauchen Freigabe des Eigentümers)
 | Thema | Warum | Wann |
 |---|---|---|
