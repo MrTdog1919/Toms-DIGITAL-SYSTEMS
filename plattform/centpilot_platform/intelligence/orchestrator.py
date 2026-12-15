@@ -36,6 +36,21 @@ def classify(text: str, priority: int = 5, budget: Optional[Budget] = None) -> T
     """Regelbasiert (offline, ohne Sprachmodell): deutscher Satz → Aufgabe."""
     t = _fold(text)
     b = budget or Budget()
+    if any(w in t for w in ("lieferroute", "route", "tour", "stopps", "fahrweg")):
+        n = int(_num(t, r"stopps?|orte|ziele|adressen", 12) or 12)
+        return Task("route", {"stopps": max(3, min(n, 200))}, priority, b, text)
+    if "benchmark" in t or ("vergleich" in t and "quanten" in t and "klassisch" in t):
+        return Task("algorithmus", {"name": "benchmark"}, priority, b, text)
+    if "grover" in t or ("durchsuch" in t and "quanten" in t):
+        n = int(_num(t, r"qubits?", 4) or 4)
+        return Task("algorithmus", {"name": "grover", "n": max(2, min(n, 8)), "markiert": [2 ** max(2, min(n, 8)) - 5]}, priority, b, text)
+    if "shor" in t or "faktoris" in t:
+        nums = [int(x) for x in re.findall(r"\b\d+\b", t)]
+        return Task("algorithmus", {"name": "shor", "N": nums[0] if nums else 15}, priority, b, text)
+    if any(w in t for w in ("qml", "klassifik", "maschinelles lernen", "machine learning")):
+        return Task("algorithmus", {"name": "qml"}, priority, b, text)
+    if "anneal" in t or "quanteninspiriert" in t:
+        return Task("algorithmus", {"name": "annealing"}, priority, b, text)
     if any(w in t for w in ("schuld", "kredit", "tilg", "raten")):
         extra = _num(t, r"€|eur|euro", 0) or 0
         method = "lawine" if "lawine" in t or "zins" in t else "schneeball"

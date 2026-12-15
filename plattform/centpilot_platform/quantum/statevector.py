@@ -43,7 +43,7 @@ class StateVectorSimulator:
         for ins in circuit.instructions:
             if deadline:
                 deadline.check()
-            st = apply_unitary(st, G.matrix(ins.name, ins.params), ins.qubits, n)
+            st = apply_unitary(st, ins.unitary_matrix(), ins.qubits, n)
             if noise is not None and noise.has_gate_noise and rng is not None:
                 p = noise.gate_error(len(ins.qubits))
                 if p > 0:

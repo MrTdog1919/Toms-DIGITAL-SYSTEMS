@@ -9,7 +9,7 @@ Für einen Verkauf fehlen vor allem **Benutzerkonten, Zahlungen, signierte Store
 ## Versionen
 | Teil | Stand | Prüfung 7.12.2026 |
 |---|---|---|
-| Live (Haupt-App) | v0.18.0 | online, `?v=0.18.0`, CI grün |
+| Live (Haupt-App) | v0.19.0 (Design 2.0) | nach Merge online, `?v=0.19.0` |
 | Dev `/dev/` | v0.18.0 + Patch „Mein Tarif“ | Tagescheck 16/16 grün, Online = Repo |
 | Beta | 1.12 (Stand Live v0.18.0) | Tagescheck 16/16 grün, Online = Repo |
 | Android / iOS | Dev-Variante, CI-Build grün | Debug-APK, unsignierte IPA |

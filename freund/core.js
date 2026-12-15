@@ -1,0 +1,1441 @@
+/* CentPilot – Rechenkern (ohne Oberfläche, auch in Node testbar).
+   Logik übernommen aus der Excel-Version v0.2:
+   - Alle Umsätze mit Vorzeichen (Minus = Ausgabe).
+   - Kategorie/Bezug per Regel (erste passende gewinnt), eigene Angabe hat Vorrang.
+   - Umsatz mit Bezug schließt den Planposten im selben Monat → keine Doppelzählung.
+   - Restbudget = Kontostand Monatsende (gebucht) − offene Fixkosten/Abos − offene Raten. */
+const MP = (() => {
+  // ---------- Datum (ISO "YYYY-MM-DD", Rechnen in UTC-Tagen) ----------
+  const pad = n => String(n).padStart(2, '0');
+  const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+  const parts = s => s.split('-').map(Number);
+  const dayNum = s => { const [y, m, d] = parts(s); return Date.UTC(y, m - 1, d) / 864e5; };
+  const fromDayNum = n => { const t = new Date(n * 864e5); return iso(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()); };
+  const addDays = (s, n) => fromDayNum(dayNum(s) + n);
+  const daysInMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const monthStart = s => { const [y, m] = parts(s); return iso(y, m, 1); };
+  const monthEnd = s => { const [y, m] = parts(s); return iso(y, m, daysInMonth(y, m)); };
+  const addMonths = (s, k) => { let [y, m, d] = parts(s); m += k; y += Math.floor((m - 1) / 12); m = ((m - 1) % 12 + 12) % 12 + 1; return iso(y, m, Math.min(d, daysInMonth(y, m))); };
+  const monthDiff = (a, b) => { const [ya, ma] = parts(a), [yb, mb] = parts(b); return (ya - yb) * 12 + ma - mb; };
+  const localToday = () => { const t = new Date(); return iso(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
+  const round2 = x => Math.round(x * 100) / 100;
+
+  // ---------- Standarddaten ----------
+  const CATS = [
+    ['Gehalt', 'in'], ['Prämie', 'in'], ['Erstattung', 'in'], ['Zuschuss', 'in'], ['Nebeneinkunft', 'in'], ['Sonstige Einnahmen', 'in'],
+    ['Wohnen', 'out'], ['Energie', 'out'], ['Kommunikation', 'out'], ['Streaming & Abos', 'out', 40],
+    ['Versicherung', 'out'], ['Mobilität', 'out', 150], ['Lebensmittel', 'out', 450], ['Drogerie', 'out', 40],
+    ['Essen gehen', 'out', 100], ['Freizeit', 'out', 120], ['Shopping', 'out', 100], ['Kleidung', 'out', 80],
+    ['Gesundheit', 'out'], ['Kredit & Raten', 'out'], ['Fitness', 'out', null, false], ['Sonstige Ausgaben', 'out'],
+    ['Umbuchung', 'transfer'],
+  ].map(([name, type, limit = null, active = true]) => ({ name, type, limit, active }));
+
+  const RULES = [
+    ['UMBUCHUNG', 'Umbuchung'], ['SPARTOPF', 'Umbuchung'], ['POCKET', 'Umbuchung'], ['VAULT', 'Umbuchung'],
+    ['GEHALT', 'Gehalt'], ['LOHN', 'Gehalt'], ['ERSTATTUNG', 'Erstattung'],
+    ['PRAEMIE', 'Prämie'], ['PRÄMIE', 'Prämie'], ['BONUS', 'Prämie'], ['ZUSCHUSS', 'Zuschuss'], ['KINDERGELD', 'Zuschuss'], ['WOHNGELD', 'Zuschuss'],
+    ['MIETE', 'Wohnen', 'Miete'], ['STROM', 'Energie', 'Strom'], ['MOBILFUNK', 'Kommunikation', 'Handyvertrag'],
+    ['KFZ-VERS', 'Versicherung', 'Kfz-Versicherung'], ['DARLEHEN 4711', 'Kredit & Raten', 'Autokredit'],
+    ['NETFLIX', 'Streaming & Abos', 'Netflix'], ['AMAZON PRIME', 'Streaming & Abos', 'Amazon Prime'],
+    ['SPOTIFY', 'Streaming & Abos'], ['DISNEY', 'Streaming & Abos'], ['RUNDFUNK', 'Wohnen'],
+    ['REWE', 'Lebensmittel'], ['EDEKA', 'Lebensmittel'], ['LIDL', 'Lebensmittel'], ['ALDI', 'Lebensmittel'],
+    ['KAUFLAND', 'Lebensmittel'], ['NETTO', 'Lebensmittel'], ['PENNY', 'Lebensmittel'],
+    ['DM-DROGERIE', 'Drogerie'], ['ROSSMANN', 'Drogerie'], ['ARAL', 'Mobilität'], ['SHELL', 'Mobilität'],
+    ['ESSO', 'Mobilität'], ['TOTALENERGIES', 'Mobilität'], ['DB VERTRIEB', 'Mobilität'], ['BVG', 'Mobilität'],
+    ['LIEFERANDO', 'Essen gehen'], ['APOTHEKE', 'Gesundheit'], ['AMAZON', 'Shopping'], ['ZALANDO', 'Kleidung'],
+  ].map(([word, cat, ref = '']) => ({ word, cat, ref }));
+
+  // Einnahmearten für die Auswahl im Eintragen-Fenster (Kategorie, Symbol, Beschriftung, Beispiel „Von wem?“)
+  const INCOME_TYPES = [
+    ['Gehalt', '💼', 'Gehalt', 'z. B. Arbeitgeber'], ['Prämie', '🎁', 'Prämie', 'z. B. Weihnachtsgeld, Bonus'],
+    ['Erstattung', '↩️', 'Erstattung', 'z. B. Krankenkasse, Rücksendung'], ['Zuschuss', '🤝', 'Zuschuss', 'z. B. Kindergeld, Wohngeld'],
+    ['Sonstige Einnahmen', '➕', 'Sonstiges', 'z. B. Verkauf, Geschenk'],
+  ];
+  // Welche Einnahmeart passt zum gesprochenen/getippten Text? ('' = keine eindeutige)
+  function incomeCatFor(text) {
+    const t = ' ' + String(text || '').toLowerCase() + ' ';
+    if (/(^|\s)(gehalt|lohn|monatsgehalt)(?=\s)/.test(t)) return 'Gehalt';
+    if (/(^|\s)(prämie|praemie|bonus|weihnachtsgeld|urlaubsgeld|provision)(?=\s)/.test(t)) return 'Prämie';
+    if (/(^|\s)(erstattung|zurück|zurückbekommen|rückzahlung|gutschrift)(?=\s)/.test(t)) return 'Erstattung';
+    if (/(^|\s)(zuschuss|kindergeld|wohngeld|bafög|elterngeld)(?=\s)/.test(t)) return 'Zuschuss';
+    return '';
+  }
+
+  let idc = 0;
+  const uid = () => Date.now().toString(36) + (idc++).toString(36) + Math.random().toString(36).slice(2, 6);
+
+  function emptyState() {
+    return {
+      version: 1,
+      // calm/round/confirmDel/undoSec/startTab: Einstellungen (Mehr → Einstellungen). Alte Stände ohne diese Felder bekommen die Standardwerte.
+      settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '', calm: false, round: false, confirmDel: true, undoSec: 10, startTab: 'heute' },
+      categories: CATS.map(c => ({ ...c })),
+      rules: RULES.map(r => ({ ...r })),
+      recurring: [], incomes: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], deleted: {},
+    };
+  }
+
+  function demoState() {
+    const s = emptyState();
+    s.settings = { startBalance: 700, startDate: '2026-10-01', buffer: 150, testDate: '2026-11-15' };
+    s.recurring = [
+      ['Miete', 'Fixkosten', 'Wohnen', 750, 1, '2026-01-01'], ['Strom', 'Fixkosten', 'Energie', 85, 1, '2026-01-28'],
+      ['Handyvertrag', 'Fixkosten', 'Kommunikation', 20, 1, '2026-03-15'], ['Kfz-Versicherung', 'Fixkosten', 'Versicherung', 120, 3, '2026-01-01'],
+      ['Netflix', 'Abo', 'Streaming & Abos', 13.99, 1, '2026-02-05'], ['Amazon Prime', 'Abo', 'Streaming & Abos', 89.9, 12, '2026-07-10'],
+      ['Fitnessstudio', 'Abo', 'Fitness', 29.9, 1, '2026-03-01', '2026-09-30'],
+    ].map(([name, type, cat, amount, interval, first, cancelled = '']) => ({ id: uid(), name, type, cat, amount, interval, first, cancelled }));
+    s.incomes = [{ id: uid(), name: 'Gehalt', cat: 'Gehalt', amount: 2400, interval: 1, first: '2026-10-01', end: '' }];
+    s.debts = [
+      { id: uid(), name: 'Autokredit', creditor: 'Musterbank (fiktiv)', principal: 3000, firstRate: '2026-10-01', rate: 150 },
+      { id: uid(), name: 'Ratenkauf Laptop', creditor: 'Elektro-Shop (fiktiv)', principal: 600, firstRate: '2026-12-15', rate: 50 },
+    ];
+    s.tx = [
+      ['2026-10-01', 'Arbeitgeber Muster GmbH', 'GEHALT 10/2026', 2400], ['2026-10-01', 'Hausverwaltung Beispiel', 'MIETE OKTOBER WHG 3', -750],
+      ['2026-10-01', 'Muster Versicherung AG', 'KFZ-VERSICHERUNG Q4', -120], ['2026-10-01', 'Musterbank AG', 'DARLEHEN 4711 RATE 10/2026', -150],
+      ['2026-10-03', 'PODWELT GmbH', 'Monatsabo', -10.99], ['2026-10-04', 'REWE Markt GmbH', 'Kartenzahlung', -160],
+      ['2026-10-05', 'NETFLIX.COM', 'Netflix Abo', -13.99], ['2026-10-08', 'ARAL Station 123', 'Kartenzahlung', -65],
+      ['2026-10-11', 'EDEKA Center', 'Kartenzahlung', -160], ['2026-10-12', 'Modehaus Beispiel', 'Kartenzahlung', -250, 'Kleidung', 'Winterjacke'],
+      ['2026-10-15', 'FunkNetz Mobil GmbH', 'MOBILFUNK RECHNUNG 10/2026', -20], ['2026-10-17', '', 'Kino und Essen', -91.01, 'Freizeit', 'Bar bezahlt'],
+      ['2026-10-18', 'LIDL Dienstleistung', 'Kartenzahlung', -160], ['2026-10-22', 'SHELL Deutschland', 'Kartenzahlung', -65],
+      ['2026-10-25', 'ALDI SUED', 'Kartenzahlung', -160], ['2026-10-28', 'Stadtwerke Beispiel', 'STROM ABSCHLAG 10/2026', -85],
+      ['2026-11-01', 'Hausverwaltung Beispiel', 'MIETE NOVEMBER WHG 3', -750], ['2026-11-02', 'Arbeitgeber Muster GmbH', 'GEHALT 11/2026', 2400],
+      ['2026-11-03', 'PODWELT GmbH', 'Monatsabo', -10.99], ['2026-11-05', 'NETFLIX.COM', 'Netflix Abo', -13.99],
+      ['2026-11-07', 'REWE Markt GmbH', 'Kartenzahlung', -95], ['2026-11-10', 'Krankenkasse Beispiel', 'ERSTATTUNG Brille', 35],
+      ['2026-11-10', 'ARAL Station 123', 'Kartenzahlung', -60], ['2026-11-13', 'Buchladen Seitenweise', 'Kartenzahlung', -24.99],
+      ['2026-11-14', 'KAUFLAND', 'Kartenzahlung', -85],
+    ].map(([date, payee, purpose, amount, ownCat = '', note = '']) => ({ id: uid(), date, payee, purpose, amount, ownCat, ownRef: '', note }));
+    s.demo = true;
+    return s;
+  }
+
+  // ---------- Händler-Katalog (eingebaut, offline) ----------
+  // Bekannte Ketten und typische Wörter → Kategorie. Greift nur, wenn keine eigene Regel passt und du nichts gewählt hast.
+  // Nur Ausgaben-Kategorien bei Abbuchungen, nur Einnahme-Kategorien bei Geldeingängen.
+  const MERCHANTS = [
+    ['Lebensmittel', /\b(rewe|edeka|e center|lidl|aldi|netto|kaufland|penny|norma|globus|tegut|marktkauf|famila|nahkauf|denns|alnatura|bio company|lpg|flink|getir|knuspr|picnic|supermarkt|baeckerei|backerei|backshop|metzgerei|fleischerei|wochenmarkt|kamps|ditsch|back[ -]?factory|backwerk)\b/],
+    ['Drogerie', /\b(dm[ -]?drogerie|dm[ -]?markt|rossmann|mueller drogerie|muller drogerie|budni|douglas|drogerie)\b/],
+    ['Mobilität', /\b(aral|shell|esso|jet tankstelle|totalenergies|total tankstelle|agip|avia|star tankstelle|hem tankstelle|tankstelle|db vertrieb|deutsche bahn|db fernverkehr|bahn\.de|bvg|hvv|mvv|vbb|rmv|vrr|kvb|uestra|flixbus|flixtrain|uber|bolt|free now|freenow|voi|share now|sixt|europcar|parkhaus|apcoa|contipark|easypark|parkster|adac|atu|reifen)\b/],
+    ['Essen gehen', /\b(lieferando|wolt|uber eats|mcdonalds|mc donalds|burger king|kfc|subway|starbucks|vapiano|nordsee|dean david|pizzeria|pizza|restaurant|imbiss|doener|kebab|cafe|caf[eé]|bistro|baeckerei cafe|tim hortons|five guys|domino|call a pizza|l osteria|block house|hans im glueck|sushi|trattoria|gaststaette|kantine|mensa)\b/],
+    ['Shopping', /\b(amazon|amzn|ebay|otto|ikea|mediamarkt|media markt|saturn|cyberport|notebooksbilliger|alternate|conrad|galaxus|kaufhof|karstadt|tchibo|tedi|kik|woolworth|obi|hornbach|bauhaus|toom|hagebau|globus baumarkt|thalia|hugendubel|butlers|nanu nana|temu|shein|aliexpress|etsy|kleinanzeigen|idealo|apple store|smyths|mytoys)\b/],
+    ['Kleidung', /\b(zalando|about you|h&m|h & m|primark|c&a|c & a|deichmann|snipes|zara|bershka|pull&bear|new yorker|tk maxx|peek|breuninger|esprit|s oliver|jack&jones|uniqlo|footlocker|foot locker|nike|adidas|puma|decathlon)\b/],
+    ['Freizeit', /\b(cinemaxx|cineplex|uci|kino|steam|valve|playstation store|psn|nintendo eshop|xbox store|epic games|ticketmaster|eventim|thalia theater|museum|zoo|tierpark|freibad|schwimmbad|therme|bowling|kletterhalle|lotto|spielbank|thalia buch|bandcamp|humble)\b/],
+    ['Gesundheit', /\b(apotheke|docmorris|shop apotheke|medpex|arzt|zahnarzt|praxis|klinik|krankenhaus|optiker|fielmann|apollo optik|physio)\b/],
+    ['Streaming & Abos', /\b(netflix|spotify|disney|dazn|sky|wow tv|youtube premium|audible|crunchyroll|paramount|joyn|rtl\+|apple\.com bill|icloud|google one|microsoft 365|office 365|adobe|chatgpt|openai|patreon|twitch)\b/],
+    ['Kommunikation', /\b(telekom|vodafone|o2|telefonica|1&1|congstar|aldi talk|fraenk|freenet|mobilcom|klarmobil|otelo|winsim|drillisch|pyur|kabel)\b/],
+    ['Energie', /\b(stadtwerke|vattenfall|e\.?on|enbw|gasag|eprimo|yello|tibber|octopus|ostrom|lichtblick|naturstrom|strom|gas abschlag)\b/],
+    ['Versicherung', /\b(versicherung|allianz|huk|ergo|axa|devk|r\+v|generali|signal iduna|debeka|cosmos direkt|check24 versicherung|lvm|wgv|provinzial|barmenia|gothaer)\b/],
+    ['Wohnen', /\b(miete|hausverwaltung|wohnungsbau|hausgeld|nebenkosten|beitragsservice|rundfunk|vonovia|deutsche wohnen|degewo|gewobag|howoge|saga)\b/],
+    ['Fitness', /\b(mcfit|clever fit|fitx|john reed|urban sports|fitness|gym|kieser|ems training)\b/],
+    ['Gehalt', /\b(gehalt|lohn|bezuege|rentenversicherung|rente|pension|versorgungsbezuege)\b/],
+    ['Erstattung', /\b(erstattung|rueckerstattung|gutschrift retoure|refund|ruecklastschrift|steuererstattung|finanzamt)\b/],
+    ['Zuschuss', /\b(kindergeld|familienkasse|wohngeld|bafoeg|elterngeld|jobcenter|buergergeld|arbeitsagentur|bundesagentur)\b/],
+  ];
+  const foldM = s => s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[*_\/.,;:'"()-]+/g, ' ').replace(/\s+/g, ' ');
+  function merchantCat(state, hay, amount) {
+    const h = ' ' + foldM(hay) + ' ';
+    const cats = state.categories || [];
+    for (const [cat, re] of MERCHANTS) {
+      const c = cats.find(x => x.name === cat);
+      if (!c || c.active === false && c.type !== 'in') continue; // ausgeblendete Kategorie (z. B. Fitness aus) → weiter suchen
+      if ((amount > 0) !== (c.type === 'in')) continue;
+      if (re.test(h)) return cat;
+    }
+    return '';
+  }
+
+  // ---------- Einsortieren ----------
+  function classify(state, t) {
+    const hay = ((t.payee || '') + ' ' + (t.purpose || '')).toLowerCase();
+    // Einnahme-Regeln (z. B. „BONUS“ → Prämie) gelten nur für Geldeingänge, nie für Ausgaben
+    const inSet = new Set((state.categories || []).filter(c => c.type === 'in').map(c => c.name));
+    const rule = state.rules.find(r => r.word && hay.includes(r.word.toLowerCase()) && !(t.amount < 0 && inSet.has(r.cat)));
+    const auto = !t.ownCat && !rule ? merchantCat(state, hay, t.amount) : '';
+    const cat = t.ownCat || (rule ? rule.cat : auto || (t.amount > 0 ? 'Sonstige Einnahmen' : 'Unkategorisiert'));
+    const ref = t.ownRef || (rule && rule.ref) || '';
+    return { cat, ref };
+  }
+
+  const today = state => state.settings.testDate || localToday();
+
+  // ---------- Umbuchungen ----------
+  // Kategorie vom Typ "transfer" (z. B. Umbuchung) oder automatisch erkannt:
+  // gleicher Tag, genau entgegengesetzter Betrag, zwei verschiedene eigene Bankkonten.
+  function markTransfers(state, tx) {
+    const tCats = new Set(state.categories.filter(c => c.type === 'transfer').map(c => c.name));
+    const firstT = state.categories.find(c => c.type === 'transfer');
+    const open = {};
+    tx.forEach(t => {
+      if (tCats.has(t.cat)) { t.transfer = true; return; }
+      if (t.ownCat || !t.bankId || !firstT || Math.abs(t.amount) < 0.01) return;
+      const k = `${t.date}|${Math.abs(t.amount).toFixed(2)}`;
+      const list = open[k] || (open[k] = []);
+      const i = list.findIndex(o => Math.sign(o.amount) === -Math.sign(t.amount) && (!o.acct || !t.acct || o.acct !== t.acct));
+      if (i >= 0) { const o = list.splice(i, 1)[0]; for (const x of [o, t]) { x.transfer = true; x.cat = firstT.name; x.autoTransfer = true; } }
+      else list.push(t);
+    });
+  }
+
+  // ---------- Hauptrechnung ----------
+  function compute(state, now = today(state)) {
+    const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount))
+      .map(t => ({ ...t, amount: +t.amount, ...classify(state, t) }))
+      .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+    markTransfers(state, tx);
+    const all = tx;
+    const btx = tx.filter(t => !t.transfer); // Umbuchungen zählen weder als Ein- noch als Ausgabe
+    const cur = monthStart(now);
+    const startDay = state.settings.startDate || '0000-00-00';
+    const first = state.settings.startDate ? monthStart(state.settings.startDate) : cur;
+    const inMonth = (t, s, e) => t.date >= s && t.date <= e;
+    const refBooked = (name, s, e) => tx.some(t => t.ref === name && inMonth(t, s, e));
+    const debtRest = d => round2(+d.principal + tx.filter(t => t.ref === d.name).reduce((a, t) => a + t.amount, 0));
+
+    const months = [];
+    let prevClose = +state.settings.startBalance || 0;
+    for (let m = first; m <= cur; m = addMonths(m, 1)) {
+      const s = m, e = monthEnd(m);
+      const mt = btx.filter(t => inMonth(t, s, e) && t.date >= startDay); // vor dem Stichtag zählt nichts
+      const inc = mt.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
+      const exp = -mt.filter(t => t.amount < 0).reduce((a, t) => a + t.amount, 0);
+      const refExp = -mt.filter(t => t.amount < 0 && t.ref).reduce((a, t) => a + t.amount, 0);
+      const corr = state.corrections.filter(c => c.month && c.month >= s && c.month <= e).reduce((a, c) => a + (+c.amount || 0), 0);
+      const open = prevClose + corr;
+      const close = open + inc - exp;
+      let planOpen = 0;
+      for (const r of state.recurring) {
+        if (!r.name || !r.first) continue;
+        const md = monthDiff(s, r.first);
+        if (md >= 0 && md % (+r.interval || 1) === 0 && (!r.cancelled || r.cancelled >= s) && !refBooked(r.name, s, e)) planOpen += +r.amount || 0;
+      }
+      let ratesOpen = 0;
+      for (const d of state.debts) {
+        if (!d.name || !d.firstRate) continue;
+        const rest = debtRest(d);
+        if (d.firstRate <= e && rest > 0 && !refBooked(d.name, s, e)) ratesOpen += Math.min(+d.rate || 0, rest);
+      }
+      months.push({ month: s, inc: round2(inc), exp: round2(exp), variable: round2(exp - refExp), corr, open: round2(open), close: round2(close), planOpen: round2(planOpen), ratesOpen: round2(ratesOpen) });
+      prevClose = close;
+    }
+    const M = months[months.length - 1] || { close: 0, planOpen: 0, ratesOpen: 0, variable: 0, inc: 0, exp: 0 };
+    const rest = round2(M.close - M.planOpen - M.ratesOpen);
+    const daysLeft = dayNum(monthEnd(now)) - dayNum(now) + 1;
+    const daily = Math.max(0, rest) / daysLeft;
+    const free = Math.max(0, rest) + M.variable;
+    const spentShare = free <= 0 ? (M.variable > 0 ? 1 : 0) : M.variable / free;
+    const [ny, nm, nd] = parts(now);
+    const monthGone = (nd - 1) / daysInMonth(ny, nm);
+    const buffer = +state.settings.buffer || 0;
+    const light = rest < 0 ? 'red' : (rest < buffer || spentShare > monthGone + 0.15) ? 'yellow' : 'green';
+
+    // Fälligkeiten
+    const items = [];
+    const consider = (name, type, amount, start, iv, end, alive) => {
+      if (!name || !start) return;
+      const mthis = monthDiff(cur, start);
+      const dueThis = alive && mthis >= 0 && mthis % iv === 0 && (!end || end >= cur);
+      const [, , sd] = parts(start);
+      const [cy, cm] = parts(cur);
+      const dateThis = iso(cy, cm, Math.min(sd, daysInMonth(cy, cm)));
+      const booked = refBooked(name, cur, monthEnd(cur));
+      const mnext = mthis + 1;
+      const k = mnext <= 0 ? 0 : Math.ceil(mnext / iv) * iv;
+      const dn = addMonths(start, k);
+      const next = alive && (!end || dn <= end) ? dn : '';
+      const date = dueThis && !booked ? dateThis : next;
+      if (!date) return;
+      items.push({ name, type, amount: +amount || 0, date, overdue: dueThis && !booked && dateThis < now, booked });
+    };
+    state.recurring.forEach(r => consider(r.name, r.type, r.amount, r.first, +r.interval || 1, r.cancelled, true));
+    state.debts.forEach(d => consider(d.name, 'Rate', Math.min(+d.rate || 0, Math.max(0, debtRest(d))), d.firstRate, 1, '', debtRest(d) > 0));
+    items.sort((a, b) => a.date < b.date ? -1 : 1);
+
+    // Regelmäßige Einnahmen (z. B. Gehalt): zählen erst fürs Budget, wenn sie gebucht sind.
+    // Als eingegangen gilt: Umsatz mit diesem Bezug im Monat oder Geldeingang derselben Kategorie ohne anderen Bezug.
+    const incomeNames = new Set((state.incomes || []).map(i => i.name));
+    const incomeIn = (inc, s, e) => tx.some(t => inMonth(t, s, e) && t.amount > 0 && !t.transfer &&
+      (t.ref === inc.name || (!(t.ref && incomeNames.has(t.ref)) && inc.cat && t.cat === inc.cat)));
+    const incoming = [];
+    (state.incomes || []).forEach(inc => {
+      if (!inc.name || !inc.first) return;
+      const iv = +inc.interval || 1, end = inc.end || '';
+      const mthis = monthDiff(cur, inc.first);
+      const dueThis = mthis >= 0 && mthis % iv === 0 && (!end || end >= cur);
+      const [, , sd] = parts(inc.first); const [cy, cm] = parts(cur);
+      const dateThis = iso(cy, cm, Math.min(sd, daysInMonth(cy, cm)));
+      const received = dueThis && incomeIn(inc, cur, monthEnd(cur));
+      const mnext = mthis + 1;
+      const dn = addMonths(inc.first, mnext <= 0 ? 0 : Math.ceil(mnext / iv) * iv);
+      const next = !end || dn <= end ? dn : '';
+      const open = dueThis && !received;
+      const date = open ? dateThis : next;
+      if (!date) return;
+      incoming.push({ name: inc.name, cat: inc.cat, type: 'Einnahme', amount: +inc.amount || 0, date, received, late: open && dateThis < now, openThisMonth: open });
+    });
+    incoming.sort((a, b) => a.date < b.date ? -1 : 1);
+    const soon = items.filter(i => i.amount > 0 && i.date <= addDays(now, 7));
+
+    // Hinweise je Umsatz
+    const key = t => `${t.date}|${t.amount}|${(t.payee || '').toLowerCase()}`;
+    const keyCount = {}; tx.forEach(t => { keyCount[key(t)] = (keyCount[key(t)] || 0) + 1; });
+    const aboKey = t => `${(t.payee || '').toLowerCase()}|${t.amount}`;
+    const aboCount = {}; btx.forEach(t => { if (t.amount <= -3 && !t.ref && t.payee) aboCount[aboKey(t)] = (aboCount[aboKey(t)] || 0) + 1; });
+    const aboSeen = new Set();
+    const aboCandidates = [];
+    btx.forEach(t => {
+      t.hint = keyCount[key(t)] > 1 ? 'Doppelt?' : t.cat === 'Unkategorisiert' ? 'Kategorie fehlt'
+        : (t.amount <= -3 && !t.ref && t.payee && aboCount[aboKey(t)] >= 2) ? 'Mögliches Abo' : '';
+      if (t.amount <= -3 && !t.ref && t.payee && aboCount[aboKey(t)] >= 2 && !aboSeen.has(aboKey(t))) {
+        aboSeen.add(aboKey(t)); aboCandidates.push({ payee: t.payee, amount: -t.amount });
+      }
+    });
+
+    // Budget-Töpfe (aktueller Monat)
+    const curTx = btx.filter(t => inMonth(t, cur, monthEnd(cur)));
+    const pots = state.categories.filter(c => c.type === 'out' && +c.limit > 0).map(c => {
+      const spent = Math.abs(round2(-curTx.filter(t => t.cat === c.name && t.amount < 0).reduce((a, t) => a + t.amount, 0)));
+      return { name: c.name, limit: +c.limit, spent, share: spent / +c.limit };
+    });
+
+    // ---------- Ausblick: was kommt in den nächsten 30 Tagen? ----------
+    // Alle geplanten Abbuchungen (Fixkosten, Abos, Raten) und erwarteten Einnahmen bis now+H.
+    // Diesen Monat schon gebuchte Posten zählen nicht noch einmal. Überfälliges steht auf "heute".
+    const H = 30, until = addDays(now, H), fc = [];
+    const occ = (name, type, amount, start, iv, end, sign, isBooked) => {
+      if (!name || !start || !(+amount)) return;
+      for (let k = 0; k < 600; k += iv) {
+        const d = addMonths(start, k);
+        if (d > until) break;
+        if (end && d > end) break;
+        const ms = monthStart(d);
+        if (ms < cur) continue;
+        if (ms === cur && isBooked(cur)) continue;
+        const late = d < now;
+        fc.push({ name, type, amount: round2(sign * Math.abs(+amount)), date: late ? now : d, late });
+      }
+    };
+    state.recurring.forEach(r => occ(r.name, r.type || 'Fixkosten', r.amount, r.first, +r.interval || 1, r.cancelled, -1, m => refBooked(r.name, m, monthEnd(m))));
+    state.debts.forEach(d => { const rest = debtRest(d); if (rest > 0) occ(d.name, 'Rate', Math.min(+d.rate || 0, rest), d.firstRate, 1, '', -1, m => refBooked(d.name, m, monthEnd(m))); });
+    (state.incomes || []).forEach(i => occ(i.name, 'Einnahme', i.amount, i.first, +i.interval || 1, i.end, 1, m => incomeIn(i, m, monthEnd(m))));
+    fc.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount);
+    // Alltagsausgaben pro Tag: Schnitt des Vormonats (sonst bisheriger Monat)
+    const prevM = months.length > 1 ? months[months.length - 2] : null;
+    const [py, pm] = prevM ? parts(prevM.month) : [0, 0];
+    const perDay = round2(prevM && prevM.variable > 0 ? prevM.variable / daysInMonth(py, pm) : (M.variable || 0) / Math.max(1, nd));
+    let bal = round2(M.close), low = { bal, date: now };
+    const curve = [{ date: now, bal, start: true }]; // Startpunkt: Kontostand jetzt, vor den heutigen Posten
+    for (let i = 0; i <= H; i++) {
+      const d = addDays(now, i);
+      if (i > 0) bal -= perDay;
+      fc.filter(f => f.date === d).forEach(f => { bal += f.amount; });
+      bal = round2(bal);
+      curve.push({ date: d, bal });
+      if (bal < low.bal) low = { bal, date: d };
+    }
+    const sumOut = round2(-fc.filter(f => f.amount < 0).reduce((a, f) => a + f.amount, 0));
+    const sumIn = round2(fc.filter(f => f.amount > 0).reduce((a, f) => a + f.amount, 0));
+    const monthlyFixed = round2(state.recurring.filter(r => r.name && (!r.cancelled || r.cancelled >= now)).reduce((a, r) => a + Math.abs(+r.amount || 0) / (+r.interval || 1), 0));
+    const yearlyAbos = round2(state.recurring.filter(r => r.name && r.type === 'Abo' && (!r.cancelled || r.cancelled >= now)).reduce((a, r) => a + Math.abs(+r.amount || 0) * 12 / (+r.interval || 1), 0));
+    const forecast = { days: H, until, list: fc, perDay, sumOut, sumIn, start: round2(M.close), end: curve[curve.length - 1].bal, low, curve, monthlyFixed, yearlyAbos, belowBuffer: low.bal < buffer };
+
+    const lastTx = tx.length ? tx[0].date : '';
+    return {
+      now, cur, months, M, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
+      incoming, incomingSoon: incoming.filter(i => i.date <= addDays(now, 7)), incomeLate: incoming.filter(i => i.late),
+      nextIncome: incoming.find(i => i.date >= now) || null,
+      expectedOpen: round2(incoming.filter(i => i.openThisMonth).reduce((a, i) => a + i.amount, 0)),
+      forecast, aboCandidates, lastTx, daysSinceTx: lastTx ? dayNum(now) - dayNum(lastTx) : 999,
+      uncategorized: btx.filter(t => t.cat === 'Unkategorisiert').length,
+      duplicates: btx.filter(t => t.hint === 'Doppelt?').length,
+      transfers: all.filter(t => t.transfer).length,
+      overdue: items.filter(i => i.overdue),
+      debts: state.debts.map(d => ({ ...d, rest: Math.max(0, debtRest(d)), months: +d.rate > 0 ? Math.ceil(Math.max(0, debtRest(d)) / +d.rate) : null })),
+    };
+  }
+
+  // ---------- Erkennung: Abos & Fixkosten (läuft komplett auf dem Gerät, ohne KI-Dienst, ohne Kosten) ----------
+  // Sucht wiederkehrende Abbuchungen: gleicher Empfänger (bereinigt), ähnlicher Betrag, regelmäßiger Abstand
+  // (monatlich, vierteljährlich, halbjährlich, jährlich). Ergebnis sind nur Vorschläge – du bestätigst oder lehnst ab.
+  const BRANDS = [
+    // [Suchmuster, Anzeigename ('' = Empfängername nehmen), Typ, Kategorie]
+    [/netflix/, 'Netflix', 'Abo', 'Streaming & Abos'], [/spotify/, 'Spotify', 'Abo', 'Streaming & Abos'],
+    [/disney/, 'Disney+', 'Abo', 'Streaming & Abos'], [/amazon ?prime|prime video|amzn ?prime/, 'Amazon Prime', 'Abo', 'Streaming & Abos'],
+    [/dazn/, 'DAZN', 'Abo', 'Streaming & Abos'], [/\bsky\b|wow tv/, 'Sky/WOW', 'Abo', 'Streaming & Abos'],
+    [/youtube/, 'YouTube Premium', 'Abo', 'Streaming & Abos'], [/audible/, 'Audible', 'Abo', 'Streaming & Abos'],
+    [/apple|itunes|icloud/, 'Apple', 'Abo', 'Streaming & Abos'], [/google ?(one|play|storage)/, 'Google', 'Abo', 'Streaming & Abos'],
+    [/crunchyroll/, 'Crunchyroll', 'Abo', 'Streaming & Abos'], [/paramount/, 'Paramount+', 'Abo', 'Streaming & Abos'],
+    [/rtl ?\+|joyn/, 'TV-Abo', 'Abo', 'Streaming & Abos'], [/xbox|game ?pass/, 'Xbox Game Pass', 'Abo', 'Streaming & Abos'],
+    [/playstation|psn/, 'PlayStation Plus', 'Abo', 'Streaming & Abos'], [/nintendo/, 'Nintendo Online', 'Abo', 'Streaming & Abos'],
+    [/microsoft|office ?365/, 'Microsoft 365', 'Abo', 'Streaming & Abos'], [/adobe/, 'Adobe', 'Abo', 'Streaming & Abos'],
+    [/openai|chatgpt/, 'ChatGPT', 'Abo', 'Streaming & Abos'], [/anthropic|claude\.ai/, 'Claude', 'Abo', 'Streaming & Abos'],
+    [/patreon/, 'Patreon', 'Abo', 'Streaming & Abos'], [/fitness|mcfit|gym|clever ?fit|urban ?sports/, 'Fitnessstudio', 'Abo', 'Fitness'],
+    [/deutschlandticket|d-ticket/, 'Deutschlandticket', 'Abo', 'Mobilität'],
+    [/beitragsservice|rundfunk/, 'Rundfunkbeitrag', 'Fixkosten', 'Wohnen'],
+    [/miete|hausverwaltung|wohnungsbau|hausgeld/, '', 'Fixkosten', 'Wohnen'],
+    [/strom|stadtwerke|vattenfall|eon\b|e\.on|enbw|gasag|abschlag/, '', 'Fixkosten', 'Energie'],
+    [/telekom|vodafone|o2|telefonica|1&1|congstar|mobilfunk|internet|dsl/, '', 'Fixkosten', 'Kommunikation'],
+    [/versicherung|allianz|huk|ergo|axa|devk|r\+v|krankenkasse/, '', 'Fixkosten', 'Versicherung'],
+    [/darlehen|kredit|ratenkauf|finanzierung/, '', 'Fixkosten', 'Kredit & Raten'],
+  ];
+  const ABO_WORDS = /\b(abo|abonnement|monatsabo|jahresabo|mitgliedschaft|membership|subscription|premium|plus)\b/;
+  const VARIABLE_CATS = ['Lebensmittel', 'Drogerie', 'Mobilität', 'Essen gehen', 'Freizeit', 'Shopping', 'Kleidung'];
+  const NOISE = /\b(gmbh|ag|se|kg|co|ltd|inc|llc|eu|sarl|s\.a\.r\.l|bv|b\.v|ug|ohg|e\.?v|deutschland|germany|europe|payments?|services?|digital|online|com|de|www|sagt danke|lastschrift|kartenzahlung|sepa|rechnung|rg|nr|kd|kunde|zahlung|ref|mandat)\b/g;
+  const fold = s => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+  // Empfänger bereinigen: "NETFLIX.COM 123" → "netflix", "PAYPAL *SPOTIFY" → "spotify"
+  function payeeKey(t) {
+    let p = fold(t.payee);
+    const via = /^(paypal|pp\.|klarna|google pay|apple pay|sumup|stripe)/.test(p);
+    if (via) { const star = p.split('*')[1]; p = star ? star : fold(t.purpose); }
+    if (!p.trim()) p = fold(t.purpose);
+    p = p.replace(/\.(com|de|net|eu|io)\b/g, ' ').replace(/[^a-z0-9&+ ]+/g, ' ').replace(NOISE, ' ').replace(/\b\d[\d ]*\b/g, ' ').replace(/\s+/g, ' ').trim();
+    return p.split(' ').filter(w => w.length > 1).slice(0, 2).join(' ');
+  }
+  const prettyName = k => k.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+  const IVS = [[1, 6], [3, 10], [6, 15], [12, 20]]; // Monate, erlaubte Abweichung in Tagen
+  const IV_TXT = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+  function findInterval(dates) {
+    const gaps = []; for (let i = 1; i < dates.length; i++) gaps.push(dayNum(dates[i]) - dayNum(dates[i - 1]));
+    if (!gaps.length) return null;
+    for (const [iv, tol] of IVS) {
+      const len = 30.44 * iv;
+      const per = gaps.map(g => Math.round(g / len));
+      if (per.some(n => n < 1)) continue;
+      if (!gaps.every((g, i) => Math.abs(g - per[i] * len) <= tol + per[i] * 2)) continue;
+      const single = per.filter(n => n === 1).length;
+      if (single / per.length < 0.6) continue;
+      return { iv, missed: per.reduce((a, n) => a + n - 1, 0), allSingle: single === per.length };
+    }
+    return null;
+  }
+  const near = (a, b) => Math.abs(a - b) <= Math.max(1, 0.15 * Math.max(a, b));
+  const nameHit = (rName, key) => { const n = fold(rName).replace(/[^a-z0-9 ]+/g, ' '); return key.split(' ').some(w => w.length > 2 && n.includes(w)) || n.split(' ').some(w => w.length > 3 && key.includes(w)); };
+  const detSig = s => `${s.kind}|${s.key}|${s.interval || 0}|${Math.round(s.amount)}|${s.kind === 'zuordnen' ? s.name : ''}`;
+
+  function detectRecurring(state, now = today(state), declined = {}) {
+    const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount) && +t.amount <= -0.5)
+      .map(t => ({ ...t, amount: +t.amount, ...classify(state, t) }));
+    markTransfers(state, tx);
+    const groups = {};
+    tx.filter(t => !t.transfer).forEach(t => { const k = payeeKey(t); if (k) (groups[k] = groups[k] || []).push(t); });
+    const rec = (state.recurring || []).filter(r => r.name && !(r.cancelled && r.cancelled < now));
+    const refNames = new Set([...(state.recurring || []).map(r => r.name), ...(state.debts || []).map(d => d.name)]);
+    const out = [];
+    Object.keys(groups).forEach(key => {
+      // Beträge bündeln: ähnliche Beträge (±15 %, mind. 1 €) gehören zusammen (z. B. Preiserhöhung)
+      const list = groups[key].sort((a, b) => -a.amount - -b.amount);
+      const clusters = [];
+      list.forEach(t => { const c = clusters[clusters.length - 1]; if (c && near(-c[0].amount, -t.amount)) c.push(t); else clusters.push([t]); });
+      clusters.forEach(cl => {
+        cl.sort((a, b) => a.date < b.date ? -1 : 1);
+        const last = cl[cl.length - 1], amount = -last.amount;
+        const open = cl.filter(t => !(t.ref && refNames.has(t.ref))); // Bezug ohne angelegten Eintrag (z. B. Standard-Regel „MIETE“) gilt als offen
+        if (!open.length) return; // alles schon zugeordnet
+        const hay = fold(cl.map(t => t.payee + ' ' + t.purpose).join(' '));
+        const brand = BRANDS.find(b => b[0].test(hay));
+        // 1) Gehört zu etwas, das du schon angelegt hast? → zuordnen
+        const known = cl.find(t => t.ref && refNames.has(t.ref));
+        const target = known ? rec.find(r => r.name === known.ref) || { name: known.ref }
+          : rec.find(r => near(Math.abs(+r.amount || 0), amount) && (nameHit(r.name, key) || (brand && brand[1] && fold(r.name).includes(fold(brand[1]).split(/[ /+]/)[0]))));
+        if (target) {
+          const s = { kind: 'zuordnen', key, name: target.name, amount, interval: +target.interval || 0, count: open.length, txIds: open.map(t => t.id), last: last.date, score: 90,
+            reason: `${open.length} ${open.length === 1 ? 'Buchung passt' : 'Buchungen passen'} zu „${target.name}“` };
+          s.sig = detSig(s); if (!declined[s.sig]) out.push(s);
+          return;
+        }
+        // 2) Neues Abo / neue Fixkosten?
+        if (cl.length < 2) return;
+        const dates = [...new Set(cl.map(t => t.date))].sort();
+        if (dates.length < 2) return;
+        const f = findInterval(dates);
+        if (!f) return;
+        const nextDue = addMonths(last.date, f.iv);
+        const stale = dayNum(now) > dayNum(nextDue) + 10;
+        if (dayNum(now) > dayNum(addMonths(last.date, 2 * f.iv)) + 10) return; // lange nichts mehr → vermutlich beendet
+        const variable = VARIABLE_CATS.includes(cl[0].cat) && !brand;
+        const aboWord = ABO_WORDS.test(hay);
+        const exact = cl.every(t => t.amount === cl[0].amount);
+        let score = dates.length >= 5 ? 85 : dates.length === 4 ? 75 : dates.length === 3 ? 65 : 45;
+        if (f.allSingle) score += 10; else score -= 5 * f.missed;
+        if (brand || aboWord) score += 10;
+        if (exact) score += 5;
+        if (variable) score -= 35;
+        if (stale) score -= 15;
+        score = Math.max(0, Math.min(99, score));
+        if (score < 50) return;
+        const type = brand ? brand[2] : aboWord ? 'Abo' : amount >= 40 ? 'Fixkosten' : 'Abo';
+        const catOk = c => c && c !== 'Unkategorisiert' && (state.categories || []).some(x => x.name === c && x.type === 'out');
+        const cat = brand && catOk(brand[3]) ? brand[3] : catOk(cl[0].cat) ? cl[0].cat : type === 'Abo' && catOk('Streaming & Abos') ? 'Streaming & Abos' : 'Sonstige Ausgaben';
+        const name = brand && brand[1] ? brand[1] : prettyName(key);
+        const why = [`${dates.length}× ${IV_TXT[f.iv]}`, exact ? 'immer gleicher Betrag' : 'ähnlicher Betrag'];
+        if (brand || aboWord) why.push('typischer Abo-/Vertragsname');
+        if (stale) why.push(`zuletzt am ${last.date.split('-').reverse().join('.')} – evtl. gekündigt?`);
+        const s = { kind: 'neu', key, name, type, cat, amount: round2(amount), interval: f.iv, first: cl[0].date, last: last.date, next: nextDue, count: dates.length,
+          txIds: open.map(t => t.id), score, level: score >= 75 ? 'sicher' : 'wahrscheinlich', stale, reason: why.join(' · ') };
+        s.sig = detSig(s); if (!declined[s.sig]) out.push(s);
+      });
+    });
+    return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'zuordnen' ? -1 : 1) || b.score - a.score || b.amount - a.amount);
+  }
+
+  // Vorschlag übernehmen: legt den Posten an (falls neu) und ordnet die Buchungen zu.
+  // Gibt das „Merkmal“ zurück, mit dem künftige Buchungen automatisch zugeordnet werden.
+  function acceptDetection(state, s, edit = {}) {
+    let name = s.name;
+    if (s.kind === 'neu') {
+      const r = { id: uid(), name: edit.name || s.name, type: edit.type || s.type, cat: edit.cat || s.cat, amount: round2(edit.amount || s.amount), interval: +(edit.interval || s.interval),
+        first: edit.first || s.first, cancelled: edit.cancelled || '', auto: true, mt: Date.now() };
+      if (edit.account) r.account = edit.account;
+      if (edit.contact) r.contact = edit.contact;
+      let n = 2; while (state.recurring.some(x => x.name === r.name)) r.name = `${edit.name || s.name} ${n++}`;
+      state.recurring.push(r); name = r.name;
+    }
+    const ids = new Set(s.txIds);
+    state.tx.forEach(t => { if (ids.has(t.id) && !t.ownRef) { t.ownRef = name; t.mt = Date.now(); } });
+    return { key: s.key, amount: s.kind === 'neu' ? round2(edit.amount || s.amount) : s.amount, name, ts: Date.now() };
+  }
+  // Bestätigte Merkmale anwenden: neue Bankbuchungen mit gleichem Empfänger und ähnlichem Betrag automatisch zuordnen.
+  // Fehlt ein bestätigter Posten (z. B. weil ein neuer Stand vom anderen Gerät die Kopie ersetzt hat), wird er
+  // wiederhergestellt – außer er wurde gelöscht. Gibt die Zahl der Änderungen zurück.
+  function applyDetections(state, marks) {
+    let n = 0;
+    (marks || []).forEach(m => {
+      if (m.rec && !state.recurring.some(r => r.id === m.rec.id || r.name === m.name) && !(state.deleted && state.deleted[m.rec.id])) { state.recurring.push({ ...m.rec, name: m.name }); n++; }
+      if (!state.recurring.some(r => r.name === m.name) && !(state.debts || []).some(d => d.name === m.name)) return;
+      state.tx.forEach(t => {
+        if (t.ownRef || !(+t.amount < 0) || !t.date) return;
+        if (classify(state, t).ref) return;
+        if (payeeKey(t) === m.key && near(-t.amount, m.amount)) { t.ownRef = m.name; t.mt = Date.now(); n++; }
+      });
+    });
+    return n;
+  }
+
+  // ---------- KI-Hilfe (optional, nur auf Knopfdruck): unklare Gruppen für die KI vorbereiten ----------
+  // Gesendet werden nur Empfänger, gekürzter Verwendungszweck (lange Zahlen wie IBAN/Kundennummer werden zu #),
+  // Beträge und Daten. Kein Kontostand, keine IBAN, keine Namen aus Notizen.
+  const mask = s => String(s || '').replace(/[A-Z]{2}\d{2}[ \d]{10,}/gi, '#').replace(/\d[\d ./-]{3,}\d/g, '#').slice(0, 80);
+  function kiCandidates(state, now = today(state), sugg = [], declined = {}, max = 60) {
+    const since = addMonths(now, -13);
+    const taken = new Set(sugg.map(s => s.key));
+    const groups = {};
+    state.tx.filter(t => t.date && t.date >= since && +t.amount <= -0.5 && !t.ownRef).forEach(t => {
+      const c = classify(state, t); if (c.ref) return;
+      const k = payeeKey(t); if (!k || taken.has(k)) return;
+      (groups[k] = groups[k] || []).push(t);
+    });
+    return Object.keys(groups).filter(k => groups[k].length >= 2 && !Object.keys(declined).some(sig => sig.split('|')[1] === k))
+      .sort((a, b) => groups[b].length - groups[a].length).slice(0, max)
+      .map(k => {
+        const list = groups[k].sort((a, b) => a.date < b.date ? -1 : 1).slice(-12);
+        return { id: k, payee: mask(list[list.length - 1].payee), purpose: mask(list[list.length - 1].purpose), amounts: list.map(t => round2(-t.amount)), dates: list.map(t => t.date), txIds: list.map(t => t.id) };
+      });
+  }
+  // Antwort der KI in einen normalen Vorschlag umwandeln (gleiche Knöpfe: Übernehmen / Anpassen / Nein)
+  function kiToSuggestion(state, g, r) {
+    if (!r || !r.recurring || !['Abo', 'Fixkosten'].includes(r.type) || !(r.confidence >= 60)) return null;
+    const cats = (state.categories || []).filter(c => c.type === 'out').map(c => c.name);
+    const s = { kind: 'neu', source: 'ki', key: g.id, name: String(r.name || prettyName(g.id)).slice(0, 40), type: r.type,
+      cat: cats.includes(r.cat) ? r.cat : r.type === 'Abo' && cats.includes('Streaming & Abos') ? 'Streaming & Abos' : 'Sonstige Ausgaben',
+      amount: round2(g.amounts[g.amounts.length - 1]), interval: [1, 3, 6, 12].includes(+r.interval) ? +r.interval : 1,
+      first: g.dates[0], last: g.dates[g.dates.length - 1], count: g.dates.length, txIds: g.txIds,
+      score: Math.min(99, Math.round(r.confidence)), level: r.confidence >= 80 ? 'sicher' : 'wahrscheinlich',
+      reason: 'KI: ' + String(r.reason || '').slice(0, 120) };
+    s.sig = detSig(s);
+    return s;
+  }
+
+  // ---------- Vertragswecker: rechtzeitig kündigen ----------
+  // Für Fixkosten/Abos mit „Vertrag läuft bis“ (endDate) und Kündigungsfrist in Monaten (notice, Standard 1).
+  // kündigen bis = endDate − Frist. soon = in den nächsten 30 Tagen. Verpasst: Verträge ab 1.3.2022 sind nach der
+  // Verlängerung meist monatlich kündbar (§ 309 Nr. 9 BGB) – das zeigt die App nur als Hinweis, keine Rechtsberatung.
+  function contractAlerts(state, now = today(state), days = 30) {
+    const out = [];
+    (state.recurring || []).forEach(r => {
+      if (!r.name || !r.endDate || r.cancelled || !/^\d{4}-\d{2}-\d{2}$/.test(r.endDate)) return;
+      const notice = Math.max(0, Math.min(24, Math.round(+r.notice || 1)));
+      const deadline = addMonths(r.endDate, -notice);
+      const left = dayNum(deadline) - dayNum(now);
+      const missed = left < 0 && r.endDate >= now;
+      out.push({ name: r.name, id: r.id, end: r.endDate, notice, deadline, left, soon: left >= 0 && left <= days, missed, lvl: left >= 0 && left <= 7 ? 'bad' : 'warn' });
+    });
+    return out.sort((a, b) => a.deadline < b.deadline ? -1 : 1);
+  }
+
+  // ---------- Statistik: Monate, Kategorien, Händler, frei verfügbar ----------
+  function stats(state, c, nMonths = 6) {
+    c = c || compute(state);
+    const tx = c.tx.filter(t => !t.transfer);
+    const months = c.months.slice(-nMonths).map(m => ({ month: m.month, in: m.inc, out: m.exp, saldo: round2(m.inc - m.exp) }));
+    const cur = c.cur, prev = c.months.slice(-4, -1).map(m => m.month);
+    const sumBy = (list, key) => { const o = {}; list.forEach(t => { const k = key(t); if (k) o[k] = round2((o[k] || 0) - t.amount); }); return o; };
+    const outIn = ms => tx.filter(t => t.amount < 0 && t.date >= ms && t.date <= monthEnd(ms));
+    const nowCat = sumBy(outIn(cur), t => t.cat);
+    const prevCat = prev.map(ms => sumBy(outIn(ms), t => t.cat));
+    const cats = Object.keys(Object.assign({}, nowCat, ...prevCat)).map(cat => {
+      const avg = prev.length ? round2(prevCat.reduce((a, o) => a + (o[cat] || 0), 0) / prev.length) : 0;
+      return { cat, now: nowCat[cat] || 0, avg, diff: round2((nowCat[cat] || 0) - avg) };
+    }).filter(x => x.now || x.avg).sort((a, b) => b.now - a.now || b.avg - a.avg);
+    const pay = {}; outIn(cur).forEach(t => { const k = payeeKey(t) || (t.payee || t.purpose || '').toLowerCase().slice(0, 20); if (!k) return; const p = pay[k] || (pay[k] = { name: t.payee || t.purpose, sum: 0, n: 0 }); p.sum = round2(p.sum - t.amount); p.n++; });
+    const top = Object.values(pay).sort((a, b) => b.sum - a.sum).slice(0, 5);
+    // Frei verfügbar pro Monat = geplante Einnahmen (sonst Ø der letzten vollen Monate) − Fixkosten/Abos − Raten
+    const planned = (state.incomes || []).filter(i => !i.end || i.end >= c.now).reduce((a, i) => a + (+i.amount || 0) / (+i.interval || 1), 0);
+    const full = c.months.slice(-4, -1);
+    const avgIn = full.length ? full.reduce((a, m) => a + m.inc, 0) / full.length : 0;
+    const income = round2(planned || avgIn);
+    const rates = round2(c.debts.filter(d => d.rest > 0).reduce((a, d) => a + Math.min(+d.rate || 0, d.rest), 0));
+    const free = round2(income - c.forecast.monthlyFixed - rates);
+    const avgOut = prev.length ? round2(prev.reduce((a, ms) => a + outIn(ms).reduce((x, t) => x - t.amount, 0), 0) / prev.length) : 0;
+    const curOut = round2(outIn(cur).reduce((x, t) => x - t.amount, 0));
+    // Hochrechnung bis Monatsende (erst ab dem 5. Tag)
+    const day = +c.now.slice(8, 10), dim = +monthEnd(c.now).slice(8, 10);
+    const projected = day >= 5 ? round2(curOut / day * dim) : null;
+    // Fairer Vergleich: bis heute vs. die Vormonate bis zum gleichen Tag (Miete am 1. verzerrt sonst die Hochrechnung)
+    const toDay = ms => { const e = iso(+ms.slice(0, 4), +ms.slice(5, 7), Math.min(day, +monthEnd(ms).slice(8, 10))); return outIn(ms).filter(t => t.date <= e).reduce((x, t) => x - t.amount, 0); };
+    const avgToDay = prev.length ? round2(prev.reduce((a, ms) => a + toDay(ms), 0) / prev.length) : 0;
+    const curCount = outIn(cur).length;
+    return { months, cats, top, free: { income, incomeSource: planned ? 'geplant' : 'Durchschnitt', fixed: c.forecast.monthlyFixed, rates, free }, avgOut, curOut, projected, avgToDay, curCount, day, prevMonths: prev.length };
+  }
+
+  // ---------- Kaufcheck ----------
+  function buyCheck(c, price) {
+    price = +price || 0;
+    if (price <= 0) return null;
+    const after = c.rest - price;
+    const dailyAfter = Math.max(0, after) / c.daysLeft;
+    if (after < 0) return { verdict: 'nein', after, dailyAfter, missing: -after };
+    if (after < c.buffer || price > c.daily * 3) return { verdict: 'knapp', after, dailyAfter };
+    return { verdict: 'ja', after, dailyAfter };
+  }
+
+  // ---------- CSV-Import ----------
+  function splitLine(line, sep) {
+    const out = []; let cur = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q) { if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === sep) { out.push(cur); cur = ''; } else cur += ch;
+    }
+    out.push(cur);
+    return out.map(s => s.trim());
+  }
+  const norm = s => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z]/g, '');
+  const COLS = {
+    date: ['buchungstag', 'buchung', 'buchungsdatum', 'datum', 'wertstellung', 'valutadatum', 'valuta', 'date', 'bookingdate', 'completeddate', 'transactiondate', 'starteddate', 'valuedate'],
+    amount: ['betrag', 'betrageur', 'umsatz', 'betraginEUR', 'amount'],
+    payee: ['beguenstigterzahlungspflichtiger', 'auftraggeberempfaenger', 'empfaenger', 'zahlungsempfaenger', 'namezahlungsbeteiligter', 'auftraggeber', 'name', 'gegenpartei', 'payee', 'partnername', 'counterparty', 'merchant', 'description'],
+    purpose: ['verwendungszweck', 'buchungstext', 'beschreibung', 'umsatztext', 'purpose', 'vorgangverwendungszweck', 'paymentreference', 'reference'],
+  };
+  // Zusatzspalten (zählen nicht für die Kopfzeilen-Erkennung): Soll/Haben-Kennzeichen (Volksbank u. a.: Betrag ohne Vorzeichen),
+  // Status (Revolut: abgelehnte/zurückgebuchte Zahlungen nicht übernehmen), Zahlungspflichtige*r (DKB: Absender bei Geldeingang)
+  const XCOLS = { dc: ['sollhaben', 'sh', 'debitcredit', 'creditdebitindicator'], state: ['state', 'status'], payer: ['zahlungspflichtiger', 'zahlungspflichtigerin'] };
+  function detect(header) {
+    const n = header.map(norm);
+    let score = 0;
+    const pick = keys => {
+      for (const k of keys) { const i = n.indexOf(norm(k)); if (i >= 0) { score += 2; return i; } }
+      for (const k of keys) { if (norm(k).length < 6) continue; const i = n.findIndex(h => h.startsWith(norm(k)) && h.length < norm(k).length + 12); if (i >= 0) { score += 1; return i; } }
+      return -1;
+    };
+    const map = { date: pick(COLS.date), amount: pick(COLS.amount), payee: pick(COLS.payee), purpose: pick(COLS.purpose) };
+    if (map.purpose === map.payee) map.purpose = -1;
+    Object.keys(XCOLS).forEach(k => { map[k] = n.findIndex(h => XCOLS[k].includes(h)); });
+    if (map.payer === map.payee) map.payer = -1;
+    map.score = header.filter(h => h).length >= 3 ? score : 0;
+    return map;
+  }
+  function parseDate(s) {
+    s = (s || '').trim();
+    let m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
+    if (m) { let y = +m[3]; if (y < 100) y += 2000; return iso(y, +m[2], +m[1]); }
+    m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return iso(+m[1], +m[2], +m[3]);
+    return '';
+  }
+  function parseAmount(s) {
+    s = (s || '').replace(/[€\s]|EUR/g, '');
+    if (!s) return NaN;
+    if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^[-+]?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // 1.200 = tausendzweihundert
+    else s = s.replace(/,/g, '');
+    return +s;
+  }
+  function parseCSV(text) {
+    text = text.replace(/^﻿/, '');
+    const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
+    const sep = (lines.slice(0, 30).join('\n').match(/;/g) || []).length >= (lines.slice(0, 30).join('\n').match(/,/g) || []).length / 2 ? ';' : ',';
+    const rows = lines.map(l => splitLine(l, sep));
+    let hi = 0, best = 0;
+    rows.slice(0, 60).forEach((r, i) => { const m = detect(r); if (m.date >= 0 && m.amount >= 0 && m.score > best) { best = m.score; hi = i; } });
+    const header = rows[hi] || [];
+    const width = Math.max(...rows.slice(hi).map(r => r.length));
+    return { header, rows: rows.slice(hi + 1).filter(r => r.length >= Math.min(3, width)), map: detect(header) };
+  }
+  function toTx(parsed, map) {
+    const ok = [], bad = [];
+    parsed.rows.forEach(r => {
+      const date = parseDate(r[map.date]); let amount = parseAmount(r[map.amount]);
+      if (!date || !Number.isFinite(amount)) { bad.push(r); return; }
+      if (map.state >= 0 && /declined|reverted|failed|abgelehnt|storniert|abgebrochen/i.test(r[map.state] || '')) { bad.push(r); return; }
+      const dc = map.dc >= 0 ? String(r[map.dc] || '').trim().toLowerCase() : '';
+      if (/^(s|soll|d|debit|dbit)$/.test(dc)) amount = -Math.abs(amount); else if (/^(h|haben|c|credit|crdt)$/.test(dc)) amount = Math.abs(amount);
+      let payee = map.payee >= 0 ? r[map.payee] || '' : '', purpose = map.purpose >= 0 ? r[map.purpose] || '' : '';
+      if (amount > 0 && map.payer >= 0 && r[map.payer]) payee = r[map.payer];
+      // comdirect u. a.: Empfänger steht im Buchungstext („Auftraggeber: X Buchungstext: Y“)
+      const m = !payee && purpose.match(/^\s*(?:auftraggeber|empf(?:ä|ae)nger|zahlungspflichtiger|zahlungsempf(?:ä|ae)nger)\s*:\s*(.+?)\s+buchungstext\s*:\s*(.*)$/i);
+      if (m) { payee = m[1].trim(); purpose = m[2].trim(); }
+      ok.push({ date, amount: round2(amount), payee, purpose });
+    });
+    return { ok, bad };
+  }
+  const dupKey = t => `${t.date}|${round2(+t.amount)}|${(t.payee || '').trim().toLowerCase()}`;
+
+  // ---------- Gerätesync: zwei Stände zusammenführen ----------
+  // Nur diese Felder bleiben auf dem Gerät (nicht hochladen):
+  const LOCAL_ONLY = ['sync', 'syncStatus', 'welcome', 'cloudVer', 'cloudDirty', 'cloudAt', 'cloudErr', 'demo'];
+  function sharedPart(state) {
+    const out = {};
+    Object.keys(state).forEach(k => { if (!LOCAL_ONLY.includes(k)) out[k] = state[k]; });
+    return out;
+  }
+  const LISTS = ['tx', 'recurring', 'incomes', 'debts', 'wishlist', 'corrections', 'goals'];
+  // local/remote = geteilte Teile. Ergebnis = zusammengeführter geteilter Stand.
+  function mergeState(local, remote) {
+    if (!remote) return local;
+    if (!local) return remote;
+    if ((remote.resetAt || 0) > (local.resetAt || 0)) return remote;
+    if ((local.resetAt || 0) > (remote.resetAt || 0)) return local;
+    const newer = (local.mt || 0) > (remote.mt || 0) ? local : remote;
+    const out = { ...newer };
+    const deleted = { ...(remote.deleted || {}), ...(local.deleted || {}) };
+    const cutoff = Date.now() - 120 * 864e5;
+    Object.keys(deleted).forEach(k => { if (deleted[k] < cutoff) delete deleted[k]; });
+    out.deleted = deleted;
+    const key = x => (x && x.id) || JSON.stringify(x);
+    LISTS.forEach(name => {
+      const a = remote[name] || [], b = local[name] || [];
+      if (!a.length && !b.length && !(name in newer)) return;
+      const map = new Map();
+      a.forEach(x => map.set(key(x), x));
+      b.forEach(x => { const k = key(x); const r = map.get(k); if (!r || (x.mt || 0) > (r.mt || 0)) map.set(k, x); });
+      let arr = [...map.values()].filter(x => !(x && x.id && deleted[x.id]));
+      if (name === 'tx') {
+        // Bankumsätze nur einmal (beide Geräte können sie geholt haben)
+        const seen = new Set();
+        arr = arr.filter(t => { if (!t.bankId) return true; if (seen.has(t.bankId)) return false; seen.add(t.bankId); return true; });
+        arr.sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+      }
+      out[name] = arr;
+    });
+    out.mt = Math.max(local.mt || 0, remote.mt || 0);
+    return out;
+  }
+
+  // ---------- Spracheingabe: "12 Euro Mittagessen", "Gehalt 2000 Euro", "4,50 bei Rewe" ----------
+  const NUMW = { null: 0, ein: 1, eins: 1, eine: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12, fünfzehn: 15, zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50, hundert: 100, tausend: 1000 };
+  const INCOME_WORDS = /(^|\s)(gehalt|lohn|einnahmen?|bekommen|erhalten|zurück(?:bekommen)?|erstattung|gutschrift|kindergeld|bonus|prämie|rente|zinsen|trinkgeld)(?=\s)/i;
+  const EXPENSE_WORDS = /(^|\s)(ausgegeben|bezahlt|gezahlt|gekauft|ausgabe)(?=\s)/i;
+  function parseSpoken(text) {
+    let t = ' ' + String(text || '').toLowerCase().replace(/€/g, ' euro ').replace(/\s+/g, ' ') + ' ';
+    Object.keys(NUMW).sort((a, b) => b.length - a.length).forEach(w => { t = t.replace(new RegExp(`(^|\\s)${w}(?=\\s)`, 'g'), `$1${NUMW[w]}`); });
+    let amount = null, m;
+    // "12 euro 50" / "12,50" / "12.50" / "12 euro und 50 cent"
+    if ((m = t.match(/(\d+(?:[.,]\d{3})*)\s*euro\s*(?:und\s*)?(\d{1,2})(?:\s*cent)?(?=\s)/))) amount = parseFloat(m[1].replace(/[.,](?=\d{3}\b)/g, '')) + parseInt(m[2], 10) / 100;
+    else if ((m = t.match(/(\d+(?:[.,]\d{3})*(?:[.,]\d{1,2})?)/))) { let n = m[1]; if (/[.,]\d{1,2}$/.test(n)) n = n.replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'); else n = n.replace(/[.,]/g, ''); amount = parseFloat(n); }
+    const income = INCOME_WORDS.test(t);
+    const explicit = income ? 1 : EXPENSE_WORDS.test(t) ? -1 : 0;
+    let rest = t.replace(m ? m[0] : '', ' ').replace(/\b(euro|cent|und|für|bei|im|in|beim|vom|von|ausgegeben|bezahlt|gezahlt|gekauft|habe|hab|ich|heute|einnahme|einnahmen|ausgabe)\b/g, ' ').replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+    const payee = rest.split(' ').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+    return { amount: amount && Number.isFinite(amount) ? round2(amount) : null, sign: income ? 1 : -1, explicit, payee };
+  }
+
+  // ---------- Ende-zu-Ende-Verschlüsselung für den Gerätesync ----------
+  // AES-256-GCM, Schlüssel per PBKDF2-SHA-256 (600.000 Runden) aus dem Sync-Passwort und einem zufälligen Salz.
+  // Der Server speichert nur {enc:'cp1', s, iv, ct} und kann den Inhalt ohne Passwort nicht lesen.
+  const CRYPTO_V = 'cp1', KDF_ROUNDS = 600000;
+  const keyCache = new Map();
+  const b64 = u8 => { let s = ''; u8.forEach(b => { s += String.fromCharCode(b); }); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function deriveKey(pass, salt) {
+    const id = pass.length + ':' + b64(salt);
+    if (keyCache.has(id) && keyCache.get(id).pass === pass) return keyCache.get(id).key;
+    const c = globalThis.crypto.subtle;
+    const base = await c.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    const key = await c.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: KDF_ROUNDS }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    keyCache.set(id, { pass, key });
+    return key;
+  }
+  let sealSalt = null;
+  const isSealed = d => !!(d && d.enc === CRYPTO_V && d.ct);
+  async function seal(obj, pass) {
+    if (!pass) throw new Error('Kein Sync-Passwort');
+    sealSalt = sealSalt || globalThis.crypto.getRandomValues(new Uint8Array(16)); // pro Gerät und Sitzung, Schlüssel wird so nur einmal berechnet
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(pass, sealSalt);
+    const ct = await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+    return { enc: CRYPTO_V, s: b64(sealSalt), iv: b64(iv), ct: b64(new Uint8Array(ct)) };
+  }
+  // Stufe 2b: Anmelde-Code für den Server. Wird getrennt vom Schlüssel aus dem Sync-Passwort abgeleitet (eigenes festes Salz,
+  // PBKDF2-SHA-256, 600.000 Runden). Der Server bekommt nur diesen Code, nie das Passwort. Aus dem Code lässt sich der
+  // Schlüssel zum Entschlüsseln nicht berechnen (anderes Salz, Einwegfunktion).
+  const authCache = new Map();
+  async function authCode(pass) {
+    if (!pass) throw new Error('Kein Sync-Passwort');
+    if (authCache.has(pass)) return authCache.get(pass);
+    const c = globalThis.crypto.subtle;
+    const base = await c.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+    const bits = await c.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('centpilot-auth-v1'), iterations: KDF_ROUNDS }, base, 256);
+    const code = b64(new Uint8Array(bits)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    authCache.set(pass, code);
+    return code;
+  }
+  async function unseal(data, pass) {
+    if (!isSealed(data)) return data; // ältere, unverschlüsselte Stände weiter lesen
+    const key = await deriveKey(pass, unb64(data.s));
+    try {
+      const pt = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(data.iv) }, key, unb64(data.ct));
+      return JSON.parse(new TextDecoder().decode(pt));
+    } catch (e) { throw new Error('Daten lassen sich nicht entschlüsseln. Stimmt das Sync-Passwort?'); }
+  }
+
+  // ---------- Proaktive Hinweise (Pilot meldet sich von selbst) ----------
+  // Nur aus vorhandenen Daten: Umsätze, Töpfe, Sparziele, Ausblick. Keine erfundenen Werte.
+  // art: 'Prognose' (Hochrechnung, kann sich ändern) oder 'Auffällig' (Berechnung aus deinen Umsätzen).
+  // seen: Set mit IDs, die du schon als „gesehen“ markiert hast (je Gerät).
+  function insights(state, c, seen) {
+    c = c || compute(state); seen = seen || new Set();
+    const out = [], now = c.now, [ny, nm, nd] = parts(now), dim = daysInMonth(ny, nm);
+    const eur = x => Math.round(x).toLocaleString('de-DE') + ' €';
+    const dS = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
+    const add = h => { if (!seen.has(h.id)) out.push(h); };
+    const M = c.M || {};
+    // 1) Monatsbudget: Tempo der Alltagsausgaben hochrechnen (ab dem 5. Tag, sonst zu wenig Daten)
+    if (nd >= 5 && nd < dim && c.rest >= 0 && M.variable > 0) {
+      const free = Math.max(0, c.rest) + M.variable, proj = M.variable / nd * dim, over = proj - free;
+      if (over >= Math.max(20, 0.05 * free)) add({ id: 'tempo:' + c.cur, lvl: 'warn', art: 'Prognose', t: `Monatsbudget: bei diesem Tempo fehlen ca. ${eur(over)}`,
+        s: `Bisher ${eur(M.variable)} in ${nd} Tagen ausgegeben. Hochgerechnet ${eur(proj)}, frei sind ${eur(free)}. Ab heute ${eur(c.daily)} pro Tag passt.`, href: '#heute' });
+    }
+    // 2) Töpfe: wird ein Limit voraussichtlich gerissen? (ab dem 7. Tag, nur noch nicht überzogene)
+    if (nd >= 7 && nd < dim) (c.pots || []).forEach(p => {
+      if (p.share >= 1 || !(p.spent > 0)) return;
+      const proj = p.spent / nd * dim, over = proj - p.limit;
+      if (over >= Math.max(10, 0.1 * p.limit)) add({ id: 'topf:' + c.cur + ':' + p.name, lvl: 'warn', art: 'Prognose', t: `Topf ${p.name}: wird voraussichtlich um ${eur(over)} überschritten`,
+        s: `${eur(p.spent)} von ${eur(p.limit)} nach ${nd} Tagen. Noch ${eur(p.limit - p.spent)} übrig.`, href: '#umsaetze' });
+    });
+    // 3) Ungewöhnliche Ausgabe: letzte 14 Tage, deutlich mehr als sonst beim Händler bzw. in der Kategorie (letzte 180 Tage)
+    const med = a => { const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+    const from = addDays(now, -14), hist = addDays(now, -180);
+    const exp = (c.tx || []).filter(t => !t.transfer && !t.ref && t.amount < 0 && t.date <= now && t.date >= hist);
+    const odd = [];
+    exp.filter(t => t.date >= from && -t.amount >= 50).forEach(t => {
+      const amt = -t.amount, k = payeeKey(t), before = exp.filter(x => x !== t && x.date < t.date);
+      const same = k ? before.filter(x => payeeKey(x) === k).map(x => -x.amount) : [];
+      if (same.length >= 3) { const m = med(same); if (amt > 2.5 * m && amt - m >= 30) odd.push({ t, why: `sonst bei ${t.payee || 'diesem Händler'} ca. ${eur(m)}` }); return; }
+      if (t.cat && t.cat !== 'Unkategorisiert') {
+        const cat = before.filter(x => x.cat === t.cat).map(x => -x.amount);
+        if (cat.length >= 5) { const m = med(cat); if (amt > 3 * m && amt >= 100) odd.push({ t, why: `sonst in ${t.cat} ca. ${eur(m)} pro Einkauf` }); }
+      }
+    });
+    odd.sort((a, b) => a.t.date < b.t.date ? 1 : -1).slice(0, 3).forEach(({ t, why }) => add({ id: 'ug:' + (t.id || dupKey(t)), lvl: 'warn', art: 'Auffällig',
+      t: `Ungewöhnliche Ausgabe: ${t.payee || t.cat || 'Umsatz'} ${eur(-t.amount)}`, s: `Am ${dS(t.date)}, ${why}. Stimmt das so?`, href: '#umsaetze', ack: true }));
+    // 4) Engpass in den nächsten 30 Tagen (aus dem Ausblick)
+    const f = c.forecast;
+    if (f && f.low && f.low.date > now && f.low.bal < c.buffer) add({ id: 'eng:' + f.low.date, lvl: f.low.bal < 0 ? 'bad' : 'warn', art: 'Prognose',
+      t: f.low.bal < 0 ? `Engpass: am ${dS(f.low.date)} voraussichtlich ${eur(f.low.bal)}` : `Es wird knapp: am ${dS(f.low.date)} nur ca. ${eur(f.low.bal)}`,
+      s: `Aus Ausblick: geplante Abbuchungen, Einnahmen und ${eur(f.perDay)} Alltag pro Tag.`, href: '#ausblick' });
+    // 5) Sparziele: reicht das, was zuletzt übrig blieb? (Schnitt der letzten bis zu 3 abgeschlossenen Monate)
+    const done = (c.months || []).slice(0, -1).slice(-3);
+    if (done.length) {
+      const avg = done.reduce((a, m) => a + m.inc - m.exp, 0) / done.length;
+      (state.goals || []).forEach(g => {
+        const left = Math.max(0, (+g.target || 0) - (+g.saved || 0));
+        if (!g.name || !(left > 0) || !g.due) return;
+        if (g.due < now) { add({ id: 'ziel:' + g.name + ':' + g.due, lvl: 'warn', art: 'Auffällig', t: `Sparziel ${g.name}: Termin vorbei`, s: `Noch ${eur(left)} offen. Neuen Termin oder Betrag festlegen?`, href: '#mehr/goals' }); return; }
+        const months = Math.max(1, (+g.due.slice(0, 4) - ny) * 12 + (+g.due.slice(5, 7) - nm)), per = left / months;
+        if (avg < per) add({ id: 'ziel:' + g.name + ':' + c.cur, lvl: 'warn', art: 'Prognose', t: `Sparziel ${g.name}: in Gefahr`,
+          s: `Nötig ca. ${eur(per)} pro Monat bis ${dS(g.due)}${g.due.slice(0, 4)}. Zuletzt blieben im Schnitt ${eur(avg)} übrig.`, href: '#mehr/goals' });
+      });
+    }
+    return out;
+  }
+
+  // ---- Finanz-Planer (Dev): Tilgungsplan Schneeball/Lawine, Sparziele verteilen. Rechnet nur, ändert keine Daten. ----
+  // schneeball = kleinste Restschuld zuerst (schnelle Erfolge), lawine = höchster Zins zuerst (optional d.zins in % p. a.).
+  // Frei werdende Raten wandern auf die nächste Schuld. Vergleich: ohne Änderung (jede Schuld nur mit ihrer Rate).
+  function debtPlan(debts, extra, method, maxMonths) {
+    extra = Math.max(0, +extra || 0); method = method === 'lawine' ? 'lawine' : 'schneeball'; maxMonths = maxMonths || 600;
+    const items = (debts || []).map((d, i) => ({ name: d.name || 'Schuld ' + (i + 1), rest: +(d.rest ?? d.principal) || 0, rate: +d.rate || 0, zins: +d.zins || 0 })).filter(d => d.rest > 0.005);
+    if (!items.length) return { months: 0, base: 0, order: [], interest: 0, baseInterest: 0, done: {} };
+    const sim = (ex, roll) => {
+      const rest = {}; items.forEach(d => { rest[d.name] = d.rest; });
+      const budget = items.reduce((a, d) => a + d.rate, 0) + ex, done = {};
+      let m = 0, interest = 0;
+      while (items.some(d => rest[d.name] > 0.005)) {
+        if (m >= maxMonths) return { months: null, interest, done };
+        items.forEach(d => { if (rest[d.name] > 0) { const z = rest[d.name] * d.zins / 1200; rest[d.name] += z; interest += z; } });
+        let left = budget;
+        items.forEach(d => { const r = rest[d.name]; if (r <= 0) return; const p = Math.min(d.rate, r); rest[d.name] -= p; left -= p; });
+        if (roll && left > 0) {
+          const order = items.filter(d => rest[d.name] > 0.005).sort(method === 'schneeball' ? (a, b) => rest[a.name] - rest[b.name] : (a, b) => (b.zins - a.zins) || (rest[a.name] - rest[b.name]));
+          for (const d of order) { const p = Math.min(left, rest[d.name]); rest[d.name] -= p; left -= p; if (left <= 0) break; }
+        }
+        m++;
+        items.forEach(d => { if (!(d.name in done) && rest[d.name] <= 0.005) done[d.name] = m; });
+      }
+      return { months: m, interest, done };
+    };
+    const b = sim(0, false), p = sim(extra, true);
+    return { months: p.months, base: b.months, interest: round2(p.interest), baseInterest: round2(b.interest), done: p.done,
+      order: Object.keys(p.done).sort((x, y) => p.done[x] - p.done[y]), method, extra };
+  }
+  // Monatsbetrag auf Sparziele verteilen: Ziele mit Termin zuerst (nötiger Betrag pro Monat, frühester Termin vorn), Rest gleichmäßig auf Ziele ohne Termin.
+  function goalPlan(goals, monthly, now) {
+    monthly = Math.max(0, +monthly || 0);
+    const open = (goals || []).map(g => ({ name: g.name, left: Math.max(0, (+g.target || 0) - (+g.saved || 0)), due: g.due || '' })).filter(g => g.left > 0.005);
+    const months = d => Math.max(1, (+d.slice(0, 4) - +now.slice(0, 4)) * 12 + (+d.slice(5, 7) - +now.slice(5, 7)));
+    let left = monthly; const out = open.map(g => ({ ...g, need: g.due ? round2(g.left / months(g.due)) : 0, give: 0 }));
+    out.filter(g => g.due).sort((a, b) => a.due < b.due ? -1 : 1).forEach(g => { const x = Math.min(left, g.need); g.give = round2(x); left -= x; });
+    const openRest = out.filter(g => g.left - g.give > 0.005), noDue = openRest.filter(g => !g.due);
+    const free = noDue.length ? noDue : openRest; // Rest zuerst an Ziele ohne Termin (die sonst leer ausgehen)
+    if (left > 0.005 && free.length) { const per = left / free.length; free.forEach(g => { const x = Math.min(per, g.left - g.give); g.give = round2(g.give + x); left -= x; }); }
+    out.forEach(g => { g.ok = !g.due || g.give >= g.need - 0.005; g.months = g.give > 0 ? Math.ceil(g.left / g.give) : null; });
+    const need = round2(out.reduce((a, g) => a + g.need, 0));
+    return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
+  }
+  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+})();
+// ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
+// Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
+// Liest Umsätze nur zum Rechnen im Speicher des Geräts; speichert und verschickt nichts.
+MP.pilot = (() => {
+  const UM = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
+  const fold = s => String(s == null ? '' : s).toLowerCase().replace(/[äöüß]/g, c => UM[c]);
+  const words = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
+  const r2 = MP.round2;
+  const E2 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+  const E0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const fm = x => E2.format(r2(x || 0)), fm0 = x => E0.format(Math.round(x || 0));
+  const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const MON = MONTHS.map(fold);
+  const MON_SHORT = { jan: 0, feb: 1, mrz: 2, apr: 3, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, okt: 9, nov: 10, dez: 11 };
+  const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const dayOfWeek = s => new Date(s + 'T12:00:00Z').getUTCDay();
+  const dS = s => s ? `${WD[dayOfWeek(s)]} ${s.slice(8)}.${s.slice(5, 7)}.` : '';
+  const when = (d, now) => { const n = MP.dayNum(d) - MP.dayNum(now); return n === 0 ? 'heute' : n === 1 ? 'morgen' : n < 0 ? `seit ${dS(d)}` : `am ${dS(d)} (in ${n} Tagen)`; };
+  const mLabel = m => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+  const EVERY = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+
+  // ---- unscharfer Vergleich (ein Tippfehler erlaubt) ----
+  function near1(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++d > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  }
+  // Wort aus der Frage (tok) passt zu einem Stichwort (stem): Anfang gleich oder ein Tippfehler (ab 5 Buchstaben)
+  function wordHit(tok, stem) {
+    if (tok.startsWith(stem)) return true;
+    if (stem.length < 5 || tok.length < 4) return false;
+    const L = stem.length;
+    return near1(tok, stem) || near1(tok.slice(0, L), stem) || near1(tok.slice(0, L + 1), stem) || near1(tok.slice(0, L - 1), stem);
+  }
+  function mkQ(q) {
+    const t = words(q);
+    return { raw: String(q || ''), f: fold(q), t, str: ' ' + t.join(' ') + ' ' };
+  }
+  // Enthält die Frage eines der Stichwörter? Mehrwort-Einträge als Wortfolge, sonst Wort für Wort (tippfehlertolerant)
+  const has = (Q, list) => list.some(k => { const f = fold(k).trim(); return f.includes(' ') ? Q.str.includes(' ' + f + ' ') || Q.str.includes(' ' + f) : Q.t.some(x => wordHit(x, f)); });
+  const hasExact = (Q, list) => list.some(k => Q.t.includes(fold(k)));
+
+  const STOP = new Set(words('wann wie was wer wo wofür warum welche welcher welches welchen ist sind war waren wird werden hab habe hast hat haben hatte ich mein meine meinen meinem meiner meines mir mich du dein deine der die das den dem des ein eine einen einem einer und oder für fuer von vom zu zum zur im in am an auf mit bei noch schon nicht kein keine es er sie wir ihr man so da denn doch mal bitte gibt gib kommt kommen muss soll kann könnte darf viel viele wieviel wieviele kostet zahle zahlen als aus über ueber unter bis seit nach vor sich sag sage zeig zeige mehr weniger insgesamt gesamt alles alle geld euro eur insg ca etwa gerade jetzt'));
+  const TIMEW = new Set(words('heute gestern morgen woche wochen monat monats monate jahr jahres diese dieser diesen diesem dieses letzte letzten letzter letztes vorige vorigen vergangene vergangenen nächste nächsten kommende kommenden tage tagen tag bisher aktuell aktuellen vormonat vorjahr').concat(MON, Object.keys(MON_SHORT)));
+  const SPENDW = ['ausgegeben', 'ausgaben', 'verbraucht', 'bezahlt', 'gezahlt', 'gekostet', 'verballert', 'verprasst', 'gelassen', 'geblecht', 'gekauft', 'shoppen'];
+  const INTENTW = new Set(words('ausgegeben ausgaben ausgabe ausgeben verbraucht bezahlt gezahlt gekostet gekauft kaufen leisten kosten abgebucht abbuchung abbuchungen fällig budget limit übrig'));
+
+  // ---- Betrag aus der Frage: „80“, „80,50“, „80 Euro“, „1.200 €“ ----
+  function amountOf(raw) {
+    const s = fold(raw);
+    const re = /(\d+(?:[.,]\d+)*)\s*(€|euro|eur\b|e\b)?/g;
+    let m, first = null, cur = null;
+    while ((m = re.exec(s))) {
+      const n = m[1], unit = !!m[2], rest = s.slice(m.index + m[0].length);
+      if (/^\d{1,2}\.\d{1,2}$/.test(n) && rest[0] === '.') continue; // Datum 15.12.
+      if (!unit && /^\s*(tag|tage|tagen|monat|monate|monaten|jahr|jahre|jahren|woche|wochen|%|prozent|uhr|mal|x\b|stunde)/.test(rest)) continue;
+      if (!unit && /^(19|20)\d\d$/.test(n)) continue; // Jahreszahl
+      let v;
+      if (/,\d{1,2}$/.test(n)) v = +n.replace(/\./g, '').replace(',', '.');
+      else if (/^\d{1,3}(\.\d{3})+$/.test(n)) v = +n.replace(/\./g, '');
+      else if (/\.\d{1,2}$/.test(n)) v = +n.replace(/,/g, '');
+      else v = +n.replace(/[.,]/g, '');
+      if (!Number.isFinite(v) || v <= 0) continue;
+      if (unit && cur == null) cur = v;
+      if (first == null) first = v;
+    }
+    return cur != null ? cur : first;
+  }
+
+  // ---- Zeitraum: heute, gestern, diese/letzte/nächste Woche, diesen/letzten Monat, Monatsnamen, Jahr ----
+  function range(Q, now, future) {
+    const s = Q.str, cur = MP.monthStart(now), A = MP.addDays;
+    const mon = A(now, -((dayOfWeek(now) + 6) % 7));
+    const R = (from, to, label) => ({ from, to, label });
+    let m;
+    if ((m = s.match(/ (?:naechsten|kommenden|folgenden) (\d+) tage/))) return R(now, A(now, +m[1] - 1), `in den nächsten ${m[1]} Tagen`);
+    if ((m = s.match(/ (?:letzten|vergangenen) (\d+) tage/))) return R(A(now, -(+m[1] - 1)), now, `in den letzten ${m[1]} Tagen`);
+    if (s.includes(' heute ')) return R(now, now, 'heute');
+    if (s.includes(' gestern ')) { const d = A(now, -1); return R(d, d, 'gestern'); }
+    if (s.includes(' morgen ') && future) { const d = A(now, 1); return R(d, d, 'morgen'); }
+    if (/ (naechste|naechsten|kommende|kommenden) woche /.test(s)) return R(A(mon, 7), A(mon, 13), 'nächste Woche');
+    if (/ (letzte|letzten|vorige|vorigen|vergangene|vergangenen) woche /.test(s)) return R(A(mon, -7), A(mon, -1), 'letzte Woche');
+    if (/ (diese|dieser|diesen) woche | woche /.test(s)) return future ? R(now, A(mon, 6), 'diese Woche') : R(mon, now, 'diese Woche');
+    if (/ (letzte|letzten|letzter|vorige|vorigen|voriger|vergangene|vergangenen) monat| vormonat/.test(s)) { const p = MP.addMonths(cur, -1); return R(p, MP.monthEnd(p), 'im ' + MONTHS[+p.slice(5, 7) - 1]); }
+    if (/ (naechste|naechsten|naechster|kommende|kommenden) monat/.test(s)) { const p = MP.addMonths(cur, 1); return R(p, MP.monthEnd(p), 'im ' + MONTHS[+p.slice(5, 7) - 1]); }
+    if (/ (letzte|letzten|letztes|vorige|voriges|vergangene|vergangenen) jahr| vorjahr /.test(s)) { const y = +now.slice(0, 4) - 1; return R(y + '-01-01', y + '-12-31', 'im Jahr ' + y); }
+    if (/ (dieses|diesem|im) jahr| seit januar /.test(s)) return R(now.slice(0, 4) + '-01-01', now, 'dieses Jahr');
+    // Monatsname (tippfehlertolerant ab 5 Buchstaben), optional mit Jahr
+    let mi = -1;
+    Q.t.forEach(x => { if (mi >= 0) return; const i = MON.findIndex(n => x === n || (n.length >= 5 && x.length >= 4 && near1(x, n))); if (i >= 0) mi = i; else if (MON_SHORT[x] != null) mi = MON_SHORT[x]; });
+    if (mi >= 0) {
+      const yq = s.match(/ (20\d\d) /); let y = yq ? +yq[1] : +now.slice(0, 4);
+      if (!yq && !future && mi + 1 > +now.slice(5, 7)) y--;
+      if (!yq && future && mi + 1 < +now.slice(5, 7)) y++;
+      const p = MP.iso(y, mi + 1, 1);
+      return R(p, MP.monthEnd(p), 'im ' + MONTHS[mi] + (y !== +now.slice(0, 4) ? ' ' + y : ''));
+    }
+    if (/ (diesen|dieser|diesem|aktuellen|laufenden|im) monat|bisher | monat /.test(s)) return future ? R(now, MP.monthEnd(now), 'bis Monatsende') : R(cur, now, 'diesen Monat');
+    return null;
+  }
+
+  // ---- Kategorien (Namen + Alltagswörter) ----
+  const SYN = {
+    'Lebensmittel': ['lebensmittel', 'einkauf', 'einkaufen', 'einkaeufe', 'supermarkt', 'nahrung', 'essen'],
+    'Essen gehen': ['essen gehen', 'restaurant', 'lieferdienst', 'imbiss', 'doener', 'takeaway', 'fastfood', 'pizza', 'auswaerts'],
+    'Mobilität': ['mobilitaet', 'tanken', 'sprit', 'benzin', 'diesel', 'auto', 'bahn', 'fahrkarte', 'ticket', 'oepnv', 'bus'],
+    'Kleidung': ['kleidung', 'klamotten', 'schuhe', 'mode'],
+    'Shopping': ['shopping', 'onlineshopping'],
+    'Freizeit': ['freizeit', 'kino', 'hobby', 'ausgehen'],
+    'Drogerie': ['drogerie', 'kosmetik'],
+    'Gesundheit': ['gesundheit', 'apotheke', 'arzt', 'medikament'],
+    'Wohnen': ['wohnen', 'miete', 'wohnung'],
+    'Energie': ['energie', 'strom', 'heizung'],
+    'Kommunikation': ['kommunikation', 'handy', 'internet', 'telefon', 'mobilfunk'],
+    'Streaming & Abos': ['streaming'],
+    'Versicherung': ['versicherung', 'versicherungen'],
+    'Fitness': ['fitness', 'fitnessstudio', 'gym'],
+    'Kredit & Raten': ['kredit', 'raten'],
+  };
+  function catOf(Q, state) {
+    const cats = (state.categories || []).filter(c => c.type === 'out' && c.active !== false).map(c => c.name);
+    let best = null, bl = 0;
+    cats.forEach(name => {
+      const keys = (SYN[name] || []).concat([fold(name)]);
+      keys.forEach(k => {
+        const hit = k.includes(' ') ? Q.str.includes(' ' + k + ' ') : Q.t.some(x => !STOP.has(x) && !TIMEW.has(x) && (x === k || (k.length >= 5 && x.length >= k.length - (k.length >= 7 ? 1 : 0) && x.length <= k.length + 3 && wordHit(x, k))));
+        if (hit && k.length > bl) { best = name; bl = k.length; }
+      });
+    });
+    return best;
+  }
+
+  // ---- Einträge der App (Fixkosten/Abos, Einnahmen, Schulden, Ziele) in der Frage erkennen ----
+  function entityOf(Q, state) {
+    const all = [];
+    (state.recurring || []).forEach((r, i) => all.push({ kind: 'rec', i, name: r.name, x: r }));
+    (state.incomes || []).forEach((r, i) => all.push({ kind: 'inc', i, name: r.name, x: r }));
+    (state.debts || []).forEach((r, i) => all.push({ kind: 'debt', i, name: r.name, x: r }));
+    (state.goals || []).forEach((r, i) => all.push({ kind: 'goal', i, name: r.name, x: r }));
+    let best = null, bs = 0;
+    all.forEach(e => {
+      const nt = words(e.name).filter(w => w.length >= 3 && !STOP.has(w));
+      if (!nt.length) return;
+      const qt = Q.t.filter(x => !STOP.has(x) && !TIMEW.has(x));
+      const hits = nt.filter(w => qt.some(x => x === w || (w.length >= 5 && x.length >= w.length - 1 && wordHit(x, w)) || (x.length >= 5 && w.startsWith(x))));
+      if (!hits.length) return;
+      const sc = hits.length / nt.length + (hits[0] === nt[0] ? 0.5 : 0) + hits.join('').length / 100;
+      if (sc > bs) { bs = sc; best = { ...e, full: hits.length === nt.length }; }
+    });
+    return best;
+  }
+
+  // ---- Wissenssuche: Wissensdatenbank + Notizen + Einträge der App ----
+  function terms(q) {
+    const all = words(q);
+    const t = all.filter(x => !STOP.has(x));
+    return t.length ? t : all;
+  }
+  function tHit(hay, hw, term) {
+    if (hay.includes(term)) return true;
+    if (term.length >= 4 && hw.some(w => wordHit(w, term) || near1(w, term))) return true;
+    const stem = term.length >= 5 ? term.replace(/(en|n|s|e)$/, '') : term;
+    return stem !== term && hay.includes(stem);
+  }
+  function knowItems(ctx) {
+    const out = [];
+    const db = ctx.db !== undefined ? ctx.db : (typeof globalThis !== 'undefined' ? globalThis.CP_WISSEN : null);
+    const arts = db && Array.isArray(db.artikel) ? db.artikel : [];
+    arts.forEach(a => {
+      if (!a || !a.id || !a.titel) return;
+      out.push({ src: 'Wissen', icon: '📘', title: a.titel, text: a.kurz || '', art: a, link: { act: 'pArt', arg: a.id, label: a.titel },
+        head: fold(a.titel), keys: fold((a.stichwoerter || []).join(' ') + ' ' + (a.fragen || []).join(' ') + ' ' + (a.thema || '')), hay: fold([a.titel, a.thema, a.kurz, a.text].join(' ')) });
+    });
+    (ctx.notes || []).forEach(n => {
+      if (!n || !n.id) return;
+      out.push({ src: 'Notiz', icon: '📝', title: n.title || 'Notiz', text: n.text || '', link: { act: 'wEdit', arg: n.id, label: 'Notiz: ' + (n.title || 'öffnen') },
+        head: fold(n.title), keys: fold(n.tags), hay: fold(n.text), mt: n.mt || 0 });
+    });
+    (ctx.extra || []).forEach(it => out.push({ ...it, link: it.link || {}, head: fold(it.title), keys: fold(it.keys || ''), hay: fold((it.text || '') + ' ' + (it.hay || '')) }));
+    return out;
+  }
+  function know(q, ctx, items, strict) {
+    const T = terms(q); if (!T.length) return [];
+    const fq = words(q).join(' ');
+    return (items || knowItems(ctx)).map((it, i) => {
+      const hw = { head: words(it.head), keys: words(it.keys), hay: words(it.hay) };
+      let n = 0, sc = 0;
+      T.forEach(t => {
+        if (tHit(it.head, hw.head, t)) { n++; sc += 3; } else if (tHit(it.keys, hw.keys, t)) { n++; sc += 2; } else if (tHit(it.hay, hw.hay, t)) { n++; sc += 1; }
+      });
+      if (it.art && (it.art.fragen || []).some(f => words(f).join(' ') === fq)) { n += 5; sc += 10; }
+      if (it.src === 'Notiz') sc += 0.5; // eigenes Wissen leicht bevorzugen
+      if (it.src === 'Regel') sc -= 0.5;
+      return { it, n, sc, i };
+    }).filter(x => x.n && x.n >= (strict ? Math.min(2, T.length) : Math.min(2, Math.ceil(T.length / 2)))).sort((a, b) => b.n - a.n || b.sc - a.sc || a.i - b.i).map(x => x.it);
+  }
+
+  // ---- Hilfen zum Rechnen ----
+  const spentIn = (c, from, to, pred) => {
+    const l = c.tx.filter(t => t.date >= from && t.date <= to && t.amount < 0 && !t.transfer && (!pred || pred(t)));
+    return { sum: r2(-l.reduce((a, t) => a + t.amount, 0)), n: l.length, list: l };
+  };
+  const txHay = t => fold([t.payee, t.purpose, t.note].join(' '));
+  function merchantOf(Q, c, cat) {
+    const cand = Q.t.filter(x => x.length >= 3 && !STOP.has(x) && !TIMEW.has(x) && !INTENTW.has(x) && !/^\d/.test(x) && !SPENDW.some(w => wordHit(x, w)));
+    const after = Q.t.findIndex(x => x === 'bei' || x === 'an');
+    if (after >= 0 && cand.includes(Q.t[after + 1])) { const x = Q.t[after + 1]; cand.splice(cand.indexOf(x), 1); cand.unshift(x); }
+    for (const x of cand) {
+      if (cat && (SYN[cat] || []).concat([fold(cat)]).some(k => wordHit(x, k))) continue;
+      const hit = c.tx.some(t => { const h = txHay(t); return h.includes(x) || (x.length >= 5 && words(h).some(w => near1(w, x) || near1(w.slice(0, x.length), x))); });
+      if (hit) return x;
+    }
+    return '';
+  }
+  const activeRec = (state, now) => (state.recurring || []).map((r, i) => ({ r, i, m: Math.abs(+r.amount || 0) / (+r.interval || 1) })).filter(x => x.r.name && (!x.r.cancelled || x.r.cancelled >= now));
+  const nextOf = (c, name, sign) => c.forecast.list.find(f => f.name === name && Math.sign(f.amount) === sign) || null;
+
+  // ---- Hauptfunktion: Frage → eine klare Antwort + verknüpfte Links ----
+  function ask(q, ctx) {
+    q = String(q || '').trim();
+    if (!q) return null;
+    const state = ctx.state, c = ctx.c || MP.compute(state), now = c.now;
+    const Q = mkQ(q), items = knowItems(ctx);
+    const A = amountOf(q), cat = catOf(Q, state), ent = entityOf(Q, state);
+    const R = { q, intent: '', title: '', text: '', big: '', bigLabel: '', tone: 'info', value: null, links: [], more: [] };
+    const L = (label, o) => R.links.push({ label, ...o });
+    const relate = topic => { // passende Wissensartikel und Notizen dazulegen (verknüpfen)
+      const hits = know(topic ? q + ' ' + topic : q, ctx, items);
+      const art = hits.find(h => h.src === 'Wissen'), note = (ent && know(ent.name, ctx, items, true).find(h => h.src === 'Notiz')) || know(q, ctx, items, true).find(h => h.src === 'Notiz');
+      [art, note].forEach(h => { if (h && !R.links.some(l => l.act === h.link.act && l.arg === h.link.arg)) R.links.push({ ...h.link, icon: h.icon }); });
+      R.more = know(q, ctx, items, true).filter(h => !R.links.some(l => l.act === h.link.act && l.arg === h.link.arg && h.link.act) && !(h.link.href && R.links.some(l => l.href === h.link.href && l.label === h.title))).slice(0, 6);
+    };
+    const done = (topic) => { relate(topic); R.links = R.links.slice(0, 4); return R; };
+    const recLinks = e => { L(`${e.name} ansehen`, { act: 'entEdit', arg: 'recurring|' + e.i, icon: '📋' }); if (e.x.type === 'Abo' || /abo|streaming/i.test(e.x.cat || '')) L(`${e.name} kündigen`, { act: 'pKuend', arg: String(e.i), icon: '✉️' }); };
+
+    // 1) Keine Anlage- oder Rechtsberatung
+    if (has(Q, ['aktie', 'aktien', 'etf', 'fonds', 'krypto', 'bitcoin', 'investieren', 'investment', 'geld anlegen', 'geldanlage', 'rendite', 'anwalt', 'verklagen', 'klage', 'rechtsberatung', 'rechtlich', 'gericht', 'insolvenz', 'privatinsolvenz', 'pfaendung'])) {
+      R.intent = 'beratung'; R.title = 'Dazu gebe ich keine Beratung.';
+      R.text = 'Pilot rechnet nur mit deinen Zahlen. Für Geldanlage, Recht oder Insolvenz wende dich bitte an eine unabhängige Stelle: z. B. die Verbraucherzentrale (Geld, Verträge) oder eine kostenlose Schuldnerberatung (Schulden).';
+      return done('schulden beratung');
+    }
+
+    // 1b) Erklär-Fragen („Was bedeutet …?“, „Wie kann ich sparen?“) beantwortet das Wissen, wenn es etwas hat
+    const explain = !A && !ent && has(Q, ['was bedeutet', 'was heisst', 'was ist ein', 'was ist eine', 'was ist der', 'was ist die', 'was ist das', 'erklaer', 'wie funktioniert', 'wie geht', 'wie mache', 'wie kann ich', 'wie lege', 'wo finde', 'tipps', 'tipp', 'hilfe bei', 'was tun']);
+    if (explain && know(q, ctx, items).length) return knowledge();
+
+    // 1c) Proaktive Hinweise: „Was sollte ich wissen?“, „Gibt es Warnungen?“
+    if (has(Q, ['hinweise', 'hinweis', 'warnung', 'warnungen', 'auffaellig', 'ungewoehnlich', 'prognose', 'was sollte ich wissen', 'worauf achten', 'gibt es probleme', 'engpass'])) {
+      R.intent = 'hinweise';
+      const hs = MP.insights(state, c, ctx.seen);
+      if (!hs.length) { R.title = 'Gerade nichts Auffälliges.'; R.text = 'Budget-Tempo, Töpfe, ungewöhnliche Ausgaben, Ausblick und Sparziele sehen ruhig aus.'; R.tone = 'ok'; return done('budget'); }
+      R.big = String(hs.length); R.bigLabel = hs.length === 1 ? 'Hinweis' : 'Hinweise'; R.tone = hs.some(h => h.lvl === 'bad') ? 'bad' : 'warn';
+      R.title = hs[0].t + '.'; R.text = hs[0].s + ` (${hs[0].art})`;
+      hs.slice(0, 4).forEach(h => L(h.t, { href: h.href, icon: h.art === 'Prognose' ? '📈' : '🔎' }));
+      return done('budget');
+    }
+
+    // 2) Leistbarkeit: „Kann ich mir 80 € leisten?“
+    if (has(Q, ['leisten', 'leistbar', 'bezahlbar', 'kaufen', 'kauf', 'reicht']) || Q.str.includes(' kann ich mir ') || (A && has(Q, ['drin', 'ausgeben']) && !has(Q, SPENDW))) {
+      R.intent = 'leisten';
+      if (!A) { R.title = 'Wie viel kostet es?'; R.text = 'Nenn mir den Preis, z. B. „Kann ich mir 80 € leisten?“. Dann rechne ich mit deinem Tagesbudget.'; L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' }); return done('impulskauf'); }
+      const v = MP.buyCheck(c, A); R.value = A;
+      if (v.verdict === 'nein') { R.title = `Nein, ${fm(A)} passen gerade nicht.`; R.big = 'Nein'; R.bigLabel = `${fm0(v.missing)} fehlen dann bis Monatsende`; R.text = 'Heute lieber nicht. Leg den Wunsch auf die Merkliste und schau nach dem nächsten Geldeingang wieder.'; R.tone = 'bad'; }
+      else if (v.verdict === 'knapp') { R.title = `Knapp. ${fm(A)} gehen, aber es wird eng.`; R.big = 'Knapp'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = 'Schlaf eine Nacht drüber (24-Stunden-Regel). Willst du es morgen noch, ist es ein echter Wunsch.'; R.tone = 'warn'; }
+      else { R.title = `Ja, ${fm(A)} passen.`; R.big = 'Ja'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = `Danach bleiben dir bis Monatsende etwa ${fm0(v.dailyAfter)} pro Tag.`; R.tone = 'ok'; }
+      L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' });
+      return done('impulskauf kaufen');
+    }
+
+    // 3) Kontostand
+    if (has(Q, ['kontostand', 'guthaben', 'auf dem konto', 'aufm konto'])) {
+      R.intent = 'kontostand'; R.value = c.M.close; R.big = fm(c.M.close); R.bigLabel = 'Kontostand laut CentPilot';
+      R.title = `Dein Kontostand: ${fm(c.M.close)}.`; R.text = 'Gerechnet aus Startkontostand und allen Buchungen. Stimmt er nicht? Unter Einstellungen kannst du ihn korrigieren.';
+      R.tone = c.M.close < 0 ? 'bad' : 'info';
+      L('Kontostand korrigieren', { href: '#mehr/einstellungen', icon: '⚙️' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      return done('kontostand');
+    }
+
+    // 4) Topf/Limit einer Kategorie: „Wie viel ist bei Lebensmitteln noch übrig?“
+    const catObj = cat && (state.categories || []).find(x => x.name === cat);
+    if (cat && catObj && +catObj.limit > 0 && has(Q, ['limit', 'budget', 'uebrig', 'topf', 'noch'])) {
+      const s = spentIn(c, c.cur, MP.monthEnd(c.cur), t => t.cat === cat), left = r2(+catObj.limit - s.sum);
+      R.intent = 'topf'; R.value = left; R.big = fm0(Math.abs(left)); R.bigLabel = left >= 0 ? `noch übrig von ${fm0(catObj.limit)}` : `über dem Limit von ${fm0(catObj.limit)}`;
+      R.title = left >= 0 ? `${cat}: noch ${fm0(left)} übrig.` : `${cat}: ${fm0(-left)} über dem Limit.`;
+      R.text = `Diesen Monat ${fm(s.sum)} ausgegeben (${s.n} ${s.n === 1 ? 'Buchung' : 'Buchungen'}).`; R.tone = left < 0 ? 'warn' : 'ok';
+      L(`${cat}-Buchungen`, { act: 'pTx', arg: 'cat|' + cat + '|' + c.cur, icon: '🧾' }); L('Kategorien & Limits', { href: '#mehr/categories', icon: '🪣' });
+      return done('budget');
+    }
+
+    // 5) Tagesbudget / was darf ich heute ausgeben
+    if (has(Q, ['pro tag', 'am tag', 'tagesbudget', 'heute ausgeben', 'darf ich', 'noch ausgeben', 'uebrig', 'restbudget', 'bis monatsende', 'spielraum', 'frei verfuegbar', 'kann ich ausgeben', 'kann ich heute'])) {
+      R.intent = 'tagesbudget'; R.value = r2(c.daily);
+      if (c.rest < 0) { R.big = fm0(-c.rest); R.bigLabel = 'fehlen bis Monatsende'; R.title = 'Heute lieber nichts Neues kaufen.'; R.text = `Bis Monatsende fehlen ${fm0(-c.rest)}. Fixkosten, Abos und Raten sind schon eingerechnet.`; R.tone = 'bad'; }
+      else { R.big = fm0(c.daily); R.bigLabel = 'pro Tag bis Monatsende'; R.title = `Heute kannst du etwa ${fm0(c.daily)} ausgeben.`; R.text = `Noch ${fm0(c.rest)} für ${c.daysLeft} ${c.daysLeft === 1 ? 'Tag' : 'Tage'}. Fixkosten, Abos und Raten sind schon abgezogen.`; R.tone = c.light === 'yellow' ? 'warn' : 'ok'; }
+      L('Heute', { href: '#heute', icon: '🧭' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      return done('tagesbudget');
+    }
+
+    // 6) Vergleich mit dem Vormonat
+    if (has(Q, ['vergleich', 'verglichen', 'gegenueber']) || (Q.str.includes(' als ') && hasExact(Q, ['mehr', 'weniger']))) {
+      const day = +now.slice(8, 10), pm = MP.addMonths(c.cur, -1), pe = MP.iso(+pm.slice(0, 4), +pm.slice(5, 7), Math.min(day, +MP.monthEnd(pm).slice(8, 10)));
+      const pred = cat ? (t => t.cat === cat) : null;
+      const a = spentIn(c, c.cur, now, pred), b = spentIn(c, pm, pe, pred), d = r2(a.sum - b.sum);
+      const pct = b.sum > 0 ? Math.round(d / b.sum * 100) : null;
+      R.intent = 'vergleich'; R.value = d; R.big = (d > 0 ? '+' : d < 0 ? '−' : '±') + fm0(Math.abs(d)); R.bigLabel = `als im ${MONTHS[+pm.slice(5, 7) - 1]} bis zum ${day}.`;
+      R.title = d < 0 ? `Du gibst ${cat ? 'für ' + cat + ' ' : ''}weniger aus als im Vormonat.` : d > 0 ? `Du gibst ${cat ? 'für ' + cat + ' ' : ''}mehr aus als im Vormonat.` : 'Genau wie im Vormonat.';
+      R.text = `Bis heute ${fm(a.sum)}, im ${MONTHS[+pm.slice(5, 7) - 1]} bis zum ${day}. waren es ${fm(b.sum)}${pct != null && pct ? ` (${pct > 0 ? '+' : ''}${pct} %)` : ''}.`;
+      R.tone = d <= 0 ? 'ok' : pct != null && pct > 10 ? 'warn' : 'info';
+      L('Umsätze', { href: '#umsaetze', icon: '🧾' });
+      return done('budget');
+    }
+
+    // 7) Ausgaben je Kategorie/Händler/Zeitraum
+    const qWieviel = Q.str.includes(' wie viel ') || Q.str.includes(' wieviel ') || Q.str.includes(' was ');
+    const merchant = merchantOf(Q, c, cat);
+    if (has(Q, SPENDW) || (hasExact(Q, ['ausgaben']) ) || (qWieviel && (cat || merchant) && (hasExact(Q, ['fuer', 'bei']) || range(Q, now, false)) && !has(Q, ['abgebucht', 'abbuchung', 'kommt', 'faellig']) && !(ent && !merchant && !cat) && !(ent && ent.full && ent.kind === 'rec'))) {
+      const rg = range(Q, now, false) || { from: c.cur, to: now, label: 'diesen Monat' };
+      const what = cat && !(merchant && Q.t[Q.t.indexOf('bei') + 1] === merchant) ? cat : merchant ? merchant.charAt(0).toUpperCase() + merchant.slice(1) : '';
+      const pred = what && what === cat ? (t => t.cat === cat) : merchant ? (t => { const h = txHay(t); return h.includes(merchant) || (merchant.length >= 5 && words(h).some(w => near1(w, merchant) || near1(w.slice(0, merchant.length), merchant))); }) : null;
+      const s = spentIn(c, rg.from, rg.to, pred);
+      R.intent = 'ausgaben'; R.value = s.sum; R.big = fm(s.sum); R.bigLabel = `${what ? what + ' · ' : 'Ausgaben · '}${rg.label}`;
+      const subj = what ? (what === cat ? 'Für ' + what : 'Bei ' + what) : '';
+      R.title = s.n ? `${subj ? subj + ' hast du' : 'Du hast'} ${rg.label} ${fm(s.sum)} ausgegeben.` : `${subj ? subj + ' ' + rg.label : rg.label.charAt(0).toUpperCase() + rg.label.slice(1)}: keine Ausgaben gefunden.`;
+      const parts = [`${s.n} ${s.n === 1 ? 'Buchung' : 'Buchungen'}`];
+      if (what === cat && catObj && +catObj.limit > 0 && rg.from === c.cur) parts.push(`Limit ${fm0(catObj.limit)}: noch ${fm0(Math.max(0, catObj.limit - s.sum))} übrig`);
+      if (s.n && !what) { const by = {}; s.list.forEach(t => { by[t.cat] = (by[t.cat] || 0) - t.amount; }); const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0]; if (top) parts.push(`am meisten für ${top[0]} (${fm0(top[1])})`); }
+      R.text = parts.join(' · ') + '.';
+      if (s.n) L('Diese Buchungen ansehen', { act: 'pTx', arg: (what === cat && cat ? 'cat|' + cat : 'q|' + (merchant || '')) + '|' + MP.monthStart(rg.from), icon: '🧾' });
+      if (what === cat && cat) L('Kategorien & Limits', { href: '#mehr/categories', icon: '🪣' });
+      if (ent && ent.kind === 'rec') recLinks(ent);
+      return done('budget ausgaben');
+    }
+
+    // 8) Einnahmen: „Wann kommt mein Gehalt?“
+    if ((ent && ent.kind === 'inc') || has(Q, ['gehalt', 'lohn', 'einnahme', 'einnahmen', 'einkommen', 'kindergeld', 'rente', 'geldeingang', 'buergergeld', 'wohngeld', 'bafoeg']) || Q.str.includes(' geld kommt ') || /kommt (mein|das|wieder|endlich) geld/.test(Q.str)) {
+      R.intent = 'einnahme';
+      const inc = c.incoming || [];
+      const e = ent && ent.kind === 'inc' ? inc.find(x => x.name === ent.name) : (inc.find(x => /gehalt|lohn/i.test(x.name + ' ' + x.cat) && has(Q, ['gehalt', 'lohn'])) || c.nextIncome || inc[0]);
+      if (!e) { R.title = 'Noch keine regelmäßige Einnahme angelegt.'; R.text = 'Leg dein Gehalt unter „Regelmäßige Einnahmen“ an. Dann sage ich dir, wann es kommt.'; L('Einnahme anlegen', { href: '#mehr/incomes', icon: '💶' }); return done('gehalt'); }
+      R.value = e.amount; R.big = e.late ? 'überfällig' : dS(e.date); R.bigLabel = `${e.name} · ca. ${fm0(e.amount)}`;
+      const got = inc.some(x => x.name === e.name && x.received);
+      R.title = e.late ? `${e.name} ist noch nicht da (erwartet am ${dS(MP.iso(+c.cur.slice(0, 4), +c.cur.slice(5, 7), +e.date.slice(8, 10)))}).` : `${e.name} kommt voraussichtlich ${when(e.date, now)}.`;
+      R.text = `${got ? 'Diesen Monat schon eingegangen ✓. ' : ''}Ca. ${fm(e.amount)}. Fürs Budget zählt es erst, wenn das Geld da ist.`;
+      R.tone = e.late ? 'warn' : 'info';
+      L('Regelmäßige Einnahmen', { href: '#mehr/incomes', icon: '💶' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      return done('gehalt');
+    }
+
+    // 9) Abbuchungen: „Was wird diese Woche abgebucht?“, „Wann kommt die Miete?“
+    const upW = has(Q, ['abgebucht', 'abbuchung', 'abbuchungen', 'faellig', 'lastschrift', 'abgezogen', 'abgehen', 'geht ab', 'naechste rate']);
+    if (upW || (ent && (ent.kind === 'rec' || ent.kind === 'debt') && has(Q, ['wann', 'kommt', 'naechste', 'naechsten']))) {
+      R.intent = 'abbuchungen';
+      if (ent && (ent.kind === 'rec' || ent.kind === 'debt')) {
+        const f = nextOf(c, ent.name, -1) || (c.items || []).find(x => x.name === ent.name);
+        if (!f) { R.title = `${ent.name}: keine Abbuchung in den nächsten 30 Tagen.`; R.text = ent.x.cancelled ? `Gekündigt zum ${dS(ent.x.cancelled)}.` : 'Prüf das Datum der ersten Abbuchung im Eintrag.'; }
+        else { const amt = Math.abs(f.amount); R.value = amt; R.big = fm(amt); R.bigLabel = `${ent.name} · ${dS(f.date)}`; R.title = `${ent.name}: nächste Abbuchung ${when(f.date, now)}.`; R.text = `${fm(amt)}${ent.x.interval ? ' ' + (EVERY[ent.x.interval] || '') : ''}.${f.late ? ' Noch nicht gebucht, obwohl fällig.' : ''}`; R.tone = f.late ? 'warn' : 'info'; }
+        if (ent.kind === 'rec') recLinks(ent); else L(`${ent.name} ansehen`, { act: 'entEdit', arg: 'debts|' + ent.i, icon: '🏦' });
+        L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+        return done(ent.kind === 'rec' && ent.x.type === 'Abo' ? 'abo' : ent.kind === 'debt' ? 'schulden' : '');
+      }
+      const rate = has(Q, ['rate', 'raten']) && !range(Q, now, true) && c.forecast.list.find(f => f.type === 'Rate');
+      if (rate) {
+        const di = (state.debts || []).findIndex(d => d.name === rate.name);
+        R.value = -rate.amount; R.big = fm(-rate.amount); R.bigLabel = `${rate.name} · ${dS(rate.date)}`;
+        R.title = `Nächste Rate: ${rate.name} ${when(rate.date, now)}.`; R.text = `${fm(-rate.amount)}.${rate.late ? ' Noch nicht gebucht, obwohl fällig.' : ''}`; R.tone = rate.late ? 'warn' : 'info';
+        if (di >= 0) L(`${rate.name} ansehen`, { act: 'entEdit', arg: 'debts|' + di, icon: '🏦' });
+        L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+        return done('schulden');
+      }
+      const rg = range(Q, now, true) || { from: now, to: MP.addDays(now, 6), label: 'in den nächsten 7 Tagen' };
+      const list = c.forecast.list.filter(f => f.amount < 0 && f.date >= rg.from && f.date <= rg.to);
+      const sum = r2(-list.reduce((a, f) => a + f.amount, 0));
+      R.value = sum; R.big = fm(sum); R.bigLabel = `${list.length} ${list.length === 1 ? 'Abbuchung' : 'Abbuchungen'} · ${rg.label}`;
+      R.title = list.length ? `${rg.label.charAt(0).toUpperCase() + rg.label.slice(1)} ${list.length === 1 ? 'wird 1 Posten' : `werden ${list.length} Posten`} abgebucht.` : `${rg.label.charAt(0).toUpperCase() + rg.label.slice(1)} wird nichts Geplantes abgebucht.`;
+      R.text = list.slice(0, 3).map(f => `${f.name} ${fm(-f.amount)} (${dS(f.date)})`).join(', ') + (list.length > 3 ? ` und ${list.length - 3} weitere` : '') + (list.length ? '.' : 'Kartenzahlungen kommen natürlich dazu.');
+      L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      list.slice(0, 2).forEach(f => { const i = (state.recurring || []).findIndex(r => r.name === f.name); if (i >= 0) L(f.name, { act: 'entEdit', arg: 'recurring|' + i, icon: '📋' }); });
+      return done('abbuchung');
+    }
+
+    // 10) Abos & Fixkosten (Summen, teuerstes, kündigen)
+    const aboCore = has(Q, ['abo', 'abos', 'abonnement', 'fixkosten', 'vertraege', 'vertrag', 'streaming']);
+    const aboW = aboCore || (has(Q, ['kuendig']) && !know(q, ctx, items, true).some(h => h.src === 'Notiz'));
+    if (aboW || (ent && ent.kind === 'rec')) {
+      R.intent = 'abos';
+      const act = activeRec(state, now), abos = act.filter(x => x.r.type === 'Abo');
+      if (ent && ent.kind === 'rec') {
+        const r = ent.x, f = nextOf(c, r.name, -1) || (c.items || []).find(x => x.name === r.name), gone = r.cancelled && r.cancelled < now;
+        R.value = +r.amount; R.big = fm(+r.amount); R.bigLabel = `${r.name} · ${EVERY[r.interval] || 'monatlich'}`;
+        R.title = has(Q, ['kuendig']) ? `${r.name} kündigen: so geht's.` : `${r.name} kostet ${fm(+r.amount)} ${EVERY[r.interval] || ''}.`.replace(' .', '.');
+        R.text = has(Q, ['kuendig']) ? 'Tippe auf „Kündigen“. CentPilot schreibt den Text, dein Mail-Programm verschickt ihn. Kein Rechtsrat.' : `${(+r.interval || 1) !== 1 ? `Das sind ${fm(r.amount * 12 / (+r.interval || 1))} im Jahr. ` : `Das sind ${fm(r.amount * 12)} im Jahr. `}${gone ? 'Gekündigt zum ' + dS(r.cancelled) + '.' : r.cancelled ? 'Gekündigt zum ' + dS(r.cancelled) + '.' : f ? 'Nächste Abbuchung ' + when(f.date, now) + '.' : ''}`.trim();
+        if (has(Q, ['kuendig'])) { L(`${r.name} kündigen`, { act: 'pKuend', arg: String(ent.i), icon: '✉️' }); L(`${r.name} ansehen`, { act: 'entEdit', arg: 'recurring|' + ent.i, icon: '📋' }); }
+        else recLinks(ent);
+        return done(r.type === 'Abo' ? 'abo kündigen' : '');
+      }
+      if (has(Q, ['teuerst', 'teuer', 'meiste', 'groesste'])) {
+        const pool = has(Q, ['fixkosten', 'vertraege', 'vertrag']) ? act : (abos.length ? abos : act);
+        const top = pool.slice().sort((a, b) => b.m - a.m)[0];
+        if (!top) { R.title = 'Du hast noch keine Abos eingetragen.'; R.text = 'Unter Fixkosten & Abos kannst du sie anlegen oder erkennen lassen.'; L('Fixkosten & Abos', { href: '#mehr/recurring', icon: '📋' }); return done('abo'); }
+        R.value = r2(top.m); R.big = fm(top.m); R.bigLabel = `${top.r.name} · pro Monat`;
+        R.title = `Am teuersten: ${top.r.name}.`; R.text = `${fm(+top.r.amount)} ${EVERY[top.r.interval] || ''}, also ${fm(top.m * 12)} im Jahr.`;
+        recLinks({ name: top.r.name, i: top.i, x: top.r });
+        return done('abo kündigen');
+      }
+      if (has(Q, ['kuendig'])) {
+        R.intent = 'kuendigen'; R.title = 'Abo kündigen: Abo antippen, dann „Kündigen“.';
+        R.text = 'CentPilot schreibt den Kündigungstext, dein Mail-Programm verschickt ihn. Online-Verträge haben außerdem einen Kündigen-Knopf beim Anbieter. Kein Rechtsrat.';
+        abos.slice().sort((a, b) => b.m - a.m).slice(0, 2).forEach(x => L(`${x.r.name} kündigen`, { act: 'pKuend', arg: String(x.i), icon: '✉️' }));
+        if (!abos.length) L('Fixkosten & Abos', { href: '#mehr/recurring', icon: '📋' });
+        return done('abo kündigen');
+      }
+      const onlyAbo = !has(Q, ['fixkosten', 'vertraege', 'vertrag']);
+      if (onlyAbo) {
+        const m = r2(abos.reduce((a, x) => a + x.m, 0));
+        R.value = m; R.big = fm(m); R.bigLabel = `${abos.length} ${abos.length === 1 ? 'Abo' : 'Abos'} · pro Monat`;
+        R.title = abos.length ? `Du hast ${abos.length} ${abos.length === 1 ? 'Abo' : 'Abos'}: ${fm(c.forecast.yearlyAbos)} im Jahr.` : 'Du hast noch keine Abos eingetragen.';
+        R.text = abos.slice().sort((a, b) => b.m - a.m).slice(0, 4).map(x => `${x.r.name} ${fm(+x.r.amount)}${(+x.r.interval || 1) !== 1 ? ' ' + EVERY[x.r.interval] : ''}`).join(', ') + (abos.length > 4 ? ` und ${abos.length - 4} weitere.` : abos.length ? '.' : ' Unter Fixkosten & Abos kannst du sie anlegen oder erkennen lassen.');
+      } else {
+        R.value = c.forecast.monthlyFixed; R.big = fm(c.forecast.monthlyFixed); R.bigLabel = `${act.length} Fixkosten & Abos · pro Monat`;
+        R.title = `Deine Fixkosten: ${fm0(c.forecast.monthlyFixed)} pro Monat.`;
+        R.text = `Davon Abos: ${fm(c.forecast.yearlyAbos)} im Jahr. Größter Posten: ${(act.slice().sort((a, b) => b.m - a.m)[0] || { r: { name: '–' } }).r.name}.`;
+      }
+      L('Fixkosten & Abos', { href: '#mehr/recurring', icon: '📋' });
+      return done('abo kündigen');
+    }
+
+    // 10b) Finanz-Planer (Dev): „Was wäre, wenn ich 50 € mehr tilge?“, „Tilgungsplan“, „Lawine“, „100 € auf Sparziele verteilen“
+    const PLANW = ['extra', 'zusaetzlich', 'mehr', 'schneller', 'was waere', 'tilgungsplan', 'reihenfolge', 'zuerst', 'lawine', 'schneeball', 'plan'];
+    if (((ent && ent.kind === 'debt') || has(Q, ['schuld', 'schulden', 'kredit', 'darlehen', 'raten', 'tilgung', 'tilgen', 'abzahlen', 'schuldenfrei', 'tilgungsplan'])) && has(Q, PLANW)) {
+      R.intent = 'planer';
+      const ds = (c.debts || []).filter(d => d.rest > 0).map(d => ({ ...d, zins: (state.debts || []).find(x => x.id === d.id || x.name === d.name)?.zins }));
+      if (!ds.length) { R.title = 'Keine offenen Schulden.'; R.text = 'Trag Raten unter Schulden ein, dann rechne ich einen Tilgungsplan.'; L('Schulden', { href: '#mehr/debts', icon: '🏦' }); return done('schulden'); }
+      const method = has(Q, ['lawine', 'zins', 'zinsen']) ? 'lawine' : 'schneeball';
+      const P = MP.debtPlan(ds, A || 0, method);
+      if (P.months == null) { R.title = 'So wirst du nicht schuldenfrei.'; R.text = 'Die Raten decken die Zinsen nicht. Rate erhöhen oder Beratung holen (z. B. kostenlose Schuldnerberatung).'; R.tone = 'bad'; L('Schulden', { href: '#mehr/debts', icon: '🏦' }); return done('schulden'); }
+      const end = mLabel(MP.addMonths(c.cur, P.months)), gain = P.base ? P.base - P.months : 0;
+      R.value = P.months; R.big = end; R.bigLabel = `schuldenfrei · ${P.months} ${P.months === 1 ? 'Monat' : 'Monate'}`;
+      R.title = gain > 0 ? `${gain} ${gain === 1 ? 'Monat' : 'Monate'} früher schuldenfrei.` : `Schuldenfrei im ${end}.`;
+      R.text = `${A ? `Mit ${fm(A)} extra pro Monat` : 'Wenn frei werdende Raten weiterlaufen'} (${method === 'lawine' ? 'Lawine: höchster Zins zuerst' : 'Schneeball: kleinste Schuld zuerst'}): fertig im ${end}${P.base ? ` statt ${mLabel(MP.addMonths(c.cur, P.base))}` : ''}.`
+        + (P.baseInterest - P.interest >= 0.5 ? ` Spart ca. ${fm0(P.baseInterest - P.interest)} Zinsen.` : '')
+        + (P.order.length > 1 ? ` Reihenfolge: ${P.order.join(', ')}.` : '') + ' Nur eine Rechnung, es wird nichts geändert.';
+      R.tone = 'ok';
+      L('Schulden', { href: '#mehr/debts', icon: '🏦' });
+      return done('schulden');
+    }
+    if (((ent && ent.kind === 'goal') || has(Q, ['sparziel', 'sparziele', 'ziele', 'sparen'])) && A && has(Q, ['verteil', 'verteilen', 'aufteil', 'aufteilen', 'pro monat', 'monatlich', 'jeden monat'])) {
+      R.intent = 'planer';
+      const G = MP.goalPlan(state.goals || [], A, now);
+      if (!G.goals.length) { R.title = 'Kein offenes Sparziel.'; R.text = 'Leg ein Sparziel an, dann verteile ich den Betrag.'; L('Sparziel anlegen', { href: '#mehr/goals', icon: '🎯' }); return done('sparen'); }
+      R.value = A; R.big = fm0(A); R.bigLabel = 'pro Monat verteilt';
+      R.title = G.enough ? 'Das reicht für alle Termine.' : `Für alle Termine fehlen ca. ${fm0(G.need - A)} pro Monat.`;
+      R.text = G.goals.slice(0, 4).map(g => `${g.name}: ${fm0(g.give)}${g.months ? ` (fertig in ca. ${g.months} Mon.)` : ''}${g.due && !g.ok ? ' – Termin wackelt' : ''}`).join(' · ') + (G.rest > 0 ? ` · Übrig: ${fm0(G.rest)}.` : '.');
+      R.tone = G.enough ? 'ok' : 'warn';
+      L('Sparziele', { href: '#mehr/goals', icon: '🎯' });
+      return done('sparen');
+    }
+
+    // 11) Schulden
+    if ((ent && ent.kind === 'debt') || has(Q, ['schuld', 'schulden', 'kredit', 'darlehen', 'restschuld', 'raten', 'tilgung', 'abbezahlt', 'schuldenfrei', 'abzahlen'])) {
+      R.intent = 'schulden';
+      const ds = (c.debts || []).filter(d => !ent || ent.kind !== 'debt' || d.id === ent.x.id || d.name === ent.name);
+      if (!ds.length) { R.title = 'Keine Schulden eingetragen.'; R.text = 'Wenn du Raten hast, trag sie unter Schulden ein. Dann rechnet CentPilot die Restschuld.'; L('Schulden', { href: '#mehr/debts', icon: '🏦' }); return done('schulden'); }
+      const rest = r2(ds.reduce((a, d) => a + d.rest, 0)), rate = r2(ds.filter(d => d.rest > 0).reduce((a, d) => a + (+d.rate || 0), 0)), months = Math.max(0, ...ds.map(d => d.months || 0));
+      R.value = rest; R.big = fm(rest); R.bigLabel = ent && ent.kind === 'debt' ? `Rest ${ent.name}` : `Restschuld · ${ds.length} ${ds.length === 1 ? 'Eintrag' : 'Einträge'}`;
+      R.title = rest <= 0 ? 'Schuldenfrei 🎉' : `Noch ${fm0(rest)} offen.`;
+      if (rest > 0 && months && has(Q, ['wann', 'schuldenfrei', 'abbezahlt'])) { R.big = mLabel(MP.addMonths(c.cur, months)); R.bigLabel = `schuldenfrei, noch ${fm0(rest)} offen`; R.title = `Schuldenfrei voraussichtlich im ${mLabel(MP.addMonths(c.cur, months))}.`; }
+      R.text = rest <= 0 ? 'Alle eingetragenen Schulden sind abbezahlt.' : `Raten zusammen ${fm(rate)} pro Monat.${months ? ` Bei gleichen Raten schuldenfrei in ca. ${months} ${months === 1 ? 'Monat' : 'Monaten'} (${mLabel(MP.addMonths(c.cur, months))}).` : ''}`;
+      R.tone = rest <= 0 ? 'ok' : 'info';
+      if (ent && ent.kind === 'debt') L(`${ent.name} ansehen`, { act: 'entEdit', arg: 'debts|' + ent.i, icon: '🏦' });
+      L('Schulden', { href: '#mehr/debts', icon: '🏦' });
+      return done('schulden');
+    }
+
+    // 12) Sparziele
+    if ((ent && ent.kind === 'goal') || has(Q, ['sparziel', 'sparziele', 'ziele', 'gespart', 'ruecklage'])) {
+      R.intent = 'sparziele';
+      const gs = (state.goals || []).filter(g => !ent || ent.kind !== 'goal' || g.name === ent.name);
+      if (!gs.length) { R.title = 'Noch kein Sparziel.'; R.text = 'Ein Ziel, ein Betrag reicht für den Anfang. CentPilot rechnet aus, wie viel pro Monat nötig ist.'; L('Sparziel anlegen', { href: '#mehr/goals', icon: '🎯' }); return done('sparen'); }
+      const saved = r2(gs.reduce((a, g) => a + (+g.saved || 0), 0)), target = r2(gs.reduce((a, g) => a + (+g.target || 0), 0));
+      const pct = target ? Math.round(saved / target * 100) : 0;
+      R.value = saved; R.big = `${pct} %`; R.bigLabel = `${fm0(saved)} von ${fm0(target)}`;
+      if (gs.length === 1) {
+        const g = gs[0], left = Math.max(0, (+g.target || 0) - (+g.saved || 0));
+        let per = ''; if (g.due && left > 0) { const m = Math.max(1, (+g.due.slice(0, 4) - +now.slice(0, 4)) * 12 + (+g.due.slice(5, 7) - +now.slice(5, 7))); per = ` Bis ${g.due.slice(8)}.${g.due.slice(5, 7)}.${g.due.slice(0, 4)} sind das ca. ${fm0(left / m)} pro Monat.`; }
+        R.title = left <= 0 ? `${g.name}: geschafft 🎉` : `${g.name}: noch ${fm0(left)}.`; R.text = `${fm0(g.saved)} von ${fm0(g.target)} gespart.${per}`;
+        const gi = (state.goals || []).indexOf(g); if (gi >= 0) L(`${g.name} ansehen`, { act: 'entEdit', arg: 'goals|' + gi, icon: '🎯' });
+      } else {
+        R.title = `${gs.length} Sparziele: ${pct} % geschafft.`;
+        R.text = gs.slice(0, 3).map(g => `${g.name} ${fm0(g.saved)}/${fm0(g.target)}`).join(', ') + '.';
+      }
+      R.tone = pct >= 100 ? 'ok' : 'info';
+      L('Sparziele', { href: '#mehr/goals', icon: '🎯' });
+      return done('sparen');
+    }
+
+    // 13) Wie steht mein Monat?
+    if (has(Q, ['wie steht', 'wie laeuft', 'wie siehts', 'wie sieht', 'ampel', 'ueberblick', 'bilanz', 'status', 'monat', 'stand'])) {
+      R.intent = 'monat'; R.value = c.rest;
+      const word = { green: 'im Plan', yellow: 'wird eng', red: 'im Minus' }[c.light];
+      R.big = c.rest >= 0 ? fm0(c.rest) : '−' + fm0(-c.rest); R.bigLabel = c.rest >= 0 ? 'frei bis Monatsende' : 'fehlen bis Monatsende';
+      R.title = `Dein Monat: ${word}.`;
+      R.text = `${fm0(c.M.inc)} rein, ${fm0(c.M.exp)} raus. ${c.rest >= 0 ? `Etwa ${fm0(c.daily)} pro Tag bis Monatsende.` : 'Heute nichts Neues kaufen. Das reicht für heute.'}`;
+      R.tone = c.light === 'red' ? 'bad' : c.light === 'yellow' ? 'warn' : 'ok';
+      L('Heute', { href: '#heute', icon: '🧭' }); L('Umsätze', { href: '#umsaetze', icon: '🧾' });
+      return done('budget');
+    }
+
+    // 14) Sonst: Wissen (Datenbank, Notizen, Einträge der App)
+    return knowledge();
+  function knowledge() {
+    const hits = know(q, ctx, items);
+    R.intent = 'wissen';
+    if (!hits.length) {
+      R.title = 'Dazu weiß ich noch nichts.'; R.text = 'Probier andere Wörter, z. B. „Abos“, „Gehalt“, „diese Woche“. Oder leg eine Notiz an: dann finde ich sie beim nächsten Mal.';
+      L('Neue Notiz', { act: 'wNew', arg: '', icon: '📝' });
+      return R;
+    }
+    const b = hits[0];
+    R.title = b.title; R.text = b.src === 'Notiz' ? String(b.text).slice(0, 400) : b.text; R.src = b.src;
+    if (b.art) { L('Ganzen Artikel lesen', { ...b.link, icon: '📘' }); (b.art.links || []).filter(x => x && /^#/.test(x.ziel || '')).forEach(x => L(x.label, { href: x.ziel, icon: '›' })); }
+    else if (b.link && (b.link.href || b.link.act)) L(b.src === 'Notiz' ? 'Notiz öffnen' : 'Öffnen', { ...b.link, icon: b.icon });
+    const note = hits.find(h => h.src === 'Notiz' && h !== b); if (note) L('Notiz: ' + note.title, { ...note.link, icon: '📝' });
+    const art = hits.find(h => h.art && h !== b); if (art) L(art.title, { ...art.link, icon: '📘' });
+    R.links = R.links.slice(0, 4);
+    R.more = hits.slice(1).filter(h => !R.links.some(l => l.act && l.act === h.link.act && l.arg === h.link.arg)).slice(0, 6);
+    return R;
+  }
+  }
+
+  return { ask, amountOf, range: (q, now, future) => range(mkQ(q), now, future), know: (q, ctx) => know(q, ctx), catOf: (q, s) => catOf(mkQ(q), s), entityOf: (q, s) => entityOf(mkQ(q), s), fold, near1 };
+})();
+if (typeof module !== 'undefined') module.exports = MP;

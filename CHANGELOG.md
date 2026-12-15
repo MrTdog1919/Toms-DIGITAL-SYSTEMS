@@ -1,5 +1,145 @@
 # Änderungen
 
+## Dev (14.12.2026) – Einrichtungsassistent (Dev-Patch 99z, v0.26.0, Live unverändert)
+- Neuer **Einrichtungsassistent**: In 7 Schritten stellt sich jeder CentPilot selbst zusammen. Profil (🧠 Ruhig & einfach, empfohlen bei ADHS · ⚖️ Ausgewogen · 📊 Alles im Blick), Ziele (Ausgaben, weniger Impulskäufe, Sparen, Schulden, Tag organisieren, Kochen), Startseite (Ruhig-Modus + Kacheln), Bereiche unter Mehr und Leiste unten, Aussehen (Farbschema, Akzent, Schrift, Abstände, Bewegung, Rot, Beträge unscharf, Firmenlogos), Bank & Geräte (optional), Zusammenfassung.
+- Jeder Schritt ist überspringbar („Überspringen“ = hier nichts ändern), „Zurück“ geht einen Schritt zurück, „Später einrichten“ bricht ab. Vor „Fertig“ wird nichts geändert, danach gibt es „Rückgängig“.
+- Start: automatisch nach dem Startkontostand bei neuen Nutzern, für bestehende als schließbare Karte auf Heute, jederzeit wiederholbar unter Mehr → Einstellungen → Einrichtungsassistent (auch über Suche und Hilfe).
+- Datenschutz: nichts wird gesendet. Kacheln, Bereiche und Aussehen bleiben je Gerät (wie bisher), Ruhig-Modus und Rückgängig-Dauer liegen in den Einstellungen. Firmenlogos sind nur an, wenn man sie lässt.
+- Test: neu `tests/einrichtung-test.js`.
+
+## Live v0.25.0 (14.12.2026) – Alles aus der Entwickler-Version in die Haupt-App (Toms Okay „die App live“)
+- Die Haupt-App enthält jetzt alle bisherigen Dev-Funktionen (v0.19.0 → v0.25.0): Planen, KI-Zentrale und KI-Chat, Google Kalender, Baukasten, Mein Tag und Wochenblick, Aufräumen von Heute und Mehr, Wegwischen, Titelbild und Design-Feinschliff, Bedienung (Zurück, Wischgesten, Einstellungen), Schnellmenü, Beträge verbergen, Kochen, Fokus, Routinen, Konten mit Salden, Verträge & Versicherungen mit „Aus Foto, PDF oder Text“, Ausgaben-Ring, Kontostand oben, Tarif-Grundlage (Schalter standardmäßig aus).
+- Dev-Patches sind in die Dateien im Hauptordner eingearbeitet (Ordner `tools/dev-patches/` leer); Hauptordner und `dev/` sind jetzt gleicher Stand. `license.js` liegt im Hauptordner.
+- Prüfungen: Haupt-App läuft jetzt dieselben Tests wie Dev (mit Speicher `moneypilot.v1`); `tests/nav-test.js` und `tests/ux-test.js` prüfen das alte Verhalten und laufen nicht mehr in der Prüfung. Server-Funktionen (`mp-balances`, `ki-vertrag`) sind schon bereitgestellt.
+
+## Dev (14.12.2026) – Vertrag aus Foto, PDF oder Text übernehmen (Dev-Patch 99y, v0.25.0, Live unverändert)
+- Auf **Verträge & Versicherungen** (nur mit Sync-Passwort): Knopf „📷 Aus Foto, PDF oder Text“. Du wählst ein Foto oder PDF (bis ca. 3 MB, Fotos werden vorher verkleinert) oder fügst Text ein. Die KI liest Anbieter, Vertragsart, Beitrag, Intervall, Nummer, Laufzeit, Kündigungsfrist und Leistungen. Du siehst den Vorschlag im normalen Vertrags-Formular und speicherst erst nach deiner Prüfung.
+- Neue Supabase-Funktion **ki-vertrag** (`sync/ki-vertrag/index.ts`): liest nur, speichert weder Dokument noch Ergebnis, gleiche Secrets und gleiches KI-Monatsbudget wie der KI-Chat (Claude Haiku 5.5). Keine IBAN, Adressen oder Geburtsdaten in der Ausgabe. Dokument-Inhalt gilt als Daten, nicht als Anweisung.
+- Datenschutz-Hinweis im Fenster. Test `tests/vertrag-lesen-test.js` mit nachgestellter KI-Antwort (fiktive Police)
+
+## Dev (14.12.2026) – Verträge & Versicherungen (Dev-Patch 99x, v0.24.0, Live unverändert)
+- Neue Seite **Verträge & Versicherungen** (Link oben in Fixkosten & Abos): alle Versicherungen und Verträge nach Art gruppiert (Haftpflicht, Hausrat, Kfz, …), mit Beitrag pro Jahr, Vertragsnummer, Notiz, nächster Abbuchung und „kündigen bis“ samt Hinweis, wenn die Frist bald abläuft oder verstrichen ist. Summe pro Jahr und pro Monat.
+- Neue Felder an Fixkosten: Vertragsart, Vertrags-/Versicherungsnummer, Notiz. Verträge liegen weiter in den Fixkosten (Sync wie bisher).
+- **Check24:** Es gibt keine offene Schnittstelle für Kundenverträge, deshalb kein automatischer Abruf und keine Zugangsdaten in der App. Die Seite erklärt den Weg (Daten aus Check24 übernehmen) und verlinkt auf check24.de.
+- Test: neu `tests/vertraege-test.js`
+
+## Dev (14.12.2026) – Konten-Übersicht mit Salden (Dev-Patch 99w, v0.23.0, Live unverändert)
+- Neue Seite **Konten** (Tipp auf „Kontostand ›“ oben auf Heute, nur mit Bankabruf): jedes Konto mit Namen, Bank, Saldo und „Freigabe bis“, dazu die Summe. Ohne Bank ein Leerzustand mit Knopf „Bank verbinden“.
+- Neue Supabase-Funktion **mp-balances** (`sync/mp-balances/index.ts`, nur lesen, eigene Funktion, `mp-sync` unverändert, gleiche Secrets, nichts zu setzen). Zwischenspeicher 6 Stunden, „Aktualisieren“ frühestens nach 30 Minuten, damit das Abruf-Limit der Banken reicht.
+- Salden liegen nur auf diesem Gerät (`<KEY>.salden`). Test `tests/konten-test.js` mit nachgestellter Server-Antwort
+
+## Dev (14.12.2026) – Abbuchungsdatum und hilfreiche Leerzustände (Dev-Patch 99v, v0.22.0, Live unverändert)
+- **Fixkosten & Abos:** jede Zeile zeigt „nächste Abbuchung“ mit Datum (aus dem Ausblick).
+- **Leerzustände** mit Beispiel statt „Noch nichts angelegt“ (Fixkosten, Einnahmen, Sparziele, Schulden).
+- **Kontostand** auf Heute erst, wenn Umsätze da sind (kein „0 €“ beim Start). Begrüßung nachts neutral („Gute Nacht“).
+
+## Dev (14.12.2026) – Ausgaben-Ring und Vormonatsvergleich (Dev-Patch 99u, v0.21.0, Live unverändert)
+- **Umsätze → „Wohin ging das Geld?“**: Ring mit den Top-Kategorien und der Gesamtsumme in der Mitte, Prozent und Farbpunkt je Kategorie; Karte ist jetzt standardmäßig offen. Tipp auf eine Kategorie filtert wie bisher.
+- **Vormonatsvergleich** unter den Summen („12 % weniger ausgegeben als im Vormonat“, ohne Bewertung).
+- Eigene Farben und Gestaltung, nichts Fremdes übernommen.
+
+## Dev (13.12.2026) – Vertraute Muster aus Finanz-Apps (Dev-Patch 99t, v0.20.0, Live unverändert)
+- **Kontostand oben** auf Heute (im Tagesbudget-Block): geschätzter Stand heute, darunter Einnahmen und Ausgaben des Monats; Tipp öffnet die Umsätze.
+- **Umsätze:** Tageskopf mit „Heute“/„Gestern“ und Tagessumme.
+- **Begrüßung** nach Tageszeit über dem Datum.
+- **Leerzustand** der Umsätze mit zwei Knöpfen („Ausgabe eintragen“, „Kontoauszug importieren“); bei leerem Monat/Filter ein eigener Satz.
+- Eigene Gestaltung, keine fremden Logos, Texte oder Bilder übernommen. Tests: bestehende Dev-Tests grün
+
+## Dev (13.12.2026) – Freunde-Beta mit eigenem Bankabruf und Feedback an Tom (Dev-Patch 99s, Live unverändert)
+- Neuer Ordner **freund/** (https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/freund/), gebaut mit `tools/build-freund.mjs` aus denselben Patches wie Dev. Eigener Speicher (`centpilot.freund.v1`), Schalter `window.CP_FREUND`.
+- **Willkommen** zur Beta, **Einrichtungs-Assistent** (Mehr → Sync & Bank, 6 Schritte) für einen EIGENEN Supabase-Server und eigene Enable-Banking-App, mit „SQL kopieren“, „Code kopieren“ und Verbindungsprüfung. Ohne eigenen Server geht die App nie auf Toms Server (ungültige Adresse als Sperre).
+- **Feedback an Tom** (Mehr → Feedback): Art (Fehler, Idee, Lob, Frage), Text, Vorname freiwillig → Server-Funktion `beta-feedback` → Tabelle `cp2_feedback`. Nur Text, Art, Seite, Version, Gerätetyp. Bei Fehler: „Text kopieren“.
+- Ohne Baukasten, Verbindungen und KI-Tab (laufen über Toms Schlüssel).
+- Doku `docs/freund/ANLEITUNG.md`. Tests: neu `tests/freund-test.js` (prüft auch, dass nie Toms Bankabruf, KI oder Kalender angesprochen werden) und `tests/beta-feedback-test.mjs`
+
+## Dev (13.12.2026) – Übersichtlicher + Gewohnheiten & Check-in (Dev-Patch 99r, Live unverändert)
+- **Mehr übersichtlicher:** Kacheln jetzt 3 pro Reihe (nur Name, Seite ca. 30 % kürzer); umstellbar auf 2 pro Reihe (Einstellungen → Aussehen → „Kacheln unter Mehr“). Kürzere Namen: „Dienste“ (Verbindungen), „Optionen“ (Einstellungen), „Routinen“. Schulden und Statistik wandern einmalig unter „Weitere“ (zurückholen: Anpassen).
+- Neue Kachel **Gewohnheiten & Check-in** („Routinen“): Check-in für Energie und Stimmung (5 Stufen, freiwillig, Wochen-Durchschnitt) und bis zu 12 kleine Routinen mit „n von 7 Tagen“. Keine Serien, keine Strafe, vergangene Tage lassen sich nachtragen. Nur auf diesem Gerät (`<KEY>.gewohnheiten`).
+- Tests: neu `tests/gewohnheiten-test.js`; `feature-test.js`, `finanzguru-test.js`, `alltag-test.js` angepasst
+
+## Dev (13.12.2026) – Fokus: Timer, „Was mache ich jetzt?“, Aufgabe zerlegen (Dev-Patch 99q, Live unverändert)
+- Neue Kachel **Fokus** (Mehr, Suche, Schnellmenü): ein Timer-Block mit 15, 25, 45 oder 60 Minuten und optionalem Titel. Pause, Weiter, Fertig, Abbrechen; läuft auch beim App-Wechsel weiter, Hinweis beim Ablauf. „Heute: n Blöcke“ ohne Serien und ohne Strafe.
+- **Was mache ich jetzt?** (auch als Startfrage im KI-Chat): die KI wählt aus Aufgaben, Terminen und Uhrzeit genau eine nächste Aufgabe mit einem Mini-Schritt. Dafür wird der Überblick mitgeschickt (sichtbarer Haken im Chat).
+- **Aufgabe zerlegen:** die KI teilt eine große Aufgabe in 3 bis 6 kleine Schritte („☐“-Zeilen); ein Tipp legt sie als Aufgaben in Planen an.
+- Timer-Stand nur auf diesem Gerät (`<KEY>.fokus`). Kein Server-Update, keine zusätzlichen Kosten außer der normalen KI-Antwort
+- Tests: neu `tests/fokus-test.js`; `bedienung-test.js` (Schnellmenü mit 8 Einträgen) angepasst
+
+## Dev (13.12.2026) – Kochen & Einkaufsliste mit der KI (Dev-Patch 99p, Live unverändert)
+- Neue Kachel **Kochen** (Mehr, Suche, Schnellmenü „Einkaufsliste“): „Was koche ich heute?“ mit Vorrat, Zeit und Personen; Knöpfe „Ideen holen“, „Schnell & günstig“, „Etwas Warmes“, „Mal was Neues“, „3 Abende planen“ fragen die KI
+- **Einkaufsliste:** eintragen (auch mehrere mit Komma), nach Abteilungen sortiert, abhaken („im Wagen“), entfernen, „Alles löschen“ mit Rückgängig, „Liste kopieren“ (z. B. für WhatsApp)
+- **KI:** schreibt fehlende Zutaten als „🛒 …“-Zeilen; unter der Antwort erscheint „n Zutaten auf die Einkaufsliste“ (ein Tipp). Startfrage „Was koche ich heute?“
+- **Meine Vorlieben:** Ernährung (Alles/Vegetarisch/Vegan), „mag ich nicht“, „mag ich gern“. Nur auf diesem Gerät (`<KEY>.kochen`), an die KI nur bei Fragen ums Essen (auch ohne „Überblick“-Haken; sonst bleibt der Kontext leer)
+- Kein Server-Update nötig, keine zusätzlichen Kosten außer der normalen KI-Antwort
+- Tests: neu `tests/kochen-test.js`; `feature-test.js` (Kachelzahl) und `bedienung-test.js` (Schnellmenü) angepasst
+
+## Dev (13.12.2026) – Beträge verbergen, Leiste anpassen, Dunkel nach Uhrzeit, Tastatur (Dev-Patch 99o, Live unverändert)
+- **Beträge verbergen** (Einstellungen → Datenschutz & Gerät, Schnellmenü oder Taste V): alle Euro-Beträge unscharf, Antippen zeigt einen Betrag 5 Sekunden. Nur Anzeige, nur auf diesem Gerät
+- **Leiste unten anpassen:** Planen und KI lassen sich ausblenden; Wischen und Tasten überspringen ausgeblendete Bereiche
+- **Farbschema „Uhrzeit“:** dunkel in einem frei wählbaren Zeitfenster (Standard 20–7 Uhr), sonst hell; Planen folgt mit
+- **Tastaturkürzel am PC:** 1–5 Bereiche, / oder F Suche, N neu, Komma Einstellungen, V Beträge, Esc zurück/schließen, ←/→ Bereich wechseln. Abschaltbar
+- Tests: `bedienung-test.js` erweitert
+
+## Dev (13.12.2026) – Schnellmenü, Bereiche merken sich die Stelle (Dev-Patch 99n, Live unverändert)
+- „+“ lange drücken öffnet ein Schnellmenü: Ausgabe, Einnahme (schon vorausgewählt), Aufgabe oder Termin (öffnet Planen), KI fragen, Suchen. Kurz tippen bleibt „Ausgabe“. Einstellung „„+“ unten öffnet: Ausgabe / Auswahl“
+- Heute, Umsätze, Mehr usw. merken sich 10 Minuten lang, wo du warst. Aktiven Tab nochmal tippen = nach oben
+- Kopf zeigt auf Heute beim Scrollen „Heute“ statt des abgeschnittenen Datums
+- Tests: `bedienung-test.js` erweitert
+
+## Dev (13.12.2026) – Titelbild als Hintergrund der Startseite „Heute“ (Dev-Patch 99m, Live unverändert)
+- Mehr → Einstellungen → „Aussehen & Titelbild“: Bild wählen, ändern, entfernen. Auch über „Startseite anpassen“ erreichbar
+- Das Bild liegt hinter der ganzen Heute-Seite, füllt den Bildschirm (cover, Mitte), passt sich jeder Größe an und steht beim Scrollen
+- Kein Schleier über Bild oder Text: Überschriften, Datum, Wetter-Zeile und Hinweise stehen auf deckenden Flächen (hell und dunkel, auch Ruhig-Modus)
+- Bild wird im Gerät verkleinert (max. 1600 px, JPEG) und bleibt nur auf diesem Gerät (nicht im Sync, nicht im Backup). Ein Bild aus Planen → Optionen wird einmalig übernommen
+- Test `tests/heute-titelbild-test.js` (im Workflow „Prüfungen“)
+
+## Dev (13.12.2026) – Zurück, Wischgesten, mehr Bewegung, Einstellungen anpassbar (Dev-Patch 99l, Live unverändert)
+- **Zurück = eine Seite zurück:** Zurück-Taste oben, Android-Zurück und Browser-Zurück führen jetzt genau dorthin, wo du vorher warst (vorher immer zur Startseite). Die Taste zeigt das Ziel, z. B. „‹ Umsätze“. Direkt geöffnet ohne Verlauf: übergeordnete Seite
+- **Wischgesten:** nach links/rechts wischen wechselt Heute · Planen · KI · Umsätze · Mehr (auch in Planen). Auf Unterseiten: nach rechts wischen = zurück. Beim Wischen erscheint unten, wohin es geht. Fenster nach unten ziehen schließt sie. Nicht auf Karten-Stapeln, wegwischbaren Zeilen, Eingaben und Leisten
+- **Bewegung:** Seiten gleiten in Wischrichtung herein, Karten erscheinen nacheinander, aktiver Tab hüpft kurz, Fenster und Hinweise gleiten weich herein, Tasten geben beim Antippen nach. Stufen Voll/Dezent, „Bewegung reduzieren“ schaltet alles ab (auch System-Einstellung)
+- **Bedienung:** Zahnrad oben = Einstellungen mit einem Tipp; Seitenname erscheint oben, sobald die Überschrift wegscrollt; aktiven Tab nochmal tippen = nach oben; kurzes Vibrieren bei Gesten (Android)
+- **Einstellungen:** neue Gruppe „Bedienung & Gesten“ (Animationen, Wischen, Zurückwischen, Zurück-Taste, Vibration, Leisten-Beschriftung, Seitenname, Zahnrad, Links zu Startseite/Mehr anpassen); „Aussehen“ mit Akzentfarbe (Blau, Türkis, Violett, Orange, Rosa), Abständen (Kompakt/Normal/Luftig) und Ecken. Ruhig-Modus + Schriftgröße in einer Karte, Zusammenfassungen einzeilig. Alles nur auf dem Gerät (`<KEY>.geraet`), nicht im Sync
+- Tests: neu `tests/bedienung-test.js`, `wisch-test.js` angepasst (Wischen wechselt jetzt den Bereich)
+
+## Dev (12.12.2026) – KI steuert alles, Spracheingabe, App lernt mit (Dev-Patch 99c, Life OS 0.11.0, Live unverändert)
+- KI kann Termine und Aufgaben **ändern, verschieben, löschen und abhaken** – in Google Kalender und Planen. Vorher fehlte das Werkzeug ganz (Ursache für „Löschen geht nicht“). Jede Änderung erst nach Tippen; die Karte zeigt neu und vorher
+- Überblick für die KI enthält Kürzel ([g1], [p1], [a1]) für vorhandene Einträge, ist jetzt standardmäßig an (Wahl je Gerät)
+- KI kennt dich besser: Ausgaben als Summen je Kategorie + größte Händler (Toms Wahl: keine einzelnen Buchungen) und wie oft du welche Seite nutzt; sie gibt Tipps und kann die App per Vorschlag anpassen (Kachel aus/ein/nach vorn, Startseite, Ruhig-Modus, Hell/Dunkel, Schrift, wenig Bewegung)
+- App lernt mit: Mehr-Kacheln, die du oft öffnest, rücken nach vorn (ohne eigene Reihenfolge, erst ab 3×). Nach 3 Wochen schlägt Mehr vor, nie Genutztes auszublenden. Zählung nur auf dem Gerät
+- 🎤 Spracheingabe in der KI (Spracherkennung des Browsers/Geräts)
+- Direkt-Link für Siri-Kurzbefehle und Gemini: `…/dev/#ki?frage=…` öffnet die KI und fragt sofort (Ausführen weiter nur nach Tippen). Anleitung `docs/SIRI-GEMINI.md`
+- KI-Seite wie ein Chat: Eingabe unten fest (Mikrofon · Text · Senden), kürzere Texte, Datenschutz aufklappbar, „Neu anfangen“ oben
+- Server: `gcal` mit update/delete (Termin-ID geprüft), `ki-chat` mit 4 neuen Werkzeugen, Kontext bis 6.000 Zeichen. Bereitstellung nach Toms Okay
+- Planen (Life OS 0.11.0): Brücke kann abhaken, ändern, löschen; Überblick mit IDs, Aufgaben offen, Termine 14 Tage
+- Tests: neu `tests/ki-steuerung-test.js`, `gcal-ui-test.js` (Ändern/Löschen Google), `ki-chat-test.mjs`, `gcal-test.mjs` erweitert
+
+## Dev (12.12.2026) – Mehr als Bild-Kacheln, Google-Termine aus der KI (Dev-Patch 99b, Live unverändert)
+- Mehr: nur noch kleine quadratische Kacheln (3 pro Reihe) mit eigenem Bild je Seite (Illustration in den CentPilot-Farben, inline, nichts aus dem Internet) und sanfter Bewegung; keine Unterkategorie „Einstellungen & Daten“ mehr – alle Seiten sind Kacheln, kurze Namen
+- „✏️ Anpassen“: Kacheln verschieben (◀ ▶), aus- oder einblenden (👁️), „Standard wiederherstellen“. Gilt nur für dieses Gerät (`<KEY>.mehr`), wird nicht synchronisiert. „Wenig Bewegung“ schaltet die Animation ab
+- Fix KI: Termine gehen in den Google Kalender, sobald er verbunden ist (vorher nur, wenn man „Google“ ausdrücklich sagte; sonst landete der Termin nur in Planen). Die Karte zeigt jetzt „· Google Kalender“ oder „· Planen“
+- Server `ki-chat`: Werkzeug-Beschreibung angepasst (Termin statt Aufgabe für Verabredungen, google=true wenn verbunden)
+- Tests: neu `tests/mehr-kacheln-test.js`, `gcal-ui-test.js` prüft den Fix (KI schickt google=false), `feature-test.js` an die Kacheln angepasst
+
+## Dev (11.12.2026) – KI-Zentrale + Google Kalender (Dev-Patch 98/99, Life OS 0.10.0, in /dev/ online seit 12.12.2026, Live unverändert)
+- Untere Leiste: Heute · Planen · **KI** (Mitte, hervorgehoben) · Umsätze · Mehr. Ausblick ist jetzt eine Kachel auf Heute und in Mehr. Das „+“ schwebt unten rechts (nicht auf KI und Mehr)
+- KI-Zentrale: „Was soll ich für dich tun?“, Beispiel-Chips. Die KI schlägt Aufgaben, Termine, Ziele, Ausgaben/Einnahmen und Seiten als Karten vor; erst „Übernehmen“ führt aus, Ausgaben öffnen vorbefüllt zum Prüfen. Kein Bezahlen, Überweisen oder Löschen
+- Google Kalender (lesen + schreiben, Hauptkalender): Karte in der KI-Zentrale (Verbinden/Trennen, heutige Termine), Termine im KI-Überblick (nur mit Haken), „Übernehmen“ trägt in Google ein, Planen → Heute zeigt Google-Termine (nur lesen). Termine nur im Speicher der Seite
+- Server: neue Funktion `gcal` + Tabelle `cp2_gcal` (Refresh-Token AES-GCM-verschlüsselt, nur Server). `ki-chat` Version 2 mit Werkzeugen (strict). Bestehende Tabellen/Funktionen unverändert
+- Planen allein (Life OS): Brücke für die KI (`bridge=1`, ohne eigenen Abgleich), Abschnitt „Google Kalender“
+- Tests: neu `tests/gcal-test.mjs`, `tests/gcal-ui-test.js` (Google nachgebildet), `ki-chat-ui-test.js` für den KI-Tab, `suche-test.js`/`feature-test.js`/`planen-test.js` an die neue Leiste angepasst
+- Einrichtung Google: `sync/GOOGLE-KALENDER.md`
+
+## Dev (11.12.2026) – Planen mit gemeinsamer Navigation, KI-Chat vorbereitet (Dev-Patch 96/97, Life OS 0.9.0, in /dev/ online seit 12.12.2026, Live unverändert)
+- Planen: keine eigene Leiste unten und kein eigenes „+“ mehr. Bereiche (Heute, Aufgaben, Ziele, Optionen) oben als Segment, das „+“ von CentPilot legt im Bereich Planen eine Aufgabe an (auf „Ziele“ ein Ziel)
+- Planen übernimmt Farben, Schrift, Hell/Dunkel und „Bewegung reduzieren“ aus CentPilot; Linien-Symbole statt Emojis in der Navigation, Kachel-Symbol für Planen
+- Life OS allein geöffnet bleibt wie bisher (Navigation unten); Fehler behoben: Hinweis unten rutschte nach rechts aus dem Bild
+- Neu in Dev: Mehr → „KI-Chat (Test)“ für die Funktion `ki-chat`. Ohne Schlüssel gesperrt, Verlauf nur im Speicher, Finanz-Überblick nur mit Haken
+- KI-Funktion: `effort: "low"`, `max_tokens: 1500` für Haiku 5.5 (denkt standardmäßig mit), Meldung bei zu langer Antwort. Server nicht geändert, nichts bereitgestellt
+- Tests: `tests/planen-test.js` erweitert, neu `tests/ki-chat-ui-test.js` (Server nachgebildet), `tests/ki-chat-test.mjs` erweitert
+
+## v0.19.0 (7.12.2026) – Design 2.0 „Ruhige Klarheit“
+- Neues Aussehen aus Dev-Patch 70 (in /dev/ seit 7.12., von Tom getestet): Karten ohne Rahmen, größeres Tagesbudget mit Status-Pille, Filter als Chip-Zeile, markierter Tab, Linien-Symbole statt Emojis, Händlernamen ruhiger, Tippflächen ≥ 48 px, Fokus-Ring
+- Nur Anzeige: Funktionen, Daten, Speicher und Sync unverändert
+
 ## Dev (7.12.2026) – Lücken zu Finanzguru (Dev-Patch 95, noch nicht live)
 - CSV-Import: Revolut, N26, Volksbank (Soll/Haben), comdirect (Empfänger im Buchungstext), DKB (Absender bei Geldeingang); abgelehnte Revolut-Zahlungen werden übersprungen.
 - Auto-Kategorien: eingebauter Händler-Katalog (offline) nach deinen eigenen Regeln.

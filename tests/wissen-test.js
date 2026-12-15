@@ -20,10 +20,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   }, KEY);
   await p.goto(url + '#mehr'); await p.reload(); await p.waitForTimeout(600);
   const go = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(350); };
-  const PILOT = !!(await p.$('#view .tile[href="#mehr/pilot"]')); // Dev: Pilot ersetzt Hilfe + Wissen
+  const PILOT = !!(await p.$('#view :is(.tile,.mk-weitere a)[href="#mehr/pilot"]')); // Dev: Pilot ersetzt Hilfe + Wissen
   if (PILOT) console.log('(Pilot-Version: Notizen und Wissen liegen unter #mehr/pilot)');
   const ask = async q => { await p.fill(PILOT ? '#pilotQ' : '#wissenQ', q); await p.waitForTimeout(150); return p.innerText(PILOT ? '#pilotOut' : '#wissenList'); };
-  const tile = PILOT ? '#view .tile[href="#mehr/pilot"]' : '#view .tile[href="#mehr/wissen"]';
+  const tile = PILOT ? '#view :is(.tile,.mk-weitere a)[href="#mehr/pilot"]' : '#view :is(.tile,.mk-weitere a)[href="#mehr/wissen"]';
 
   ok(await p.isVisible(tile), PILOT ? 'Mehr: Kachel „Pilot“ (enthält Wissen)' : 'Mehr: Kachel „Wissen“');
   await p.click(tile); await p.waitForTimeout(350);

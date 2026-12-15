@@ -11,7 +11,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 const seed = (k, old) => {
   const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.settings.testDate = '';
   s.tx.push({ id: 'set1', date: MP.localToday(), payee: 'Testladen', purpose: 'Kartenzahlung', amount: -9.5, ownCat: '', ownRef: '', note: '' });
-  s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id); // kein Abzeichen-Toast, der den Rückgängig-Toast verdeckt
+  if (MP.achievements) s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id); // kein Abzeichen-Toast, der den Rückgängig-Toast verdeckt
   if (old) s.settings = { startBalance: 700, startDate: '2026-10-01', buffer: 150, testDate: '' }; // Stand vor den neuen Einstellungen
   localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus');
 };

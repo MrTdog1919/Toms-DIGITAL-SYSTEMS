@@ -17,9 +17,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const go = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(350); };
 
   // Ausblick
-  ok(await p.isVisible('.tabs a[data-v=ausblick]'), 'Tab „Ausblick“ in der Leiste');
-  ok(await p.isVisible('#view .tile[href="#ausblick"]'), 'Heute verlinkt den Ausblick');
-  await p.click('.tabs a[data-v=ausblick]'); await p.waitForTimeout(350);
+  const kiTab = await p.isVisible('.tabs a[data-v=ki]'); // Dev-Patch 98: KI in der Mitte, Ausblick über Heute/Mehr
+  ok(kiTab || await p.isVisible('.tabs a[data-v=ausblick]'), kiTab ? 'Tab „KI“ in der Leiste (Dev)' : 'Tab „Ausblick“ in der Leiste');
+  ok(await p.isVisible('#view a[href="#ausblick"]'), 'Heute verlinkt den Ausblick');
+  if (kiTab) await p.click('#view a[href="#ausblick"] >> nth=0'); else await p.click('.tabs a[data-v=ausblick]'); await p.waitForTimeout(350);
   ok(await p.isVisible('svg.ochart path.ln'), 'Ausblick: Kontostand-Kurve');
   const v = await view();
   ok(v.includes('Tiefster Stand') && v.includes('Miete') && v.includes('Gehalt'), 'Ausblick: Abbuchungen und Einnahmen der nächsten 30 Tage');
@@ -29,7 +30,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Design v0.11: Heute mit 3 Kacheln, Rest eingeklappt, Ausblick mit Datum am Tiefpunkt
   await go('#heute');
-  ok((await p.$$('#view .tiles.three .tile, #view .hb.s .tile')).length === 3, 'Heute: 3 Kacheln');
+  if (await p.$('[data-hb=tag]')) ok((await p.$$('#homeGrid > .hb.s .tile')).length <= 3, 'Heute (Dev 99h): oben höchstens 3 kleine Kacheln'); else ok((await p.$$('#view .tiles.three .tile, #view .hb.s .tile')).length === 3, 'Heute: 3 Kacheln');
   ok(!(await p.isVisible('#todayMore h2')), 'Heute: Töpfe & Co. eingeklappt');
   await p.click('#todayMore > summary'); await p.waitForTimeout(200);
   ok(await p.isVisible('#todayMore h2'), '„Mehr anzeigen“ klappt auf');
@@ -41,11 +42,21 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Mehr als Kacheln
   await p.click('.tabs a[data-v=mehr]'); await p.waitForTimeout(300);
-  const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length + (await p.$$('.tiles .tile[href="#mehr/statistik"]')).length // Dev: Statistik-Kachel // Dev-Funktion „Wissen“ bringt eine Kachel mehr
+  const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length + (await p.$$('.tiles .tile[href="#mehr/statistik"], .mk-weitere a[href="#mehr/statistik"]')).length + (await p.$$('.tiles .tile[href="#mehr/planen"]')).length + (await p.$$('.tiles .tile[href="#mehr/ki"]')).length // Dev: KI-Chat-Kachel (Test), Planen-Kachel (Life OS), Statistik-Kachel // Dev-Funktion „Wissen“ bringt eine Kachel mehr
     - ((await p.$$('#searchBtn')).length && !(await p.$$('.tiles .tile[href="#ausblick"]')).length ? 1 : 0); // Dev: doppelte Ausblick-Kachel entfernt (Tab unten)
-  ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);
-  ok(await p.isVisible('.tile[href="#import"]'), 'Import über Mehr erreichbar');
-  await p.click('.tile[href="#import"]'); await p.waitForTimeout(300);
+  if (await p.$('.tiles.mk')) { // Dev: Mehr nur aus quadratischen Kacheln (inkl. Einstellungen & Daten), keine Liste
+    const zus = ((await p.$('.tiles.mk a[href="#baukasten"]')) ? 8 : 7) // Dev-Patch 99e: Kachel „Baukasten“
+      - ((await p.$('.tiles.mk a[href="#mehr/erfolge"], .mk-weitere a[href="#mehr/erfolge"]')) ? 0 : 1) // Dev-Patch 99za: Erfolge entfernt
+      + ((await p.$('.tiles.mk a[href="#mehr/kochen"], .mk-weitere a[href="#mehr/kochen"]')) ? 1 : 0) // Dev-Patch 99p: Kachel „Kochen“
+      + ((await p.$('.tiles.mk a[href="#mehr/fokus"], .mk-weitere a[href="#mehr/fokus"]')) ? 1 : 0) // Dev-Patch 99q: Kachel „Fokus“
+      + ((await p.$('.tiles.mk a[href="#mehr/gewohnheiten"], .mk-weitere a[href="#mehr/gewohnheiten"]')) ? 1 : 0)
+      + ((await p.$('.tiles.mk a[href="#mehr/konto"], .mk-weitere a[href="#mehr/konto"]')) ? 1 : 0) // Business Engine: Kachel „Konto“ (aus)
+      + ((await p.$('.tiles.mk a[href="#mehr/rueckmeldung"], .mk-weitere a[href="#mehr/rueckmeldung"]')) ? 1 : 0); // Business Engine: Kachel „Rückmeldung“
+    ok((await p.$$('.tiles.mk .tile')).length + (await p.$$('.mk-weitere a')).length === nTiles + zus && !(await p.$('#view .list a.li')), `Mehr: ${nTiles + zus} quadratische Kacheln, keine Unterliste`);
+    const bx = await (await p.$('.tiles.mk .tile')).boundingBox(); ok(Math.abs(bx.width - bx.height) < 2, 'Mehr-Kachel ist quadratisch');
+  } else ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);
+  ok(await p.isVisible(':is(.tile,.mk-weitere a)[href="#import"]'), 'Import über Mehr erreichbar');
+  await p.click(':is(.tile,.mk-weitere a)[href="#import"]'); await p.waitForTimeout(300);
   ok((await p.innerText('#backBtn')).includes('Mehr'), 'Import: Zurück führt zu Mehr');
   ok(await p.evaluate(() => document.querySelector('.tabs a.on')?.dataset.v === 'mehr'), 'Import markiert Tab „Mehr“');
 

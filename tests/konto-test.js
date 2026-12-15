@@ -126,7 +126,7 @@ const memStore = () => { const m = {}; return { m, get: k => (k in m ? m[k] : nu
     const { chromium, devices } = require('playwright');
     const KEY = process.argv[3] || 'centpilot.dev.v1';
     const b = await chromium.launch();
-    const seed = k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id); localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus'); };
+    const seed = k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus'); };
     for (const an of [false, true]) {
       const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' });
       const fremd = []; const srv2 = fakeServer(); srv2.users['tom@beispiel.de'] = { id: 'u9', email: 'tom@beispiel.de', pw: 'gutes-passwort-1', confirmed: true };

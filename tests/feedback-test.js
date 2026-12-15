@@ -53,7 +53,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     const { chromium, devices } = require('playwright');
     const KEY = process.argv[3] || 'centpilot.dev.v1';
     const b = await chromium.launch();
-    const seed = k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id); localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus'); };
+    const seed = k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus'); };
     for (const an of [false, true]) {
       const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' });
       await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => { });
@@ -73,7 +73,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
       const L = an ? '[an]' : '[aus]';
       await go('#mehr');
       ok((await txt()).includes('Rückmeldung'), L + ' Mehr zeigt „Rückmeldung“');
-      await go('#mehr/feedback');
+      await go('#mehr/rueckmeldung');
       ok(!!(await p.$('#fbText')), L + ' Formular da');
       await p.fill('#fbText', 'ab'); await p.click('[data-act=fbSenden]'); await p.waitForTimeout(300);
       ok((await txt()).includes('mindestens 5 Zeichen'), L + ' Zu kurz: Meldung');

@@ -18,15 +18,24 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const order = () => p.evaluate(() => [...document.querySelectorAll('#homeGrid [data-hb]')].map(n => n.dataset.hb + ':' + (n.classList.contains('s') ? 's' : n.classList.contains('m') ? 'm' : 'l')));
   const stored = () => p.evaluate(hk => JSON.parse(localStorage.getItem(hk) || 'null'), HK);
   const before = await (await p.$('#view')).innerText();
-  const DEF = 'budget:l,income:l,buy:l,soon:s,low:s,fixed:s,todo:l', noInc = x => x.filter(y => y !== 'income:l').join();
+  const ALLTAG = true ? 'tag:l,woche:l,' : ''; // Dev-Patch 99d/99f: „Mein Tag“, Wetter, Wochenblick stehen oben (VBB nur, wenn eingeschaltet)
+  const DEF = true ? ALLTAG + 'budget:l,todo:l' : 'budget:l,income:l,buy:l,soon:s,low:s,fixed:s,todo:l', noInc = x => x.filter(y => y !== 'income:l').join();
   ok(noInc(await order()) === noInc(DEF.split(',')), 'Standard-Anordnung wie bisher (Hero, Einnahme, Kaufcheck, 3 Kacheln, To-dos): ' + (await order()).join());
   ok(before.includes('Pro Tag bis Monatsende') && before.includes('Kann ich mir das leisten?'), 'Wichtigste Inhalte sichtbar');
   ok(await p.isVisible('#todayMore') && !(await p.isVisible('#todayMore h2')), 'Rest eingeklappt unter „Mehr anzeigen“');
   ok(await stored() === null, 'Ohne Änderung wird nichts gespeichert');
+  // Dev-Patch 99h: Standard ist aufgeräumt (ohne „Nächste 7 Tage“). Für die Bearbeiten-Prüfungen eine volle Anordnung setzen.
+  if (ALLTAG) {
+    ok(!(await order()).some(x => x.startsWith('soon') || x.startsWith('wetter')), 'Dev: „Nächste 7 Tage“ und Wetter-Kachel standardmäßig zusammengefasst');
+    ok(await p.isVisible('#view a[href="#ausblick"]'), 'Dev: Ausblick direkt vom Tagesbudget erreichbar');
+    await p.evaluate(hk => localStorage.setItem(hk, JSON.stringify({ v: 1, v2: true, items: [['tag', 'l'], ['woche', 'l'], ['budget', 'l'], ['income', 'l'], ['buy', 'l'], ['soon', 's'], ['low', 's'], ['fixed', 's'], ['todo', 'l'], ['fold'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'vbb'] })), HK);
+    await p.reload(); await p.waitForTimeout(600);
+  }
+  const st0 = JSON.stringify(await stored());
   // kleine Kachel antippen klappt auf
   await p.click('[data-hb=soon] .tile'); await p.waitForTimeout(300);
   ok((await order()).includes('soon:l') && (await p.innerText('[data-hb=soon]')).includes('Nächste 7 Tage'), 'Kleine Kachel „Nächste 7 Tage“ klappt per Tippen auf');
-  ok(await stored() === null, 'Aufklappen ändert die gespeicherte Anordnung nicht');
+  ok(JSON.stringify(await stored()) === st0, 'Aufklappen ändert die gespeicherte Anordnung nicht');
   // Bearbeiten
   await p.click('[data-act=hbEdit]'); await p.waitForTimeout(300);
   ok(await p.isVisible('.hb-tools') && await p.isVisible('.hb-fold'), 'Bearbeiten: Werkzeugleiste und Trennlinie sichtbar');
@@ -47,10 +56,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   o = await order();
   ok(o.indexOf('fixed:s') < o.indexOf('low:m'), 'Ziehen am Griff verschiebt die Kachel');
   // Ausblenden + Rückgängig + Einblenden
-  await p.click('[data-hb=ach]'); await p.click('[data-act=hbHide]'); await p.waitForTimeout(200);
-  ok(!(await order()).some(x => x.startsWith('ach')) && await p.isVisible('[data-act=hbShow][data-arg=ach]'), 'Ausblenden: Kachel unter „Ausgeblendet“');
-  await p.click('[data-act=hbShow][data-arg=ach]'); await p.waitForTimeout(200);
-  ok((await order()).some(x => x.startsWith('ach')) && await p.isVisible('[data-hb=ach].sel'), 'Einblenden holt sie zurück (ausgewählt)');
+  await p.click('[data-hb=goals]'); await p.click('[data-act=hbHide]'); await p.waitForTimeout(200);
+  ok(!(await order()).some(x => x.startsWith('goals')) && await p.isVisible('[data-act=hbShow][data-arg=goals]'), 'Ausblenden: Kachel unter „Ausgeblendet“');
+  await p.click('[data-act=hbShow][data-arg=goals]'); await p.waitForTimeout(200);
+  ok((await order()).some(x => x.startsWith('goals')) && await p.isVisible('[data-hb=goals].sel'), 'Einblenden holt sie zurück (ausgewählt)');
   await p.click('[data-act=hbHide]'); await p.waitForTimeout(200);
   await p.click('[data-act=hbDone]'); await p.waitForTimeout(300);
   ok(!(await p.isVisible('.hb-tools')), 'Fertig beendet das Bearbeiten');
@@ -58,7 +67,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.reload(); await p.waitForTimeout(600);
   o = await order();
   ok(o.includes('low:m') && o.indexOf('fixed:s') < o.indexOf('low:m'), 'Anordnung bleibt nach Neuladen erhalten');
-  ok(!(await p.innerText('#view')).includes('Abzeichen'), 'Ausgeblendete Kachel bleibt weg');
+  ok(!(await order()).some(x => x.startsWith('goals')), 'Ausgeblendete Kachel bleibt weg');
   const st = await stored();
   ok(st && st.v === 1 && !JSON.stringify(st).match(/\d+,\d\d|€/), 'Gespeichert werden nur Namen und Größen, keine Beträge');
   // Zurücksetzen
@@ -66,10 +75,11 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.click('[data-act=hbReset]'); await p.click('[data-act=hbDone]'); await p.waitForTimeout(300);
   ok(noInc(await order()) === noInc(DEF.split(',')), 'Zurücksetzen stellt Standard her');
   // Langes Drücken
-  await p.$eval('[data-hb=low] .tile', n => n.scrollIntoView({ block: 'center' })); await p.waitForTimeout(100);
-  const lb = await (await p.$('[data-hb=low] .tile')).boundingBox();
+  const LP = ALLTAG ? '[data-hb=woche]' : '[data-hb=low] .tile', LS = ALLTAG ? '[data-hb=woche].sel' : '[data-hb=low].sel';
+  await p.$eval(LP, n => n.scrollIntoView({ block: 'center' })); await p.waitForTimeout(100);
+  const lb = await (await p.$(LP)).boundingBox();
   await p.mouse.move(lb.x + 20, lb.y + 20); await p.mouse.down(); await p.waitForTimeout(900); await p.mouse.up(); await p.waitForTimeout(300);
-  ok(await p.isVisible('.hb-tools') && await p.isVisible('[data-hb=low].sel'), 'Langes Drücken öffnet Anpassen mit der Kachel ausgewählt');
+  ok(await p.isVisible('.hb-tools') && await p.isVisible(LS), 'Langes Drücken öffnet Anpassen mit der Kachel ausgewählt');
   ok(p.url().endsWith('#heute') || !p.url().includes('#ausblick'), 'Langes Drücken öffnet nicht den Link');
   await p.click('[data-act=hbDone]'); await p.waitForTimeout(200);
   // Ruhig-Modus unverändert
@@ -79,10 +89,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.evaluate(([k, hk]) => { const s = JSON.parse(localStorage.getItem(k)); s.settings.calm = false; localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(hk, '{"items":[["gibtsnicht","x"],["budget","riesig"]],"hidden":"kaputt"}'); }, [KEY, HK]);
   await p.reload(); await p.waitForTimeout(600);
   o = await order();
-  ok(o[0] === 'budget:l' && noInc(o) === noInc(DEF.split(',')), 'Kaputte Anordnung wird repariert, App startet');
+  ok(o[0] === (ALLTAG ? 'tag:l' : 'budget:l') && noInc(o) === noInc(DEF.split(',')), 'Kaputte Anordnung wird repariert, App startet');
   // Breiter Bildschirm (PC)
   await p.setViewportSize({ width: 1100, height: 900 }); await p.waitForTimeout(300);
-  const w = await p.evaluate(() => [...document.querySelectorAll('#homeGrid .hb.s')].map(n => Math.round(n.getBoundingClientRect().width)));
+  const w = await p.evaluate(sel => [...document.querySelectorAll(sel)].map(n => Math.round(n.getBoundingClientRect().width)), ALLTAG ? '#homeGrid .hb' : '#homeGrid .hb.s');
   ok(w.length && w.every(x => x > 60), 'PC-Breite: Kacheln sauber im Raster');
   ok(!errs.length, 'Keine JS-Fehler' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await b.close();

@@ -11,7 +11,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 const seed = k => {
   const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.settings.testDate = '';
   s.goals = [{ id: 'g1', name: 'Urlaub', target: 800, saved: 120 }];
-  s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id);
+  if (MP.achievements) s.badgesSeen = MP.achievements(s, MP.compute(s)).badges.map(x => x.id);
   localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus');
 };
 (async () => {
@@ -34,14 +34,15 @@ const seed = k => {
   ok(flags && flags.MONETIZATION_ENABLED === false && flags.PREMIUM_ENABLED === false && flags.BETA_MODE === true, 'license.js geladen, Flags standardmäßig aus');
   await go('#mehr');
   ok((await txt()).includes('Mein Tarif'), 'Mehr zeigt „Mein Tarif“');
-  ok((await txt()).includes('Beta'), 'Tarif-Zeile: Beta, alle Funktionen frei');
+  if (await p.$('.mk-weitere a[href="#mehr/tarif"]')) { await go('#mehr/tarif'); ok((await txt()).includes('Beta'), 'Tarif-Seite: Beta, alle Funktionen frei (Mehr: unter „Weitere“)'); await go('#mehr'); } else ok((await txt()).includes('Beta'), 'Tarif-Zeile: Beta, alle Funktionen frei');
   await go('#mehr/tarif');
   let t = await txt();
   ok(t.includes('Mein Tarif') && t.includes('Alle Funktionen frei'), 'Tarif-Seite lädt, zeigt Beta-Status');
   ok(!t.includes('49,99'), 'Ohne Vorschau keine Preise / keine Kaufangebote (keine Pop-ups, kein Drängen)');
   ok(await p.$$eval('[data-act=tarifKauf]', x => x.length) === 0, 'Keine Kaufknöpfe solange MONETIZATION_ENABLED=false');
 
-  // Vorschau (nur Dev)
+  // Vorschau (nur Dev; in der Haupt-App gibt es den Schalter nicht, dort darf nichts davon sichtbar sein)
+  if (!(await p.$('[data-act=tarifVorschau]'))) ok(!(await txt()).includes('24,99 €'), 'Haupt-App: keine Preis-Vorschau'); else {
   await p.click('[data-act=tarifVorschau]'); await p.waitForTimeout(300);
   t = await txt();
   ok(['0,00 €', '2,99 €', '24,99 €', '49,99 €'].every(x => t.includes(x)), 'Vorschau: Preise 0,00 / 2,99 / 24,99 / 49,99 €');
@@ -59,6 +60,7 @@ const seed = k => {
   ok((await txt()).includes('49,99 €'), 'Vorschau-Schalter bleibt nach Neuladen');
   await p.click('[data-act=tarifVorschau]'); await p.waitForTimeout(300);
   ok(!(await txt()).includes('49,99 €'), 'Vorschau wieder aus');
+  }
 
   // Flags aus: nichts gesperrt (CSV-Export, zweites Sparziel)
   await go('#mehr/goals');

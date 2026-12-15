@@ -40,7 +40,7 @@ class DensityMatrixSimulator:
         dl = Deadline(self.max_seconds)
         for ins in circuit.instructions:
             dl.check()
-            rho = _apply(rho, G.matrix(ins.name, ins.params), ins.qubits, n)
+            rho = _apply(rho, ins.unitary_matrix(), ins.qubits, n)
             if noise is not None:
                 p = noise.gate_error(len(ins.qubits))
                 if p > 0:

@@ -73,7 +73,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Aufgeräumtes Mehr
   await go('#mehr');
-  ok(!(await p.$('.tiles .tile[href="#ausblick"]')), 'Mehr: keine doppelte Ausblick-Kachel');
+  if (await p.$('.tabs a[data-v=ausblick]')) ok(!(await p.$('.tiles .tile[href="#ausblick"]')), 'Mehr: keine doppelte Ausblick-Kachel');
+  else ok((await p.$$('.tiles .tile[href="#ausblick"]')).length === 1, 'Mehr: Ausblick als Kachel (Leiste hat den KI-Tab)');
   ok(!(await p.$('#view a[href="#mehr"]')), 'Unterseiten ohne doppelten „‹ Mehr“-Link');
   await go('#umsaetze');
   ok(await p.isVisible('#view details summary >> text=Monate im Überblick'), 'Monate im Überblick jetzt unter Umsätze (eingeklappt)');

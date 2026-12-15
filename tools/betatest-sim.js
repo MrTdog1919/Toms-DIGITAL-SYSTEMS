@@ -243,7 +243,7 @@ function summarize(res) {
 async function browserRound(url, key, bn, personas) {
   const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
-  const out = { personas: 0, seitenfehler: 0, fehler: [], heuteHoehe: [], kleineTasten: 0, kleineTastenBeispiele: new Set(), kleineSchrift: 0, kaufcheckOk: 0, eintragenOk: 0 };
+  const out = { personas: 0, seitenfehler: 0, fehler: [], heuteHoehe: [], kleineTasten: 0, kleineTastenBeispiele: new Set(), kleineSchrift: 0, kleineSchriftBeispiele: new Set(), kaufcheckOk: 0, eintragenOk: 0 };
   for (let k = 0; k < bn; k++) {
     const { p, start } = personas[k];
     const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' });
@@ -257,16 +257,17 @@ async function browserRound(url, key, bn, personas) {
       await pg.evaluate(x => { location.hash = x; }, h); await pg.waitForTimeout(250);
       const m = await pg.evaluate(() => {
         const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-        const small = [...document.querySelectorAll('#view button, #view a, #view summary, #view input, #view select, nav a, nav button')].filter(vis).filter(e => { const r = e.getBoundingClientRect(); return r.height < 40 && !e.closest('p, li.small, .small, small'); }).map(e => (e.innerText || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 25));
-        const tiny = [...document.querySelectorAll('#view *')].filter(e => e.childNodes.length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && vis(e) && parseFloat(getComputedStyle(e).fontSize) < 13).length;
-        return { h: document.documentElement.scrollHeight, small, tiny };
+        const small = [...document.querySelectorAll('#view button, #view a, #view summary, #view input, #view select, nav a, nav button')].filter(vis).filter(e => { const r = e.getBoundingClientRect(); const lab = e.closest('label'); return r.height < 40 && !e.closest('p, li.small, .small, small') && !(lab && lab.getBoundingClientRect().height >= 40); }).map(e => (e.innerText || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 25));
+        const tinyEl = [...document.querySelectorAll('#view *')].filter(e => e.childNodes.length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && vis(e) && parseFloat(getComputedStyle(e).fontSize) < 13), tiny = tinyEl.length, tinyBsp = tinyEl.slice(0, 3).map(e => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '') + ' ' + getComputedStyle(e).fontSize);
+        return { h: document.documentElement.scrollHeight, small, tiny, tinyBsp };
       });
       if (h === '#heute') out.heuteHoehe.push(m.h);
-      out.kleineTasten += m.small.length; m.small.slice(0, 3).forEach(x => out.kleineTastenBeispiele.add(h + ': ' + x)); out.kleineSchrift += m.tiny;
+      out.kleineTasten += m.small.length; m.small.slice(0, 3).forEach(x => out.kleineTastenBeispiele.add(h + ': ' + x)); out.kleineSchrift += m.tiny; m.tinyBsp.forEach(x => out.kleineSchriftBeispiele.add(h + ': ' + x));
     }
     // Kaufcheck
     await pg.evaluate(() => { location.hash = '#heute'; }); await pg.waitForTimeout(250);
     const pr = await pg.$('#buyForm input');
+    if (pr && !(await pr.isVisible())) { const sm = await pg.$('#todayMore > summary'); if (sm) { await sm.click(); await pg.waitForTimeout(150); } } // Dev 99h: Kaufcheck liegt unter „Mehr anzeigen“
     if (pr) { await pr.fill('49'); await pg.waitForTimeout(250); if (/Ja|Knapp|Nein/.test(await pg.innerText('#view'))) out.kaufcheckOk++; }
     // Schnell eintragen
     const add = await pg.$('#addBtn');
@@ -277,7 +278,7 @@ async function browserRound(url, key, bn, personas) {
   }
   await b.close();
   const hs = out.heuteHoehe.sort((x, y) => x - y);
-  return { personas: out.personas, seitenfehler: out.seitenfehler, fehler: [...new Set(out.fehler)].slice(0, 5), heuteHoeheMedian: hs[Math.floor(hs.length / 2)] || 0, kleineTastenJePersona: Math.round(10 * out.kleineTasten / Math.max(1, out.personas)) / 10, kleineTastenBeispiele: [...out.kleineTastenBeispiele].slice(0, 8), kleineSchriftJePersona: Math.round(10 * out.kleineSchrift / Math.max(1, out.personas)) / 10, kaufcheck: `${out.kaufcheckOk}/${out.personas}`, eintragen: `${out.eintragenOk}/${out.personas}` };
+  return { personas: out.personas, seitenfehler: out.seitenfehler, fehler: [...new Set(out.fehler)].slice(0, 5), heuteHoeheMedian: hs[Math.floor(hs.length / 2)] || 0, kleineTastenJePersona: Math.round(10 * out.kleineTasten / Math.max(1, out.personas)) / 10, kleineTastenBeispiele: [...out.kleineTastenBeispiele].slice(0, 8), kleineSchriftJePersona: Math.round(10 * out.kleineSchrift / Math.max(1, out.personas)) / 10, kleineSchriftBeispiele: [...out.kleineSchriftBeispiele].slice(0, 8), kaufcheck: `${out.kaufcheckOk}/${out.personas}`, eintragen: `${out.eintragenOk}/${out.personas}` };
 }
 
 (async () => {
