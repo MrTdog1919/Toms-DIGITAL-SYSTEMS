@@ -83,6 +83,9 @@ jobs:
           node tests/baukasten-test.js $U moneypilot.v1
           node tests/wochenblick-test.js $U moneypilot.v1
           node tests/ki-claude-test.js $U moneypilot.v1
+          node tests/ki-siri-test.js $U moneypilot.v1
+          node tests/ki-siri2-test.js $U moneypilot.v1
+          node tests/postfach-ui-test.js $U moneypilot.v1
           node tests/aufraeumen-test.js $U moneypilot.v1
           node tests/wieder-da-test.js $U moneypilot.v1
           node tests/wegwischen-test.js $U moneypilot.v1

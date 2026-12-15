@@ -1,5 +1,10 @@
 # Änderungen
 
+## LIVE (15.12.2026) – Dev und Live sind jetzt dieselbe App (v0.29.0)
+- Alle bisherigen Dev-Funktionen (Einrichtungsassistent, Kernstamm/feste Plätze, Konto + Feedback, KI im Siri-Stil, Postfach, Fristen-/Rechnungs-Zeitleiste u. a.) sind in der Haupt-App (Live). `tools/dev-patches/` ist leer; neue Funktionen kommen direkt in den Hauptordner und gehen mit dem Merge sofort live.
+- **Fehler behoben:** `konto.js` und `feedback.js` fehlten im Hauptordner (404 beim Start, der Offline-Speicher konnte nicht aufgebaut werden). Beide liegen jetzt im Hauptordner (Kopie aus `billing/`).
+- `/dev/` bleibt als Vorschau, die nie zurückschreibt (zum gefahrlosen Ausprobieren).
+
 ## Dev (15.12.2026) – KI im Siri-Stil, Schritt 2 + Postfach (Dev-Patche 99zk + 99zl, v0.29.0, Live unverändert)
 - **Umsatzfragen rechnet die App selbst:** „Wie viel habe ich bei REWE ausgegeben?“, „Was habe ich diesen Monat ausgegeben?“ (auch letzten Monat, dieses Jahr, insgesamt). Keine Buchung geht an die KI, 0 €.
 - **„Merk dir …“:** kurze Notizen für die KI, nur im Gerät, im Profil einsehbar und löschbar („Vergiss alles Gemerkte“).
