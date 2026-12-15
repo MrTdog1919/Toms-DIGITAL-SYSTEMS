@@ -1055,6 +1055,9 @@ h3{font-size:18px;font-weight:700}
 .tile.mkt b{font-weight:500}
 .tile.mkt small{font-weight:400}
 
+/* Profil (Dev-Patch 99zm) */
+.pr-angebot{margin-top:12px}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}

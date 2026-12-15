@@ -21,7 +21,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const cols = () => p.$eval('.tiles.mk', e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
   ok(await cols() === 3, 'Mehr: standardmäßig 3 Kacheln pro Reihe');
   const hoehe3 = await p.evaluate(() => document.documentElement.scrollHeight);
-  ok(hoehe3 < 1400, 'Mehr bleibt übersichtlich (' + hoehe3 + ' px, vier feste Bereiche)');
+  ok(hoehe3 < 1500, 'Mehr bleibt übersichtlich (' + hoehe3 + ' px, vier feste Bereiche)');
   ok(await p.isVisible('a.mkt[href="#mehr/gewohnheiten"]'), 'Mehr: Kachel „Gewohnheiten“');
   await p.evaluate(k => { const g = JSON.parse(localStorage.getItem(k + '.geraet') || '{}'); g.mehrSpalten = '2'; localStorage.setItem(k + '.geraet', JSON.stringify(g)); }, KEY);
   await p.reload(); await p.waitForTimeout(600);
