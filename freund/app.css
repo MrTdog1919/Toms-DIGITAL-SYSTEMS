@@ -686,6 +686,13 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
 .wt-q{margin:6px 0 0;font-size:11px}.wt-q a{color:var(--mut)}
 .vb-l{min-width:44px;text-align:center;font-weight:700;font-size:13px;padding:3px 6px;border-radius:6px;background:var(--bg)}
 .dv{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+/* Google-Konto (Kalender + Postfach) */
+.gk>small{display:block;margin-top:2px}
+.gk-z{display:flex;gap:12px;align-items:center;margin-top:10px}.gk-z>span:first-child{font-size:22px}.gk-z b,.gk-z small{display:block}
+.gk .acts{margin-top:14px}.gk .acts .btn,.gk-hilfe .btn{text-decoration:none}
+.gk-hilfe{margin-top:12px}.gk-hilfe summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accInk)}
+.gk-form{display:grid;gap:10px}.gk-form p{margin:4px 0 0}.gk-ol{margin:0;padding-left:20px;display:grid;gap:6px}
+.gk-tag{width:100%;text-align:left}
 .dv .dv-ic{font-size:24px;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:var(--bg);flex:none}
 .dv .dv-txt{flex:1 1 150px;min-width:0}
 .dv .dv-k{display:flex;gap:8px;margin-left:auto}.dv .dv-txt b,.dv .dv-txt small{display:block}
