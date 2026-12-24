@@ -11,7 +11,7 @@ Grundlage sind öffentliche Leitlinien, keine eigene Studie. Mit echten Menschen
 ## Fünf Regeln für alles Neue
 | Regel | Leitlinie | Umsetzung in CentPilot |
 |---|---|---|
-| 1. Das Wichtigste zuerst | COGA 4.3.1, 4.3.4 | „Heute“: Geldzahl direkt unter dem Datum, Einstiegs- und Hinweiskarten erst danach |
+| 1. Das Wichtigste zuerst | COGA 4.3.1, 4.3.4 | „Heute“: Geldzahl direkt unter dem Datum, dann „Mein Tag“, Einstiegs- und Hinweiskarten erst danach |
 | 2. Eine Sache zur Zeit | COGA 4.6.2, 4.6.3 | „Zu erledigen“ zeigt nur die wichtigste Aufgabe, der Rest hinter „Alle … anzeigen“. Ruhig-Modus bleibt |
 | 3. Nichts bewegt sich von allein | COGA 4.6.1, 4.9.1, WCAG 2.2.2 | Kacheln unter „Mehr“ schweben nicht mehr, Einblenden kurz. Bewegung nur, wenn man selbst etwas auslöst (Zuhören, Antworten) |
 | 4. Nichts Wichtiges abschneiden | COGA 4.7.5 (nichts merken müssen) | Zweitzeilen in Listen bis zu zwei Zeilen statt „…“. Hinweise stehen je nach Länge 3–6 s, mit Rückgängig 10 s |

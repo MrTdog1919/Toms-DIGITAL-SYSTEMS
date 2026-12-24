@@ -1239,6 +1239,7 @@ main:focus-visible,#view:focus-visible{outline:none}
 .h1row h1.h1-tag{font-size:clamp(22px,6.4vw,30px);margin:0 0 14px}
 html.fs-gross .h1row h1.h1-tag,html.fs-sehrgross .h1row h1.h1-tag{font-size:clamp(22px,7vw,32px)}
 html.cp-bg #view>.greet-row>.greet{background:var(--card);border-radius:12px;padding:4px 10px;box-shadow:0 2px 10px #0002}
+.hb-einstieg{grid-column:1/-1;min-width:0}
 .hb-einstieg>.card{margin-bottom:0}
 /* 2. Eine Sache zur Zeit: die wichtigste Aufgabe etwas größer, der Rest hinter „Alle … anzeigen“ */
 .todo-jetzt .li{padding:14px 16px}

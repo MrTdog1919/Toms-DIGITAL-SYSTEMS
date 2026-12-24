@@ -52,7 +52,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.evaluate(k => { const o = JSON.parse(localStorage.getItem(k + '.todoAus')); const heute = MP.compute(JSON.parse(localStorage.getItem(k))).now; for (const x of Object.values(o)) x.bis = heute; localStorage.setItem(k + '.todoAus', JSON.stringify(o)); }, KEY);
   await p.reload(); await p.waitForTimeout(700);
   ok(!/ausgeblendet oder verschoben/.test(await p.innerText('[data-hb=todo]')), 'Am verschobenen Tag ist der Eintrag wieder da (nichts mehr ausgeblendet)');
-  // Eigenes Datum + alle zurückholen
+  // Eigenes Datum + alle zurückholen (ab v0.36.0 steht nur die wichtigste Aufgabe offen da, der Rest unter „Alle … anzeigen“)
+  await p.evaluate(() => { const d = document.querySelector('[data-hb=todo] details.todo-more'); if (d) d.open = true; });
   await wisch(1, 150);
   await p.fill('#todoDatum', await p.evaluate(k => MP.addDays(MP.compute(JSON.parse(localStorage.getItem(k))).now, 5), KEY)); await p.click('#sheet [data-t=datum]'); await p.waitForTimeout(300);
   ok(/ausgeblendet oder verschoben/.test(await p.innerText('[data-hb=todo]')), 'Eigenes Datum gewählt');
