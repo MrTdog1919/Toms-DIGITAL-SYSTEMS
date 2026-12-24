@@ -1,5 +1,12 @@
 # Änderungen
 
+## 24.12.2026 – Aufgeräumt und ruhiger (v0.37.0)
+- **Mehr aufgeräumt:** Jeder Bereich zeigt nur noch 3 große Kacheln, eine volle Reihe (24 → 12). Selteneres steht klein im selben Bereich bei „Auch hier“ (Schulden, Statistik, Ausblick, Import, Kategorien, Regeln, Gewohnheiten, Baukasten, Profil, Konto, Tarif, Sync & Bank). Nichts gelöscht, Plätze bleiben fest. Einmaliger Hinweis mit „Alles wie vorher“. Wer schon Schulden oder Gewohnheiten eingetragen hat, behält die große Kachel. Anpassen: 👁️ macht groß oder klein, „Aufgeräumter Standard“ und „Alle groß“.
+- **Weniger auf einmal:** KI zeigt 4 statt 8 Startideen (zweispaltig) und bei gesperrter KI den Grund zuerst. Umsätze: „Wohin ging das Geld?“ startet zugeklappt, der Import-Link steht unter der Liste. Verbindungen: „Teilen, Wege, Musik“ (nichts einzurichten) zugeklappt, „Demnächst“ entfällt. Heute: Einrichtungs-Angebot auf eine Zeile gekürzt.
+- **Klarere Wege:** „+ Neu“ steht auf Fixkosten, Einnahmen, Sparzielen, Schulden, Kategorien und Regeln oben neben dem Titel. Ein Name für Kachel und Seite: „Verbindungen“ (vorher auch „Dienste“). Der Knopf in den Einstellungen heißt „Einrichtung“ (nicht verwechselbar mit dem KI-Assistenten).
+- **Design ruhiger und einheitlicher:** Überschriften ohne Farbbalken, ein „gewählt“-Zustand überall, Schalter „aus“ im Dunkelmodus eindeutig grau, Knopfgruppen ohne abgeschnittenen Text, alle Zweitknöpfe grau, KI ohne Violett, neues Zahnrad oben (sah aus wie eine Sonne), Ausblick schneidet Namen nicht mehr ab, Akzentschrift mit mehr Kontrast (5,3:1).
+- Grundlage: Messung aller Seiten, Recherche (W3C COGA 4.6.3 und 4.9.3, Nielsen Norman Group zu Progressive Disclosure), zwei Design-Prüfungen. Notiz: docs/projekt/AUFGERAEUMT.md.
+
 ## 24.12.2026 – Google Tasks, Google Drive und Design für ADHS (v0.36.0)
 - **Google Tasks:** Einkaufsliste mit einer Google-Tasks-Liste abgleichen (Kochen → Einkaufsliste → „Mit Google Tasks abgleichen“). In Google wird nie etwas gelöscht, nur abgehakt. Kündigungsfristen als Aufgaben mit Datum (Verträge → „Fristen in Google Tasks“), ohne Beträge.
 - **Google Drive:** Sicherung in den Ordner „CentPilot“ (verschlüsselt mit dem Sync-Passwort), Sicherung aus Drive zurückholen, Umsätze als Google Tabelle (Mehr → Daten). Die App sieht in Drive nur Dateien, die sie selbst angelegt hat.

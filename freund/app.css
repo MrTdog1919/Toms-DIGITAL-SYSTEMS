@@ -1252,6 +1252,91 @@ html.cp-bg #view>.greet-row>.greet{background:var(--card);border-radius:12px;pad
 .card p,.note{max-width:65ch}
 /* Ein Hauptknopf pro Bereich: Hauptknopf etwas höher, damit er sofort als „das hier tun“ erkennbar ist */
 .btn:not(.sec):not(.dang):not(.linkbtn){min-height:48px}
+/* ==========================================================================
+   Aufgeräumt & ruhig (v0.37.0, Tom 24.12.2026: „App ist zu überladen … Design anpassen, so dass es schön aussieht“)
+   Ein System statt vieler Schichten: eine Überschrift-Art, ein „gewählt“-Zustand, eine Knopf-Regel, Akzentfarbe ohne Violett.
+   Feste Plätze bleiben (KERNSTAMM.md). Tippflächen ≥ 44 px, Schrift ≥ 13 px, Kontrast- und Ruhe-Modus gelten weiter.
+   ========================================================================== */
+:root{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r-s:10px;--r-m:14px;--r-l:20px}
+/* Überschriften: ruhig, ohne Farbbalken, Mehr-Bereiche wie jede andere Zwischenüberschrift */
+h2,.mk-bereich{font-size:20px;font-weight:700;line-height:1.3;letter-spacing:-.01em;color:var(--ink);margin:var(--s6) 0 var(--s3);padding:0;border:0;border-radius:0}
+h2::before,.mk-bereich::before{content:none}
+.mk-head+.mk-bereich,.mk-hinweis+.mk-bereich{margin-top:var(--s4)}
+.day{color:var(--mut)}
+/* Mehr: Selteneres klein im selben Bereich („Auch hier“), einmaliger Hinweis nach dem Aufräumen */
+.mk-auch{margin:var(--s3) 2px 0;gap:var(--s2)}
+.mk-auch>.mut{font-size:14px}
+.mk-auch a{min-height:44px;background:var(--fill);border:0;color:var(--fillInk);font-weight:600}
+html.kontrast .mk-auch a{border:2px solid var(--ink)}
+.mk-hinweis{margin:var(--s2) 0 var(--s4)}
+.mk-hinweis p{margin:6px 0 10px}
+/* Listen-Seiten: „+ Neu“ oben neben dem Titel */
+.h1row:has(.ent-neu){align-items:center}
+.h1row .ent-neu{width:auto;flex:none;min-height:44px;padding:8px 18px;margin:0}
+.tx-import{margin:var(--s4) 2px 0}
+/* Symbole in Listen: immer gleich großer runder Rahmen (vorher teils oval abgeschnitten) */
+.tg-ic{width:40px;height:40px;flex:none;display:grid;place-items:center;font-size:20px}
+/* Ausblick: Namen nicht abschneiden, der Hinweis „überfällig?“ steht darunter */
+.zl-i{display:grid;grid-template-columns:44px minmax(0,1fr) auto;column-gap:12px;row-gap:4px;align-items:center}
+.zl-i .zl-d{grid-row:1/3}
+.zl-i .main{grid-column:2;grid-row:1}
+.zl-i .chip{grid-column:2;grid-row:2;justify-self:start;margin:0}
+.zl-i .amt{grid-column:3;grid-row:1/3}
+.zl-i .t{white-space:normal}
+/* Ein „gewählt“-Zustand überall: helle Akzentfläche mit feiner Akzentkante (auch im Dunkelmodus gut erkennbar) */
+.seg{background:var(--fill);border:0}
+.seg button[aria-pressed=true],.setseg input:checked+span,.akzseg input:checked+span,.filters button[aria-pressed=true]{background:var(--soft);color:var(--accInk);box-shadow:inset 0 0 0 2px var(--accInk);border-color:transparent}
+/* Schalter: „aus“ grau mit sichtbarem Rand (≥ 3:1), „an“ Akzentfarbe – auch im Dunkelmodus (Abnahme: :checked muss dort gleich stark sein) */
+input.sw{background:var(--fill);box-shadow:inset 0 0 0 2px #7D8B9B}
+input.sw:checked{background:var(--acc);box-shadow:inset 0 0 0 2px var(--accInk)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) input.sw{background:#3A4757;box-shadow:inset 0 0 0 2px #6B7D93}:root:not([data-theme=light]) input.sw:checked{background:var(--acc);box-shadow:none}}
+:root[data-theme=dark] input.sw{background:#3A4757;box-shadow:inset 0 0 0 2px #6B7D93}
+:root[data-theme=dark] input.sw:checked{background:var(--acc);box-shadow:none}
+html.kontrast input.sw{box-shadow:inset 0 0 0 2px var(--ink)!important}
+/* Knopf-Gruppen: gleich breit, umbrechen sauber statt Text abzuschneiden */
+.acts .btn{flex:1 1 auto;max-width:100%}
+.btn.full+.btn.full{margin-top:var(--s2)}
+details.more>summary{display:block}
+details.more>summary small{display:block;margin-top:2px}
+/* Zweitknöpfe und Pillen: alle grau gefüllt, ohne Schatten (die Ruhig-Pille war als einzige weiß) */
+.pill{background:var(--fill);color:var(--fillInk);box-shadow:none}
+.iconbtn,.kc-rund.kc-mic{width:44px;height:44px;border-radius:50%;border:0;box-shadow:none;background:var(--fill);color:var(--fillInk)}
+.kc-rund.kc-mic.an{background:var(--soft);color:var(--accInk);box-shadow:inset 0 0 0 2px var(--acc)} /* hört zu: deutlich sichtbar, auch ohne Bewegung */
+/* KI: nur die Akzentfarbe (kein Violett), Beschriftung wie die anderen Plätze, Startideen als ruhige Spalte */
+.tabs a.ki .kib,:root[data-akzent] .tabs a.ki .kib,.kc-orb{background:var(--acc)}
+.tabs a.ki .kib{height:30px}
+.tabs a.ki{color:var(--mut)}
+.tabs a.ki.on{color:var(--accInk)}
+.kc-chips{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);max-width:420px;margin:12px auto 16px}
+.kc-chips .pchip{width:100%;margin:0;white-space:normal;text-align:left;line-height:1.3;min-height:56px;padding:8px 12px;border-radius:var(--r-s)}
+:root{--accInk:#006C99} /* Akzent als Text: 5,3:1 auf der hellen Seite (vorher 4,8:1) */
+/* Kopf: Name auf kleinen iPhones nicht abschneiden */
+.top-in>b:not(.seite){font-size:20px}
+.top-in>b{max-width:calc(100vw - 184px)}
+/* Umsätze: Zahlen der drei Summen bleiben auf einer Linie, Eingaben einheitlich grau */
+.sumrow div{display:flex;flex-direction:column;justify-content:space-between}
+.quick input,.money-in{background:var(--fill);border-color:transparent}
+html.kontrast .quick input,html.kontrast .money-in{border:2px solid var(--ink)}
+/* Einstiegskarte auf Heute: kompakt */
+.ew-angebot .acts{margin-top:10px}
+/* Ausblick: Beschriftung am linken Rand des Verlaufs nicht abschneiden */
+.ochart{overflow:visible;padding-left:6px;box-sizing:border-box}
+/* Abnahme durch das dritte Design-Team (v0.37.0): Kontrast, Umbrüche, Tippflächen */
+.linkbtn{color:var(--accInk)} /* Textlinks 5,8:1 statt 2,5:1 */
+.filters{flex-wrap:wrap;overflow:visible;margin:0 0 14px;padding:2px 0 4px} /* Filter umbrechen statt seitlich aus dem Bild zu laufen */
+.tile.mkt b{white-space:normal;overflow:visible;text-overflow:clip;hyphens:auto;-webkit-hyphens:auto} /* Kachelnamen trennen statt „Verbindun…“ */
+.zl-i .t{overflow:visible;text-overflow:clip;hyphens:auto;-webkit-hyphens:auto}
+details.more>summary::before{margin-right:8px}
+.top-in>.back{flex:none} /* Zurück-Knopf auf kleinen iPhones nicht stauchen */
+.f input.money-in{background:var(--fill);border-color:transparent}
+html.kontrast .f input.money-in{border:2px solid var(--ink)}
+.tabs a.ki .kib,.kc-orb{color:#151A22} /* Tinte auf Akzentfläche wie beim +-Knopf: 6,3:1 */
+.kc-orb{box-shadow:0 10px 30px rgb(0 166 232 / .25)}
+.day-sum.pos{color:var(--greenInk)}
+.mk-ctl button{width:44px;height:44px;font-size:18px} /* Anpassen: Augen-Knopf 44 px */
+.mkt.aus{opacity:1;filter:none}
+.mkt.aus .mk-bild{opacity:.35;filter:grayscale(1)} /* nur das Bild wird blass, der Name bleibt lesbar */
+.mkt.aus .mk-txt{color:var(--mut)}
 
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}

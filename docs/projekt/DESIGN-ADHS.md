@@ -21,4 +21,4 @@ Was schon vorher passte und bleibt: Ampel mit Wort („Alles gut“), beruhigend
 
 ## Offen
 - Mit 3 bis 5 Menschen mit ADHS ausprobieren (Leitlinien empfehlen das ausdrücklich).
-- „Mehr“ hat je Bereich mehr als 5 Kacheln (COGA 4.6.3 empfiehlt höchstens 5 Hauptwahlen). Ändern nur mit Toms Okay, weil die festen Plätze davon abhängen.
+- Erledigt in v0.37.0 (Tom: „App ist zu überladen … kümmere dich ausführlich“): „Mehr“ zeigt je Bereich höchstens 4 große Kacheln, der Rest steht klein bei „Auch hier“, feste Plätze bleiben. Siehe AUFGERAEUMT.md.
