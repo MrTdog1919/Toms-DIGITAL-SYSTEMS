@@ -1215,3 +1215,40 @@ h2{font-size:19px;font-weight:700}
 .filters button,.filters button:nth-child(n+4){background:var(--fill);border-color:transparent;color:var(--fillInk)}
 .filters button[aria-pressed=true]{background:var(--soft);color:var(--accInk);border-color:transparent}
 html.kontrast .search,html.kontrast .filters button{border:2px solid var(--ink)}
+
+/* ==========================================================================
+   ADHS-Leitfaden (v0.36.0, Tom 24.12.2026: „überarbeite das komplette Design … perfekt für ADHS“)
+   Grundlage: W3C COGA „Making Content Usable for People with Cognitive and Learning Disabilities“ (Design Guide)
+   und WCAG 2.2 (2.2.2 Pausieren, 2.4.7 Fokus sichtbar, 2.5.8 Zielgröße). Regeln für alles Neue:
+   1. Das Wichtigste zuerst (die Geldzahl), Hinweise danach.   2. Eine Sache zur Zeit (eine Aufgabe sichtbar, der Rest auf Wunsch).
+   3. Nichts bewegt sich von allein.   4. Nichts Wichtiges abschneiden.   5. Gleiche Muster überall, klarer Fokus, ruhige Flächen.
+   ========================================================================== */
+:root{--gap:12px;--lh:1.5}
+body{line-height:var(--lh)}
+/* 3. Ruhe: Mehr-Kacheln schweben nicht mehr dauernd (COGA 4.6.1, WCAG 2.2.2), Einblenden kurz und ohne Kaskade */
+.mk-bild .mk-f{animation:none}
+.tile.mkt{animation-duration:.22s;animation-delay:0s}
+:root:not(.wenig-bewegung) .kc-orb{animation-iteration-count:2}
+/* 5. Fokus immer deutlich sichtbar (Tastatur, Schalter-Steuerung) */
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main:focus-visible,#view:focus-visible{outline:none}
+/* 1. Heute: Gruß und Ruhig-Knopf in einer Zeile, der Tag als Überschrift möglichst in einer Zeile, dann sofort die Geldzahl */
+.greet-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 2px}
+.greet-row .greet{margin:0 2px}
+.greet-row .pill{margin-top:0}
+.h1row h1.h1-tag{font-size:clamp(22px,6.4vw,30px);margin:0 0 14px}
+html.fs-gross .h1row h1.h1-tag,html.fs-sehrgross .h1row h1.h1-tag{font-size:clamp(22px,7vw,32px)}
+html.cp-bg #view>.greet-row>.greet{background:var(--card);border-radius:12px;padding:4px 10px;box-shadow:0 2px 10px #0002}
+.hb-einstieg{grid-column:1/-1;min-width:0}
+.hb-einstieg>.card{margin-bottom:0}
+/* 2. Eine Sache zur Zeit: die wichtigste Aufgabe etwas größer, der Rest hinter „Alle … anzeigen“ */
+.todo-jetzt .li{padding:14px 16px}
+.todo-jetzt .li .t{font-size:17px}
+/* 4. Nichts Wichtiges abschneiden: Zweitzeilen in Listen dürfen zweizeilig sein (z. B. Betrag und Fälligkeit) */
+.li .s{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* 5. Ruhige Flächen und gleichmäßige Abstände (8er-Raster): mehr Luft zwischen Bereichen, Text nicht zu breit */
+.hgrid{gap:var(--gap)}
+.say{line-height:1.45;max-width:60ch}
+.card p,.note{max-width:65ch}
+/* Ein Hauptknopf pro Bereich: Hauptknopf etwas höher, damit er sofort als „das hier tun“ erkennbar ist */
+.btn:not(.sec):not(.dang):not(.linkbtn){min-height:48px}

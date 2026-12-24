@@ -43,7 +43,8 @@ li a{margin-top:10px}
     fehler: ['Das hat nicht geklappt', 'Google hat die Anmeldung nicht abgeschlossen. Bitte in CentPilot noch einmal auf „Verbinden“ tippen.'],
     unmoeglich: ['Nur aus CentPilot heraus', 'Diese Seite öffnet sich von selbst, wenn du in CentPilot dein Google-Konto verbindest.']
   };
-  var NAME = { kalender: ['📆', 'Kalender'], postfach: ['📬', 'Postfach (Gmail)'] };
+  var NAME = { kalender: ['📆', 'Kalender'], postfach: ['📬', 'Postfach (Gmail)'], aufgaben: ['✅', 'Google Tasks'], drive: ['📁', 'Google Drive'] };
+  var API = { postfach: ['gmail.googleapis.com', 'Gmail'], aufgaben: ['tasks.googleapis.com', 'Google Tasks'], drive: ['drive.googleapis.com', 'Google Drive'] };
   var st = q.get('st');
   if (st === 'ok') {
     var offen = false, liste = el('liste');
@@ -52,11 +53,11 @@ li a{margin-top:10px}
       var li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('small');
       b.textContent = NAME[t][0] + ' ' + NAME[t][1] + (w === 'ja' ? ' ✓' : '');
       s.textContent = w === 'ja' ? 'verbunden' : w === 'fehlt' ? 'Nicht erlaubt. In CentPilot noch einmal verbinden und bei Google „Alle auswählen“ ankreuzen.'
-        : 'Verbunden, aber noch ein Schritt: Gmail im Google-Projekt einschalten („Aktivieren“ tippen), dann 2 Minuten warten.';
+        : 'Verbunden, aber noch ein Schritt: ' + (API[t] || API.postfach)[1] + ' im Google-Projekt einschalten („Aktivieren“ tippen), dann 2 Minuten warten.';
       li.append(b, s); if (w !== 'ja') offen = true;
       if (w === 'api') {
-        var a = document.createElement('a'), n = q.get('projekt') || ''; a.className = 'haupt'; a.textContent = 'Gmail einschalten'; a.target = '_blank'; a.rel = 'noopener';
-        a.href = 'https://console.cloud.google.com/apis/library/gmail.googleapis.com' + (/^\d{6,20}$/.test(n) ? '?project=' + n : ''); li.append(a);
+        var a = document.createElement('a'), n = q.get('projekt') || ''; var x = API[t] || API.postfach; a.className = 'haupt'; a.textContent = x[1] + ' einschalten'; a.target = '_blank'; a.rel = 'noopener';
+        a.href = 'https://console.cloud.google.com/apis/library/' + x[0] + (/^\d{6,20}$/.test(n) ? '?project=' + n : ''); li.append(a);
       }
       liste.append(li);
     });

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 24.12.2026 – Google Tasks, Google Drive und Design für ADHS (v0.36.0)
+- **Google Tasks:** Einkaufsliste mit einer Google-Tasks-Liste abgleichen (Kochen → Einkaufsliste → „Mit Google Tasks abgleichen“). In Google wird nie etwas gelöscht, nur abgehakt. Kündigungsfristen als Aufgaben mit Datum (Verträge → „Fristen in Google Tasks“), ohne Beträge.
+- **Google Drive:** Sicherung in den Ordner „CentPilot“ (verschlüsselt mit dem Sync-Passwort), Sicherung aus Drive zurückholen, Umsätze als Google Tabelle (Mehr → Daten). Die App sieht in Drive nur Dateien, die sie selbst angelegt hat.
+- **Verbinden:** Mehr → Verbindungen → Google-Konto → „Google Tasks und Google Drive dazu verbinden“. Neue Zustimmungen im Profil. Kalender und Postfach bleiben, wie sie sind.
+- **Design für ADHS** (nach W3C COGA und WCAG 2.2): Auf „Heute“ steht die Geldzahl sofort oben, Hinweise kommen danach. Bei „Zu erledigen“ siehst du nur die wichtigste Aufgabe, der Rest auf Wunsch. Die Kacheln unter „Mehr“ bewegen sich nicht mehr von allein. Zweitzeilen in Listen werden nicht mehr abgeschnitten. Datum in einer Zeile, deutlicher Fokus-Rahmen, Hinweise bleiben länger stehen. Regeln: docs/projekt/DESIGN-ADHS.md.
+
 ## 24.12.2026 – Mehr Dienste und Design nach Meta-Vorbild (v0.35.0)
 - **Neues Aussehen, angelehnt an Meta-Apps:** heller Kopf mit runden Knöpfen, großer Seitentitel, graue Zweitknöpfe ohne Rahmen, Suchfeld als Pille, flache Leiste, runde Symbole, Blatt mit Griff. CentPilot-Farben bleiben, nichts von Meta übernommen. Regeln: docs/projekt/DESIGN-META.md.
 - **Wechselkurse:** Mehr → Unterwegs → „Reisegeld umrechnen“ (Referenzkurse von Frankfurter, nur auf Tipp, nur die Währung geht raus).

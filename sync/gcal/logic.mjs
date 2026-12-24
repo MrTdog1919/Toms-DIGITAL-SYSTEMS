@@ -3,8 +3,12 @@
 export const SCOPE = "https://www.googleapis.com/auth/calendar.events";
 export const SCOPE_LISTE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly"; // nur die Namen deiner Kalender, damit auch „Familie“ & Co. erscheinen
 export const SCOPE_POST = "https://www.googleapis.com/auth/gmail.modify";
-/** Ein Google-Konto, zwei Teile. Beide laufen über dieselbe Weiterleitungsadresse (…/functions/v1/gcal). */
-export const TEILE = { kalender: [SCOPE, SCOPE_LISTE], postfach: [SCOPE_POST] };
+export const SCOPE_TASKS = "https://www.googleapis.com/auth/tasks"; // Google Tasks: Listen und Aufgaben (Einkaufsliste, Fristen)
+export const SCOPE_DRIVE = "https://www.googleapis.com/auth/drive.file"; // Google Drive, nur Dateien, die CentPilot selbst anlegt (laut Google „nicht sensibel“)
+/** Ein Google-Konto, vier Teile. Alle laufen über dieselbe Weiterleitungsadresse (…/functions/v1/gcal). */
+export const TEILE = { kalender: [SCOPE, SCOPE_LISTE], postfach: [SCOPE_POST], aufgaben: [SCOPE_TASKS], drive: [SCOPE_DRIVE] };
+/** Diese Teile nutzen das Konto-Token in cp2_gcal (das Postfach hat seine eigene Tabelle für die Funktion gmail). */
+export const KONTO_TEILE = ["kalender", "aufgaben", "drive"];
 export const LISTE_URL = "https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader&maxResults=100&fields=items(id,summary,summaryOverride,primary,selected,accessRole)";
 export const MAX_KALENDER = 8;
 export const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -63,8 +67,10 @@ export function authUrl(clientId, redirectUri, state, teile = ["kalender"]) {
 /** Was hat Google wirklich erlaubt? (Einzelne Häkchen kann man bei Google weglassen.) */
 export function freigaben(scope) {
   const l = String(scope || "").split(/\s+/);
-  return { kalender: l.includes(SCOPE), postfach: l.includes(SCOPE_POST) };
+  return { kalender: l.includes(SCOPE), postfach: l.includes(SCOPE_POST), aufgaben: l.includes(SCOPE_TASKS), drive: l.includes(SCOPE_DRIVE) };
 }
+/** Darf das Konto-Token diesen Teil? Ältere Zeilen ohne gespeicherten Umfang waren immer der Kalender. */
+export function darf(scope, teil) { return scope ? !!freigaben(scope)[teil] : teil === "kalender"; }
 /** Ablauf der Freigabe. Google nennt ihn nur, wenn sie befristet ist (z. B. 7 Tage im Testmodus), sonst null. */
 export function ablauf(sekunden, now = Date.now()) {
   const n = Number(sekunden);
@@ -81,7 +87,7 @@ export const projektNr = clientId => (String(clientId || "").match(/^(\d{6,20})-
 /** Rückkehr-Seite in der App (Supabase liefert HTML nur als Text aus, deshalb eine eigene Seite). Nur feste Kürzel, nie Tokens. */
 export function rueckUrl(basis, st, x = {}) {
   const q = new URLSearchParams({ st });
-  for (const k of ["kalender", "postfach"]) if (x[k]) q.set(k, x[k]);
+  for (const k of Object.keys(TEILE)) if (x[k]) q.set(k, x[k]);
   if (x.projekt) q.set("projekt", x.projekt);
   return basis + "?" + q;
 }
@@ -153,3 +159,76 @@ export function eventId(v) {
   if (typeof v !== "string" || !/^[A-Za-z0-9_-]{1,1024}$/.test(v)) throw new Error("Termin-ID im falschen Format");
   return v;
 }
+
+// ---------- Google Tasks (v10, 24.12.2026) ----------
+// Abgleich der Einkaufsliste und Fristen als Aufgaben. CentPilot löscht nie etwas in Google: Weg oder erledigt heißt dort „abgehakt“.
+export const TASKS = "https://tasks.googleapis.com/tasks/v1";
+/** Vergleichsform eines Titels: Leerraum zusammen, klein. */
+export const normTitel = v => txt(v, 200).toLowerCase();
+/** Name einer Google-Tasks-Liste (z. B. „Einkaufen“). */
+export function listenName(v) { const t = txt(v, 60); if (!t) throw new Error("Listenname fehlt"); return t; }
+const titel = (v, max) => (Array.isArray(v) ? v : []).map(x => txt(x, 200)).filter(Boolean).slice(0, max);
+/** Eingabe der App für den Abgleich prüfen: offen [{t, g}], erledigt und weg [Titel]. g = war schon einmal in Google. */
+export function abgleichEingabe(b) {
+  const offen = (Array.isArray(b && b.offen) ? b.offen : []).map(x => ({ t: txt(x && x.t, 200), g: !!(x && x.g) })).filter(x => x.t).slice(0, 200);
+  return { liste: listenName(b && b.liste), offen, erledigt: titel(b && b.erledigt, 200), weg: titel(b && b.weg, 200) };
+}
+/**
+ * Was beim Abgleich passiert. Ohne Netz, damit es testbar ist.
+ * @param {{offen:{t:string,g:boolean}[], erledigt:string[], weg:string[]}} lokal
+ * @param {{id:string,title:string,status:string,deleted?:boolean}[]} google
+ * @returns {{anlegen:string[], abhaken:string[], oeffnen:string[], erledigtLokal:string[], neuLokal:string[]}}
+ */
+export function abgleichPlan(lokal, google) {
+  const g = new Map();
+  for (const x of google || []) {
+    if (!x || x.deleted || typeof x.id !== "string") continue;
+    const k = normTitel(x.title); if (!k) continue;
+    const alt = g.get(k); if (!alt || (alt.status === "completed" && x.status !== "completed")) g.set(k, x); // eine offene gewinnt
+  }
+  const offenK = new Set(lokal.offen.map(o => normTitel(o.t))), fertigK = new Set([...lokal.erledigt, ...lokal.weg].map(normTitel));
+  const plan = { anlegen: [], abhaken: [], oeffnen: [], erledigtLokal: [], neuLokal: [] }, schon = new Set();
+  for (const o of lokal.offen) {
+    const k = normTitel(o.t); if (schon.has(k)) continue; schon.add(k);
+    const x = g.get(k);
+    if (!x) plan.anlegen.push(o.t);
+    else if (x.status === "completed") (o.g ? plan.erledigtLokal : plan.oeffnen).push(o.g ? o.t : x.id); // war schon drüben und wurde dort abgehakt / neu auf die Liste gesetzt
+  }
+  for (const [k, x] of g) {
+    if (x.status === "completed" || offenK.has(k)) continue;
+    if (fertigK.has(k)) plan.abhaken.push(x.id); else plan.neuLokal.push(txt(x.title, 200));
+  }
+  return plan;
+}
+/** Fälligkeit für Google Tasks: nur das Datum zählt, die Uhrzeit verwirft Google. */
+export function faellig(v) { if (v == null || v === "") return undefined; if (!iso(v)) throw new Error("Fällig im Format JJJJ-MM-TT"); return v + "T00:00:00.000Z"; }
+/** Einträge zum Senden prüfen: [{title, notes?, due?}], höchstens 30. */
+export function sendeEintraege(v) {
+  return (Array.isArray(v) ? v : []).slice(0, 30).map(x => ({ title: txt(x && x.title, 200), notes: txt(x && x.notes, 500) || undefined, due: faellig(x && x.due) })).filter(x => x.title);
+}
+/** Schon da? Gleicher Titel und gleiches Fälligkeitsdatum, egal ob offen oder abgehakt. */
+export const aufgabeSchluessel = x => normTitel(x.title) + "|" + String(x.due || "").slice(0, 10);
+
+// ---------- Google Drive, nur eigene Dateien (drive.file) ----------
+export const DRIVE = "https://www.googleapis.com/drive/v3/files", DRIVE_UP = "https://www.googleapis.com/upload/drive/v3/files";
+export const MAX_DATEI = 4500000; // einfache Uploads bis 5 MB laut Google
+const bytes = v => new TextEncoder().encode(v).length;
+/** Sicherung: muss mit dem Sync-Passwort verschlüsselt sein (Format von MP.seal), sonst nimmt der Server sie nicht an. */
+export function sicherungPruefen(v) {
+  if (typeof v !== "string" || !v || bytes(v) > MAX_DATEI) throw new Error("Sicherung fehlt oder ist größer als 4,5 MB");
+  let d; try { d = JSON.parse(v); } catch { throw new Error("Sicherung im falschen Format"); }
+  if (!d || typeof d.enc !== "number" || typeof d.ct !== "string" || typeof d.iv !== "string" || typeof d.s !== "string") throw new Error("Sicherung ist nicht verschlüsselt");
+  return v;
+}
+/** Tabelle (Tabulator getrennt) für Google Tabellen. */
+export function tabellePruefen(v) { if (typeof v !== "string" || !v.trim() || bytes(v) > MAX_DATEI) throw new Error("Tabelle fehlt oder ist größer als 4,5 MB"); return v; }
+/** Dateiname: kurz, ohne Schrägstriche und Steuerzeichen. */
+export function dateiName(v, ersatz) { const t = txt(v, 100).replace(/[\/\\:*?"<>|\u0000-\u001f]/g, "-"); return t || ersatz; }
+export function driveId(v) { if (typeof v !== "string" || !/^[A-Za-z0-9_-]{10,200}$/.test(v)) throw new Error("Datei-ID im falschen Format"); return v; }
+/** Ein Upload mit Angaben und Inhalt in einem Schritt (multipart/related). */
+export function mehrteilig(meta, inhalt, typ, grenze = "cp" + Math.random().toString(36).slice(2, 14)) {
+  const body = `--${grenze}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${grenze}\r\nContent-Type: ${typ}\r\n\r\n${inhalt}\r\n--${grenze}--`;
+  return { body, typ: "multipart/related; boundary=" + grenze };
+}
+/** Abfrage für Drive: nur von CentPilot markierte Dateien, nie Papierkorb. */
+export const driveFrage = art => `appProperties has { key='cp' and value='${art}' } and trashed=false`;

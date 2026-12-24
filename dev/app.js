@@ -123,7 +123,7 @@ function toast(msg, undo) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Rückgängig';
     b.onclick = () => { t.hidden = true; undo(); }; t.append(' ', b);
   }
-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, undo ? (S.settings.undoSec === 20 ? 20000 : 10000) : 2600); // Rückgängig 10 s (oder 20 s, Einstellung) sichtbar: kein Zeitdruck
+  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, undo ? (S.settings.undoSec === 20 ? 20000 : 10000) : Math.min(6000, 3000 + String(msg).length * 35)); // Rückgängig 10 s (oder 20 s, Einstellung) sichtbar: kein Zeitdruck. Sonst je nach Länge 3–6 s, damit man es in Ruhe lesen kann (ADHS-Leitfaden)
 }
 // ---------- Anzeige je Gerät (Schrift, Farben, Kontrast, Bewegung): eigener Speicher-Eintrag, wird nicht synchronisiert ----------
 const GER_KEY = KEY + '.geraet';
@@ -651,12 +651,14 @@ function viewToday() {
     <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig · <a class="hero-aus" href="#ausblick">Ausblick ›</a></span></div>
   </section>
   <p class="say">${say}</p>`;
-  return `${ui.homeEdit ? '' : `<p class="greet">${gruss()}</p>`}
-  <div class="h1row"><h1>${C.light === 'red' && !start ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
+  // ADHS-Leitfaden (v0.36.0): oben eine ruhige Zeile (Gruß + Ruhig), dann der Tag als Überschrift, dann sofort die Geldzahl.
+  // Hinweis- und Einstiegskarten kommen erst nach der Geldzahl (W3C COGA 4.3.4: das Wichtigste zuerst).
+  const ruhig = S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>';
+  return `${ui.homeEdit ? '' : `<div class="greet-row"><p class="greet">${gruss()}</p>${ruhig}</div>`}
+  <div class="h1row"><h1 class="h1-tag">${C.light === 'red' && !start ? 'Heute lieber nichts kaufen' : tagTitel()}</h1></div>
   ${ui.homeEdit ? '' : viewChoice()}
-  ${ui.homeEdit || start ? '' : ewAngebot() + profilAngebot() || asLageHtml()}
   ${wiederDa()}
-  ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length })}
+  ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length, einstieg: ui.homeEdit || start ? '' : ewAngebot() + profilAngebot() || asLageHtml() })}
   ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
 }
 
@@ -725,7 +727,7 @@ function fristenHtml() {
     const st = a.missed ? ['verpasst', 'zl-bad'] : a.left <= 7 ? ['bald', 'zl-bad'] : a.left <= 30 ? ['in Kürze', 'zl-warn'] : ['später', ''];
     const txt = a.missed ? `Frist war am ${dDE(a.deadline)}` : a.left === 0 ? 'Heute letzter Tag zum Kündigen' : `Kündigen bis ${dDE(a.deadline)}, noch ${a.left} ${a.left === 1 ? 'Tag' : 'Tage'}`;
     return `${kopf}<button class="li zl-i ${st[1]}" data-act="entEdit" data-arg="recurring|${a.i}"><span class="zl-d" aria-hidden="true"><b>${+a.deadline.slice(8)}</b><small>${MONATE[+m.slice(5) - 1].slice(0, 3)}</small></span><span class="main"><span class="t">${esc(a.name)}</span><span class="s">${txt} · Vertrag bis ${dDE(a.end)}</span></span><span class="chip ${st[1]}">${st[0]}</span></button>`;
-  }).join('')}</div>`;
+  }).join('')}</div>${gkNutzbar('aufgaben') && F.some(a => !a.missed) ? '<div class="acts"><button type="button" class="btn sec" data-act="fristGoogle">✅ Fristen in Google Tasks</button></div>' : ''}`;
 }
 function viewVertraege() {
   const L = vertragsListe(), sum = L.reduce((x, { r }) => x + jahr(r), 0);
@@ -998,9 +1000,11 @@ function viewDienste() {
   <details class="card how"><summary><b>Was nicht geht, und warum</b></summary>
     <p class="small"><b>WhatsApp-Chats lesen:</b> Dafür gibt es keine offizielle Schnittstelle für private Konten. Inoffizielle Wege können dein Konto kosten.</p>
     <p class="small"><b>Spotify steuern oder Hörverlauf:</b> Braucht Spotify Premium und eine eigene Entwickler-Anmeldung, erlaubt sind nur 5 weitere Personen und keine Nutzung zum Verkauf. Darum nur der Playlist-Link.</p>
-    <p class="small"><b>PayPal-Umsätze:</b> Kommen über den <a href="#mehr/bank">Bankabruf</a>, nicht über PayPal.Me.</p></details>
+    <p class="small"><b>PayPal-Umsätze:</b> Kommen über den <a href="#mehr/bank">Bankabruf</a>, nicht über PayPal.Me.</p>
+    <p class="small"><b>Ganzes Google Drive durchsuchen:</b> Bräuchte das Recht auf alle Dateien, das Google als „eingeschränkt“ einstuft. CentPilot sieht nur den eigenen Ordner.</p>
+    <p class="small"><b>Google Kontakte, Fotos, Keep:</b> Bringen für Geld und Alltag hier wenig und bräuchten weitere Rechte. Darum bewusst nicht eingebaut.</p></details>
   <h2>Demnächst möglich</h2>
-  <div class="list"><div class="li"><span class="main"><span class="t">✅ Google Aufgaben</span><span class="s">mit deinem Google-Konto</span></span></div><div class="li"><span class="main"><span class="t">❤️ Apple Health</span><span class="s">Schritte und Schlaf über einen Kurzbefehl</span></span></div></div>
+  <div class="list"><div class="li"><span class="main"><span class="t">❤️ Apple Health</span><span class="s">Schritte und Schlaf über einen Kurzbefehl</span></span></div></div>
   <p class="note">Wetter: Open-Meteo.com (Koordinaten auf ca. 1 km gerundet, kein Konto). Abfahrten: v6.vbb.transport.rest. Orte, Links und Schlüssel bleiben auf diesem Gerät. Keine Daten aus deinen Finanzen gehen an diese Dienste.</p>`;
 }
 function bindDienste() {
@@ -1403,9 +1407,9 @@ function homeBlock(id, size, x) {
     case 'todo':
       if (!big) return tileHtml('#heute', 'hbOpen', todos.length ? '📌' : '✅', 'Zu erledigen', todos.length ? `${todos.length} offen` : 'Alles ok', 'data-arg="todo"');
       return `<h2 id="todoH">Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
-  <div class="list">${todos.length ? todos.slice(0, 2).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
+  <div class="list todo-jetzt">${todos.length ? todos.slice(0, 1).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
   ${x.todoWeg ? `<p class="todo-weg small mut">${x.todoWeg} ausgeblendet oder verschoben · <button type="button" class="linkbtn" data-act="todoZurueck">alle zurückholen</button></p>` : ''}
-  ${todos.length > 2 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(2).map(todoRow).join('')}</div></details>` : ''}`;
+  ${todos.length > 1 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(1).map(todoRow).join('')}</div></details>` : ''}`;
     case 'pots':
       if (!big) { const top = C.pots.slice().sort((a, b) => b.share - a.share)[0]; return tileHtml('#heute', 'hbOpen', '🍯', top ? esc(top.name) : 'Budget-Töpfe', top ? (top.share > 1 ? `${fm0(top.spent - top.limit)} drüber` : `noch ${fm0(top.limit - top.spent)}`) : 'Keine Limits', 'data-arg="pots"'); }
       return `<h2>Budget-Töpfe</h2>
@@ -1435,7 +1439,12 @@ function homeGrid(x) {
   const top = ed ? L.items : L.items.slice(0, fi), rest = ed ? [] : L.items.slice(fi + 1);
   const restHtml = rest.map(cell).join('');
   const restNames = rest.filter(([id]) => homeBlock(id, open[id] ? 'l' : rest.find(r => r[0] === id)[1], x)).map(([id]) => HB[id][0]);
-  let html = `<div class="hgrid${ed ? ' editing' : ''}" id="homeGrid">${top.map(cell).join('')}</div>`;
+  const zellen = top.map(cell);
+  if (!ed && x.einstieg) { // nach Geldzahl und „Mein Tag“ (feste Reihenfolge bleibt), sonst ganz oben
+    const bi = Math.max(top.findIndex(i => i[0] === 'budget'), top.findIndex(i => i[0] === 'tag'));
+    zellen.splice(bi + 1, 0, `<div class="hb-einstieg">${x.einstieg}</div>`);
+  }
+  let html = `<div class="hgrid${ed ? ' editing' : ''}" id="homeGrid">${zellen.join('')}</div>`;
   if (!ed && restNames.length) html += `<details class="more today-more" id="todayMore" ${ui.todayMore ? 'open' : ''}><summary>Mehr anzeigen <small>${esc(restNames.join(', '))}</small></summary><div class="hgrid">${restHtml}</div></details>`;
   if (!ed) return html + `<div class="hb-entry"><button type="button" class="linkbtn" data-act="hbEdit">✏️ Startseite anpassen</button></div>`;
   const sel = ui.homeSel && ui.homeSel !== 'fold' && HB[ui.homeSel] ? ui.homeSel : null, cur = sel ? L.items.find(i => i[0] === sel) : null;
@@ -1954,7 +1963,8 @@ const HELP = [
   ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen.', '#heute'],
   ['Mein Kontostand stimmt nicht', 'Mehr → Einstellungen → „Kontostand stimmt nicht?“. Echten Kontostand eintragen, CentPilot bucht die Differenz.', '#mehr/einstellungen'],
   ['Sind meine Daten sicher?', 'Deine Daten liegen auf deinem Gerät. Nur wenn du Gerätesync einrichtest, zusätzlich in deinem eigenen, geschützten Speicher. Nichts wird verkauft.', ''],
-  ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat.', '#mehr/daten'],
+  ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat. Mit Google Drive auch verschlüsselt in deinem Drive.', '#mehr/daten'],
+  ['Wie kommt die Einkaufsliste in Google Tasks?', 'Mehr → Dienste → Google-Konto: Google Tasks dazu verbinden. Dann unter Kochen & Einkauf „Mit Google Tasks abgleichen“.', '#mehr/kochen'],
   ['Wie schicke ich etwas per WhatsApp?', 'Einkaufsliste: „Liste teilen“. KI-Antwort: „Teilen“. Rechnung: Umsatz antippen → „Teilen, Geld anfordern“. Du wählst die Person und sendest selbst.', '#mehr/kochen'],
   ['Wo steht mein Auto?', 'Mehr → Unterwegs → „Hier geparkt“ beim Aussteigen antippen. Später führt dich „Zum Auto“ zurück.', '#mehr/unterwegs'],
   ['Wie komme ich zurück?', 'Zurück-Taste oben links. Als App: vom linken Rand nach rechts wischen.', ''],
@@ -1976,10 +1986,10 @@ const PAGES = [
   ['Assistent, Freigaben, Face ID', '#mehr/assistent', '🧠', 'assistent jarvis lernen muster zahlungsverhalten freigabe face id faceid code sperre schutz berechtigung erweiterung wunsch wunschliste'],
   ['Gewohnheiten & Check-in', '#mehr/gewohnheiten', '🌱', 'gewohnheit gewohnheiten habit routine check-in checkin stimmung energie wohlbefinden tagebuch trinken bewegung'],
   ['Unterwegs: Route, Parkplatz, Tankpreise', '#mehr/unterwegs', '🗺️', 'unterwegs route navigation karte karten google maps apple weg adresse parkplatz parken auto tanken tankpreise tankstelle benzin diesel sprit wechselkurs währung umrechnen reise urlaub dollar franken'],
-  ['Dienste & Verbindungen', '#mehr/verbindungen', '🔌', 'dienste verbindungen whatsapp teilen spotify musik playlist paypal google kalender gmail postfach wetter vbb bus bahn verbinden trennen'],
+  ['Dienste & Verbindungen', '#mehr/verbindungen', '🔌', 'dienste verbindungen whatsapp teilen spotify musik playlist paypal google kalender gmail postfach tasks aufgaben drive wetter vbb bus bahn verbinden trennen'],
   ['Abbuchungen in den Kalender', '#mehr/recurring', '📅', 'kalender ics export abbuchung erinnerung termin fixkosten abo apple google'],
   ['Kontostand korrigieren', '#mehr/einstellungen', '⚙️', 'kontostand stimmt nicht korrektur'],
-  ['Backup & Daten', '#mehr/daten', '💾', 'backup sichern export datenschutz neu einrichten löschen daten'],
+  ['Backup & Daten', '#mehr/daten', '💾', 'backup sichern export datenschutz neu einrichten löschen daten google drive tabelle sheets'],
   ['Sync & Bankabruf', '#mehr/bank', '🔄', 'sync bank abruf passwort iphone pc gerät verbinden'],
   ['Kontoauszug importieren', '#import', '⬇️', 'import csv kontoauszug datei'],
   ['Kategorien & Limits', '#mehr/categories', '🪣', 'kategorie limit budget topf'],
@@ -2329,6 +2339,8 @@ function dsZeilen() {
     ['Aktivierungswort hört zu', kw.an, 'Solange die App offen ist. Sprache erkennt Apple oder Google', '#ki', 1],
     ['Wetter und Abfahrten', !!(ds.wetter || ds.vbb), 'Gewählter Ort, gewählte Haltestelle', '#mehr/verbindungen', 1],
     ['Tankpreise und Wechselkurse', !!(ds.tank && ds.tank.key) || !!Object.keys(kursCache()).length, 'Nur wenn du tippst: Standort auf etwa 1 km gerundet an Tankerkönig, Währung an Frankfurter', '#mehr/unterwegs'],
+    ['Google Tasks', gkNutzbar('aufgaben'), 'Nur wenn du tippst: Einkaufsliste und Fristen, nie gelöscht', '#mehr/verbindungen', 1],
+    ['Google Drive', gkNutzbar('drive'), 'Nur wenn du tippst: Sicherung verschlüsselt, Tabelle nicht', '#mehr/daten', 1],
     ['Firmenlogos', logosOn(), 'Nur die Webadresse der Firma, an DuckDuckGo', '#mehr/einstellungen', 1],
   ];
 }
@@ -3207,19 +3219,22 @@ function bindBaukasten() {
 // Lesen + Schreiben im Hauptkalender über die Supabase-Funktion gcal (sync/gcal). Die Google-Anmeldung liegt verschlüsselt nur auf dem Server.
 // In der App bleiben die Termine nur im Speicher dieser Seite (Titel, Datum, Uhrzeit), nichts in localStorage.
 const gcalUrl = () => SYNC_URL.replace('/mp-sync', '/gcal');
-const gc = { st: null, ev: null, at: 0, frisch: 0 };
+const gc = { st: null, ev: null, at: 0, frisch: 0, konto: null }; // konto: Stand von Google Tasks und Drive (null = Server kennt sie noch nicht)
 const GK_FREI = ['status', 'start', 'disconnect']; // Verbinden und Trennen gehen immer, Nachsehen mit Zustimmung für mindestens einen Teil (gkDarf). Lesen und Schreiben nur mit Zustimmung für genau diesen Teil.
-const gkDarf = () => profilOk('kalender') || profilOk('postfach');
+const gkDarf = () => ['kalender', 'postfach', 'aufgaben', 'drive'].some(t => profilOk(t));
+const gkTeilVon = op => /^aufgaben_/.test(op) ? 'aufgaben' : /^drive_/.test(op) ? 'drive' : 'kalender';
 const GK_OHNE = { configured: true, connected: false, ohne: true }; // keine Zustimmung im Profil: nicht beim Server nachfragen
 async function gcalPost(body) {
-  if (!GK_FREI.includes(body.op)) profilPruefen('kalender');
+  const teil = gkTeilVon(body.op);
+  if (!GK_FREI.includes(body.op)) profilPruefen(teil);
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Google Kalender braucht dein Sync-Passwort.');
   let r; try { r = await fetch(gcalUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
   catch (e) { throw new Error('Keine Verbindung zum Kalender-Server.'); }
   if (r.status === 404) throw new Error('Die Kalender-Funktion ist noch nicht bereitgestellt.');
   let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
-  if (r.status === 409) { gc.st = { configured: true, connected: false, abgelaufen: /abgelaufen/.test(d.error || '') }; gc.ev = null; }
-  if (!r.ok || !d.ok) throw new Error(d.error || 'Kalender-Fehler (' + r.status + ')');
+  if (r.status === 409 && teil === 'kalender') { gc.st = { configured: true, connected: false, abgelaufen: /abgelaufen/.test(d.error || '') }; gc.ev = null; }
+  else if (r.status === 409 && gc.konto) gc.konto[teil] = { connected: false, abgelaufen: /abgelaufen/.test(d.error || '') };
+  if (!r.ok || !d.ok) { const e = new Error(d.error || 'Google-Fehler (' + r.status + ')'); if (r.status === 412) { e.api = d.api; e.projekt = d.projekt; } throw e; }
   return d;
 }
 async function gcalStatus(force) {
@@ -3230,6 +3245,8 @@ async function gcalStatus(force) {
     gc.frisch = Date.now(); const d = await gcalPost({ op: 'status' }), k = d.konto || {};
     gc.st = { configured: !!d.configured, connected: !!d.connected, abgelaufen: !!d.abgelaufen, bis: d.bis || null, seit: (k.kalender || {}).seit || null, projekt: d.projekt || '' };
     if (k.postfach) pf.st = { configured: !!d.configured, connected: !!k.postfach.verbunden, abgelaufen: !!k.postfach.abgelaufen, bis: k.postfach.bis || null, seit: k.postfach.seit || null };
+    const z = x => x && { configured: !!d.configured, connected: !!x.verbunden, abgelaufen: !!x.abgelaufen, bis: x.bis || null, seit: x.seit || null };
+    gc.konto = k.aufgaben || k.drive ? { aufgaben: z(k.aufgaben) || {}, drive: z(k.drive) || {} } : null;
   } catch (e) { gc.st = { err: e.message }; }
   return gc.st;
 }
@@ -3260,8 +3277,10 @@ async function gcalDisconnect() {
 // ---------- Google-Konto: ein Weg für Kalender und Postfach (24.12.2026) ----------
 // Eine Anmeldung bei Google für beides (Funktion gcal). Das Fenster davor nennt Zweck und Zustimmung, danach fragt die App von selbst nach, ob es geklappt hat.
 const gk = { soll: [], vor: {}, bis: 0, timer: 0, laeuft: false, offen: false };
-const gkSt = t => (t === 'kalender' ? gc.st : pf.st) || {};
+const gkSt = t => (t === 'kalender' ? gc.st : t === 'postfach' ? pf.st : (gc.konto || {})[t]) || {};
+const GK_NAME = { kalender: 'Kalender', postfach: 'Postfach', aufgaben: 'Google Tasks', drive: 'Google Drive' };
 const gkAn = t => !!gkSt(t).connected;
+const gkNutzbar = t => gkAn(t) && profilOk(t); // verbunden und im Profil erlaubt (ohne Profil ist alles erlaubt)
 const gkAus = () => ['kalender', 'postfach'].filter(t => !gkAn(t));
 const gkRest = () => { const b = ['kalender', 'postfach'].map(t => gkAn(t) && Date.parse(gkSt(t).bis || '')).filter(Boolean); return b.length ? (Math.min(...b) - Date.now()) / 864e5 : null; }; // Tage bis zum Ablauf, null = keine Frist bekannt
 const gkFrist = () => { const r = gkRest(); if (r === null) return ''; const d = new Date(Date.now() + r * 864e5); return r <= 0 ? 'jetzt' : `${WT_KURZ[d.getDay()]}, ${d.getDate()}.${d.getMonth() + 1}. um ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} Uhr`; };
@@ -3269,7 +3288,7 @@ const gkCloud = (pfad, projekt) => 'https://console.cloud.google.com/' + pfad + 
 function googleSheet(vor) {
   if (!S.sync || !S.sync.token) { toast('Dafür brauchst du zuerst dein Sync-Passwort.'); return nav('#mehr/bank'); }
   const teil = (t, ic, name) => ewOpt('checkbox', 'teil', t, vor.includes(t), `${ic} ${name}${gkAn(t) ? ' <span class="chip">verbunden</span>' : ''}`, esc(CPP.EINWILLIGUNGEN[t].text) + (t === 'postfach' ? ' Gelöscht wird nie etwas.' : ''));
-  openSheet(`<h2>Google-Konto verbinden</h2><form id="gkForm" class="gk-form">${teil('kalender', '📆', 'Kalender')}${teil('postfach', '📬', 'Postfach (Gmail)')}
+  openSheet(`<h2>Google-Konto verbinden</h2><form id="gkForm" class="gk-form">${teil('kalender', '📆', 'Kalender')}${teil('postfach', '📬', 'Postfach (Gmail)')}${gc.konto ? teil('aufgaben', '✅', 'Google Tasks') + teil('drive', '📁', 'Google Drive') : ''}
     <p class="small"><b>So geht es bei Google:</b></p>
     <ol class="small gk-ol"><li>Dein Google-Konto antippen.</li><li>Kommt „Google hat diese App nicht überprüft“: <b>Weiter</b> tippen. Das ist dein eigenes Projekt.</li><li><b>Alle auswählen</b> ankreuzen, dann <b>Weiter</b>.</li></ol>
     <p class="small mut">Dein Google-Passwort gibst du nur bei Google ein. Mit „Weiter zu Google“ stimmst du den angekreuzten Punkten zu. Trennen geht jederzeit.</p>
@@ -3301,7 +3320,7 @@ async function googleStart(teile) {
     if (PROFIL && PROFIL.vorhanden()) teile.forEach(t => { if (!profilOk(t)) PROFIL.setzeEinwilligung(t, true); });
     const d = await gcalPost({ op: 'start', umfang: teile });
     if (!/^https:\/\/accounts\.google\.com\//.test(d.url || '')) throw new Error('Der Server hat keine Google-Adresse geschickt.');
-    gkWarten(teile, { kalender: gkSt('kalender').seit, postfach: gkSt('postfach').seit }, Date.now() + 600000);
+    gkWarten(teile, { kalender: gkSt('kalender').seit, postfach: gkSt('postfach').seit, aufgaben: gkSt('aufgaben').seit, drive: gkSt('drive').seit }, Date.now() + 600000);
     if (!w) return gkOeffnen(d.url);
     w.location.href = d.url;
     toast('Bei Google anmelden, dann hierher zurückkommen');
@@ -3313,11 +3332,11 @@ async function googlePruefen(zurueck) {
   if (Date.now() > gk.bis) return gkFertig();
   gk.laeuft = true;
   try {
-    const vorher = gkAus(); await gcalStatus(true); if (!pf.st || gk.soll.includes('postfach')) await pfStatus(!gc.st || !gc.st.projekt);
+    const vorher = Object.keys(GK_NAME).filter(t => !gkAn(t)); await gcalStatus(true); if (!pf.st || gk.soll.includes('postfach')) await pfStatus(!gc.st || !gc.st.projekt);
     const neu = gk.soll.filter(t => gkAn(t) && (gkSt(t).seit ? gkSt(t).seit !== gk.vor[t] : vorher.includes(t)));
     if (neu.length) {
       gkFertig(); if (!$('#sheet').hidden && $('#gkLink')) closeSheet(); gk.offen = false; gc.ev = null; dn.gLoad = false; pf.err = ''; pf.hilfe = '';
-      const fehlt = gk.soll.filter(t => !gkAn(t)), N = { kalender: 'Kalender', postfach: 'Postfach' };
+      const fehlt = gk.soll.filter(t => !gkAn(t)), N = GK_NAME;
       toast(fehlt.length ? `${neu.map(t => N[t]).join(' und ')} verbunden ✓ ${fehlt.map(t => N[t]).join(' und ')} fehlt: bei Google „Alle auswählen“ ankreuzen.` : `Google verbunden: ${neu.map(t => N[t]).join(' und ')} ✓`);
       if (gkAn('kalender')) gcalToPlanen();
       googleNeu();
@@ -3328,7 +3347,7 @@ function googleNeu() { if (location.hash === '#mehr/verbindungen') route(); else
 addEventListener('focus', () => googlePruefen(true));
 try { // App wurde während der Anmeldung neu geladen: weiter nachsehen
   const w = JSON.parse(localStorage.getItem(GK_WARTE) || 'null'), rest = w ? w.bis - Date.now() : 0;
-  if (rest > 0 && rest <= 600000 && Array.isArray(w.soll) && w.vor) { gkWarten(w.soll.filter(t => t === 'kalender' || t === 'postfach'), w.vor, w.bis); setTimeout(() => googlePruefen(true), 1200); }
+  if (rest > 0 && rest <= 600000 && Array.isArray(w.soll) && w.vor) { gkWarten(w.soll.filter(t => Object.hasOwn(GK_NAME, t)), w.vor, w.bis); setTimeout(() => googlePruefen(true), 1200); }
   else if (w) gkFertig();
 } catch (e) { }
 document.addEventListener('visibilitychange', () => {
@@ -3338,9 +3357,9 @@ document.addEventListener('visibilitychange', () => {
   gcalStatus(true).then(() => gcalEvents(true)).catch(() => []).then(() => { hbNeu('tag'); wocheNeu(); });
 });
 async function googleAct(a, arg) {
-  if (a === 'gkAuf') return googleSheet(['kalender', 'postfach'].includes(arg) ? [arg] : ['kalender', 'postfach']);
+  if (a === 'gkAuf') return googleSheet(arg === 'mehr' ? ['aufgaben', 'drive'].filter(t => !gkAn(t)) : Object.hasOwn(GK_NAME, arg) ? [arg] : ['kalender', 'postfach']);
   if (a === 'gkOff') {
-    try { await gcalPost({ op: 'disconnect', alles: true }); const aus = { configured: true, connected: false }; gc.st = { ...aus, projekt: (gc.st || {}).projekt }; pf.st = { ...aus }; gc.ev = null; pf.data = null; pf.undo = null; pf.msg = ''; toast('Google-Konto getrennt'); }
+    try { await gcalPost({ op: 'disconnect', alles: true }); const aus = { configured: true, connected: false }; gc.st = { ...aus, projekt: (gc.st || {}).projekt }; pf.st = { ...aus }; if (gc.konto) gc.konto = { aufgaben: { ...aus }, drive: { ...aus } }; gc.ev = null; pf.data = null; pf.undo = null; pf.msg = ''; toast('Google-Konto getrennt'); }
     catch (e) { toast(e.message); }
     return googleNeu();
   }
@@ -3358,7 +3377,8 @@ function googleKarte() {
       : aus.length ? `<button type="button" class="btn" data-act="gkAuf" data-arg="${aus[0]}">${aus[0] === 'postfach' ? 'Postfach' : 'Kalender'} dazu verbinden</button>` : rest !== null && rest < 2 ? '<button type="button" class="btn" data-act="gkAuf">Anmeldung erneuern</button>' : '';
   const stand = !tok ? 'Braucht zuerst dein Sync-Passwort.' : !gc.st ? 'wird geprüft …' : g.err ? esc(g.err) : !g.configured ? 'Noch nicht eingerichtet (Google-Zugang fehlt auf dem Server).' : g.ohne ? 'Kalender und Postfach mit einer Anmeldung. In deinem Profil sind beide noch nicht erlaubt, darum fragt die App nichts ab.' : ab ? 'Google hat die Anmeldung beendet. Einmal neu anmelden, dann läuft alles weiter.' : aus.length === 2 ? 'Kalender und Postfach mit einer Anmeldung.' : rest !== null ? `Google verlangt am ${gkFrist()} eine neue Anmeldung.` : '';
   return `<div class="card gk" id="gkKarte"><b>Google-Konto</b>${stand ? `<small class="mut">${stand}</small>` : ''}
-    ${tok && gc.st && !g.err && g.configured && !g.ohne ? zeile('kalender', '📆', 'Kalender', 'verbunden · Termine lesen und eintragen') + zeile('postfach', '📬', 'Postfach (Gmail)', 'verbunden · auswerten und aufräumen im Tab KI') : ''}
+    ${tok && gc.st && !g.err && g.configured && !g.ohne ? zeile('kalender', '📆', 'Kalender', 'verbunden · Termine lesen und eintragen') + zeile('postfach', '📬', 'Postfach (Gmail)', 'verbunden · auswerten und aufräumen im Tab KI') + (gc.konto ? zeile('aufgaben', '✅', 'Google Tasks', 'verbunden · Einkaufsliste und Fristen') + zeile('drive', '📁', 'Google Drive', 'verbunden · Sicherung und Tabellen') : '') : ''}
+    ${tok && gc.konto && !g.err && !g.ohne && !ab && aus.length < 2 && ['aufgaben', 'drive'].some(t => !gkAn(t)) ? `<div class="acts"><button type="button" class="btn sec" data-act="gkAuf" data-arg="mehr">${['aufgaben', 'drive'].filter(t => !gkAn(t)).map(t => GK_NAME[t]).join(' und ')} dazu verbinden</button></div>` : ''}
     ${knopf || aus.length < 2 ? `<div class="acts">${knopf}${aus.length < 2 ? '<button type="button" class="btn sec" data-act="gkOff">Trennen</button>' : ''}</div>` : ''}
     ${tok && g.ohne ? '<details class="small gk-hilfe"><summary>War Google schon einmal verbunden?</summary><p>Dann liegt die Anmeldung noch auf deinem Server. Hier kannst du sie löschen.</p><button type="button" class="btn sec" data-act="gkOff">Verbindung löschen</button></details>' : tok && g.configured && (aus.length || ab) ? gkHilfe() : ''}
     ${rest !== null ? `<details class="small gk-hilfe"><summary>Warum alle 7 Tage neu anmelden?</summary><p>Dein Google-Projekt steht auf „Test“. Dann lässt Google jede Anmeldung nach 7 Tagen ablaufen. Tippst du in der Google Cloud auf „App veröffentlichen“, fällt die Frist nach der nächsten Anmeldung weg. Das ist kostenlos, der Hinweis „nicht überprüft“ bleibt.</p><a class="btn sec" target="_blank" rel="noopener" href="${gkCloud('auth/audience', g.projekt)}">Google Cloud öffnen</a></details>` : ''}</div>`;
@@ -3368,6 +3388,122 @@ function gkTag() {
   const ab = gkSt('kalender').abgelaufen || gkSt('postfach').abgelaufen, r = gkRest();
   if (!ab && !(r !== null && r < 1)) return '';
   return `<button type="button" class="li gk-tag" data-act="gkAuf"><span class="tg-ic" aria-hidden="true">🔑</span><span class="main"><span class="t">${ab ? 'Google neu anmelden' : 'Google-Anmeldung erneuern'}</span><span class="s">${ab ? 'Abgelaufen. Termine und Postfach fehlen gerade.' : 'Läuft in weniger als 24 Stunden ab.'}</span></span><span aria-hidden="true">›</span></button>`;
+}
+// ---------- Google Tasks und Google Drive (v0.36.0) ----------
+// Gleiche Anmeldung wie Kalender (Funktion gcal). Alles nur nach Tippen. In Google wird nie etwas gelöscht, nur abgehakt.
+// Drive: nur der Ordner „CentPilot“ (Recht drive.file). Sicherungen sind mit dem Sync-Passwort verschlüsselt, bevor sie das Gerät verlassen.
+const GK_API = { tasks: ['Google Tasks', 'tasks.googleapis.com'], drive: ['Google Drive', 'drive.googleapis.com'] };
+function gkFehler(e) {
+  if (!e || !e.api || !GK_API[e.api]) return toast(e && e.message || 'Google antwortet nicht.');
+  const [n, lib] = GK_API[e.api];
+  openSheet(`<h2>Fast fertig</h2><p>${n} ist in deinem Google-Projekt noch ausgeschaltet. Einmal einschalten, 2 Minuten warten, dann noch einmal tippen.</p>
+    <div class="acts"><a class="btn" id="gkApiLink" target="_blank" rel="noopener" href="${esc(gkCloud('apis/library/' + lib, e.projekt))}">${n} einschalten</a><button type="button" class="btn sec" data-close>Schließen</button></div>`);
+}
+/** Stand vom Server holen, wenn eine Seite Google-Knöpfe zeigen will, und die Seite danach neu zeichnen. */
+function gkSpaeter() {
+  if (gc.st || dn.gs || !S.sync || !S.sync.token || !gkDarf()) return;
+  const h = location.hash; dn.gs = true;
+  gcalStatus().finally(() => { dn.gs = false; if (location.hash === h && gc.konto) route(); });
+}
+const ekNorm = t => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+const EK_LISTE = 'Einkaufsliste';
+let ekLaeuft = false;
+/** Einkaufsliste mit der Google-Tasks-Liste „Einkaufsliste“ abgleichen (in beide Richtungen). */
+async function ekGoogle() {
+  if (ekLaeuft) return; ekLaeuft = true;
+  const b = document.querySelector('[data-act="ekGoogle"]'); if (b) { b.disabled = true; b.textContent = 'Gleiche ab …'; }
+  const o = kochLaden();
+  try {
+    const d = await gcalPost({ op: 'aufgaben_abgleich', liste: EK_LISTE, offen: o.liste.filter(x => !x.ok).map(x => ({ t: x.t, g: !!x.g })), erledigt: o.liste.filter(x => x.ok && x.g).map(x => x.t), weg: (Array.isArray(o.weg) ? o.weg : []).slice(0, 200) });
+    const n = kochLaden(), fertig = new Set((d.erledigt || []).map(ekNorm));
+    let ab = 0;
+    n.liste.forEach(x => { if (!x.ok && fertig.has(ekNorm(x.t))) { x.ok = true; ab++; } if (!x.ok) x.g = true; });
+    const neu = (d.neu || []).map(t => String(t).replace(/\s+/g, ' ').trim().slice(0, 80)).filter(t => t && !n.liste.some(x => ekNorm(x.t) === ekNorm(t)));
+    neu.forEach(t => n.liste.push({ id: MP.uid(), t, ok: false, g: true }));
+    n.weg = []; kochSpeichern(n);
+    const teile = [d.gesendet ? `${d.gesendet} an Google` : '', neu.length ? `${neu.length} von Google` : '', ab ? `${ab} dort abgehakt` : ''].filter(Boolean);
+    toast(teile.length ? `Abgeglichen ✓ ${teile.join(', ')}` : 'Schon gleich wie in Google Tasks ✓');
+  } catch (e) { gkFehler(e); }
+  finally { ekLaeuft = false; if (location.hash === '#mehr/kochen') route(); }
+}
+/** Gelöschte Einträge merken, die schon in Google stehen, damit sie dort abgehakt werden (nicht gelöscht). */
+function ekWegMerken(o, weg) { const l = weg.filter(x => x.g).map(x => x.t); if (l.length) o.weg = [...(Array.isArray(o.weg) ? o.weg : []), ...l].slice(-200); }
+/** Kündigungsfristen als Aufgaben mit Datum in die Liste „CentPilot“. Schon vorhandene überspringt der Server. */
+async function fristenGoogle() {
+  const F = fristenListe().filter(a => !a.missed);
+  if (!F.length) return toast('Keine offene Kündigungsfrist.');
+  try {
+    const d = await gcalPost({ op: 'aufgaben_senden', liste: 'CentPilot', items: F.slice(0, 30).map(a => ({ title: 'Kündigen: ' + a.name, due: a.deadline, notes: `Vertrag bis ${dDE(a.end)}. Eingetragen von CentPilot.` })) });
+    toast(d.neu ? `${d.neu} ${d.neu === 1 ? 'Frist' : 'Fristen'} in Google Tasks, Liste „CentPilot“ ✓${d.schon ? ` (${d.schon} schon da)` : ''}` : 'Alle Fristen stehen schon in Google Tasks.');
+  } catch (e) { gkFehler(e); }
+}
+// Drive
+const drZeit = z => { const d = new Date(z); return isNaN(d) ? '' : `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} Uhr`; };
+const drGroesse = n => n > 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+let drLaeuft = false;
+async function driveSichern() {
+  if (drLaeuft) return; drLaeuft = true;
+  try {
+    const daten = JSON.stringify(await MP.seal(MP.sharedPart(S), S.sync.token)); // verschlüsselt, bevor es das Gerät verlässt
+    const d = await gcalPost({ op: 'drive_sichern', name: `CentPilot-Sicherung-${MP.localToday()}.json`, daten });
+    try { localStorage.setItem(KEY + '.driveZuletzt', d.datei.zeit || new Date().toISOString()); } catch (e) { }
+    toast('In Google Drive gesichert ✓ Ordner „CentPilot“');
+  } catch (e) { gkFehler(e); }
+  finally { drLaeuft = false; if (location.hash === '#mehr/daten') route(); }
+}
+async function driveListe() {
+  try {
+    const d = await gcalPost({ op: 'drive_liste' }), l = d.dateien || [];
+    openSheet(`<h2>Aus Google Drive laden</h2>${l.length ? `<p class="small mut">Ersetzt die Einträge auf diesem Gerät und auf deinen anderen Geräten. Du kannst es 10 Sekunden lang rückgängig machen.</p>
+      <div class="list">${l.map(f => `<button type="button" class="li" data-act="drHolen" data-arg="${esc(f.id)}"><span class="tg-ic" aria-hidden="true">📁</span><span class="main"><span class="t">${esc(drZeit(f.zeit) || f.name)}</span><span class="s">${esc(f.name)} · ${drGroesse(f.groesse)}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>`
+      : '<p>Noch keine Sicherung in Google Drive.</p>'}<div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`, b => b.querySelectorAll('[data-act=drHolen]').forEach(x => { x.onclick = () => driveHolen(x.dataset.arg); }));
+  } catch (e) { gkFehler(e); }
+}
+async function driveHolen(id) {
+  closeSheet();
+  try {
+    const d = await gcalPost({ op: 'drive_holen', id }), x = await MP.unseal(JSON.parse(d.daten), S.sync.token);
+    if (!x || !Array.isArray(x.tx) || !x.settings) throw new Error('Das ist keine CentPilot-Sicherung.');
+    const alt = S, local = { sync: S.sync, syncStatus: S.syncStatus, cloudVer: S.cloudVer };
+    S = { ...MP.emptyState(), ...MP.sharedPart(x), ...local, resetAt: Date.now() }; S.demo = false; refresh(); pushNow(true);
+    toast('Sicherung geladen ✓', () => { S = { ...alt, resetAt: Date.now() }; refresh(); pushNow(true); });
+  } catch (e) { gkFehler(e); }
+}
+/** Umsätze als Tabulator-Datei mit deutschen Zahlen; Google Tabellen wandelt sie beim Hochladen um. */
+function umsaetzeTsv() {
+  const z = v => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+  const rows = [['Datum', 'Betrag', 'Empfänger', 'Verwendungszweck', 'Kategorie'].join('\t')];
+  [...S.tx].sort((x, y) => String(x.date).localeCompare(String(y.date))).forEach(t => {
+    const [y, m, dd] = String(t.date || '').split('-'), cat = t.ownCat || (MP.classify ? MP.classify(S, t).cat : '') || '';
+    rows.push([dd && m && y ? `${dd}.${m}.${y}` : z(t.date), (Number(t.amount) || 0).toFixed(2).replace('.', ','), z(t.payee), z(t.purpose || t.note), z(cat)].join('\t'));
+  });
+  return { tsv: rows.join('\n') + '\n', n: rows.length - 1 };
+}
+async function driveTabelle() {
+  if (!darf('csv_export')) return plusHinweis('csv_export');
+  const { tsv, n } = umsaetzeTsv(); if (!n) return toast('Noch keine Umsätze.');
+  const w = standalone() ? null : window.open('', '_blank');
+  try {
+    const d = await gcalPost({ op: 'drive_tabelle', name: `CentPilot Umsätze ${dDE(MP.localToday())}`, tsv });
+    if (!/^https:\/\/docs\.google\.com\//.test(d.link || '')) throw new Error('Google hat keinen Link geschickt.');
+    if (w) { w.location.href = d.link; toast(`${n} Umsätze als Google Tabelle ✓`); }
+    else openSheet(`<h2>Tabelle ist fertig</h2><p>${n} Umsätze liegen in deinem Google Drive, Ordner „CentPilot“.</p><div class="acts"><a class="btn" id="drTabLink" target="_blank" rel="noopener" href="${esc(d.link)}">In Google Tabellen öffnen</a><button type="button" class="btn sec" data-close>Schließen</button></div>`);
+  } catch (e) { if (w) w.close(); gkFehler(e); }
+}
+function driveAct(a, arg) {
+  if (a === 'drSichern') return driveSichern();
+  if (a === 'drListe') return driveListe();
+  if (a === 'drHolen') return driveHolen(arg);
+  if (a === 'drTabelle') return driveTabelle();
+}
+/** Karte unter Mehr → Daten. Nur mit Google Drive, sonst ein kurzer Hinweis, wenn das Google-Konto schon verbunden ist. */
+function driveKarte() {
+  if (!S.sync || !S.sync.token) return '';
+  if (!gkNutzbar('drive')) return gc.konto && (gkAn('kalender') || gkAn('postfach')) ? `<div class="card dr-karte"><b>📁 Google Drive</b><p class="small mut">Sicherungen und Tabellen in deinem eigenen Drive.</p><div class="acts"><button type="button" class="btn sec" data-act="gkAuf" data-arg="drive">Google Drive verbinden</button></div></div>` : '';
+  let zul = ''; try { zul = localStorage.getItem(KEY + '.driveZuletzt') || ''; } catch (e) { }
+  return `<div class="card dr-karte"><b>📁 Google Drive</b><p class="small mut">${zul ? 'Zuletzt gesichert: ' + esc(drZeit(zul)) : 'Noch nicht in Google Drive gesichert.'} Die Sicherung ist mit deinem Sync-Passwort verschlüsselt.</p>
+    <div class="acts"><button type="button" class="btn" data-act="drSichern">In Google Drive sichern</button><button type="button" class="btn sec" data-act="drListe">Aus Google Drive laden</button><button type="button" class="btn sec" data-act="drTabelle">📊 Umsätze als Google Tabelle</button></div>
+    <p class="note">Die Tabelle ist nicht verschlüsselt. Sie liegt in deinem Drive wie jede andere Datei.</p></div>`;
 }
 // Postfach (Gmail) über die Supabase-Funktion gmail (sync/gmail, Dev-Patch 99zb). Lesen = nur Kopfzeilen (Absender, gelesen, Abmelde-Link).
 // Aufräumen = aus dem Posteingang nehmen + Label „CentPilot/Aufgeräumt“, nie löschen, immer rückgängig. Nur nach „Übernehmen“.
@@ -3980,6 +4116,7 @@ function viewMore(sub) {
     ${dsHtml()}
     <div class="card"><p><b>${S.sync && S.sync.token ? 'Deine Daten liegen auf diesem Gerät und auf deinem Sync-Server in Frankfurt.' : 'Deine Daten liegen nur auf diesem Gerät.'}</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
       <div class="acts"><button class="btn" data-act="export">Backup speichern</button><button class="btn sec" data-act="csvExport">Umsätze als CSV (Excel)</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
+    ${driveKarte()}
     <details class="card how"><summary><b>🔒 Datenschutz auf einen Blick</b></summary><ul class="small">
       <li><b>Auf dem Gerät:</b> alle Einträge, Einstellungen und dein Sync-Passwort (im Browser-Speicher).</li>
       <li><b>Gerätesync:</b> Supabase-Server in Frankfurt (EU). Deine Einträge werden auf dem Gerät mit deinem Sync-Passwort verschlüsselt (AES-256), der Server sieht nur unlesbare Daten. Bankumsätze holt der Server selbst und kann sie deshalb lesen.</li>
@@ -4041,7 +4178,7 @@ function viewMore(sub) {
   ${bereiche.map(sektion).join('')}
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.35.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.36.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4503,7 +4640,7 @@ function viewKochen() {
   <form id="ekForm" class="ek-add"><label class="f"><span class="sr">Neuer Eintrag</span><input id="ekNeu" placeholder="z. B. Milch, 2 Paprika" autocomplete="off" maxlength="80"></label><button class="btn">Dazu</button></form>
   ${offen.length ? reihe.map(g => `<div class="ek-grp"><p class="ek-g">${g}</p><div class="list">${grp[g].map(zeile).join('')}</div></div>`).join('') : '<p class="empty card">Die Liste ist leer. Oben eintragen oder die KI fragen.</p>'}
   ${fertig.length ? `<details class="ek-fertig"><summary>✓ Im Wagen (${fertig.length})</summary><div class="list">${fertig.map(zeile).join('')}</div></details>` : ''}
-  ${k.liste.length ? `<div class="acts ek-acts">${offen.length ? '<button type="button" class="btn sec" data-act="ekTeilen">📤 Liste teilen</button>' : ''}${fertig.length ? '<button type="button" class="btn sec" data-act="ekAufr">Erledigte entfernen</button>' : ''}<button type="button" class="btn sec" data-act="ekAlle">Alles löschen</button></div>` : ''}
+  ${k.liste.length || gkNutzbar('aufgaben') ? `<div class="acts ek-acts">${gkNutzbar('aufgaben') ? '<button type="button" class="btn sec" data-act="ekGoogle">✅ Mit Google Tasks abgleichen</button>' : ''}${offen.length ? '<button type="button" class="btn sec" data-act="ekTeilen">📤 Liste teilen</button>' : ''}${fertig.length ? '<button type="button" class="btn sec" data-act="ekAufr">Erledigte entfernen</button>' : ''}${k.liste.length ? '<button type="button" class="btn sec" data-act="ekAlle">Alles löschen</button>' : ''}</div>` : ''}
   <details class="card setgrp koch-vorl" data-grp="kochen"><summary><span class="gi" aria-hidden="true">🥗</span><span class="gt"><b>Meine Vorlieben</b><small>${esc(ERN_TXT[k.ernaehrung])}${k.nicht.trim() ? ' · mag nicht: ' + esc(k.nicht.trim().slice(0, 40)) : ''}</small></span></summary><div class="gb">
     <fieldset class="setrow segrow"><legend>Ernährung</legend><div class="setseg">${Object.entries(ERN_TXT).map(([v, t]) => `<label><input type="radio" name="ern" value="${v}" data-koch="ernaehrung" ${k.ernaehrung === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>
     <label class="f"><span>Mag ich nicht</span><textarea rows="2" data-koch="nicht" maxlength="300" placeholder="z. B. Pilze, Koriander">${esc(k.nicht)}</textarea></label>
@@ -4511,7 +4648,7 @@ function viewKochen() {
     <p class="note">Nur auf diesem Gerät. An die KI geht es nur, wenn du nach Essen fragst.</p></div></details>`;
 }
 function bindKochen() {
-  const v = $('#view'), k = () => kochLaden();
+  const v = $('#view'), k = () => kochLaden(); gkSpaeter();
   const merk = () => { const o = k(); o.vorrat = $('#kVorrat').value.slice(0, 300); o.zeit = $('#kZeit').value; o.personen = $('#kPers').value; kochSpeichern(o); };
   ['#kVorrat', '#kZeit', '#kPers'].forEach(s => { const el = $(s); if (el) el.onchange = merk; });
   $('#ekForm').onsubmit = e => {
@@ -4526,10 +4663,11 @@ function bindKochen() {
 function kochAct(a, arg) {
   const o = kochLaden();
   if (a === 'kochKi') { const el = $('#kVorrat'); if (el) { o.vorrat = el.value.slice(0, 300); o.zeit = $('#kZeit').value; o.personen = $('#kPers').value; kochSpeichern(o); } nav('#ki'); setTimeout(() => kiSend(kochFrage(arg)), 50); return; }
-  if (a === 'ekWeg') { o.liste = o.liste.filter(x => x.id !== arg); kochSpeichern(o); return route(); }
-  if (a === 'ekAufr') { o.liste = o.liste.filter(x => !x.ok); kochSpeichern(o); toast('Erledigte entfernt'); return route(); }
-  if (a === 'ekAlle') { const alt = o.liste; o.liste = []; kochSpeichern(o); route(); toast('Liste geleert', () => { const n = kochLaden(); n.liste = alt; kochSpeichern(n); route(); }); return; }
+  if (a === 'ekWeg') { ekWegMerken(o, o.liste.filter(x => x.id === arg)); o.liste = o.liste.filter(x => x.id !== arg); kochSpeichern(o); return route(); }
+  if (a === 'ekAufr') { ekWegMerken(o, o.liste.filter(x => x.ok)); o.liste = o.liste.filter(x => !x.ok); kochSpeichern(o); toast('Erledigte entfernt'); return route(); }
+  if (a === 'ekAlle') { const alt = o.liste, altWeg = o.weg; ekWegMerken(o, o.liste); o.liste = []; kochSpeichern(o); route(); toast('Liste geleert', () => { const n = kochLaden(); n.liste = alt; n.weg = altWeg; kochSpeichern(n); route(); }); return; }
   if (a === 'ekTeilen') return einkaufTeilen();
+  if (a === 'ekGoogle') return ekGoogle();
 }
 // ---------- Fokus (Dev-Patch 99q): Timer-Block, „Was mache ich jetzt?“, Aufgabe zerlegen ----------
 // Timer läuft nur auf diesem Gerät (<KEY>.fokus). Die KI bekommt nur die Frage; für „Jetzt“ wird der Überblick (Aufgaben, Termine) mitgeschickt.
@@ -4893,6 +5031,8 @@ function bind(v, sub) {
     if (a === 'gsAn') { gsStart(); return; }
     if (a === 'gkRetry') { gc.st = null; pf.st = null; route(); return; }
     if (/^gk[A-Z]/.test(a)) { googleAct(a, arg); return; }
+    if (/^dr[A-Z]/.test(a)) { driveAct(a, arg); return; }
+    if (a === 'fristGoogle') { fristenGoogle(); return; }
     if (/^dv[A-Z]/.test(a)) { dienstAct(a, arg); return; }
     if (/^dz[A-Z]/.test(a)) { dzAct(a, arg); return; }
     if (/^uw[A-Z]/.test(a)) { uwAct(a); return; }
@@ -5044,6 +5184,7 @@ function bind(v, sub) {
       route();
     };
   }
+  if (v === 'vertraege' || v === 'mehr' && sub === 'daten') gkSpaeter();
   if (v === 'mehr' && sub === 'daten') {
     $('#jsonFile').onchange = async e => {
       try { const d = JSON.parse(await e.target.files[0].text()); if (!d.tx || !d.settings) throw 0; const local = { sync: S.sync, syncStatus: S.syncStatus, cloudVer: S.cloudVer }; S = { ...MP.emptyState(), ...MP.sharedPart(d), ...local, resetAt: Date.now() }; S.demo = false; refresh(); pushNow(true); toast('Backup geladen ✓'); }
