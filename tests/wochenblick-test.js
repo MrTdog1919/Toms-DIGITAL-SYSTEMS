@@ -37,8 +37,9 @@ const WETTER = () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); const time
     localStorage.setItem('lifeos.v1', LP.serialize(st));
   }, [KEY, [tag(0), tag(1), tag(2)]]);
   await p.reload(); await p.waitForTimeout(1200);
-  const ids = await p.evaluate(() => [...document.querySelectorAll('#view .hb')].map(x => x.dataset.hb).slice(0, 4));
-  ok(ids.includes('woche'), 'Heute: Kachel „Wochenblick“ oben (' + ids.join(',') + ')');
+  await p.evaluate(() => { const d = document.querySelector('#todayMore'); if (d) d.open = true; }); await p.waitForTimeout(200);
+  const ids = await p.evaluate(() => [...document.querySelectorAll('#view .hb')].map(x => x.dataset.hb));
+  ok(ids.includes('woche'), 'Heute: Kachel „Wochenblick“ unter „Mehr anzeigen“ (' + ids.join(',') + ')');
   ok(await p.locator('[data-hb=woche] .wo-z').count() === 7, 'Kachel zeigt 7 Tage');
   ok(await p.locator('[data-hb=woche] .wo-z.heute').count() === 1, 'Heute ist markiert');
   const k = await p.locator('[data-hb=woche]').innerText();

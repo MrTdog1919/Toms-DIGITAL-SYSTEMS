@@ -30,16 +30,16 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // --- Zurück: genau eine Seite
   ok(!(await vis()), 'Startseite ohne Verlauf: keine Zurück-Taste');
   await tab('umsaetze'); await tab('mehr');
-  ok(await vis() && (await backTxt()).includes('Umsätze'), 'Heute → Umsätze → Mehr: Zurück-Taste sagt „Umsätze“');
-  await backBtn(); ok(await hash() === '#umsaetze', 'Zurück-Taste: eine Seite zurück (Mehr → Umsätze)');
+  ok(!(await vis()), 'Hauptbereich Mehr: keine Zurück-Taste (P2, 24.12.2026)');
+  await p.goBack(); await p.waitForTimeout(250); ok(await hash() === '#umsaetze', 'Zurück (Geste): eine Seite zurück (Mehr → Umsätze)');
   await p.goBack(); await p.waitForTimeout(300); ok(await hash() === '#heute', 'Browser-/Android-Zurück: Umsätze → Heute');
   ok(!(await vis()), 'wieder am Anfang: keine Zurück-Taste');
   await tab('mehr'); await p.click('a[href="#mehr/einstellungen"]'); await p.waitForTimeout(300);
   ok((await backTxt()).includes('Mehr'), 'Einstellungen: Zurück-Taste sagt „Mehr“');
   await backBtn(); ok(await hash() === '#mehr', 'Zurück-Taste: Einstellungen → Mehr');
-  await backBtn(); ok(await hash() === '#heute', 'Zurück-Taste: Mehr → Heute');
+  ok(!(await vis()), 'Mehr (Hauptbereich): keine Zurück-Taste');
   await p.goto(url + '#umsaetze'); await p.waitForTimeout(500);
-  await backBtn(); ok(await hash() === '#heute', 'Direkt geöffnet (ohne Verlauf): Zurück = übergeordnete Seite');
+  ok(!(await vis()), 'Direkt auf Umsätze geöffnet: keine Zurück-Taste (Hauptbereich)');
 
   // --- Wischen zwischen Bereichen
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);

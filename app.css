@@ -1064,3 +1064,6 @@ h3{font-size:18px;font-weight:700}
 .kc-orb svg{width:34px;height:34px;fill:currentColor;stroke:none}
 .kc-chips{flex-wrap:wrap;gap:8px}
 .kc-chips .pchip{min-height:44px}
+
+/* P2 (24.12.2026): Nebentext mindestens 14 px (Wochentage, Badges, Kachelnamen bleiben bewusst bei 13 px) */
+.tabs a,.sumrow span,.incnext small,.li.tx .s,.li.tx .chip,.choice .acts .btn small,details.more>summary small,.olegend,.kc-ctx,.kc-info summary,.tg-sep,.hb-size,.zl-d small,.zl-i .chip,.gw-t small,.gw-d small,.day-sum,.kc-topb .btn,.kc-tools button,.tag,.wo-k small,.wo-wt2,.hb-bar{font-size:14px}

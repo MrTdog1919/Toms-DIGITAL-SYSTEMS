@@ -294,7 +294,7 @@ function kopfTitel() {
 document.addEventListener('toggle', e => { if (e.target.id === 'todayMore') ui.todayMore = e.target.open; }, true);
 function updateBack() {
   const st = history.state || {}, p = navIdx > 0 && st.from ? st.from : parentOf(location.hash), b = $('#backBtn');
-  const zeig = !!p && GER.zurueckTaste !== false;
+  const zeig = !!p && GER.zurueckTaste !== false && !/^#(planen|ki|umsaetze|mehr)(\?.*)?$/.test(location.hash); // P2 (24.12.2026): auf den Hauptbereichen kein Zurück-Pfeil
   b.hidden = !zeig; $('.logo').hidden = zeig;
   if (p) { const n = seiteName(p); b.querySelector('span').textContent = n; b.setAttribute('aria-label', 'Zurück zu ' + n); }
 }
@@ -1011,10 +1011,10 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
   goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
 };
 // Aufräumen (Tom 12.12. „mehr zusammenfassen, wenig überladen“): oben nur Tag, Woche, Geld, Zu erledigen; Wetter steckt in „Mein Tag“, „Nächste 7 Tage“ im Wochenblick
-const HOME_DEFAULT = { items: [['budget', 'l'], ['tag', 'l'], ['vbb', 'l'], ['woche', 'l'], ['todo', 'l'], ['fold'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'soon'] };
+const HOME_DEFAULT = { items: [['budget', 'l'], ['tag', 'l'], ['vbb', 'l'], ['todo', 'l'], ['fold'], ['woche', 'l'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'soon'] };
 // Feste Reihenfolge (Dev-Patch 99zh): Jede Kachel hat ihren Platz. Gespeichert werden nur Größe und Ausblenden, nie die Reihenfolge.
 // NEUE KACHEL = eine Zeile hier (und in HB). Sie schiebt nichts anderes weg, weil die Reihenfolge nur hier steht.
-const HOME_ORDER = ['budget', 'tag', 'wetter', 'vbb', 'woche', 'soon', 'todo', 'fold', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
+const HOME_ORDER = ['budget', 'tag', 'wetter', 'vbb', 'soon', 'todo', 'fold', 'woche', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
 function homeNorm(L) {
   const out = { items: [], hidden: [] }, seen = new Set();
   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
@@ -1093,9 +1093,9 @@ function homeBlock(id, size, x) {
     case 'todo':
       if (!big) return tileHtml('#heute', 'hbOpen', todos.length ? '📌' : '✅', 'Zu erledigen', todos.length ? `${todos.length} offen` : 'Alles ok', 'data-arg="todo"');
       return `<h2 id="todoH">Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
-  <div class="list">${todos.length ? todos.slice(0, 3).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
+  <div class="list">${todos.length ? todos.slice(0, 2).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
   ${x.todoWeg ? `<p class="todo-weg small mut">${x.todoWeg} ausgeblendet oder verschoben · <button type="button" class="linkbtn" data-act="todoZurueck">alle zurückholen</button></p>` : ''}
-  ${todos.length > 3 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(3).map(todoRow).join('')}</div></details>` : ''}`;
+  ${todos.length > 2 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(2).map(todoRow).join('')}</div></details>` : ''}`;
     case 'pots':
       if (!big) { const top = C.pots.slice().sort((a, b) => b.share - a.share)[0]; return tileHtml('#heute', 'hbOpen', '🍯', top ? esc(top.name) : 'Budget-Töpfe', top ? (top.share > 1 ? `${fm0(top.spent - top.limit)} drüber` : `noch ${fm0(top.limit - top.spent)}`) : 'Keine Limits', 'data-arg="pots"'); }
       return `<h2>Budget-Töpfe</h2>
@@ -3262,7 +3262,7 @@ function viewMore(sub) {
   ${bereiche.map(sektion).join('')}
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
-  <p class="note">CentPilot v0.30.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.31.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
