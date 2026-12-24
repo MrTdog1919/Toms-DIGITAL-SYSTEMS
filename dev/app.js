@@ -2014,7 +2014,7 @@ function asLageHtml() {
   return `<section class="card as-lage" aria-label="Lagebericht"><b>🧠 ${esc(asName())}</b><p>${esc(s.join(' '))}</p>
     <div class="acts">${ziel ? `<a class="btn sec" href="${ziel[1]}" title="Hast du ${z.wann} schon an ${z.n} Tagen geöffnet">${esc(ziel[2])} ›</a>` : ''}${kiVorlesenGeht() ? '<button type="button" class="btn sec" data-act="jvLaut">🔊 Vorlesen</button>' : ''}<button type="button" class="btn sec" data-act="jvLageOk">Gelesen</button></div></section>`;
 }
-const LAGE_RE = /^(?:bitte\s+)?(?:(?:gib|gibt|sag|zeig|lies)\s+(?:mir\s+)?(?:bitte\s+)?(?:den|einen|meinen|das|mein)?\s*)?(?:lage(?:bericht)?|briefing|statusbericht|tages(?:bericht|überblick)|wie ist die lage|was steht heute an)(?:\s+(?:vor|bitte))?$/i;
+const LAGE_RE = /^(?:bitte\s+)?(?:(?:gib|gibt|sag|zeig|lies)\s+(?:mir\s+)?(?:bitte\s+)?(?:den|einen|meinen|das|mein)?\s*)?(?:lage(?:bericht)?|briefing|statusbericht|tages(?:bericht|überblick)|wie ist die lage)(?:\s+(?:vor|bitte))?$/i;
 function kiLage(q, stimme) {
   const n = asD().name, t = String(q || '').trim().replace(/[?!.]+$/, '').replace(new RegExp('^(?:hey\\s+)?(?:centpilot' + (n ? '|' + n.replace(/\./g, '\\.') : '') + ')[,\\s]+', 'i'), '').trim();
   return LAGE_RE.test(t) ? kiLokal(q, `**${gruss()}.** ${asLage().join(' ')}`, stimme) : false;
@@ -2366,7 +2366,7 @@ const GS_TXT = { start: ['Einen Moment …', ''], hoert: ['Ich höre zu', 'Spric
 function gsStart() {
   if (gs.an || asZu) return; if (!kc.status || !kc.status.ready) return toast('Die KI ist noch nicht bereit.');
   if (kiRec) kiMicStop(); kwHalt(); try { speechSynthesis.cancel(); } catch (e) { }
-  Object.assign(gs, { an: true, ph: 'start', lauf: gs.lauf + 1, rec: null, text: '', satz: '', q: [], ab: 0, offen: null, leer: 0, letzte: '', tipp: !kiSprache(), hinweis: '' });
+  Object.assign(gs, { an: true, ph: 'start', lauf: gs.lauf + 1, rec: null, text: '', satz: '', q: [], ab: 0, offen: null, leer: 0, letzte: '', tipp: !kiSprache(), hinweis: '', vor: '' });
   const dl = document.createElement('dialog'); dl.id = 'gsDlg'; dl.className = 'gs-dlg'; dl.setAttribute('aria-label', 'Gespräch');
   dl.innerHTML = `<div class="gs-kopf"><b>${esc(asName())}</b><small>KI, kann sich irren</small></div>
     <button type="button" class="gs-orb" id="gsOrb"><span aria-hidden="true"></span></button>
@@ -2375,7 +2375,7 @@ function gsStart() {
     <form id="gsForm" class="gs-form" autocomplete="off" hidden><label class="f"><span class="sr">Deine Nachricht</span><input id="gsQ" type="text" maxlength="2000" enterkeyhint="send" placeholder="Nachricht"></label><button class="kc-rund kc-send" type="submit" aria-label="Senden">➤</button></form>
     <div class="gs-fuss"><button type="button" class="btn sec" id="gsTipp"></button><button type="button" class="btn" id="gsZu">Beenden</button></div>
     <p class="gs-info">Sprache erkennt dein Gerät oder Browser (${IST_IOS ? 'Apple' : 'zum Beispiel Google oder Apple'}). Der Text geht wie im Chat an die KI.</p>`;
-  document.body.appendChild(dl); dl.showModal(); document.documentElement.classList.add('gs-an');
+  document.body.appendChild(dl); if (dl.showModal) dl.showModal(); else dl.setAttribute('open', ''); document.documentElement.classList.add('gs-an');
   const q = s => dl.querySelector(s);
   q('#gsZu').onclick = () => gsEnde(); q('#gsOrb').onclick = gsTippen;
   dl.addEventListener('keydown', e => e.stopPropagation()); dl.addEventListener('cancel', e => { e.preventDefault(); gsEnde(); });
@@ -2393,7 +2393,7 @@ function gsStart() {
 function gsEnde(gruss) {
   if (!gs.an) return; gs.an = false; gs.lauf++; gsRecLos(); gs.q = []; try { speechSynthesis.cancel(); } catch (e) { }
   if (kc.busy) kiStop(); if (gs.wach) { gs.wach.release().catch(() => { }); gs.wach = null; }
-  const dl = $('#gsDlg'); if (dl) { dl.close(); dl.remove(); } document.documentElement.classList.remove('gs-an'); gs.ph = 'aus';
+  const dl = $('#gsDlg'); if (dl) { if (dl.close) dl.close(); dl.remove(); } document.documentElement.classList.remove('gs-an'); gs.ph = 'aus';
   if (gruss) kiSprich(gruss); kiChatRender(); if (kw.an) setTimeout(() => { if (!gs.an) kwStart(true); }, gruss ? 1800 : 400);
 }
 function gsPhase(ph) { gs.ph = ph; gsZeig(); }
@@ -2405,7 +2405,7 @@ function gsZeig() {
   q('#gsForm').hidden = !gs.tipp; q('#gsTipp').textContent = gs.tipp ? '🎙️ Sprechen' : '⌨️ Schreiben'; q('#gsTipp').hidden = gs.tipp && !kiSprache();
   const mi = kc.msgs.length - 1, m = kc.msgs[mi]; let v = '';
   if (m && m.role !== 'user' && gs.letzte && gs.ph !== 'denkt') v = (m.actions || []).map((a, i) => { if (a.st || (['loeschen', 'erledigen', 'aendern'].includes(a.art) && !a.ziel)) return ''; const [ic, ti, sub] = kiActLabel(a); return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(ti)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<div class="kc-btns"><button type="button" class="btn" data-act="kiDo" data-arg="${mi}.${i}">${a.art === 'geld' ? 'Prüfen' : a.art === 'seite' ? 'Öffnen' : a.art === 'loeschen' ? 'Löschen' : 'Ja'}</button><button type="button" class="btn sec" data-act="kiNo" data-arg="${mi}.${i}">Nein</button></div></div></div>`; }).join('');
-  if (q('#gsVor').innerHTML !== v) q('#gsVor').innerHTML = v;
+  if (gs.vor !== v) { gs.vor = v; q('#gsVor').innerHTML = v; } // nur bei Änderung neu zeichnen, sonst gehen Tipps auf die Knöpfe verloren
 }
 // Aufnahme loslassen, ohne sie auf dem iPhone abzuschneiden (sonst bleibt die nächste taub). Läuft sie nach 8 Sekunden noch, wird sie doch beendet: Mikrofon aus geht vor.
 function gsRecLos() {
