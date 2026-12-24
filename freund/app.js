@@ -237,7 +237,7 @@ function route() {
   updateBack();
   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
   catch (e) { console.error(e); errMerken(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
-  kopfTitel(); betraegeMaskieren($('#view'));
+  kopfTitel(); kopfGross(); betraegeMaskieren($('#view'));
 }
 
 // ---------- Navigation: Zurück-Taste, Zurückwischen, Zurück-Geste (Android), Browser-Zurück ----------
@@ -311,6 +311,15 @@ function kopfTitel() {
   const heute = /^#?(heute)?$/.test(location.hash), h1 = $('#view h1');
   const name = heute || GER.kopfTitel === false ? 'CentPilot' : /^#ki(\?|$)/.test(location.hash) ? 'KI' : (h1 ? h1.textContent.replace(/\s+/g, ' ').trim().slice(0, 26) : seiteName(location.hash));
   kb.textContent = name; kb.classList.toggle('seite', name !== 'CentPilot');
+}
+// Großer Seitentitel (Meta-Leitfaden, v0.35.0): Solange die Überschrift der Seite sichtbar ist, bleibt der Name oben ausgeblendet (nur unsichtbar, der Text bleibt).
+let kopfIO = null;
+function kopfGross() {
+  const top = $('.top'), h1 = $('#view h1'); if (kopfIO) { kopfIO.disconnect(); kopfIO = null; }
+  if (!top) return; top.classList.remove('gross');
+  if (!h1 || !('IntersectionObserver' in window)) return;
+  kopfIO = new IntersectionObserver(([e]) => top.classList.toggle('gross', e.isIntersecting), { rootMargin: `-${Math.round(top.offsetHeight)}px 0px 0px 0px` });
+  kopfIO.observe(h1);
 }
 // „Mehr anzeigen“ auf Heute bleibt offen, solange die App läuft
 document.addEventListener('toggle', e => { if (e.target.id === 'todayMore') ui.todayMore = e.target.open; }, true);
@@ -984,7 +993,7 @@ function viewDienste() {
   ${reihe('🚆', 'Abfahrten (VBB, optional)', d.vbb ? esc(d.vbb.name) : 'aus · nur für Bus & Bahn in Berlin/Brandenburg', !!d.vbb, d.vbb ? '<button class="btn sec" data-act="dvAus" data-arg="vbb">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="vbb">Ändern</button>' : '<button class="btn sec" data-act="dvSuch" data-arg="vbb">Einschalten</button>')}
   ${such('vbb', 'z. B. S Bernau')}
   <h2 id="dvMehr">Teilen, Wege, Musik</h2>
-  <div class="list">${[['dzTeilen', '💬', 'WhatsApp und Teilen', 'bereit · Einkaufsliste, KI-Antwort, Nachricht'], ['dzGeld', '💳', 'Geld anfordern mit PayPal.Me', d.paypal ? 'paypal.me/' + esc(d.paypal) : 'bereit · PayPal-Name optional'], ['#mehr/unterwegs', '🗺️', KARTEN[karteWahl()], 'bereit · Route und Parkplatz'], ['#mehr/unterwegs', '⛽', 'Tankpreise', d.tank && d.tank.key ? 'an · ' + (TANK_ART[d.tank.art] || '') + ', ' + d.tank.km + ' km' : 'aus · kostenloser Schlüssel nötig'], ['dzMusik', '🎵', 'Fokus-Musik', musik() ? musik().name + '-Link gespeichert' : 'aus · Spotify, Apple Music, YouTube …']]
+  <div class="list">${[['dzTeilen', '💬', 'WhatsApp und Teilen', 'bereit · Einkaufsliste, KI-Antwort, Nachricht'], ['dzGeld', '💳', 'Geld anfordern mit PayPal.Me', d.paypal ? 'paypal.me/' + esc(d.paypal) : 'bereit · PayPal-Name optional'], ['#mehr/unterwegs', '🗺️', KARTEN[karteWahl()], 'bereit · Route und Parkplatz'], ['#mehr/unterwegs', '⛽', 'Tankpreise', d.tank && d.tank.key ? 'an · ' + (TANK_ART[d.tank.art] || '') + ', ' + d.tank.km + ' km' : 'aus · kostenloser Schlüssel nötig'], ['dzMusik', '🎵', 'Fokus-Musik', musik() ? musik().name + '-Link gespeichert' : 'aus · Spotify, Apple Music, YouTube …'], ['#mehr/unterwegs', '💱', 'Wechselkurse', 'bereit · Frankfurter, nur auf Tipp'], ['dzIcs', '📅', 'Abbuchungen in den Kalender', 'bereit · Datei für Apple oder Google Kalender']]
     .map(([z, ic, t, u]) => { const i = `<span class="tg-ic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${t}</span><span class="s">${u}</span></span><span aria-hidden="true">›</span>`; return z[0] === '#' ? `<a class="li" href="${z}">${i}</a>` : `<button type="button" class="li" data-act="${z}">${i}</button>`; }).join('')}</div>
   <details class="card how"><summary><b>Was nicht geht, und warum</b></summary>
     <p class="small"><b>WhatsApp-Chats lesen:</b> Dafür gibt es keine offizielle Schnittstelle für private Konten. Inoffizielle Wege können dein Konto kosten.</p>
@@ -1092,12 +1101,12 @@ function karteLink(ziel, art) {
   return karteWahl() === 'apple' ? `https://maps.apple.com/directions?destination=${z}&mode=${a[2]}` : `https://www.google.com/maps/dir/?api=1&destination=${z}&travelmode=${a[1]}`;
 }
 const routeKnopf = (ziel, art, text, kl) => `<a class="${kl || 'btn sec'}" href="${esc(karteLink(ziel, art))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-var uw = { ziel: '', art: 'auto', gps: false, tank: null, tAt: 0, tErr: '', tLoad: false };
+var uw = { ziel: '', art: 'auto', gps: false, tank: null, tAt: 0, tErr: '', tLoad: false, kLoad: false, kErr: '' };
 const uwOrte = () => (Array.isArray(dienste().orte) ? dienste().orte : []).filter(o => o && o.n && o.a).slice(0, 10);
 const uwPark = () => { const p = dienste().park; return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.at ? p : null; };
 const vorDauer = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 2 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.floor(m / 60)} Std. ${m % 60 ? m % 60 + ' Min.' : ''}`.trim() : `vor ${Math.floor(m / 1440)} ${m < 2880 ? 'Tag' : 'Tagen'}`; };
 const uwPos = (genau, alt) => new Promise((ok, nein) => { if (!navigator.geolocation) return nein(new Error('Standort geht auf diesem Gerät nicht.')); navigator.geolocation.getCurrentPosition(p => ok(p.coords), e => nein(new Error(e.code === 1 ? 'Standort ist nicht erlaubt. Auf dem iPhone: Einstellungen → Datenschutz & Sicherheit → Ortungsdienste → Safari-Websites.' : 'Standort nicht gefunden. Versuch es draußen noch einmal.')), { enableHighAccuracy: genau, maximumAge: alt, timeout: 15000 }); });
-function uwKachel() { const p = uwPark(); return p ? `Auto geparkt ${vorDauer(p.at)}` : 'Route, Parkplatz, Tankpreise'; }
+function uwKachel() { const p = uwPark(); return p ? `Auto geparkt ${vorDauer(p.at)}` : 'Route, Parken, Tanken, Kurse'; }
 const uwNeu = () => { if (location.hash === '#mehr/unterwegs') route(); };
 function viewUnterwegs() {
   const orte = uwOrte(), p = uwPark(), k = karteWahl(), t = dienste().tank;
@@ -1111,7 +1120,8 @@ function viewUnterwegs() {
     <label class="f"><span>Notiz (Etage, Straße, Parkschein bis)</span><input id="uwNotiz" maxlength="80" value="${esc(p.notiz || '')}" autocomplete="off"></label>
     <div class="acts">${routeKnopf(`${p.lat},${p.lon}`, 'fuss', '🚶 Zum Auto', 'btn')}<button type="button" class="btn sec" data-act="uwParkWeg">Löschen</button></div>`
     : `<p class="small mut">Einmal tippen, wenn du aussteigst. Der Standort bleibt nur auf diesem Gerät.</p><div class="acts"><button type="button" class="btn" data-act="uwParken" ${uw.gps ? 'disabled' : ''}>${uw.gps ? 'Standort wird gesucht …' : 'Hier geparkt'}</button></div>`}</div>
-  <div class="card" id="uwTank"><b>⛽ Günstig tanken</b>${t && t.key ? tankHtml(t) : `<p class="small mut">Zeigt offene Tankstellen in deiner Nähe, die günstigste zuerst. Dafür brauchst du einmalig einen kostenlosen Schlüssel.</p><div class="acts"><button type="button" class="btn sec" data-act="uwTankEin">Einrichten</button></div>`}</div>`;
+  <div class="card" id="uwTank"><b>⛽ Günstig tanken</b>${t && t.key ? tankHtml(t) : `<p class="small mut">Zeigt offene Tankstellen in deiner Nähe, die günstigste zuerst. Dafür brauchst du einmalig einen kostenlosen Schlüssel.</p><div class="acts"><button type="button" class="btn sec" data-act="uwTankEin">Einrichten</button></div>`}</div>
+  <div class="card" id="uwKurs">${kursHtml()}</div>`;
 }
 const TANK_ART = { e5: 'Super E5', e10: 'Super E10', diesel: 'Diesel' }, TANK_LITER = 40;
 const preis3 = x => x.toFixed(3).replace('.', ',') + ' €';
@@ -1129,7 +1139,7 @@ async function tankLaden() {
   if (!uw.tErr && uw.tank && Date.now() - uw.tAt < 60000) return toast('Die Preise sind gerade erst geladen.'); // laut Anbieter höchstens eine Abfrage pro Minute
   uw.tLoad = true; uw.tErr = ''; uwNeu();
   try {
-    profilPruefen('tanken');
+    profilPruefen('unterwegs');
     let c = null, o = null; // ohne Standort-Freigabe reicht der Wetter-Ort
     try { c = await uwPos(false, 3e5); o = { lat: c.latitude, lon: c.longitude }; } catch (e) { o = dienste().wetter; if (!o) throw e; toast(`Ohne Standort: Preise rund um ${o.name}.`); }
     const q = new URLSearchParams({ lat: o.lat.toFixed(2), lng: o.lon.toFixed(2), rad: String(t.km), sort: 'price', type: t.art, apikey: t.key }); // Standort auf ca. 1 km gerundet
@@ -1148,16 +1158,16 @@ function tankSheet() {
     <label class="f"><span>Dein Schlüssel</span><input name="k" value="${esc(t.key || '')}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocapitalize="off" spellcheck="false" maxlength="60" required><small>Bleibt nur auf diesem Gerät.</small></label>
     <div class="grid2"><label class="f"><span>Sprit</span><select name="a">${Object.entries(TANK_ART).map(([v, n]) => `<option value="${v}" ${v === art ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="f"><span>Umkreis</span><select name="u">${[5, 10, 25].map(n => `<option value="${n}" ${n === km ? 'selected' : ''}>${n} km</option>`).join('')}</select></label></div>
-    <p class="note">${esc(CPP.EINWILLIGUNGEN.tanken.text)}</p>
+    <p class="note">${esc(CPP.EINWILLIGUNGEN.unterwegs.text)}</p>
     <div class="acts"><button class="btn">Speichern</button><button type="button" class="btn sec" data-close>Abbrechen</button></div>${t.key ? '<button type="button" class="tlink" data-tk="aus">Ausschalten und Schlüssel löschen</button>' : ''}</form>`, root => {
     const f = root.querySelector('#tkForm'), leeren = () => { uw.tank = null; uw.tErr = ''; uw.tAt = 0; };
     f.onsubmit = e => {
       e.preventDefault(); const k = f.k.value.trim().toLowerCase();
       if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(k)) { toast('Der Schlüssel sieht nicht richtig aus. Kopiere ihn ganz aus der E-Mail.'); f.k.focus(); return; }
-      if (PROFIL && PROFIL.vorhanden() && !profilOk('tanken')) PROFIL.setzeEinwilligung('tanken', true); // Speichern unter dem Hinweistext = Zustimmung
+      if (PROFIL && PROFIL.vorhanden() && !profilOk('unterwegs')) PROFIL.setzeEinwilligung('unterwegs', true); // Speichern unter dem Hinweistext = Zustimmung
       const d = dienste(); d.tank = { key: k, art: f.a.value, km: +f.u.value }; diensteSave(d); leeren(); closeSheet(); if (location.hash === '#mehr/unterwegs') route(); else nav('#mehr/unterwegs'); toast('Gespeichert ✓');
     };
-    const aus = root.querySelector('[data-tk=aus]'); if (aus) aus.onclick = () => { const d = dienste(); delete d.tank; diensteSave(d); if (PROFIL && PROFIL.vorhanden()) PROFIL.setzeEinwilligung('tanken', false); leeren(); closeSheet(); route(); toast('Tankpreise aus, Schlüssel gelöscht'); };
+    const aus = root.querySelector('[data-tk=aus]'); if (aus) aus.onclick = () => { const d = dienste(); delete d.tank; diensteSave(d); if (PROFIL && PROFIL.vorhanden()) PROFIL.setzeEinwilligung('unterwegs', false); leeren(); closeSheet(); route(); toast('Tankpreise aus, Schlüssel gelöscht'); };
   });
 }
 function orteSheet() {
@@ -1175,6 +1185,8 @@ function bindUnterwegs() {
   z.oninput = neu; go.onclick = e => { if (!uw.ziel.trim()) { e.preventDefault(); toast('Gib erst ein Ziel ein.'); z.focus(); } };
   $('#uwForm').onsubmit = e => { e.preventDefault(); go.click(); };
   document.querySelectorAll('#uwForm [name=uwArt]').forEach(r => r.onchange = () => { uw.art = r.value; route(); const a = $(`#uwForm [value=${uw.art}]`); if (a) a.focus(); });
+  const kb = $('#kuB'), kw2 = $('#kuW'); if (kb) kb.oninput = () => { $('#kuErg').innerHTML = kursErg(); };
+  if (kw2) kw2.onchange = () => { const d = dienste(); d.kurs = kw2.value; diensteSave(d); uw.kErr = ''; const b = kb.value; route(); const n2 = $('#kuB'); if (n2) n2.value = b; if (!kursCache()[kw2.value] && profilOk('unterwegs')) kursLaden(); else if (n2) $('#kuErg').innerHTML = kursErg(); };
   const n = $('#uwNotiz'); if (n) n.onchange = () => { const d = dienste(); if (d.park) { d.park.notiz = n.value.trim().slice(0, 80); diensteSave(d); toast('Gemerkt ✓'); } };
 }
 function uwAct(a) {
@@ -1182,11 +1194,71 @@ function uwAct(a) {
   if (a === 'uwKarte') { const d = dienste(); d.karte = karteWahl() === 'google' ? 'apple' : 'google'; diensteSave(d); route(); return toast(`Routen öffnen jetzt ${KARTEN[d.karte]}`); }
   if (a === 'uwTankEin') return tankSheet();
   if (a === 'uwTank') return tankLaden();
+  if (a === 'uwKurs') return kursLaden();
   if (a === 'uwParkWeg') { const d = dienste(), alt = d.park; delete d.park; diensteSave(d); route(); return toast('Parkplatz gelöscht', () => { const n = dienste(); n.park = alt; diensteSave(n); uwNeu(); }); }
   if (a === 'uwParken' && !uw.gps) {
     uw.gps = true; route();
     uwPos(true, 0).then(c => { const d = dienste(); d.park = { lat: +c.latitude.toFixed(6), lon: +c.longitude.toFixed(6), m: Math.round(c.accuracy || 0), at: Date.now(), notiz: '' }; diensteSave(d); fuehlen(); toast('Parkplatz gemerkt ✓'); }, e => toast(e.message)).finally(() => { uw.gps = false; uwNeu(); });
   }
+}
+// --- Reisegeld umrechnen: Referenzkurse von Frankfurter (frankfurter.dev, ohne Schlüssel, laut Anbieter ohne Protokolle). Nur auf Tipp. ---
+const KURS_W = { USD: 'US-Dollar', GBP: 'Britisches Pfund', CHF: 'Schweizer Franken', PLN: 'Polnischer Złoty', CZK: 'Tschechische Krone', DKK: 'Dänische Krone', SEK: 'Schwedische Krone', NOK: 'Norwegische Krone', HUF: 'Forint', TRY: 'Türkische Lira', JPY: 'Yen', THB: 'Baht', AUD: 'Australischer Dollar', CAD: 'Kanadischer Dollar' };
+const kursCache = () => { try { const c = JSON.parse(localStorage.getItem(DIENST_KEY + '.kurs') || '{}'); return c && typeof c === 'object' ? c : {}; } catch (e) { return {}; } };
+const kursWahl = () => (KURS_W[dienste().kurs] ? dienste().kurs : 'USD');
+function kursErg(b) {
+  const w = kursWahl(), k = kursCache()[w], n = Math.abs(num(b == null ? ($('#kuB') || {}).value : b)) || 100;
+  if (!k || !(k.rate > 0)) return '';
+  const f = (x, c) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: c, maximumFractionDigits: c === 'JPY' || c === 'HUF' ? 0 : 2 }).format(x);
+  return `<b>${f(n, w)} = ${f(n / k.rate, 'EUR')}</b><span>${f(n, 'EUR')} = ${f(n * k.rate, w)}</span>`;
+}
+function kursHtml() {
+  const w = kursWahl(), k = kursCache()[w], darf = profilOk('unterwegs');
+  return `<b>💱 Reisegeld umrechnen</b><div class="grid2"><label class="f"><span>Betrag</span><input id="kuB" inputmode="decimal" placeholder="100" autocomplete="off"></label>
+    <label class="f"><span>Währung</span><select id="kuW">${Object.entries(KURS_W).map(([c, n]) => `<option value="${c}" ${c === w ? 'selected' : ''}>${c} · ${n}</option>`).join('')}</select></label></div>
+    <p class="ku-erg" id="kuErg" role="status">${kursErg(100)}</p>${uw.kErr ? `<p class="small neg" role="alert">${esc(uw.kErr)}</p>` : ''}
+    ${darf ? '' : `<p class="note">${esc(CPP.EINWILLIGUNGEN.unterwegs.text)}</p>`}
+    <div class="acts"><button type="button" class="btn${k ? ' sec' : ''}" data-act="uwKurs" ${uw.kLoad ? 'disabled' : ''}>${uw.kLoad ? 'Lädt …' : !darf ? 'Erlauben und Kurs holen' : k ? 'Kurs neu holen' : 'Kurs holen'}</button></div>
+    ${k ? `<p class="note">Referenzkurs vom ${esc(dDE(k.date))} · <a href="https://frankfurter.dev" target="_blank" rel="noopener noreferrer">Frankfurter</a>. Bank und Karte rechnen oft einen Aufschlag dazu.</p>` : ''}`;
+}
+async function kursLaden() {
+  if (uw.kLoad) return;
+  if (PROFIL && PROFIL.vorhanden() && !profilOk('unterwegs')) PROFIL.setzeEinwilligung('unterwegs', true); // Tipp unter dem sichtbaren Hinweistext = Zustimmung
+  const w = kursWahl(); uw.kLoad = true; uw.kErr = ''; uwNeu();
+  try {
+    profilPruefen('unterwegs');
+    const r = await fetch('https://api.frankfurter.dev/v2/rates?' + new URLSearchParams({ base: 'EUR', quotes: w }), { referrerPolicy: 'no-referrer', credentials: 'omit' }).catch(() => { throw new Error('Kurse gerade nicht erreichbar.'); });
+    const j = await r.json().catch(() => null), x = Array.isArray(j) ? j.find(y => y && y.quote === w) : null;
+    if (!r.ok || !x || !(+x.rate > 0)) throw new Error('Kurse gerade nicht erreichbar.');
+    const c = kursCache(); c[w] = { rate: +x.rate, date: String(x.date || '').slice(0, 10), at: Date.now() }; try { localStorage.setItem(DIENST_KEY + '.kurs', JSON.stringify(c)); } catch (e) { }
+  } catch (e) { uw.kErr = e.message; }
+  uw.kLoad = false; uwNeu();
+}
+// --- Abbuchungen als Kalender-Datei (.ics): entsteht auf dem Gerät, kein Dienst. Erinnerung am Vortag um 12 Uhr. ---
+function icsMonate(first, n) { const y = +first.slice(0, 4), m = +first.slice(5, 7) - 1 + n, t = +first.slice(8, 10), yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12, max = new Date(yy, mm + 1, 0).getDate(); return `${yy}-${String(mm + 1).padStart(2, '0')}-${String(Math.min(t, max)).padStart(2, '0')}`; }
+function icsText() {
+  const heute = C.now, ics = s => String(s).replace(/[\\;,]/g, m => '\\' + m).replace(/\r?\n/g, '\\n'), d8 = d => d.replace(/-/g, ''), falt = l => { const t = [], te = new TextEncoder(); let z = '', n = 0; for (const c of l) { const b = te.encode(c).length; if (n + b > (t.length ? 73 : 74)) { t.push(z); z = ''; n = 0; } z += c; n += b; } t.push(z); return t.join('\r\n '); }; // höchstens 75 Byte je Zeile (RFC 5545)
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, ''), ev = [];
+  (S.recurring || []).filter(r => r.name && /^\d{4}-\d\d-\d\d$/.test(r.first || '') && (!r.cancelled || r.cancelled >= heute)).forEach(r => {
+    const iv = [1, 3, 6, 12].includes(+r.interval) ? +r.interval : 1, tag = +r.first.slice(8, 10); let k = 0, d = r.first;
+    while (d < heute && k < 1200) d = icsMonate(r.first, iv * ++k);
+    if (r.cancelled && d > r.cancelled) return;
+    const rule = `RRULE:FREQ=MONTHLY;INTERVAL=${iv}${tag > 28 ? `;BYMONTHDAY=${Array.from({ length: tag - 27 }, (_, i) => 28 + i).join(',')};BYSETPOS=-1` : ''}${r.cancelled ? ';UNTIL=' + d8(r.cancelled) : ''}`;
+    const was = `${r.name}: ${eur.format(Math.abs(+r.amount || 0))} wird abgebucht`;
+    ev.push(['BEGIN:VEVENT', `UID:${ics(r.id || MP.uid())}@centpilot`, 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + d8(d), 'DTEND;VALUE=DATE:' + d8(MP.addDays(d, 1)), rule, 'SUMMARY:💳 ' + ics(was), 'DESCRIPTION:' + ics('Aus CentPilot. Der Betrag kann abweichen.'), 'TRANSP:TRANSPARENT',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + ics(was), 'TRIGGER:-PT12H', 'END:VALARM', 'END:VEVENT']);
+  });
+  return ev.length ? { n: ev.length, text: ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CentPilot//Abbuchungen//DE', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:CentPilot Abbuchungen', ...ev.flat(), 'END:VCALENDAR'].map(falt).join('\r\n') + '\r\n' } : null;
+}
+function icsSheet() {
+  const x = icsText(); if (!x) return toast('Keine laufenden Fixkosten mit Datum der ersten Abbuchung.');
+  const url = URL.createObjectURL(new Blob([x.text], { type: 'text/calendar' })), datei = new File([x.text], 'centpilot-abbuchungen.ics', { type: 'text/calendar' });
+  const teil = navigator.canShare && navigator.canShare({ files: [datei] });
+  openSheet(`<h2>📅 Abbuchungen in den Kalender</h2><p>${x.n} ${x.n === 1 ? 'Abbuchung wiederholt' : 'Abbuchungen wiederholen'} sich im Kalender, jeweils mit Erinnerung am Vortag um 12 Uhr.</p>
+    <div class="acts" style="flex-direction:column"><a class="btn" id="icsA" href="${url}" download="centpilot-abbuchungen.ics">Kalender-Datei laden</a>${teil ? '<button type="button" class="btn sec" data-ics="teilen">An andere App geben …</button>' : ''}<button type="button" class="btn sec" data-close>Schließen</button></div>
+    <p class="note">Die Datei entsteht auf deinem Gerät. Nach dem Öffnen stehen Name und Betrag in deinem Kalender (und bei iCloud oder Google, wenn er dort gespeichert wird). Lädst du sie später noch einmal, lösch vorher die alten Einträge.</p>`, root => {
+    const b = root.querySelector('[data-ics=teilen]'); if (b) b.onclick = () => navigator.share({ files: [datei], title: 'CentPilot Abbuchungen' }).catch(() => { });
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60000);
+  });
 }
 // --- Fokus-Musik: ein eigener Playlist-Link. Bewusst nur ein Link (keine Spotify-Schnittstelle, kein eingebetteter Player) ---
 const MUSIK = [[/^(open\.spotify\.com|spotify\.link)$/, 'Spotify'], [/^music\.apple\.com$/, 'Apple Music'], [/^music\.youtube\.com$/, 'YouTube Music'], [/^((www|m)\.)?youtube\.com$|^youtu\.be$/, 'YouTube'], [/^((www|link)\.)?deezer\.com$/, 'Deezer'], [/^((www|m|on)\.)?soundcloud\.com$/, 'SoundCloud'], [/^music\.amazon\.(de|com)$/, 'Amazon Music']];
@@ -1215,12 +1287,13 @@ function dzAct(a, arg) {
   if (a === 'dzTeilen') return teilen('Nachricht schreiben', '');
   if (a === 'dzGeld') return anfordern();
   if (a === 'dzMusik') return musikSheet();
+  if (a === 'dzIcs') return icsSheet();
   if (a === 'dzKi') { const m = kc.msgs[+arg]; if (m) teilen('Antwort teilen', mdWeg(m.content)); }
 }
 // Sprache und Chat: „Route nach Potsdam“, „Wo steht mein Auto?“, „Schick die Einkaufsliste per WhatsApp“ – ohne Server, 0 €
 function kiUnterwegs(q, stimme) {
   const t = String(q || '').trim(), r = t.match(/^(?:hey centpilot[,.!]?\s*)?(?:bitte\s+)?(?:(?:starte\s+(?:die\s+|eine\s+)?|zeig(?:e)?(?:\s+mir)?\s+(?:die\s+|eine\s+)?)?(?:route|navigation|weg)|navigier(?:e)?(?:\s+mich)?|fahr(?:e)?\s+mich|bring(?:e)?\s+mich)\s+(?:nach|zum|zur|zu)\s+(.{2,120}?)\s*[.!?]*$/i);
-  if (r && !KI_ZIELE.some(x => x[0].test(r[1].toLowerCase()))) { const o = uwOrte().find(x => x.n.toLowerCase() === r[1].toLowerCase()); uw.ziel = o ? o.a : r[1]; kiLokal(t, `Ziel eingetragen: **${o ? o.n : r[1]}**. Tippe auf „Route starten“.`, stimme); nav('#mehr/unterwegs'); return true; }
+  if (r && !KI_ZIELE.some(x => x[0].test(r[1].toLowerCase())) && !/^(dem|der|den|die|das|einer?m?|meine[mnrs]?)\b|\b(wo|was|wie|seite|bereich|app)\b/i.test(r[1])) { const o = uwOrte().find(x => x.n.toLowerCase() === r[1].toLowerCase()); uw.ziel = o ? o.a : r[1]; kiLokal(t, `Ziel eingetragen: **${o ? o.n : r[1]}**. Tippe auf „Route starten“.`, stimme); nav('#mehr/unterwegs'); return true; }
   if (/^(?:wo\s+(?:steht|ist|parkt)\s+mein\s+auto|wo\s+hab(?:e)?\s+ich\s+geparkt)\s*\??$/i.test(t)) { const p = uwPark(); kiLokal(t, p ? `Du hast **${vorDauer(p.at)}** geparkt${p.notiz ? ` (${p.notiz})` : ''}. Tippe auf „Zum Auto“.` : 'Du hast noch keinen Parkplatz gemerkt. Tippe beim nächsten Mal auf „Hier geparkt“.', stimme); nav('#mehr/unterwegs'); return true; }
   if (/^(?:bitte\s+)?(?:teil(?:e)?|schick(?:e)?|sende?)\s+(?:mir\s+)?(?:die\s+|meine\s+)?einkaufsliste(?:\s+(?:per|über|mit|bei|in)\s+whatsapp)?\s*[.!]*$/i.test(t)) { const da = !!einkaufText(); kiLokal(t, da ? 'Die Liste ist bereit. Wähle, wohin sie geht.' : 'Auf der Einkaufsliste steht nichts.', stimme); if (da) einkaufTeilen(); return true; }
   return false;
@@ -1902,8 +1975,9 @@ const PAGES = [
   ['Fokus-Timer, nächste Aufgabe, Aufgabe zerlegen', '#mehr/fokus', '🎯', 'fokus timer pomodoro konzentration jetzt nächste aufgabe zerlegen schritte arbeiten block pause'],
   ['Assistent, Freigaben, Face ID', '#mehr/assistent', '🧠', 'assistent jarvis lernen muster zahlungsverhalten freigabe face id faceid code sperre schutz berechtigung erweiterung wunsch wunschliste'],
   ['Gewohnheiten & Check-in', '#mehr/gewohnheiten', '🌱', 'gewohnheit gewohnheiten habit routine check-in checkin stimmung energie wohlbefinden tagebuch trinken bewegung'],
-  ['Unterwegs: Route, Parkplatz, Tankpreise', '#mehr/unterwegs', '🗺️', 'unterwegs route navigation karte karten google maps apple weg adresse parkplatz parken auto tanken tankpreise tankstelle benzin diesel sprit'],
+  ['Unterwegs: Route, Parkplatz, Tankpreise', '#mehr/unterwegs', '🗺️', 'unterwegs route navigation karte karten google maps apple weg adresse parkplatz parken auto tanken tankpreise tankstelle benzin diesel sprit wechselkurs währung umrechnen reise urlaub dollar franken'],
   ['Dienste & Verbindungen', '#mehr/verbindungen', '🔌', 'dienste verbindungen whatsapp teilen spotify musik playlist paypal google kalender gmail postfach wetter vbb bus bahn verbinden trennen'],
+  ['Abbuchungen in den Kalender', '#mehr/recurring', '📅', 'kalender ics export abbuchung erinnerung termin fixkosten abo apple google'],
   ['Kontostand korrigieren', '#mehr/einstellungen', '⚙️', 'kontostand stimmt nicht korrektur'],
   ['Backup & Daten', '#mehr/daten', '💾', 'backup sichern export datenschutz neu einrichten löschen daten'],
   ['Sync & Bankabruf', '#mehr/bank', '🔄', 'sync bank abruf passwort iphone pc gerät verbinden'],
@@ -2254,7 +2328,7 @@ function dsZeilen() {
     ['KI liest Mails für Termine', les(KM_KEY) === 'an', 'Nur wenn du es startest', '#mehr/verbindungen', 1],
     ['Aktivierungswort hört zu', kw.an, 'Solange die App offen ist. Sprache erkennt Apple oder Google', '#ki', 1],
     ['Wetter und Abfahrten', !!(ds.wetter || ds.vbb), 'Gewählter Ort, gewählte Haltestelle', '#mehr/verbindungen', 1],
-    ['Tankpreise', !!(ds.tank && ds.tank.key), 'Nur wenn du tippst: Standort auf etwa 1 km gerundet, an Tankerkönig', '#mehr/unterwegs'],
+    ['Tankpreise und Wechselkurse', !!(ds.tank && ds.tank.key) || !!Object.keys(kursCache()).length, 'Nur wenn du tippst: Standort auf etwa 1 km gerundet an Tankerkönig, Währung an Frankfurter', '#mehr/unterwegs'],
     ['Firmenlogos', logosOn(), 'Nur die Webadresse der Firma, an DuckDuckGo', '#mehr/einstellungen', 1],
   ];
 }
@@ -3857,7 +3931,7 @@ function viewMore(sub) {
     return `<h1>${E.title}</h1><p class="mut small">${E.hint}</p>
     ${sub === 'recurring' ? `<p class="small" style="margin:-4px 0 12px"><a href="#vertraege" class="linkplain">🛡️ Verträge & Versicherungen ansehen ›</a></p>` + aboSummary() + erkBox() : ''}
     <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}">${sub === 'recurring' || sub === 'incomes' ? avatar({ cat: x.cat }, x.name) : ''}<span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : `<div class="empty">${ENT_LEER[sub] || 'Noch nichts angelegt.'}</div>`}</div>
-    <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>`;
+    <button class="btn full" data-act="entNew" data-arg="${sub}">+ Neu</button>${sub === 'recurring' && arr.length ? '<button type="button" class="btn sec full ics-btn" data-act="dzIcs">📅 Abbuchungen in meinen Kalender</button>' : ''}`;
   }
   if (sub === 'statistik') return viewStats();
   if (sub === 'lab') { history.replaceState(history.state, '', '#mehr'); return viewMore(); } // Lab entfernt (Tom 12.12.)
