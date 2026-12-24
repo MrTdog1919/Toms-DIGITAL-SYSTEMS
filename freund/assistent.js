@@ -20,7 +20,7 @@
   // ---------- Zustand (nur auf dem Gerät) ----------
   const SCHUTZ_ARTEN = ['geld', 'loeschen', 'aendern', 'mail', 'anlegen'];
   function leer() {
-    return { v: 1, name: '', lernen: false, muster: false, urteil: {}, strenge: {}, erw: {}, wuensche: [], log: [],
+    return { v: 1, name: '', lernen: false, muster: false, lage: true, lageWeg: '', sperre: false, zeit: {}, urteil: {}, strenge: {}, erw: {}, wuensche: [], log: [],
       schutz: { geld: true, loeschen: true, aendern: true, mail: true, anlegen: false }, gate: null };
   }
   const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
@@ -28,6 +28,7 @@
     const l = leer(); let d; try { d = obj(JSON.parse(roh || 'null')); } catch (e) { d = {}; }
     const s = obj(d.schutz), g = obj(d.gate);
     return { ...l, name: String(d.name || '').slice(0, 24), lernen: d.lernen === true, muster: d.muster === true,
+      lage: d.lage !== false, lageWeg: String(d.lageWeg || '').slice(0, 10), sperre: d.sperre === true && !!(g.salt && g.hash), zeit: obj(d.zeit),
       urteil: obj(d.urteil), strenge: obj(d.strenge), erw: obj(d.erw),
       wuensche: Array.isArray(d.wuensche) ? d.wuensche.filter(w => w && typeof w.t === 'string').slice(0, 30) : [],
       log: Array.isArray(d.log) ? d.log.slice(0, 50) : [],
@@ -94,6 +95,30 @@
     });
     h.sort((x, y) => y[0] - x[0]).slice(0, 2).forEach(([, k, l, a, b]) => add('haendler', 'haendler:' + k, `${l[0].payee}: mehr als sonst`,
       `${eur(a)} in den letzten 30 Tagen, davor ${eur(b)} pro 30 Tage.`, `${l.length} Einkäufe in 30 Tagen`, 'mittel', '#umsaetze'));
+    // 7) Jahreszahlung kommt bald wieder: vor rund einem Jahr bezahlt, sonst nur im Jahresabstand
+    nachHaendler(aus.filter(t => !t.ref && t.date >= plus(now, -1130))).forEach((l, k) => {
+      l = [...l].sort((a, b) => a.date < b.date ? -1 : 1); const z = l[l.length - 1], wann = plus(z.date, 365), in_ = diff(now, wann);
+      if (-z.amount < 30 || in_ < 0 || in_ > 45 || !l.slice(1).every((t, i) => { const x = diff(l[i].date, t.date); return x >= 345 && x <= 385; })) return;
+      const wort = /versicher|beitrag|jahres|kfz|steuer|adac|mitglied|domain|hosting|gez|rundfunk/i.test((z.payee || '') + ' ' + (z.purpose || ''));
+      if (l.length < 2 && (!wort || strenge.jahr)) return;
+      add('jahr', 'jahr:' + k + ':' + wann.slice(0, 4), `${z.payee}: kommt wohl bald wieder`, `Zuletzt ${eur2(-z.amount)} am ${z.date.split('-').reverse().join('.')}. Rechne um den ${wann.slice(8)}.${wann.slice(5, 7)}. wieder damit.`,
+        l.length < 2 ? 'eine Zahlung vor einem Jahr, am Text erkannt' : `${l.length} Zahlungen im Jahresabstand`, l.length < 2 ? 'mittel' : 'hoch', '#mehr/recurring');
+    });
+    // 8) Mehrere Abos für dasselbe (am Namen erkannt, in beiden letzten Monaten bezahlt)
+    [['Streaming', 3, /netflix|disney ?(?:\+|plus)|prime video|\bwow\b|\bsky\b|dazn|rtl ?(?:\+|plus)|joyn|paramount|apple tv|crunchyroll|magenta ?tv/i], ['Musik', 2, /spotify|deezer|apple music|youtube (?:premium|music)|tidal|amazon music/i], ['Online-Speicher', 2, /icloud|google one|dropbox|onedrive/i]].forEach(([art, ab, re]) => {
+      const j = new Map(), v = new Set(), name = t => (String((t.payee || '') + ' ' + (t.purpose || '')).match(re) || [''])[0].toLowerCase();
+      aus.forEach(t => { const n = name(t); if (!n) return; const d = diff(t.date, now); if (d <= 34) j.set(n, Math.max(j.get(n) || 0, -t.amount)); else if (d <= 69) v.add(n); });
+      const l = [...j].filter(([n]) => v.has(n)); if (l.length < ab + (strenge.doppelt || 0)) return;
+      const sum = l.reduce((a, x) => a + x[1], 0);
+      add('doppelt', 'doppelt:' + art + ':' + l.length, `${l.length} Abos für ${art}`, `Zusammen ${eur2(sum)} im Monat, ${eur(sum * 12)} im Jahr: ${l.map(x => x[0]).join(', ')}. Brauchst du alle?`, 'letzte zwei Monate, am Namen erkannt', 'mittel', '#mehr/recurring');
+    });
+    // 9) Kategorie steigt drei volle Monate in Folge
+    const mon = n => { const d = new Date(ms(now.slice(0, 7) + '-01')); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7); }, m3 = [mon(3), mon(2), mon(1)];
+    if (alltag.some(t => t.date < m3[0] + '-04')) {
+      const kat = new Map(); alltag.forEach(t => { const i = m3.indexOf(t.date.slice(0, 7)); if (i < 0 || !t.cat || t.cat === 'Unkategorisiert') return; (kat.get(t.cat) || kat.set(t.cat, [0, 0, 0]).get(t.cat))[i] -= t.amount; });
+      const q = 1 + 0.12 * f('steigt'), l = [...kat].filter(([, x]) => x[0] >= 20 && x[1] >= x[0] * q && x[2] >= x[1] * q && x[2] - x[0] >= 30).sort((a, b) => (b[1][2] - b[1][0]) - (a[1][2] - a[1][0]))[0];
+      if (l) add('steigt', 'steigt:' + l[0] + ':' + m3[2], `${l[0]} steigt seit drei Monaten`, `Erst ${eur(l[1][0])}, dann ${eur(l[1][1])}, zuletzt ${eur(l[1][2])}.`, 'drei volle Monate', 'mittel', '#umsaetze');
+    }
     return out;
   }
   // „stimmt nicht“ blendet 90 Tage aus und macht die Regel strenger, „stimmt“ bleibt bestätigt
@@ -104,6 +129,69 @@
     if (w === 'ja' && d.strenge[x.art]) d.strenge[x.art]--;
     const k = Object.keys(d.urteil); if (k.length > 100) k.sort((a, b) => d.urteil[a].at < d.urteil[b].at ? -1 : 1).slice(0, k.length - 100).forEach(i => { delete d.urteil[i]; });
     return d;
+  }
+
+  // ---------- Welche Seite brauchst du wann? Gezählt wird höchstens einmal je Seite, Tageszeit und Tag ----------
+  const tagesteil = h => h >= 5 && h < 11 ? 'morgens' : h >= 11 && h < 17 ? 'tagsüber' : 'abends';
+  function zeitMerken(d, seite, stunde, heute) {
+    if (!/^[a-z]+(\/[a-z]+)?$/.test(seite) || seite === 'heute') return false;
+    const k = seite + '|' + tagesteil(stunde), x = obj(d.zeit[k]); if (x.last === heute) return false;
+    d.zeit[k] = { n: Math.min(999, (+x.n || 0) + 1), last: heute };
+    const a = Object.keys(d.zeit); if (a.length > 60) a.sort((p, q) => d.zeit[p].last < d.zeit[q].last ? -1 : 1).slice(0, a.length - 60).forEach(i => { delete d.zeit[i]; });
+    return true;
+  }
+  function zeitSeite(d, stunde, heute) { // erst ab 4 verschiedenen Tagen, zuletzt vor höchstens 3 Wochen
+    const t = tagesteil(stunde), l = Object.entries(d.zeit).filter(([k, x]) => k.endsWith('|' + t) && x && x.n >= 4 && diff(x.last, heute) <= 21).sort((a, b) => b[1].n - a[1].n)[0];
+    return l ? { seite: l[0].split('|')[0], wann: t, n: l[1].n } : null;
+  }
+  // ---------- Lagebericht: höchstens fünf kurze Sätze, Wichtigstes zuerst. verborgen = Beträge weder zeigen noch vorlesen ----------
+  // i: {jetzt:'HH:MM', now, start, daily, rest, light, verborgen, termine:[{t, von}], ueber, offen, faellig:[{name, amount, date}], wichtig}
+  function lagebericht(i) {
+    const s = [], v = !!i.verborgen;
+    if (i.start) s.push('Mir fehlen noch deine Fixkosten, dann rechne ich dein Tagesbudget aus.');
+    else if (i.rest < 0) s.push(v ? 'Der Monat ist im Minus. Heute besser nichts kaufen.' : `Bis Monatsende fehlen ${eur(-i.rest)}. Heute besser nichts kaufen.`);
+    else s.push(v ? (i.light === 'green' ? 'Beim Geld liegst du im Plan.' : 'Beim Geld wird es etwas eng.') : `Heute kannst du etwa ${eur(i.daily)} ausgeben${i.light === 'green' ? '.' : ', es wird etwas eng.'}`);
+    const t = (i.termine || []).filter(x => !x.von || x.von >= i.jetzt), erst = t.find(x => x.von) || t[0];
+    if (erst) s.push(`${erst.von ? 'Als Nächstes um ' + erst.von + ' Uhr' : 'Heute'}: ${erst.t}.${t.length > 1 ? ` Danach noch ${t.length - 1} ${t.length === 2 ? 'Termin' : 'Termine'}.` : ''}`);
+    if (i.ueber) s.push(`${i.ueber} ${i.ueber === 1 ? 'Aufgabe ist' : 'Aufgaben sind'} überfällig.`);
+    else if (i.offen) s.push(`${i.offen} ${i.offen === 1 ? 'Aufgabe ist' : 'Aufgaben sind'} heute offen.`);
+    const f = (i.faellig || []).filter(x => x.amount < 0);
+    if (f.length) s.push(`In den nächsten 3 Tagen ${f.length === 1 ? 'geht' : 'gehen'} ${v ? (f.length === 1 ? 'eine Zahlung' : f.length + ' Zahlungen') : eur(summe(f))} ab: ${f.slice(0, 3).map(x => x.name).join(', ')}${f.length > 3 ? ' und mehr' : ''}.`);
+    if (i.wichtig && !(v && /€/.test(i.wichtig))) s.push(`Wichtig: ${i.wichtig}${/[.!?]$/.test(i.wichtig) ? '' : '.'}`);
+    if (s.length === 1) s.push('Sonst steht heute nichts an.');
+    return s.slice(0, 5);
+  }
+
+  // ---------- Gesprächsmodus: Text fürs Vorlesen, Satzgrenzen im laufenden Strom, Ja/Nein, Steuerwörter ----------
+  function sprechText(t) {
+    return String(t || '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, 'Link').replace(/^\s*(?:[-•*]|\d+[.)])\s+/gm, '')
+      .replace(/[*_#>`|]/g, '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').trim();
+  }
+  const KEIN_ENDE = /(?:^|[\s.(])(?:\d{1,4}|[a-zäöü]|bzw|ca|nr|usw|evtl|inkl|max|min|st|dr|std|mio|tel|str)$/i; // „24.“, „z. B.“, „ca.“ beenden keinen Satz
+  function saetze(text, ab, fertig) { // fertige Sätze ab Stelle ab; fertig = Text ist komplett, Rest mitnehmen
+    text = String(text || ''); const teile = []; let von = ab || 0, m; const re = /[.!?…]+["“”)*_]*(?=\s)|\n+/g; re.lastIndex = von;
+    while ((m = re.exec(text))) {
+      if ((text.slice(von, m.index).split('```').length - 1) % 2) continue; // mitten im Programmtext
+      if (m[0][0] === '.' && KEIN_ENDE.test(text.slice(von, m.index))) continue;
+      const bis = m.index + m[0].length, t = sprechText(text.slice(von, bis)); if (t.length < 12 && !/\n/.test(m[0])) continue; // sehr Kurzes mit dem nächsten Satz zusammen sprechen
+      if (/[\p{L}\p{N}]/u.test(t)) teile.push(t); von = bis;
+    }
+    if (fertig) { const t = sprechText(text.slice(von)); if (/[\p{L}\p{N}]/u.test(t)) teile.push(t); von = text.length; }
+    return { teile, ab: von };
+  }
+  const kurz = t => String(t || '').toLowerCase().replace(/[.,!?…]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Nur wenn der ganze Satz eine Zustimmung ist. „Okay, was steht morgen an?“ ist eine neue Frage, kein Ja.
+  function jaNein(t) {
+    const k = kurz(t), fuell = '(?: (?:bitte|gerne|danke|mach das|mach|genau|klar|ja|passt|das passt|übernehmen|so))*';
+    if (new RegExp('^(?:ja|jo|jep|klar|okay|ok|genau|gerne|passt|das passt|mach das|mach|übernehmen|einverstanden)' + fuell + '$').test(k)) return 1;
+    return /^(?:nein|nö|ne|nee|nicht|lieber nicht|abbrechen|lass das|lass es|lass)(?: (?:danke|bitte|lieber nicht|lass das|nicht))*$/.test(k) ? -1 : 0;
+  }
+  function sprachBefehl(t) {
+    const k = kurz(t);
+    if (/^(?:(?:okay|ok|danke|gut) )*(?:stopp?|ende|beenden|gespräch beenden|beende das gespräch|tschüss?|ciao|bis später|bis dann|auf wiedersehen|das wars|das war's|das war es|das war alles|fertig)(?: (?:danke|jetzt|erstmal))*$/.test(k) || k === 'danke') return 'ende';
+    if (/^(?:pause|warte|warte kurz|warte mal|moment|moment mal|einen moment|sekunde|eine sekunde)(?: bitte)?$/.test(k)) return 'pause';
+    if (/^(?:nochmal|noch mal|noch einmal|wiederhole das|wiederholen|wie bitte|was)(?: bitte)?$/.test(k)) return 'nochmal';
+    return '';
   }
 
   // ---------- Erweiterungen: vorhandene Funktionen, die zu den eigenen Daten passen ----------
@@ -118,6 +206,7 @@
     const essen = (i.tx || []).filter(t => t.amount < 0 && !t.transfer && t.date <= i.now && t.date >= plus(i.now, -29) && /restaurant|liefer|essen gehen|gastro|imbiss|lieferando|wolt|uber eats/i.test((t.cat || '') + ' ' + (t.payee || '')));
     if (summe(essen) >= 80 && !n('kochen')) add('kochen', 'Kochideen mit Einkaufsliste', `${eur(summe(essen))} für Restaurant und Lieferdienst in 30 Tagen. Die Kochseite hast du noch nie geöffnet.`, '#mehr/kochen');
     if (!i.ziele && i.uebrig >= 50) add('ziel', 'Erstes Sparziel', `Zuletzt blieben im Schnitt ${eur(i.uebrig)} im Monat übrig. Ein Ziel gibt dem Geld einen Namen.`, '#mehr/goals');
+    if (i.gate && !i.sperre && i.sync) add('sperre', 'App-Sperre', 'Dein Code ist schon eingerichtet. Damit kann sich CentPilot auch erst nach Face ID oder Code öffnen.', '#mehr/assistent');
     return out;
   }
   function bauauftrag(w) {
@@ -190,7 +279,7 @@
     return cr().subtle.verify(pass.alg === -7 ? { name: 'ECDSA', hash: 'SHA-256' } : alg, key, pass.alg === -7 ? derZuRoh(sig) : sig, daten);
   }
 
-  const CPA = { SCHUTZ_ARTEN, leer, lesen, verhalten, sichtbar, urteilen, erweiterungen, bauauftrag, kontext, codeOk, codeSetzen, codePruefen, faceGeht, faceEinrichten, facePruefen, antwortPruefen };
+  const CPA = { SCHUTZ_ARTEN, leer, lesen, verhalten, sichtbar, urteilen, tagesteil, zeitMerken, zeitSeite, lagebericht, sprechText, saetze, jaNein, sprachBefehl, erweiterungen, bauauftrag, kontext, codeOk, codeSetzen, codePruefen, faceGeht, faceEinrichten, facePruefen, antwortPruefen };
   root.CPA = CPA;
   if (typeof module !== 'undefined' && module.exports) module.exports = CPA;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

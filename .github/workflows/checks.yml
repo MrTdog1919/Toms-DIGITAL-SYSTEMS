@@ -102,6 +102,7 @@ jobs:
           node tests/design-test.js $U moneypilot.v1
           node tests/design-planen-test.js $U moneypilot.v1
           node tests/assistent-test.js $U moneypilot.v1
+          node tests/gespraech-test.js $U moneypilot.v1
       - name: Entwickler-Version im Browser
         run: |
           python3 -m http.server 8000 >/dev/null 2>&1 &
@@ -154,6 +155,7 @@ jobs:
           node tests/design-test.js $U centpilot.dev.v1
           node tests/design-planen-test.js $U centpilot.dev.v1
           node tests/assistent-test.js $U centpilot.dev.v1
+          node tests/gespraech-test.js $U centpilot.dev.v1
           node tools/betatest-sim.js --n 200 --url $U --bn 15 --key centpilot.dev.v1 --strict
       - name: App-Widget-Brücke
         run: |
