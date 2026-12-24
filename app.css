@@ -1151,3 +1151,67 @@ html.gs-an{overflow:hidden}
   :root:not(.wenig-bewegung) .gs-dlg[data-ph=spricht] .gs-orb span{animation:gsRede 1s ease-in-out infinite}
   :root:not(.wenig-bewegung) .gs-dlg[data-ph=denkt] .gs-orb span{animation:gsAtem 1.1s ease-in-out infinite}
 }
+
+/* ==========================================================================
+   Meta-Leitfaden (v0.35.0, Tom 24.12.2026: „lehne das Design an Meta an“)
+   Angelehnt an die Facebook-Gestaltungsregeln (universal, menschlich, klar, einheitlich, nützlich, schnell, transparent)
+   und das Raster von Meta Astryx (4er-Schritte, Ecken 8/12/16 px). Nichts übernommen: keine Meta-Farben, -Schrift oder -Logos,
+   CentPilot-Farben bleiben. Muster: heller Kopf mit runden grauen Symbol-Knöpfen, großer Seitentitel, graue Zweitknöpfe ohne Rahmen,
+   flache Leiste mit gefülltem aktivem Symbol, runde Symbole in Listen, Blatt mit Griff.
+   ========================================================================== */
+:root{--fill:#E6EBF0;--fillInk:#151A22;--r:14px;--r2:12px;--sh:0 1px 2px #151A221c,0 1px 1px #151A220a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--fill:#2A3441;--fillInk:#E9EDF2;--sh:none}}
+:root[data-theme=dark]{--fill:#2A3441;--fillInk:#E9EDF2;--sh:none}
+/* Kopf: Fläche wie die Seite, Name groß im Inhalt, oben erst beim Scrollen */
+.top{background:var(--card);color:var(--ink);box-shadow:0 1px 0 var(--line);transition:box-shadow .2s}
+.top.gross{box-shadow:none}
+.top-in>b.seite{transition:opacity .18s}
+.top.gross .top-in>b.seite{opacity:0}
+.top-in>b:not(.seite){font-size:24px;font-weight:800;letter-spacing:-.03em;color:var(--accInk)}
+.hsearch,.hset{width:44px;height:44px;margin:0;padding:2px;border-radius:50%;background:var(--fill) content-box;color:var(--fillInk)} /* sichtbar 40 px, Tippfläche 44 px */
+.hsearch{margin-left:auto}.hsearch+.hset{margin-left:8px}
+.hsearch:active,.hset:active{background:var(--line) content-box}
+.back{color:var(--accInk)}.back:active{background:var(--fill)}
+.tag{background:var(--fill);color:var(--ink)}
+@media (display-mode:standalone){.top{background:linear-gradient(#151A22 0 env(safe-area-inset-top,0px),var(--card) env(safe-area-inset-top,0px))}} /* Uhrzeit oben bleibt weiß lesbar */
+/* Flächen: eine feine Kante statt Rahmen, Ecken 14 px */
+.card,.list,.tile{border-radius:var(--r)}
+html.ecken-eckig .card,html.ecken-eckig .list,html.ecken-eckig .tile{border-radius:8px}
+/* Knöpfe: Hauptknopf in Akzentfarbe, alle anderen grau gefüllt ohne Rahmen */
+.btn{border-radius:10px;font-weight:650}
+.btn.sec{background:var(--fill);color:var(--fillInk);border:1px solid transparent}
+.btn.sec:active{background:var(--line)}
+html.kontrast .btn.sec{border:2px solid var(--ink)}
+.pchip{background:var(--fill);color:var(--fillInk);font-weight:600}
+.pchip.on,.pchip[aria-pressed=true]{background:var(--soft);color:var(--accInk)}
+.setseg span{background:var(--fill);border-color:transparent}
+.setseg input:checked+span{background:var(--soft);border-color:var(--acc)}
+/* Eingaben: grau gefüllt, beim Tippen weiß mit Akzentkante */
+.f input:not(.money-in):not([type=checkbox]):not([type=radio]),.f select,.f textarea{background:var(--fill);border-color:transparent;border-radius:10px}
+.f input:not(.money-in):focus,.f select:focus,.f textarea:focus{background:var(--card);border-color:var(--acc);outline:none;box-shadow:0 0 0 3px var(--soft)}
+html.kontrast .f input,html.kontrast .f select,html.kontrast .f textarea{border:2px solid var(--ink)}
+/* Listen: runde Symbole wie in Messenger */
+.tg-ic,.tg .tg-ic,.dv .dv-ic,.bk-list .bk-ic,.schnell-b .si{border-radius:50%;background:var(--fill)}
+/* Leiste: flach, aktives Symbol in Akzentfarbe, KI bleibt hervorgehoben, aber in der Leiste */
+.tabs a.on svg{background:none}
+.tabs a.on{color:var(--accInk)}
+.tabs a.on:not(.ki) svg{stroke-width:2.5}
+.tabs a.on:not(.ki)::before{content:'';position:absolute;top:-6px;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:var(--acc)}
+.tabs a{position:relative}
+.tabs a.ki .kib{width:52px;height:36px;margin-top:0;border-radius:12px;box-shadow:none}
+.tabs a.ki svg{width:24px;height:24px}
+.tabs a.ki.on .kib{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--acc)}
+/* Blatt: Griff oben, Ecken 16 px */
+.sheet-card{border-radius:16px 16px 0 0;padding-top:22px}
+.sheet-card::before{content:'';position:absolute;top:8px;left:50%;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:var(--line)}
+/* Überschriften: ruhig und kräftig */
+h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
+h2{font-size:19px;font-weight:700}
+/* Hinweis-Pillen unten dunkel und rund */
+.toast{border-radius:14px;box-shadow:0 6px 20px #151A2240}
+/* Suchfeld und Filter wie in Messenger: graue Pille, gewählter Filter hell in Akzentfarbe */
+.search{background:var(--fill);border-color:transparent;border-radius:99px;padding-left:18px}
+.search:focus{background:var(--card);border-color:var(--acc);outline:none;box-shadow:0 0 0 3px var(--soft)}
+.filters button,.filters button:nth-child(n+4){background:var(--fill);border-color:transparent;color:var(--fillInk)}
+.filters button[aria-pressed=true]{background:var(--soft);color:var(--accInk);border-color:transparent}
+html.kontrast .search,html.kontrast .filters button{border:2px solid var(--ink)}

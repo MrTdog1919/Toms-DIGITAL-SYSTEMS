@@ -8,7 +8,7 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 const seed = ([k, profil]) => {
   const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.settings.testDate = '';
-  s.recurring = [{ id: 'r1', name: 'Spotify', amount: 12.99, interval: 1, day: 5, cat: 'Abos', active: true, mt: 1 }];
+  s.recurring = [{ id: 'r1', name: 'Spotify', type: 'Abo', amount: 12.99, interval: 1, first: '2026-01-31', cat: 'Abos', mt: 1 }];
   const d = new Date(), t = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   s.tx = [{ id: 't1', date: t, payee: 'Pizzeria Beispiel', purpose: '', amount: -37.5, ownCat: '', ownRef: '', note: '' }];
   localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem(k + '.logos', 'aus');
@@ -18,7 +18,7 @@ const SCHL = '11111111-2222-3333-4444-555555555555';
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block', geolocation: { latitude: 52.517037, longitude: 13.38886, accuracy: 9 }, permissions: ['geolocation'] });
-  const tank = [], fremd = []; let tankAntwort = null;
+  const tank = [], kurs = [], fremd = []; let tankAntwort = null;
   await ctx.route(/^https?:\/\/(?!localhost)/, r => {
     const u = r.request().url();
     if (u.startsWith('https://creativecommons.tankerkoenig.de/json/list.php?')) {
@@ -28,6 +28,7 @@ const SCHL = '11111111-2222-3333-4444-555555555555';
         { id: 'b', brand: 'Günstig & Co', street: 'Musterweg', houseNumber: '2', place: 'Berlin', lat: 52.53, lng: 13.4, price: 1.699, isOpen: true },
         { id: 'c', brand: 'Zu', street: 'Weg', houseNumber: '3', place: 'Berlin', lat: 52.51, lng: 13.38, price: 1.599, isOpen: false }] } });
     }
+    if (u.startsWith('https://api.frankfurter.dev/v2/rates?')) { const q = new URL(u).searchParams; kurs.push(q); return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [{ date: '2026-12-23', base: 'EUR', quote: q.get('quotes'), rate: q.get('quotes') === 'USD' ? 1.25 : 0.9 }] }); }
     fremd.push(u); if (r.request().isNavigationRequest()) return r.fulfill({ contentType: 'text/html', body: '<p>nachgebildet</p>' }); r.abort();
   });
   ctx.setDefaultTimeout(6000);
@@ -97,7 +98,7 @@ const SCHL = '11111111-2222-3333-4444-555555555555';
   // Tankpreise
   await p.click('[data-act=uwTankEin]'); await p.fill('#tkForm [name=k]', 'falsch'); await p.click('#tkForm .acts .btn:not(.sec)'); ok(!(await D()).tank, 'Falscher Schlüssel wird abgelehnt');
   await p.fill('#tkForm [name=k]', ' ' + SCHL + ' '); await p.selectOption('#tkForm [name=a]', 'diesel'); await p.click('#tkForm .acts .btn:not(.sec)'); await p.waitForTimeout(300);
-  ok((await D()).tank.key === SCHL && await p.evaluate(k => CPP.create({ prefix: k }).erlaubt('tanken'), KEY), 'Schlüssel und Zustimmung gespeichert, nur auf dem Gerät');
+  ok((await D()).tank.key === SCHL && await p.evaluate(k => CPP.create({ prefix: k }).erlaubt('unterwegs'), KEY), 'Schlüssel und Zustimmung gespeichert, nur auf dem Gerät');
   ok(tank.length === 0 && !(await p.evaluate(k => localStorage.getItem(k), KEY)).includes(SCHL), 'Noch keine Abfrage, Schlüssel nicht in den synchronisierten Daten');
   await p.click('[data-act=uwTank]'); await p.waitForTimeout(500);
   const q = tank[0], tk = await p.textContent('#uwTank');
@@ -107,11 +108,25 @@ const SCHL = '11111111-2222-3333-4444-555555555555';
   await p.click('[data-act=uwTank]'); await p.waitForTimeout(200); ok(tank.length === 1, 'Höchstens eine Abfrage pro Minute');
   tankAntwort = { ok: false, message: 'Key existiert nicht oder ist deaktiviert' }; await laden('#mehr/unterwegs'); await p.click('[data-act=uwTank]'); await p.waitForTimeout(400);
   ok(/kennt den Schlüssel nicht/.test(await p.textContent('#uwTank')), 'Falscher Schlüssel: klare Meldung');
-  await p.evaluate(k => CPP.create({ prefix: k }).setzeEinwilligung('tanken', false), KEY); await laden('#mehr/unterwegs'); const n0 = tank.length; await p.click('[data-act=uwTank]'); await p.waitForTimeout(400);
+  await p.evaluate(k => CPP.create({ prefix: k }).setzeEinwilligung('unterwegs', false), KEY); await laden('#mehr/unterwegs'); const n0 = tank.length; await p.click('[data-act=uwTank]'); await p.waitForTimeout(400);
   ok(tank.length === n0 && /Zustimmung/.test(await p.textContent('#uwTank')), 'Ohne Zustimmung im Profil: keine Abfrage');
   await laden('#mehr/daten'); ok(/Tankpreise/.test(await p.textContent('.ds')), 'Datenschutz-Karte nennt Tankpreise');
   await laden('#mehr/unterwegs'); await p.click('#uwTank [data-act=uwTankEin]'); await p.click('[data-tk=aus]'); ok(!(await D()).tank && (await D()).park, 'Ausschalten löscht nur den Schlüssel');
 
+  // Wechselkurse (Frankfurter, nachgebildet)
+  await laden('#mehr/unterwegs'); ok(!kurs.length && /Erlauben und Kurs holen/.test(await p.textContent('#uwKurs')), 'Kurse: ohne Zustimmung keine Abfrage, Knopf sagt es');
+  await p.click('[data-act=uwKurs]'); await p.waitForTimeout(400);
+  ok(kurs.length === 1 && kurs[0].get('base') === 'EUR' && kurs[0].get('quotes') === 'USD' && [...kurs[0].keys()].length === 2, 'Eine Abfrage, nur die Währung');
+  ok(/100,00\s\$ = 80,00\s€/.test(await p.textContent('#kuErg')) && /100,00\s€ = 125,00\s\$/.test(await p.textContent('#kuErg')), 'Umrechnung in beide Richtungen');
+  await p.fill('#kuB', '50'); ok(/50,00\s\$ = 40,00\s€/.test(await p.textContent('#kuErg')), 'Betrag ändern rechnet sofort, ohne neue Abfrage'); ok(kurs.length === 1, 'Kein zweiter Abruf');
+  await p.selectOption('#kuW', 'CHF'); await p.waitForTimeout(400); ok(kurs.length === 2 && kurs[1].get('quotes') === 'CHF' && (await D()).kurs === 'CHF', 'Andere Währung: ein Abruf, Wahl gemerkt');
+  await breit('Wechselkurse');
+  // Abbuchungen als Kalender-Datei
+  await laden('#mehr/recurring'); await p.click('[data-act=dzIcs]');
+  const ics = await p.evaluate(async () => (await fetch(document.querySelector('#icsA').href)).text());
+  ok(/^BEGIN:VCALENDAR\r\n/.test(ics) && /RRULE:FREQ=MONTHLY;INTERVAL=1/.test(ics) && /SUMMARY:💳 Spotify: 12\\,99\s€ wird abgebucht/.test(ics) && /TRIGGER:-PT12H/.test(ics) && ics.trim().endsWith('END:VCALENDAR'), 'Kalender-Datei: monatlich, Betrag, Erinnerung am Vortag');
+  ok(ics.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75), 'Kalender-Datei: höchstens 75 Byte je Zeile'); await zu();
+  ok(fremd.length === 0, 'Kalender-Datei braucht keinen Dienst');
   // Fokus-Musik
   await laden('#mehr/fokus'); await p.click('[data-act=dzMusik]');
   for (const boese of ['https://boese.example/open.spotify.com', 'javascript:alert(1)', 'https://open.spotify.com.boese.example/x', 'http://open.spotify.com/playlist/x']) { await p.fill('#muForm [name=u]', boese); await p.click('#muForm .acts .btn:not(.sec)'); }
@@ -129,9 +144,11 @@ const SCHL = '11111111-2222-3333-4444-555555555555';
   await p.evaluate(([k, s]) => { const x = JSON.parse(localStorage.getItem(k)); x.sync = { token: 'Beispiel-Passwort-123' }; localStorage.setItem(k, JSON.stringify(x)); CPP.create({ prefix: k }).setzeEinwilligung('ki', true); }, [KEY]);
   await ctx.route(/\/functions\/v1\/ki-chat$/, r => { const d = JSON.parse(r.request().postData() || '{}'); if (!d.check) fremd.push('ki-chat'); return r.fulfill({ json: { ok: true, ready: true, usedUsd: 0, limitUsd: 1.1, reply: 'x', actions: [] } }); });
   fremd.length = 0;
+  let uwZ0 = '';
   const frag = async t => { await laden('#ki'); await p.waitForTimeout(500); await p.fill('#kcQ', t); await p.click('.kc-send'); await p.waitForTimeout(500); };
   await frag('Route nach Potsdam Hauptbahnhof'); ok(p.url().endsWith('#mehr/unterwegs') && await p.inputValue('#uwZiel') === 'Potsdam Hauptbahnhof', '„Route nach …“ trägt das Ziel ein');
   await frag('Bring mich nach Zuhause'); ok(await p.inputValue('#uwZiel') === 'Beispielweg 5, Bernau', 'Lieblingsort per Name');
+  uwZ0 = await p.inputValue('#uwZiel'); await frag('Bring mich zu dem, wo ich fürs Sparen eintrage'); ok(!p.url().endsWith('#mehr/unterwegs') && fremd.includes('ki-chat'), 'Seitenfrage mit „bring mich zu dem, wo …“ geht an die KI, nicht an die Karte'); fremd.length = 0;
   await frag('Wo steht mein Auto?'); ok(p.url().endsWith('#mehr/unterwegs') && await p.isVisible('#uwPark a.btn'), '„Wo steht mein Auto?“ öffnet Unterwegs');
   await frag('Schick die Einkaufsliste per WhatsApp'); ok(/Milch/.test(await p.inputValue('#tlForm textarea')), '„Schick die Einkaufsliste …“ öffnet das Teilen-Fenster'); await zu();
   await frag('Öffne Umsätze'); ok(p.url().endsWith('#umsaetze'), 'Seitenbefehle gehen weiter wie bisher');

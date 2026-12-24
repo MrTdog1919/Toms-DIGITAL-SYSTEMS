@@ -1,4 +1,4 @@
-# Externe Dienste in CentPilot (Stand 24.12.2026, v0.35.0)
+# Externe Dienste in CentPilot (Stand 24.12.2026, v0.35.0, Zustimmung im Profil: `unterwegs` für Tankpreise und Wechselkurse)
 
 Grundregel: **nur offizielle Wege, nichts verlässt das Gerät, bevor jemand tippt, CentPilot verschickt nie selbst.** Keine Schlüssel im Repo, keine Kosten.
 Einstellungen liegen in `<KEY>.dienste` (nur dieses Gerät, kein Sync).
@@ -12,6 +12,8 @@ Einstellungen liegen in `<KEY>.dienste` (nur dieses Gerät, kein Sync).
 | Apple Karten | `https://maps.apple.com/directions?destination=…&mode=…` (ab iOS 18.4) | Ziel, beim Tipp | kostenlos | https://developer.apple.com/documentation/mapkit/unified-map-urls |
 | Parkplatz | Standort des Geräts (`geolocation`) | nichts (bleibt auf dem Gerät) | – | – |
 | Tankpreise | Tankerkönig `json/list.php`, eigener Schlüssel je Nutzer | Standort auf ca. 1 km gerundet + Schlüssel, nur auf Tipp, max. 1×/Minute | kostenlos, CC BY 4.0 (Quelle nennen), Schlüssel nie veröffentlichen, nicht für Mineralölfirmen | https://creativecommons.tankerkoenig.de/ , AGB https://onboarding.tankerkoenig.de/geschaeftsbedingungen |
+| Wechselkurse | Frankfurter `api.frankfurter.dev/v2/rates?base=EUR&quotes=XXX` | nur die Währung, nur auf Tipp; laut Anbieter keine Protokolle | kostenlos, ohne Schlüssel, auch kommerziell erlaubt, Nennung erwünscht | https://frankfurter.dev/ |
+| Kalender-Datei | `.ics` mit Wiederholung und Erinnerung, entsteht auf dem Gerät | nichts; nach dem Import liegt sie im Kalender der Person | – | RFC 5545 |
 | Fokus-Musik | Playlist-Link (Spotify, Apple Music, YouTube, Deezer, SoundCloud, Amazon Music), nur https, bekannte Domains | nichts, bis man tippt | kostenlos | – |
 | Abo verwalten | Offizielle Abo-Seiten im Kündigen-Fenster (Netflix, Spotify, YouTube, Google Play, Apple, PayPal) | – | – | Hilfeseiten der Anbieter |
 

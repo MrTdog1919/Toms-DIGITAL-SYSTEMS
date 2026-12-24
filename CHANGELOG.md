@@ -1,13 +1,16 @@
 # Änderungen
 
-## 24.12.2026 – Mehr Dienste: WhatsApp, Karten, Tankpreise, Spotify-Link (v0.35.0)
+## 24.12.2026 – Mehr Dienste und Design nach Meta-Vorbild (v0.35.0)
+- **Neues Aussehen, angelehnt an Meta-Apps:** heller Kopf mit runden Knöpfen, großer Seitentitel, graue Zweitknöpfe ohne Rahmen, Suchfeld als Pille, flache Leiste, runde Symbole, Blatt mit Griff. CentPilot-Farben bleiben, nichts von Meta übernommen. Regeln: docs/projekt/DESIGN-META.md.
+- **Wechselkurse:** Mehr → Unterwegs → „Reisegeld umrechnen“ (Referenzkurse von Frankfurter, nur auf Tipp, nur die Währung geht raus).
+- **Abbuchungen in den Kalender:** Mehr → Fixkosten → „Abbuchungen in meinen Kalender“. Kalender-Datei für Apple oder Google, mit Erinnerung am Vortag. Entsteht auf dem Gerät.
 - **Teilen per WhatsApp:** Einkaufsliste („Liste teilen“), KI-Antworten („Teilen“) und eigene Nachrichten. Ein Fenster mit WhatsApp, E-Mail, Kopieren und dem Teilen-Menü des Geräts. Du wählst die Person und sendest selbst.
 - **Geld anfordern:** Umsatz antippen → „Teilen, Geld anfordern“. Rechnet den Anteil pro Person aus und hängt auf Wunsch deinen PayPal.Me-Link mit Betrag an.
 - **Neue Seite Mehr → Unterwegs:** Route mit Google Maps oder Apple Karten (Auto, Bahn, zu Fuß, Rad), Lieblingsorte, „Hier geparkt“ mit „Zum Auto“, günstig tanken (Tankerkönig, eigener kostenloser Schlüssel, nur auf Tipp).
 - **Fokus-Musik:** eigene Spotify- (oder Apple-Music-, YouTube-…) Playlist als Knopf auf der Fokus-Seite.
 - **Kündigen:** direkte Links zu den offiziellen Abo-Seiten von Netflix, Spotify, YouTube, Google Play, Apple und PayPal.
 - **Sprache und Chat ohne Kosten:** „Route nach …“, „Wo steht mein Auto?“, „Schick die Einkaufsliste per WhatsApp“.
-- **Datenschutz:** neue Zustimmung „Tankpreise laden“ im Profil, Eintrag in der Datenschutz-Karte. Orte, Parkplatz, PayPal-Name und Schlüssel bleiben auf dem Gerät. Was nicht geht (WhatsApp-Chats lesen, Spotify steuern), steht unter Mehr → Dienste. Regeln: docs/projekt/DIENSTE.md.
+- **Datenschutz:** neue Zustimmung „Tankpreise und Wechselkurse laden“ im Profil, Eintrag in der Datenschutz-Karte. Orte, Parkplatz, PayPal-Name und Schlüssel bleiben auf dem Gerät. Was nicht geht (WhatsApp-Chats lesen, Spotify steuern), steht unter Mehr → Dienste. Regeln: docs/projekt/DIENSTE.md.
 
 ## 24.12.2026 – Google-Anmeldung auf dem iPhone abgesichert (v0.34.1)
 - **App vom Home-Bildschirm:** Google öffnet sich über einen echten Link („Google öffnen“) statt über ein leeres Fenster. Dasselbe gilt, wenn ein Browser das Fenster blockt.
