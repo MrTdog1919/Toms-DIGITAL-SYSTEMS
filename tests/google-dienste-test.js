@@ -67,7 +67,9 @@ const seed = ([k, profil]) => {
   ok(st && st.umfang.join() === 'aufgaben,drive', 'Verbinden fragt nur Tasks und Drive an');
   ok(await p.evaluate(k => { const P = CPP.create({ prefix: k }); return P.erlaubt('aufgaben') && P.erlaubt('drive'); }, KEY), 'Zustimmung im Profil gespeichert');
   G.aufgaben = an(); G.drive = an(); G.aufgaben.seit = G.drive.seit = '2026-12-24T21:30:00Z';
-  await p.evaluate(() => dispatchEvent(new Event('focus'))); await p.waitForTimeout(1200);
+  await p.evaluate(() => dispatchEvent(new Event('focus')));
+  // Läuft gerade eine Prüfung, kommt der Stand erst mit der nächsten (alle 5 s): warten statt fester Pause (auf langsamen Rechnern sonst zu kurz)
+  await p.waitForFunction(() => { const t = (document.querySelector('#gkKarte') || {}).textContent || ''; return /verbunden · Einkaufsliste und Fristen/.test(t) && /verbunden · Sicherung und Tabellen/.test(t); }, null, { timeout: 12000 }).catch(() => {});
   ok(/verbunden · Einkaufsliste und Fristen/.test(await p.textContent('#gkKarte')) && /verbunden · Sicherung und Tabellen/.test(await p.textContent('#gkKarte')), 'Nach der Anmeldung: beide verbunden');
 
   // Einkaufsliste ↔ Google Tasks
