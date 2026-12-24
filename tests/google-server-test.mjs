@@ -1,6 +1,6 @@
 // Google-Konto auf dem Server: node --experimental-strip-types tests/google-server-test.mjs   (kein Netz, keine echten Zugangsdaten)
 // Führt die beiden Supabase-Funktionen gcal und gmail wirklich aus. Google und die Datenbank sind nachgebildet (fiktive Daten).
-// Prüft: eine Anmeldung für Kalender + Postfach, einzelne Häkchen, Ablauf nach 7 Tagen, Trennen, mehrere Kalender, Fehlerseiten, keine Tokens in Antworten.
+// Prüft: eine Anmeldung für Kalender + Postfach (+ Tasks, Drive), einzelne Häkchen, Ablauf nach 7 Tagen, Trennen, mehrere Kalender, Fehlerseiten, keine Tokens in Antworten.
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 const ENV = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'dienst-geheimnis', GOOGLE_CLIENT_ID: '123456789012-beispiel.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'geheim-beispiel', MP_AUTH: 'richtig' };
@@ -42,8 +42,41 @@ globalThis.fetch = async (url, init = {}) => {
     if (decodeURIComponent(kal).startsWith('kaputt')) return J({}, 500);
     return J({ items: [e('f1', 'Friseur (Beispiel)', '15:00', 'u1'), e('f2', 'Essen bei Oma', '12:00', 'u2')] });
   }
+  if (u.hostname === 'tasks.googleapis.com') return tasksNach(u, m, init);
+  if (u.hostname === 'www.googleapis.com' && /^\/(upload\/)?drive\/v3\/files/.test(u.pathname)) return driveNach(u, m, init);
   throw new Error('Unerwarteter Aufruf ' + u.href);
 };
+// Google Tasks (fiktiv): Listen und Aufgaben im Speicher
+const TK = { aus: false, listen: [{ id: 'L0', title: 'Meine Aufgaben' }], auf: { L0: [] }, n: 0, anfragen: [] };
+function tasksNach(u, m, init) {
+  TK.anfragen.push(m + ' ' + u.pathname);
+  if (TK.aus) return J({ error: { code: 403, details: [{ reason: 'SERVICE_DISABLED' }] } }, 403);
+  if (u.pathname === '/tasks/v1/users/@me/lists') {
+    if (m === 'POST') { const l = { id: 'L' + (++TK.n), title: JSON.parse(init.body).title }; TK.listen.push(l); TK.auf[l.id] = []; return J(l); }
+    return J({ items: TK.listen });
+  }
+  const [, li, ti] = u.pathname.match(/^\/tasks\/v1\/lists\/([^/]+)\/tasks(?:\/([^/]+))?$/) || [];
+  const L = TK.auf[decodeURIComponent(li)]; if (!L) return J({ error: {} }, 404);
+  if (m === 'GET') return J({ items: L });
+  if (m === 'POST') { const t = { id: 'T' + (++TK.n), status: 'needsAction', ...JSON.parse(init.body) }; L.push(t); return J(t); }
+  if (m === 'PATCH') { const t = L.find(x => x.id === decodeURIComponent(ti)); Object.assign(t, JSON.parse(init.body)); return J(t); }
+  return J({}, 400);
+}
+// Google Drive (fiktiv): nur eigene Dateien
+const DR = { aus: false, dateien: [], n: 0, hoch: [] };
+function driveNach(u, m, init) {
+  if (DR.aus) return J({ error: { code: 403, errors: [{ reason: 'accessNotConfigured' }] } }, 403);
+  if (u.pathname === '/upload/drive/v3/files') {
+    const b = String(init.body), meta = JSON.parse(b.split('\r\n\r\n')[1].split('\r\n')[0]), inhalt = b.split('\r\n\r\n')[2].replace(/\r\n--[^]*$/, '');
+    const f = { id: 'D' + String(++DR.n).padStart(12, '0'), ...meta, inhalt, size: String(inhalt.length), createdTime: '2026-12-24T20:00:0' + DR.n + 'Z', webViewLink: 'https://docs.google.com/spreadsheets/d/x' + DR.n + '/edit', trashed: false };
+    DR.dateien.push(f); DR.hoch.push({ typ: init.headers['content-type'], meta }); return J(f);
+  }
+  const id = decodeURIComponent((u.pathname.match(/^\/drive\/v3\/files\/([^/]+)$/) || [])[1] || '');
+  if (id) { const f = DR.dateien.find(x => x.id === id); if (!f) return J({ error: {} }, 404); return u.searchParams.get('alt') === 'media' ? new Response(f.inhalt) : J(f); }
+  if (m === 'POST') { const f = { id: 'D' + String(++DR.n).padStart(12, '0'), ...JSON.parse(init.body), trashed: false }; DR.dateien.push(f); return J(f); }
+  const q = u.searchParams.get('q') || '', art = (q.match(/value='(\w+)'/) || [])[1];
+  return J({ files: DR.dateien.filter(f => (f.appProperties || {}).cp === art && !f.trashed).sort((a, b) => String(b.createdTime).localeCompare(String(a.createdTime))) });
+}
 const post = async (f, body, auth = 'richtig') => { const r = await fn[f](new Request(`https://x.supabase.co/functions/v1/${f}`, { method: 'POST', headers: { 'x-mp-auth': auth, 'content-type': 'application/json' }, body: JSON.stringify(body) })); return { status: r.status, d: await r.json() }; };
 const rueck = async q => { const r = await fn.gcal(new Request('https://x.supabase.co/functions/v1/gcal?' + q)); return { status: r.status, u: new URL(r.headers.get('location') || 'https://leer/') }; };
 const KAL = 'https://www.googleapis.com/auth/calendar.events', LISTE = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly', POST = 'https://www.googleapis.com/auth/gmail.modify';
@@ -51,7 +84,7 @@ const verbinden = async (umfang, scope) => { G.scope = scope; const s = await po
 
 // --- Anmelde-Link ---
 ok((await post('gcal', { op: 'status' }, 'falsch')).status === 401 && (await post('gmail', { op: 'start' }, 'falsch')).status === 401, 'Ohne Sync-Passwort: nichts');
-const s1 = new URL((await post('gcal', { op: 'start', umfang: ['kalender', 'postfach', 'drive'] })).d.url).searchParams;
+const s1 = new URL((await post('gcal', { op: 'start', umfang: ['kalender', 'postfach', 'fotos'] })).d.url).searchParams;
 ok(s1.get('scope') === [KAL, LISTE, POST].join(' ') && s1.get('redirect_uri') === 'https://x.supabase.co/functions/v1/gcal', 'Eine Anmeldung für Kalender + Postfach, eine Weiterleitungsadresse, Unbekanntes fällt weg');
 ok(new URL((await post('gcal', { op: 'start' })).d.url).searchParams.get('scope') === [KAL, LISTE].join(' '), 'Alte App-Version ohne Auswahl: nur Kalender');
 const s3 = new URL((await post('gmail', { op: 'start' })).d.url).searchParams;
@@ -102,6 +135,59 @@ await post('gcal', { op: 'disconnect' }); ok(!T.cp2_gcal && T.cp2_gmail && !G.wi
 await verbinden(['postfach'], [KAL, POST].join(' ')); ok(!T.cp2_gcal && T.cp2_gmail, 'Postfach erneuern: getrennter Kalender bleibt getrennt');
 await verbinden(['kalender', 'postfach'], [KAL, POST].join(' ')); G.widerrufen = [];
 await post('gcal', { op: 'disconnect', alles: true }); ok(!T.cp2_gcal && !T.cp2_gmail && G.widerrufen.length === 1, 'Google-Konto trennen: alles gelöscht, einmal widerrufen');
+
+// --- Google Tasks und Drive (v10) ---
+const TASKS = 'https://www.googleapis.com/auth/tasks', DRIVE = 'https://www.googleapis.com/auth/drive.file';
+const s4 = new URL((await post('gcal', { op: 'start', umfang: ['aufgaben', 'drive'] })).d.url).searchParams;
+ok(s4.get('scope') === [TASKS, DRIVE].join(' ') && s4.get('include_granted_scopes') === 'true', 'Tasks und Drive dazu: nur diese Rechte, Bisheriges bleibt erlaubt');
+await verbinden(['kalender', 'postfach'], [KAL, POST].join(' '));
+ok((await post('gcal', { op: 'aufgaben_abgleich', liste: 'Einkaufen', offen: [{ t: 'Milch' }] })).status === 409, 'Tasks nicht erlaubt: 409 „nicht verbunden“, keine Anfrage an Google');
+ok(!TK.anfragen.length, 'Ohne Freigabe nichts an Google Tasks');
+const r5 = await verbinden(['aufgaben', 'drive'], [KAL, LISTE, POST, TASKS, DRIVE].join(' '));
+ok(r5.u.searchParams.get('aufgaben') === 'ja' && r5.u.searchParams.get('drive') === 'ja' && r5.u.searchParams.get('kalender') === 'ja' && T.cp2_gmail, 'Tasks + Drive dazu: Seite sagt es, Kalender und Postfach bleiben');
+const st5 = (await post('gcal', { op: 'status' })).d;
+ok(st5.connected && st5.konto.aufgaben.verbunden && st5.konto.drive.verbunden && st5.konto.postfach.verbunden, 'Status: vier Teile verbunden');
+// Abgleich
+const a1 = (await post('gcal', { op: 'aufgaben_abgleich', liste: 'Einkaufen', offen: [{ t: 'Milch' }, { t: '2 Paprika' }, { t: 'milch ' }], erledigt: [], weg: [] })).d;
+const ek = TK.listen.find(l => l.title === 'Einkaufen');
+ok(a1.ok && ek && TK.auf[ek.id].map(x => x.title).join() === 'Milch,2 Paprika' && a1.gesendet === 2, 'Abgleich: Liste „Einkaufen“ angelegt, doppelte Einträge nur einmal');
+TK.auf[ek.id][0].status = 'completed'; TK.auf[ek.id].push({ id: 'Tx', title: 'Butter', status: 'needsAction' });
+const a2 = (await post('gcal', { op: 'aufgaben_abgleich', liste: 'einkaufen', offen: [{ t: 'Milch', g: true }, { t: '2 Paprika', g: true }], erledigt: [], weg: [] })).d;
+ok(a2.erledigt.join() === 'Milch' && a2.neu.join() === 'Butter' && TK.listen.filter(l => /einkaufen/i.test(l.title)).length === 1, 'In Google abgehakt → in CentPilot abgehakt, in Google dazu → in CentPilot dazu, Liste nicht doppelt');
+const a3 = (await post('gcal', { op: 'aufgaben_abgleich', liste: 'Einkaufen', offen: [{ t: 'Milch', g: false }], erledigt: ['2 Paprika'], weg: ['Butter'] })).d;
+ok(TK.auf[ek.id].every(x => x.status === 'completed' || x.title === 'Milch') && TK.auf[ek.id].find(x => x.title === 'Milch').status === 'needsAction' && a3.abgehakt === 2 && TK.auf[ek.id].length === 3, 'Erledigt oder weg → in Google abgehakt, nie gelöscht; neu gekauftes wieder offen');
+ok(!TK.anfragen.some(x => x.startsWith('DELETE')), 'Google Tasks: nie gelöscht');
+// Fristen senden
+const f1 = (await post('gcal', { op: 'aufgaben_senden', liste: 'CentPilot', items: [{ title: 'Kündigen: Handyvertrag (Beispiel)', due: '2027-02-28', notes: 'Vertrag bis 31.03.2027' }] })).d;
+const f2 = (await post('gcal', { op: 'aufgaben_senden', liste: 'CentPilot', items: [{ title: 'Kündigen: Handyvertrag (Beispiel)', due: '2027-02-28' }, { title: 'Kündigen: Strom (Beispiel)', due: '2027-05-31' }] })).d;
+const cp = TK.auf[TK.listen.find(l => l.title === 'CentPilot').id];
+ok(f1.neu === 1 && f2.neu === 1 && f2.schon === 1 && cp.length === 2 && cp[0].due === '2027-02-28T00:00:00.000Z', 'Fristen: mit Datum, zweimal senden legt nichts doppelt an');
+ok((await post('gcal', { op: 'aufgaben_senden', liste: 'CentPilot', items: [{ title: 'x', due: '28.02.2027' }] })).status === 400, 'Falsches Datum: abgelehnt');
+TK.aus = true; const a4 = await post('gcal', { op: 'aufgaben_abgleich', liste: 'Einkaufen', offen: [] }); TK.aus = false;
+ok(a4.status === 412 && a4.d.api === 'tasks' && a4.d.projekt === '123456789012', 'Tasks im Google-Projekt aus: Hinweis mit Projekt');
+// Drive
+const geheim = JSON.stringify({ enc: 1, s: 'c2FsdA', iv: 'aXY', ct: 'Y3Q' });
+ok((await post('gcal', { op: 'drive_sichern', name: 'x.json', daten: JSON.stringify({ tx: [] }) })).status === 400, 'Unverschlüsselte Sicherung: abgelehnt');
+const d1 = (await post('gcal', { op: 'drive_sichern', name: 'CentPilot-Sicherung-2026-12-24.json', daten: geheim })).d;
+const ordner = DR.dateien.find(f => f.mimeType === 'application/vnd.google-apps.folder');
+ok(d1.ok && ordner && ordner.name === 'CentPilot' && DR.hoch[0].meta.parents[0] === ordner.id && DR.hoch[0].typ.startsWith('multipart/related; boundary='), 'Sicherung: im Ordner „CentPilot“, ein Upload');
+await post('gcal', { op: 'drive_sichern', name: 'zweite.json', daten: geheim });
+ok(DR.dateien.filter(f => f.mimeType === 'application/vnd.google-apps.folder').length === 1, 'Ordner nur einmal angelegt');
+const dl = (await post('gcal', { op: 'drive_liste' })).d;
+ok(dl.dateien.length === 2 && dl.dateien[0].name === 'zweite.json' && !JSON.stringify(dl).includes('inhalt'), 'Liste: nur Sicherungen, neueste zuerst');
+ok((await post('gcal', { op: 'drive_holen', id: dl.dateien[1].id })).d.daten === geheim, 'Holen: Inhalt wie gesichert');
+ok((await post('gcal', { op: 'drive_holen', id: ordner.id })).status === 400 && (await post('gcal', { op: 'drive_holen', id: '../x' })).status === 400, 'Holen: nur eigene Sicherungen, keine fremden IDs');
+const t1 = (await post('gcal', { op: 'drive_tabelle', name: 'CentPilot Umsätze 24.12.2026', tsv: 'Datum\tBetrag\n24.12.2026\t-12,99' })).d;
+ok(t1.ok && /^https:\/\/docs\.google\.com\//.test(t1.link) && DR.hoch.at(-1).meta.mimeType === 'application/vnd.google-apps.spreadsheet', 'Tabelle: als Google Tabelle umgewandelt, Link zurück');
+DR.aus = true; const d4 = await post('gcal', { op: 'drive_liste' }); DR.aus = false;
+ok(d4.status === 412 && d4.d.api === 'drive', 'Drive im Google-Projekt aus: Hinweis');
+TK.aus = true; const r6 = await verbinden(['aufgaben'], [KAL, TASKS].join(' ')); TK.aus = false;
+ok(r6.u.searchParams.get('aufgaben') === 'api' && r6.u.searchParams.get('projekt') === '123456789012', 'Beim Verbinden: Tasks-Schnittstelle aus → Rückkehr-Seite zeigt den Link');
+const r7 = await verbinden(['aufgaben'], TASKS); T.cp2_gmail = null;
+const st7 = (await post('gcal', { op: 'status' })).d;
+ok(r7.u.searchParams.get('aufgaben') === 'ja' && !st7.connected && st7.konto.aufgaben.verbunden && (await post('gcal', { op: 'events', from: '2026-12-24', to: '2026-12-25' })).status === 409, 'Nur Tasks ohne Kalender: Tasks geht, Kalender bleibt aus');
+ok(!/token|g1\.|m1\./.test(JSON.stringify(st7)), 'Status verrät weiter kein Token');
+await post('gcal', { op: 'disconnect', alles: true });
 
 // --- Selbstprüfung ohne Anmeldung ---
 const c = await (await fn.gcal(new Request('https://x.supabase.co/functions/v1/gcal?check=1'))).json();
