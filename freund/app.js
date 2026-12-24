@@ -803,7 +803,7 @@ function meinTag() {
 const minBis = (a, b) => { const m = x => +x.slice(0, 2) * 60 + +x.slice(3, 5); return m(b) - m(a); };
 function nowHHMM() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 function tagHtml(size) {
-  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => { hbNeu('tag'); hbNeu('woche'); }); }
+  googleLaden();
   const T = meinTag(), jetzt = nowHHMM();
   const naechster = T.termine.find(t => t.von && (t.bis || t.von) >= jetzt);
   if (size !== 'l') return tileHtml('#planen', '', '📆', 'Mein Tag', T.termine.length || T.aufgaben.length ? `${T.termine.length} Termin${T.termine.length === 1 ? '' : 'e'} · ${T.aufgaben.length} Aufgabe${T.aufgaben.length === 1 ? '' : 'n'}` : 'Frei');
@@ -814,7 +814,7 @@ function tagHtml(size) {
   const uhr = !naechster ? '' : naechster.von <= jetzt ? `<div class="tg-uhr jetzt">● Läuft gerade: ${esc(naechster.t)}</div>` : bis <= 180 ? `<div class="tg-uhr">⏳ ${bis < 60 ? `In ${bis} Min` : `In ${Math.floor(bis / 60)} Std${bis % 60 ? ' ' + (bis % 60) + ' Min' : ''}`}: ${esc(naechster.t)}</div>` : '';
   const leer = !T.termine.length && !T.aufgaben.length;
   return `<h2>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</h2>
-  ${tagWetter()}${uhr}<div class="list tg">${leer ? '<div class="empty">Heute nichts geplant. Mit „+“ oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
+  ${tagWetter()}${uhr}<div class="list tg">${gkTag()}${leer ? '<div class="empty">Heute nichts geplant. Mit „+“ oder per KI eintragen.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
 }
 // --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
 const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -861,10 +861,9 @@ function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der
   if (r.besterTag) s.push(`Stärkster Tag: ${WT_LANG[wtag(r.besterTag.d)]} mit ${r.besterTag.n} erledigt.`);
   return s.join(' ');
 }
-function wocheLaden() { // Google-Termine und Wetter einmal nachladen, dann neu zeichnen
-  if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(wocheNeu); }
-  wetterHolen();
-}
+// Google-Termine einmal nachladen, dann „Mein Tag“ und Woche neu zeichnen (egal, welche Kachel zuerst gefragt hat)
+function googleLaden() { if (!gc.ev && !dn.gLoad && S.sync && S.sync.token && gkDarf()) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => { hbNeu('tag'); wocheNeu(); }); } }
+function wocheLaden() { googleLaden(); wetterHolen(); }
 function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) $('#view').innerHTML = viewWoche(); }
 function wocheHtml(size) {
   wocheLaden();
@@ -969,18 +968,17 @@ function vbbHtml(size) {
   return `<h2>🚆 ${esc(o.name)}</h2><div class="list">${rows || `<div class="empty">${dn.vErr ? esc(dn.vErr) : dn.v ? 'Keine Abfahrten in den nächsten 90 Minuten.' : 'Abfahrten laden …'}</div>`}</div>`;
 }
 // --- Mehr → Verbindungen: alle Dienste an einem Ort ---
-function dienstSub() { const d = dienste(), n = [S.sync && S.sync.token, gc.st && gc.st.connected, d.wetter, d.vbb].filter(Boolean).length; return n ? `${n} verbunden` : 'Bank, Google, Wetter …'; }
+function dienstSub() { const d = dienste(), n = [S.sync && S.sync.token, gkAn('kalender') || gkAn('postfach'), d.wetter, d.vbb].filter(Boolean).length; return n ? `${n} verbunden` : 'Bank, Google, Wetter …'; }
 function viewDienste() {
   const d = dienste(), tok = S.sync && S.sync.token;
-  if (tok && !gc.st && !dn.gs) { dn.gs = true; gcalStatus().finally(() => { dn.gs = false; if (location.hash === '#mehr/verbindungen') route(); }); }
-  const g = gc.st || {};
+  if (tok && (!gc.st || !gc.st.err && !pf.st || !gc.st.ohne !== gkDarf()) && !dn.gs) { dn.gs = true; gcalStatus().then(() => pfStatus()).finally(() => { dn.gs = false; if (location.hash === '#mehr/verbindungen') route(); }); }
   const reihe = (ic, name, status, an, knopf) => `<div class="card dv"><span class="dv-ic" aria-hidden="true">${ic}</span><div class="dv-txt"><b>${name}</b><small class="${an ? 'pos' : 'mut'}">${status}</small></div>${knopf ? `<div class="dv-k">${knopf}</div>` : ''}</div>`;
   const such = (art, ph) => dn.suchArt === art ? `<form class="card dv-such" data-art="${art}"><label class="f"><span>${art === 'wetter' ? 'Ort suchen' : 'Haltestelle suchen'}</span><input name="q" placeholder="${ph}" autocomplete="off" required></label>
     <div class="acts"><button class="btn">Suchen</button>${art === 'wetter' ? '<button type="button" class="btn sec" data-act="dvGps">📍 Meinen Standort</button>' : ''}<button type="button" class="btn sec" data-act="dvZu">Abbrechen</button></div>
     <div class="list">${(dn.such || []).map((x, i) => `<button type="button" class="li" data-act="dvWahl" data-arg="${i}"><span class="main"><span class="t">${esc(x.name)}</span><span class="s">${esc(x.info || '')}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div></form>` : '';
   return `<h1>Verbindungen</h1><p class="mut small">Alle Dienste, mit denen CentPilot spricht. Du kannst jeden jederzeit trennen. Ort und Haltestelle bleiben nur auf diesem Gerät.</p>
   ${reihe('🏦', 'Bank & Gerätesync', tok ? `verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'nicht eingerichtet', tok, '<a class="btn sec" href="#mehr/bank">Öffnen</a>')}
-  ${reihe('📆', 'Google Kalender', !tok ? 'braucht zuerst das Sync-Passwort' : g.connected ? 'verbunden · Termine lesen und eintragen' : g.err ? esc(g.err) : gc.st ? 'nicht verbunden' : 'wird geprüft …', g.connected, !tok ? '' : g.connected ? '<button class="btn sec" data-act="gcOff">Trennen</button>' : g.configured ? '<button class="btn" data-act="gcConnect">Verbinden</button>' : '')}
+  ${googleKarte()}
   ${reihe('🌤️', 'Wetter', d.wetter ? esc(d.wetter.name) + ' · Open-Meteo' : 'aus · Ort wählen', !!d.wetter, d.wetter ? '<button class="btn sec" data-act="dvAus" data-arg="wetter">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="wetter">Ändern</button>' : '<button class="btn" data-act="dvSuch" data-arg="wetter">Ort wählen</button>')}
   ${such('wetter', 'z. B. Bernau bei Berlin')}
   ${reihe('🚆', 'Abfahrten (VBB, optional)', d.vbb ? esc(d.vbb.name) : 'aus · nur für Bus & Bahn in Berlin/Brandenburg', !!d.vbb, d.vbb ? '<button class="btn sec" data-act="dvAus" data-arg="vbb">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="vbb">Ändern</button>' : '<button class="btn sec" data-act="dvSuch" data-arg="vbb">Einschalten</button>')}
@@ -1927,7 +1925,7 @@ async function kiChatCtx0() {
   } catch (er) { /* Planen nicht erreichbar: nur Geld-Überblick */ }
   try {
     const g = (await gcalEvents()).filter(e => e.date >= MP.addDays(C.now, -1) && e.date <= MP.addDays(C.now, 30)).slice(0, 40);
-    if (gc.st && gc.st.connected) s += `\nGoogle Kalender (gestern bis 30 Tage): ${g.map(e => R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end }) + `${e.title} (${zeit(e)})`).join('; ') || 'keine Termine'}.`;
+    if (gc.st && gc.st.connected) s += `\nGoogle Kalender (gestern bis 30 Tage): ${g.map(e => (e.kalender ? '' : R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end })) + `${e.title} (${zeit(e)}${e.kalender ? ', nur lesen' : ''})`).join('; ') || 'keine Termine'}.`;
   } catch (er) { /* Google nicht erreichbar */ }
   s += pfKontext();
   return s;
@@ -2055,7 +2053,7 @@ function dsHtml() {
     ${an.map(x => `<a class="ds-z" href="${x[3]}"><span><b>${x[0]}</b><small>${x[2]}</small></span><span aria-hidden="true">›</span></a>`).join('')}
     ${extra ? '<button type="button" class="btn sec full" data-act="dsSparsam">Auf das Nötigste beschränken</button><p class="small mut">Schaltet Überblick, Muster, Mails, Aktivierungswort, Wetter, Abfahrten und Logos aus. Sync, Bank und KI-Chat bleiben.</p>' : ''}
     <details><summary>Aus: ${z.length - an.length} · Nur auf dem Gerät</summary>${z.filter(x => !x[1]).map(x => `<p class="small">${x[0]}: aus</p>`).join('')}
-      <p class="small">Google Kalender und Gmail verbindest du getrennt unter <a href="#mehr/verbindungen">Verbindungen</a>.</p>
+      <p class="small">Dein Google-Konto (Kalender, Postfach) verbindest und trennst du unter <a href="#mehr/verbindungen">Verbindungen</a>.</p>
       <p class="small">CentPilot zählt, welche Seiten du öffnest, damit Vorschläge passen. Der Zähler bleibt auf dem Gerät. Ist der Überblick an, bekommt ihn auch die KI.</p><button type="button" class="btn sec" data-act="dsNutz">${nutzAus() ? 'Zähler einschalten' : 'Zähler löschen und ausschalten'}</button></details></div>`;
 }
 function dsSparsam() {
@@ -2574,7 +2572,7 @@ function viewKiChat() {
   const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 3.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p>${kw.an ? '<p class="small kc-kw">👂 Oder sag einfach „Hey CentPilot“.</p>' : ''}</div>
     <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
     : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiSave" ${kc.busy ? 'disabled' : ''}>📁 Im Baukasten speichern</button><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
-  return `${start}${head}${ready ? gcalCard() + pfCard() : ''}
+  return `${start}${head}${ready ? googleCards() : ''}
   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
   ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
@@ -2824,7 +2822,7 @@ async function bkKontext(t) {
       s += `\nTermine in Planen (14 Tage): ${(i.events || []).map(x => R('p', { id: x.id, title: x.title, date: x.date, start: x.start, end: x.end, repeat: x.repeat }) + `${x.title} (${zeit(x)})`).join('; ') || 'keine'}.`;
       if ((i.goals || []).length) s += `\nZiele: ${i.goals.join('; ')}.`;
     } catch (e) { /* Planen nicht erreichbar */ }
-    try { const g = (await gcalEvents()).filter(e => e.date >= MP.addDays(C.now, -1) && e.date <= MP.addDays(C.now, 30)).slice(0, 40); if (gc.st && gc.st.connected) s += `\nGoogle Kalender: ${g.map(e => R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end }) + `${e.title} (${zeit(e)})`).join('; ') || 'keine Termine'}.`; } catch (e) { }
+    try { const g = (await gcalEvents()).filter(e => e.date >= MP.addDays(C.now, -1) && e.date <= MP.addDays(C.now, 30)).slice(0, 40); if (gc.st && gc.st.connected) s += `\nGoogle Kalender: ${g.map(e => (e.kalender ? '' : R('g', { id: e.id, title: e.title, date: e.date, start: e.start, end: e.end })) + `${e.title} (${zeit(e)}${e.kalender ? ', nur lesen' : ''})`).join('; ') || 'keine Termine'}.`; } catch (e) { }
   }
   if (t.ctx.geld && C) s += `\nGeld (Monat bis heute): frei verfügbar ${fm0(C.rest)}, etwa ${fm0(C.daily)} pro Tag, noch ${C.daysLeft} Tage bis Monatsende.` + kiGeldKontext();
   if (t.ctx.wetter) { try { const w = await wetterLaden(); if (w) s += `\nWetter ${dienste().wetter.name}: jetzt ${Math.round(w.current.temperature_2m)} °C, ${WCODE(w.current.weather_code)[1]}; heute ${Math.round(w.daily.temperature_2m_min[0])}–${Math.round(w.daily.temperature_2m_max[0])} °C, Regen bis ${w.daily.precipitation_probability_max[0]} %; ${wetterHinweis(w)}.`; } catch (e) { } }
@@ -2924,23 +2922,30 @@ function bindBaukasten() {
 // Lesen + Schreiben im Hauptkalender über die Supabase-Funktion gcal (sync/gcal). Die Google-Anmeldung liegt verschlüsselt nur auf dem Server.
 // In der App bleiben die Termine nur im Speicher dieser Seite (Titel, Datum, Uhrzeit), nichts in localStorage.
 const gcalUrl = () => SYNC_URL.replace('/mp-sync', '/gcal');
-const gc = { st: null, ev: null, at: 0, wait: false };
+const gc = { st: null, ev: null, at: 0, frisch: 0 };
+const GK_FREI = ['status', 'start', 'disconnect']; // Verbinden und Trennen gehen immer, Nachsehen mit Zustimmung für mindestens einen Teil (gkDarf). Lesen und Schreiben nur mit Zustimmung für genau diesen Teil.
+const gkDarf = () => profilOk('kalender') || profilOk('postfach');
+const GK_OHNE = { configured: true, connected: false, ohne: true }; // keine Zustimmung im Profil: nicht beim Server nachfragen
 async function gcalPost(body) {
-  profilPruefen('kalender');
+  if (!GK_FREI.includes(body.op)) profilPruefen('kalender');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Google Kalender braucht dein Sync-Passwort.');
   let r; try { r = await fetch(gcalUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
   catch (e) { throw new Error('Keine Verbindung zum Kalender-Server.'); }
   if (r.status === 404) throw new Error('Die Kalender-Funktion ist noch nicht bereitgestellt.');
   let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
-  if (r.status === 409) { gc.st = { configured: true, connected: false }; gc.ev = null; }
+  if (r.status === 409) { gc.st = { configured: true, connected: false, abgelaufen: /abgelaufen/.test(d.error || '') }; gc.ev = null; }
   if (!r.ok || !d.ok) throw new Error(d.error || 'Kalender-Fehler (' + r.status + ')');
   return d;
 }
 async function gcalStatus(force) {
   if (!S.sync || !S.sync.token) return null;
-  if (gc.st && !gc.st.err && !force) return gc.st;
-  try { const d = await gcalPost({ op: 'status' }); gc.st = { configured: !!d.configured, connected: !!d.connected }; }
-  catch (e) { gc.st = { err: e.message }; }
+  if (!gkDarf()) { gc.ev = null; return gc.st = { ...GK_OHNE }; }
+  if (gc.st && !gc.st.err && !gc.st.ohne && !force) return gc.st;
+  try {
+    gc.frisch = Date.now(); const d = await gcalPost({ op: 'status' }), k = d.konto || {};
+    gc.st = { configured: !!d.configured, connected: !!d.connected, abgelaufen: !!d.abgelaufen, bis: d.bis || null, seit: (k.kalender || {}).seit || null, projekt: d.projekt || '' };
+    if (k.postfach) pf.st = { configured: !!d.configured, connected: !!k.postfach.verbunden, abgelaufen: !!k.postfach.abgelaufen, bis: k.postfach.bis || null, seit: k.postfach.seit || null };
+  } catch (e) { gc.st = { err: e.message }; }
   return gc.st;
 }
 // Termine von vor 7 bis in 30 Tagen, höchstens alle 2 Minuten neu
@@ -2953,48 +2958,136 @@ async function gcalEvents(force) {
 // Für die KI: „Übernehmen“ bei einem Termin mit Google
 window.kiGoogleTermin = async a => {
   const st = await gcalStatus(true);
-  if (!st || !st.connected) throw new Error('Google Kalender ist nicht verbunden. Oben in der KI-Zentrale auf „Verbinden“ tippen.');
+  if (!st || !st.connected) throw new Error('Google Kalender ist nicht verbunden. Unter Mehr → Dienste auf „Google-Konto verbinden“ tippen.');
   await gcalPost({ op: 'create', title: a.titel, date: a.datum, start: a.beginn || null, end: a.ende || null });
   gc.ev = null; gcalToPlanen();
 };
 window.kiGoogleAendern = async body => {
   const st = await gcalStatus(true);
-  if (!st || !st.connected) throw new Error('Google Kalender ist nicht verbunden. Oben in der KI-Zentrale auf „Verbinden“ tippen.');
+  if (!st || !st.connected) throw new Error('Google Kalender ist nicht verbunden. Unter Mehr → Dienste auf „Google-Konto verbinden“ tippen.');
   await gcalPost(body); gc.ev = null; gcalToPlanen();
 };
-async function gcalConnect() {
-  const w = window.open('', '_blank'); // sofort öffnen (sonst blockt der Browser das Fenster nach dem Warten)
-  try { const d = await gcalPost({ op: 'start' }); if (w) w.location.href = d.url; else location.href = d.url; gc.wait = true; toast('Bei Google anmelden, dann hierher zurückkommen'); }
-  catch (e) { if (w) w.close(); toast(e.message); }
-}
 async function gcalDisconnect() {
-  try { await gcalPost({ op: 'disconnect' }); gc.st = { configured: true, connected: false }; gc.ev = null; toast('Google Kalender getrennt'); }
+  try { await gcalPost({ op: 'disconnect' }); gc.st = { configured: true, connected: false }; gc.ev = null; toast(gkAn('postfach') ? 'Kalender getrennt. Das Postfach bleibt verbunden.' : 'Google Kalender getrennt'); }
   catch (e) { toast(e.message); }
   kiChatRender();
 }
-// Zurück aus dem Google-Fenster: Status neu holen
-addEventListener('focus', () => { if (!gc.wait) return; gc.wait = false; gcalStatus(true).then(st => { if (st && st.connected) { toast('Google Kalender verbunden ✓'); gcalToPlanen(); } kiChatRender(); }); });
+// ---------- Google-Konto: ein Weg für Kalender und Postfach (24.12.2026) ----------
+// Eine Anmeldung bei Google für beides (Funktion gcal). Das Fenster davor nennt Zweck und Zustimmung, danach fragt die App von selbst nach, ob es geklappt hat.
+const gk = { soll: [], vor: {}, bis: 0, timer: 0, laeuft: false, offen: false };
+const gkSt = t => (t === 'kalender' ? gc.st : pf.st) || {};
+const gkAn = t => !!gkSt(t).connected;
+const gkAus = () => ['kalender', 'postfach'].filter(t => !gkAn(t));
+const gkRest = () => { const b = ['kalender', 'postfach'].map(t => gkAn(t) && Date.parse(gkSt(t).bis || '')).filter(Boolean); return b.length ? (Math.min(...b) - Date.now()) / 864e5 : null; }; // Tage bis zum Ablauf, null = keine Frist bekannt
+const gkFrist = () => { const r = gkRest(); if (r === null) return ''; const d = new Date(Date.now() + r * 864e5); return r <= 0 ? 'jetzt' : `${WT_KURZ[d.getDay()]}, ${d.getDate()}.${d.getMonth() + 1}. um ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} Uhr`; };
+const gkCloud = (pfad, projekt) => 'https://console.cloud.google.com/' + pfad + (/^\d{6,20}$/.test(projekt || '') ? '?project=' + projekt : '');
+function googleSheet(vor) {
+  if (!S.sync || !S.sync.token) { toast('Dafür brauchst du zuerst dein Sync-Passwort.'); return nav('#mehr/bank'); }
+  const teil = (t, ic, name) => ewOpt('checkbox', 'teil', t, vor.includes(t), `${ic} ${name}${gkAn(t) ? ' <span class="chip">verbunden</span>' : ''}`, esc(CPP.EINWILLIGUNGEN[t].text) + (t === 'postfach' ? ' Gelöscht wird nie etwas.' : ''));
+  openSheet(`<h2>Google-Konto verbinden</h2><form id="gkForm" class="gk-form">${teil('kalender', '📆', 'Kalender')}${teil('postfach', '📬', 'Postfach (Gmail)')}
+    <p class="small"><b>So geht es bei Google:</b></p>
+    <ol class="small gk-ol"><li>Dein Google-Konto antippen.</li><li>Kommt „Google hat diese App nicht überprüft“: <b>Weiter</b> tippen. Das ist dein eigenes Projekt.</li><li><b>Alle auswählen</b> ankreuzen, dann <b>Weiter</b>.</li></ol>
+    <p class="small mut">Dein Google-Passwort gibst du nur bei Google ein. Mit „Weiter zu Google“ stimmst du den angekreuzten Punkten zu. Trennen geht jederzeit.</p>
+    <div class="acts"><button class="btn">Weiter zu Google</button><button type="button" class="btn sec" data-close>Abbrechen</button></div></form>`, b => {
+    b.querySelector('#gkForm').onsubmit = e => {
+      e.preventDefault(); const l = new FormData(e.target).getAll('teil');
+      if (!l.length) return toast('Bitte mindestens einen Punkt ankreuzen.');
+      closeSheet(); googleStart(l);
+    };
+  });
+}
+async function googleStart(teile) {
+  const w = window.open('', '_blank'); // sofort öffnen (sonst blockt der Browser das Fenster nach dem Warten)
+  try {
+    if (PROFIL && PROFIL.vorhanden()) teile.forEach(t => { if (!profilOk(t)) PROFIL.setzeEinwilligung(t, true); });
+    const d = await gcalPost({ op: 'start', umfang: teile });
+    if (!/^https:\/\/accounts\.google\.com\//.test(d.url || '')) throw new Error('Der Server hat keine Google-Adresse geschickt.');
+    gk.soll = teile; gk.vor = { kalender: gkSt('kalender').seit, postfach: gkSt('postfach').seit }; gk.bis = Date.now() + 600000; gk.offen = false;
+    clearInterval(gk.timer); gk.timer = setInterval(() => googlePruefen(false), 5000);
+    if (w) w.location.href = d.url; else location.href = d.url;
+    toast('Bei Google anmelden, dann hierher zurückkommen');
+  } catch (e) { if (w) w.close(); toast(e.message); }
+}
+// Hat es geklappt? Fragt beim Zurückkommen und alle 5 Sekunden nach, höchstens 10 Minuten lang.
+async function googlePruefen(zurueck) {
+  if (!gk.bis || gk.laeuft || document.hidden) return;
+  if (Date.now() > gk.bis) { gk.bis = 0; clearInterval(gk.timer); return; }
+  gk.laeuft = true;
+  try {
+    const vorher = gkAus(); await gcalStatus(true); if (!pf.st || gk.soll.includes('postfach')) await pfStatus(!gc.st || !gc.st.projekt);
+    const neu = gk.soll.filter(t => gkAn(t) && (gkSt(t).seit !== gk.vor[t] || vorher.includes(t)));
+    if (neu.length) {
+      gk.bis = 0; clearInterval(gk.timer); gk.offen = false; gc.ev = null; dn.gLoad = false; pf.err = ''; pf.hilfe = '';
+      const fehlt = gk.soll.filter(t => !gkAn(t)), N = { kalender: 'Kalender', postfach: 'Postfach' };
+      toast(fehlt.length ? `${neu.map(t => N[t]).join(' und ')} verbunden ✓ ${fehlt.map(t => N[t]).join(' und ')} fehlt: bei Google „Alle auswählen“ ankreuzen.` : `Google verbunden: ${neu.map(t => N[t]).join(' und ')} ✓`);
+      if (gkAn('kalender')) gcalToPlanen();
+      googleNeu();
+    } else if (zurueck && !gk.offen) { gk.offen = true; googleNeu(); } // zurück, aber noch nichts verbunden: Hilfe zeigen, leise weiter nachsehen
+  } finally { gk.laeuft = false; }
+}
+function googleNeu() { if (location.hash === '#mehr/verbindungen') route(); else kiChatRender(); hbNeu('tag'); hbNeu('woche'); }
+addEventListener('focus', () => googlePruefen(true));
+document.addEventListener('visibilitychange', () => {
+  if (gk.bis) return googlePruefen(true);
+  // App lag länger im Hintergrund: Stand und Termine auffrischen (höchstens alle 15 Minuten)
+  if (document.hidden || !gc.st || Date.now() - gc.frisch < 900000) return;
+  gcalStatus(true).then(() => gcalEvents(true)).catch(() => []).then(() => { hbNeu('tag'); wocheNeu(); });
+});
+async function googleAct(a, arg) {
+  if (a === 'gkAuf') return googleSheet(['kalender', 'postfach'].includes(arg) ? [arg] : ['kalender', 'postfach']);
+  if (a === 'gkOff') {
+    try { await gcalPost({ op: 'disconnect', alles: true }); const aus = { configured: true, connected: false }; gc.st = { ...aus, projekt: (gc.st || {}).projekt }; pf.st = { ...aus }; gc.ev = null; pf.data = null; pf.undo = null; pf.msg = ''; toast('Google-Konto getrennt'); }
+    catch (e) { toast(e.message); }
+    return googleNeu();
+  }
+}
+const gkHilfe = () => `<details class="small gk-hilfe" ${gk.offen ? 'open' : ''}><summary>${gk.offen ? 'Noch nicht verbunden. Was stand bei Google?' : 'Klappt nicht?'}</summary>
+  <p><b>„Zugriff blockiert“ oder „access_denied“:</b> Du bist mit einem anderen Google-Konto angemeldet. Es geht nur mit dem Konto, das im Google-Projekt als Testnutzer steht.</p>
+  <p><b>„redirect_uri_mismatch“:</b> Die Adresse im Google-Projekt passt nicht. Mach einen Screenshot und schick ihn an den Entwickler.</p>
+  <p><b>Verbunden, aber etwas fehlt:</b> Noch einmal verbinden und bei Google „Alle auswählen“ ankreuzen.</p></details>`;
+/** Karte „Google-Konto“ unter Mehr → Dienste: ein Stand, ein Knopf. */
+function googleKarte() {
+  const tok = S.sync && S.sync.token, g = gc.st || {}, aus = gkAus(), ab = !!(gkSt('kalender').abgelaufen || gkSt('postfach').abgelaufen), rest = gkRest();
+  const zeile = (t, ic, name, an) => { const s = gkSt(t); return `<div class="gk-z"><span aria-hidden="true">${ic}</span><span><b>${name}</b><small class="${s.connected ? 'pos' : 'mut'}">${s.connected ? profilOk(t) ? an : 'verbunden, aber in deinem Profil ausgeschaltet' : s.abgelaufen ? 'Anmeldung abgelaufen' : 'nicht verbunden'}</small></span></div>`; };
+  const knopf = !tok ? '<a class="btn sec" href="#mehr/bank">Sync-Passwort eingeben</a>' : !gc.st ? '' : g.err ? '<button type="button" class="btn sec" data-act="gkRetry">Erneut prüfen</button>' : !g.configured ? ''
+    : ab ? '<button type="button" class="btn" data-act="gkAuf">Neu anmelden</button>' : aus.length === 2 ? '<button type="button" class="btn" data-act="gkAuf">Google-Konto verbinden</button>'
+      : aus.length ? `<button type="button" class="btn" data-act="gkAuf" data-arg="${aus[0]}">${aus[0] === 'postfach' ? 'Postfach' : 'Kalender'} dazu verbinden</button>` : rest !== null && rest < 2 ? '<button type="button" class="btn" data-act="gkAuf">Anmeldung erneuern</button>' : '';
+  const stand = !tok ? 'Braucht zuerst dein Sync-Passwort.' : !gc.st ? 'wird geprüft …' : g.err ? esc(g.err) : !g.configured ? 'Noch nicht eingerichtet (Google-Zugang fehlt auf dem Server).' : g.ohne ? 'Kalender und Postfach mit einer Anmeldung. In deinem Profil sind beide noch nicht erlaubt, darum fragt die App nichts ab.' : ab ? 'Google hat die Anmeldung beendet. Einmal neu anmelden, dann läuft alles weiter.' : aus.length === 2 ? 'Kalender und Postfach mit einer Anmeldung.' : rest !== null ? `Google verlangt am ${gkFrist()} eine neue Anmeldung.` : '';
+  return `<div class="card gk" id="gkKarte"><b>Google-Konto</b>${stand ? `<small class="mut">${stand}</small>` : ''}
+    ${tok && gc.st && !g.err && g.configured && !g.ohne ? zeile('kalender', '📆', 'Kalender', 'verbunden · Termine lesen und eintragen') + zeile('postfach', '📬', 'Postfach (Gmail)', 'verbunden · auswerten und aufräumen im Tab KI') : ''}
+    ${knopf || aus.length < 2 ? `<div class="acts">${knopf}${aus.length < 2 ? '<button type="button" class="btn sec" data-act="gkOff">Trennen</button>' : ''}</div>` : ''}
+    ${tok && g.ohne ? '<details class="small gk-hilfe"><summary>War Google schon einmal verbunden?</summary><p>Dann liegt die Anmeldung noch auf deinem Server. Hier kannst du sie löschen.</p><button type="button" class="btn sec" data-act="gkOff">Verbindung löschen</button></details>' : tok && g.configured && (aus.length || ab) ? gkHilfe() : ''}
+    ${rest !== null ? `<details class="small gk-hilfe"><summary>Warum alle 7 Tage neu anmelden?</summary><p>Dein Google-Projekt steht auf „Test“. Dann lässt Google jede Anmeldung nach 7 Tagen ablaufen. Tippst du in der Google Cloud auf „App veröffentlichen“, fällt die Frist nach der nächsten Anmeldung weg. Das ist kostenlos, der Hinweis „nicht überprüft“ bleibt.</p><a class="btn sec" target="_blank" rel="noopener" href="${gkCloud('auth/audience', g.projekt)}">Google Cloud öffnen</a></details>` : ''}</div>`;
+}
+/** Hinweis in „Mein Tag“, nur wenn etwas zu tun ist: abgelaufen oder weniger als 24 Stunden übrig. */
+function gkTag() {
+  const ab = gkSt('kalender').abgelaufen || gkSt('postfach').abgelaufen, r = gkRest();
+  if (!ab && !(r !== null && r < 1)) return '';
+  return `<button type="button" class="li gk-tag" data-act="gkAuf"><span class="tg-ic" aria-hidden="true">🔑</span><span class="main"><span class="t">${ab ? 'Google neu anmelden' : 'Google-Anmeldung erneuern'}</span><span class="s">${ab ? 'Abgelaufen. Termine und Postfach fehlen gerade.' : 'Läuft in weniger als 24 Stunden ab.'}</span></span><span aria-hidden="true">›</span></button>`;
+}
 // Postfach (Gmail) über die Supabase-Funktion gmail (sync/gmail, Dev-Patch 99zb). Lesen = nur Kopfzeilen (Absender, gelesen, Abmelde-Link).
 // Aufräumen = aus dem Posteingang nehmen + Label „CentPilot/Aufgeräumt“, nie löschen, immer rückgängig. Nur nach „Übernehmen“.
 // In der App bleibt alles nur im Speicher dieser Seite (kein localStorage).
-const pf = { st: null, data: null, busy: false, wait: false, undo: null, msg: '', err: '' };
+const pf = { st: null, data: null, busy: false, undo: null, msg: '', err: '', hilfe: '', projekt: '' };
 const pfUrl = () => SYNC_URL.replace('/mp-sync', '/gmail');
 const pfVor = id => pf.data && (pf.data.vorschlaege || []).find(v => v.id === id) || null;
 async function pfPost(body) {
-  profilPruefen('postfach');
+  if (!GK_FREI.includes(body.op)) profilPruefen('postfach');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Das Postfach braucht dein Sync-Passwort.');
   let r; try { r = await fetch(pfUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
   catch (e) { throw new Error('Keine Verbindung zum Postfach-Server.'); }
   if (r.status === 404) throw new Error('Die Postfach-Funktion ist noch nicht bereitgestellt.');
   let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
-  if (r.status === 409) { pf.st = { configured: true, connected: false }; pf.data = null; }
+  if (r.status === 409) { pf.st = { configured: true, connected: false, abgelaufen: /abgelaufen/.test(d.error || '') }; pf.data = null; }
+  pf.hilfe = d.hilfe || ''; pf.projekt = d.projekt || '';
   if (!r.ok || !d.ok) throw new Error(d.error || 'Postfach-Fehler (' + r.status + ')');
   return d;
 }
 async function pfStatus(force) {
   if (!S.sync || !S.sync.token) return null;
-  if (pf.st && !pf.st.err && !force) return pf.st;
-  try { const d = await pfPost({ op: 'status' }); pf.st = { configured: !!d.configured, connected: !!d.connected }; }
+  if (!profilOk('postfach')) { pf.data = null; return pf.st = pf.st && !pf.st.err && gkDarf() ? pf.st : { ...GK_OHNE }; }
+  if (pf.st && !pf.st.err && !pf.st.ohne && !force) return pf.st;
+  try { const d = await pfPost({ op: 'status' }); pf.st = { configured: !!d.configured, connected: !!d.connected, abgelaufen: !!d.abgelaufen, bis: d.bis || null }; }
   catch (e) { pf.st = { err: e.message }; }
   return pf.st;
 }
@@ -3024,11 +3117,7 @@ async function pfRueckgaengig() {
 }
 async function pfAct(a, arg) {
   try {
-    if (a === 'pfConnect') {
-      const w = window.open('', '_blank'); // sofort öffnen (sonst blockt der Browser das Fenster nach dem Warten)
-      try { const d = await pfPost({ op: 'start' }); if (w) w.location.href = d.url; else location.href = d.url; pf.wait = true; toast('Bei Google anmelden, dann hierher zurückkommen'); }
-      catch (e) { if (w) w.close(); toast(e.message); }
-    } else if (a === 'pfOff') { await pfPost({ op: 'disconnect' }); pf.st = { configured: true, connected: false }; pf.data = null; pf.undo = null; pf.msg = ''; toast('Postfach getrennt'); kiChatRender(); }
+    if (a === 'pfOff') { await pfPost({ op: 'disconnect' }); pf.st = { configured: true, connected: false }; pf.data = null; pf.undo = null; pf.msg = ''; toast(gkAn('kalender') ? 'Postfach getrennt. Der Kalender bleibt verbunden.' : 'Postfach getrennt'); kiChatRender(); }
     else if (a === 'pfRetry') { pf.st = null; kiChatRender(); }
     else if (a === 'pfRun') await pfAuswerten();
     else if (a === 'pfTermine') await pfTermine();
@@ -3037,7 +3126,6 @@ async function pfAct(a, arg) {
     else if (a === 'pfUndo') await pfRueckgaengig();
   } catch (e) { pf.err = e.message; toast(e.message); kiChatRender(); }
 }
-addEventListener('focus', () => { if (!pf.wait) return; pf.wait = false; pfStatus(true).then(st => { if (st && st.connected) toast('Postfach verbunden ✓'); kiChatRender(); }); });
 // Für die KI: nur nach einer Auswertung durch dich, und nur mit gesetztem Haken „Überblick mitschicken“. Absendernamen ohne Adresse, kein Betreff, kein Text.
 function pfKontext() {
   const d = pf.data; if (!d || !pf.st || !pf.st.connected) return '';
@@ -3050,14 +3138,15 @@ function pfCard() {
   const head = (t, sub, btn = '') => `<div class="kc-gcal" id="kcPf"><span aria-hidden="true">📬</span><div><b>${t}</b><small>${sub}</small></div>${btn}</div>`;
   const st = pf.st;
   if (!S.sync || !S.sync.token) return '';
-  if (!st) { if (!pf.checking) { pf.checking = true; pfStatus().finally(() => { pf.checking = false; kiChatRender(); }); } return head('Postfach', 'wird geprüft …'); }
+  if (!st || st.ohne && profilOk('postfach')) { if (!pf.checking) { pf.checking = true; pfStatus().finally(() => { pf.checking = false; kiChatRender(); }); } return head('Postfach', 'wird geprüft …'); }
   if (st.err) return head('Postfach', esc(st.err), '<button type="button" class="btn sec" data-act="pfRetry">Erneut</button>');
-  if (!st.configured) return head('Postfach (Gmail)', 'Noch nicht eingerichtet (Google-Zugang fehlt auf dem Server). Anleitung: sync/GMAIL.md');
-  if (!st.connected) return head('Postfach (Gmail)', 'Nicht verbunden. Danach kann die KI dein Postfach auswerten und auf Wunsch aufräumen. Gelesen werden nur Absender und ob ungelesen, kein Betreff, kein Mailtext. Aufräumen heißt „aus dem Posteingang nehmen“, nie löschen.', '<button type="button" class="btn" data-act="pfConnect">Verbinden</button>');
+  if (!st.configured) return head('Postfach (Gmail)', 'Noch nicht eingerichtet (Google-Zugang fehlt auf dem Server). Anleitung: sync/GOOGLE-KONTO.md');
+  if (!st.connected) return head('Postfach (Gmail)', st.abgelaufen ? 'Die Google-Anmeldung ist abgelaufen. Einmal neu anmelden, dann geht es weiter.' : 'Nicht verbunden. Danach kann die KI dein Postfach auswerten und auf Wunsch aufräumen. Gelesen werden nur Absender und ob ungelesen, kein Betreff, kein Mailtext. Aufräumen heißt „aus dem Posteingang nehmen“, nie löschen.', '<button type="button" class="btn" data-act="gkAuf" data-arg="postfach">' + (st.abgelaufen ? 'Neu anmelden' : 'Verbinden') + '</button>');
   const d = pf.data, c = d && d.counts || {};
   const knopf = `<div class="kc-btns"><button type="button" class="btn" data-act="pfRun" ${pf.busy ? 'disabled' : ''}>${pf.busy ? 'Einen Moment …' : d ? 'Neu auswerten' : 'Postfach auswerten'}</button><button type="button" class="btn sec" data-act="pfOff">Trennen</button></div>`;
   let rest = '';
   if (pf.err) rest += `<p class="kc-err" role="alert">${esc(pf.err)}</p>`;
+  if (pf.hilfe === 'gmail-api') rest += `<p class="small">Ein letzter Schritt: auf der Google-Seite „Aktivieren“ tippen, 2 Minuten warten, dann hier „Postfach auswerten“.</p><a class="btn" target="_blank" rel="noopener" href="${gkCloud('apis/library/gmail.googleapis.com', pf.projekt)}">Gmail einschalten</a>`;
   if (pf.msg) rest += `<p class="small">${esc(pf.msg)} ${pf.undo ? '<button type="button" class="btn sec pf-undo" data-act="pfUndo">Rückgängig</button>' : ''}</p>`;
   if (d) {
     const ab = (d.absender || []).slice(0, 5).map(x => `<li>${esc(x.name)}: ${x.count}${x.newsletter ? ' · Newsletter' : ''}${x.unread ? ' · ' + x.unread + ' ungelesen' : ''}</li>`).join('');
@@ -3069,13 +3158,20 @@ function pfCard() {
   rest += `<div class="pf-termine"><label class="kc-ctx"><input type="checkbox" ${mOk ? 'checked' : ''} data-act="pfMailOk" data-arg="${mOk ? '0' : '1'}" id="pfMailOk"> Die KI darf Betreff und kurzen Auszug meiner neuesten Mails lesen, um Termine vorzuschlagen (geht an Anthropic, nichts wird gespeichert, ich bestätige jeden Eintrag).</label><button type="button" class="btn" data-act="pfTermine" ${mOk && !pf.busy ? '' : 'disabled'}>📅 Termine in Mails finden</button></div>`;
   return `<div class="kc-gcal on pf-box" id="kcPf"><span aria-hidden="true">📬</span><div><b>Postfach verbunden</b><small>${d ? `${c.posteingang || 0} im Posteingang · ${c.ungelesen || 0} ungelesen` : 'Noch nicht ausgewertet. Es wird nichts verändert.'}</small>${rest}${knopf}</div></div>`;
 }
+/** KI-Seite: Ist beides noch aus, reicht eine Karte mit einem Knopf. Sonst je eine Karte. */
+function googleCards() {
+  const a = gcalCard(), b = pfCard(), k = gc.st, p = pf.st;
+  if (!(k && p && !k.err && !p.err && k.configured && p.configured && !k.connected && !p.connected)) return a + b;
+  const ab = k.abgelaufen || p.abgelaufen;
+  return `<div class="kc-gcal" id="kcGoogle"><span aria-hidden="true">🔗</span><div><b>${ab ? 'Google-Anmeldung abgelaufen' : 'Google-Konto verbinden'}</b><small>${ab ? 'Einmal neu anmelden, dann laufen Kalender und Postfach weiter.' : 'Kalender und Postfach mit einer Anmeldung. Die KI trägt nur ein, was du bestätigst, und löscht keine Mails.'}</small></div><button type="button" class="btn" data-act="gkAuf">${ab ? 'Neu anmelden' : 'Verbinden'}</button></div>`;
+}
 function gcalCard() {
   if (!S.sync || !S.sync.token) return '';
   const st = gc.st;
-  if (!st) { if (!gc.checking) { gc.checking = true; gcalStatus().finally(() => { gc.checking = false; kiChatRender(); }); } return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>wird geprüft …</small></div></div>'; }
+  if (!st || st.ohne && gkDarf()) { if (!gc.checking) { gc.checking = true; gcalStatus().finally(() => { gc.checking = false; kiChatRender(); }); } return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>wird geprüft …</small></div></div>'; }
   if (st.err) return `<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>${esc(st.err)}</small></div><button type="button" class="btn sec" data-act="gcRetry">Erneut</button></div>`;
-  if (!st.configured) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Noch nicht eingerichtet (Zugang aus der Google Cloud fehlt auf dem Server). Anleitung: sync/GOOGLE-KALENDER.md</small></div></div>';
-  if (!st.connected) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Nicht verbunden. Danach kann die KI Termine lesen und eintragen (nur nach deinem „Übernehmen“).</small></div><button type="button" class="btn" data-act="gcConnect">Verbinden</button></div>';
+  if (!st.configured) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Noch nicht eingerichtet (Zugang aus der Google Cloud fehlt auf dem Server). Anleitung: sync/GOOGLE-KONTO.md</small></div></div>';
+  if (!st.connected) return `<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>${st.abgelaufen ? 'Die Google-Anmeldung ist abgelaufen. Einmal neu anmelden, dann geht es weiter.' : 'Nicht verbunden. Danach kann die KI Termine lesen und eintragen (nur nach deinem „Übernehmen“).'}</small></div><button type="button" class="btn" data-act="gkAuf" data-arg="kalender">${st.abgelaufen ? 'Neu anmelden' : 'Verbinden'}</button></div>`;
   const heute = (gc.ev || []).filter(e => e.date === C.now);
   return `<div class="kc-gcal on" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender verbunden</b><small>${gc.ev ? (heute.length ? 'Heute: ' + esc(heute.slice(0, 3).map(e => (e.start ? e.start + ' ' : '') + e.title).join(' · ')) : 'Heute keine Termine') : 'Termine werden geladen …'}</small></div><button type="button" class="btn sec" data-act="gcOff">Trennen</button></div>`;
 }
@@ -3639,7 +3735,7 @@ function viewMore(sub) {
   ${bereiche.map(sektion).join('')}
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.33.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.34.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4485,7 +4581,8 @@ function bind(v, sub) {
     if (a === 'kiDo' || a === 'kiNo') { kiDo(arg, a === 'kiDo'); return; }
     if (a === 'kiMic') { kiMic(); return; }
     if (a === 'gsAn') { gsStart(); return; }
-    if (a === 'gcConnect') { gcalConnect(); return; }
+    if (a === 'gkRetry') { gc.st = null; pf.st = null; route(); return; }
+    if (/^gk[A-Z]/.test(a)) { googleAct(a, arg); return; }
     if (/^dv[A-Z]/.test(a)) { dienstAct(a, arg); return; }
     if (/^bk[A-Z]/.test(a)) { bkAct(a, arg); return; }
     if (a === 'gcOff') { gcalDisconnect(); return; }

@@ -18,13 +18,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Rechenkern und Verschlüsselung
         run: |
           node test.js
           node tests/wissen-db-test.js
           node tests/ki-chat-test.mjs
           node tests/gcal-test.mjs
+          node tests/gmail-test.mjs
+          node --experimental-strip-types --no-warnings tests/google-server-test.mjs
           node tests/assistent-test.js
       - name: Erkennung Abos & Fixkosten (Dev, Rechenkern)
         run: node tests/erkennung-test.js
@@ -78,6 +80,7 @@ jobs:
           node tests/heute-titelbild-test.js $U moneypilot.v1
           node tests/ki-chat-ui-test.js $U moneypilot.v1
           node tests/gcal-ui-test.js $U moneypilot.v1
+          node tests/google-ui-test.js $U moneypilot.v1
           node tests/mehr-kacheln-test.js $U moneypilot.v1
           node tests/ki-steuerung-test.js $U moneypilot.v1
           node tests/finanzguru-test.js $U moneypilot.v1
@@ -126,6 +129,7 @@ jobs:
           node tests/heute-titelbild-test.js $U centpilot.dev.v1
           node tests/ki-chat-ui-test.js $U centpilot.dev.v1
           node tests/gcal-ui-test.js $U centpilot.dev.v1
+          node tests/google-ui-test.js $U centpilot.dev.v1
           node tests/mehr-kacheln-test.js $U centpilot.dev.v1
           node tests/ki-steuerung-test.js $U centpilot.dev.v1
           node tests/konto-test.js $U centpilot.dev.v1

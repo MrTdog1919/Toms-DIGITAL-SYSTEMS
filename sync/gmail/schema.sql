@@ -8,3 +8,5 @@ create table if not exists public.cp2_gmail (
 );
 alter table public.cp2_gmail enable row level security;
 revoke all on table public.cp2_gmail from anon, authenticated;
+-- 24.12.2026: Ablauf der Google-Freigabe (im Testmodus 7 Tage, sonst leer). token_enc = '' heißt: von Google beendet, neu anmelden.
+alter table public.cp2_gmail add column if not exists ablauf timestamptz;

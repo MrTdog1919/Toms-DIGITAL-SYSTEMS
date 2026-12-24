@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CentPilot – Google-Konto</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#151A22">
+<style>
+:root{color-scheme:dark}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#151A22;color:#F1F4F7;font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px;box-sizing:border-box}
+main{max-width:420px;width:100%}
+h1{font-size:24px;line-height:1.25;margin:0 0 12px}
+p{margin:0 0 12px;color:#C9D2DC}
+ul{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:10px}
+li{background:#263445;border-radius:12px;padding:12px 14px}
+li b,li small{display:block}li small{color:#C9D2DC;font-size:15px}
+a,button{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border:0;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none;box-sizing:border-box;width:100%}
+button,.haupt{background:#00A6E8;color:#151A22}
+.neben{background:transparent;color:#F1F4F7;border:1px solid #4A5B70;margin-top:10px}
+li a{margin-top:10px}
+:focus-visible{outline:3px solid #F1F4F7;outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="titel">Google-Konto</h1>
+  <p id="text">Diese Seite gehört zur Google-Anmeldung in CentPilot.</p>
+  <ul id="liste" hidden></ul>
+  <button type="button" id="zu">Zurück zu CentPilot</button>
+  <p id="hinweis" role="status" hidden style="margin-top:14px">Schließe dieses Fenster oben mit „Fertig“ oder ✕. CentPilot sieht von selbst nach.</p>
+  <a class="neben" id="hier" href="./#mehr/verbindungen" hidden>CentPilot hier öffnen</a>
+</main>
+<script>
+// Rückkehr von Google. Die Adresse enthält nur feste Kürzel, nie Zugangsdaten. Unbekanntes wird ignoriert, alle Texte stehen hier.
+(function () {
+  var q = new URLSearchParams(location.search), el = function (id) { return document.getElementById(id); };
+  var TEXT = {
+    ohne: ['Noch nichts freigegeben', 'Bei Google war kein Häkchen gesetzt. Tippe in CentPilot noch einmal auf „Verbinden“ und bei Google auf „Alle auswählen“.'],
+    abgebrochen: ['Nicht verbunden', 'Die Anmeldung bei Google wurde abgebrochen. Du kannst es in CentPilot jederzeit noch einmal starten.'],
+    abgelaufen: ['Zu lange gewartet', 'Der Anmelde-Link gilt 10 Minuten. Bitte in CentPilot noch einmal auf „Verbinden“ tippen.'],
+    fehler: ['Das hat nicht geklappt', 'Google hat die Anmeldung nicht abgeschlossen. Bitte in CentPilot noch einmal auf „Verbinden“ tippen.'],
+    unmoeglich: ['Nur aus CentPilot heraus', 'Diese Seite öffnet sich von selbst, wenn du in CentPilot dein Google-Konto verbindest.']
+  };
+  var NAME = { kalender: ['📆', 'Kalender'], postfach: ['📬', 'Postfach (Gmail)'] };
+  var st = q.get('st');
+  if (st === 'ok') {
+    var offen = false, liste = el('liste');
+    Object.keys(NAME).forEach(function (t) {
+      var w = q.get(t); if (['ja', 'fehlt', 'api'].indexOf(w) < 0) return;
+      var li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('small');
+      b.textContent = NAME[t][0] + ' ' + NAME[t][1] + (w === 'ja' ? ' ✓' : '');
+      s.textContent = w === 'ja' ? 'verbunden' : w === 'fehlt' ? 'Nicht erlaubt. In CentPilot noch einmal verbinden und bei Google „Alle auswählen“ ankreuzen.'
+        : 'Verbunden, aber noch ein Schritt: Gmail im Google-Projekt einschalten („Aktivieren“ tippen), dann 2 Minuten warten.';
+      li.append(b, s); if (w !== 'ja') offen = true;
+      if (w === 'api') {
+        var a = document.createElement('a'), n = q.get('projekt') || ''; a.className = 'haupt'; a.textContent = 'Gmail einschalten'; a.target = '_blank'; a.rel = 'noopener';
+        a.href = 'https://console.cloud.google.com/apis/library/gmail.googleapis.com' + (/^\d{6,20}$/.test(n) ? '?project=' + n : ''); li.append(a);
+      }
+      liste.append(li);
+    });
+    el('titel').textContent = offen ? 'Fast fertig' : 'Google-Konto verbunden ✓';
+    el('text').textContent = offen ? 'Ein Teil ist noch offen:' : 'Du kannst zu CentPilot zurückgehen.';
+    liste.hidden = !liste.children.length;
+  } else {
+    var x = Object.prototype.hasOwnProperty.call(TEXT, st) ? TEXT[st] : TEXT.unmoeglich;
+    el('titel').textContent = x[0]; el('text').textContent = x[1];
+  }
+  el('zu').onclick = function () { try { window.close(); } catch (e) { } setTimeout(function () { el('hinweis').hidden = false; el('hier').hidden = false; }, 300); };
+})();
+</script>
+</body>
+</html>
