@@ -1440,7 +1440,10 @@ function homeGrid(x) {
   const restHtml = rest.map(cell).join('');
   const restNames = rest.filter(([id]) => homeBlock(id, open[id] ? 'l' : rest.find(r => r[0] === id)[1], x)).map(([id]) => HB[id][0]);
   const zellen = top.map(cell);
-  if (!ed && x.einstieg) { const bi = top.findIndex(i => i[0] === 'budget'); zellen.splice(bi < 0 ? 0 : bi + 1, 0, `<div class="hb l hb-einstieg">${x.einstieg}</div>`); }
+  if (!ed && x.einstieg) { // nach Geldzahl und „Mein Tag“ (feste Reihenfolge bleibt), sonst ganz oben
+    const bi = Math.max(top.findIndex(i => i[0] === 'budget'), top.findIndex(i => i[0] === 'tag'));
+    zellen.splice(bi + 1, 0, `<div class="hb-einstieg">${x.einstieg}</div>`);
+  }
   let html = `<div class="hgrid${ed ? ' editing' : ''}" id="homeGrid">${zellen.join('')}</div>`;
   if (!ed && restNames.length) html += `<details class="more today-more" id="todayMore" ${ui.todayMore ? 'open' : ''}><summary>Mehr anzeigen <small>${esc(restNames.join(', '))}</small></summary><div class="hgrid">${restHtml}</div></details>`;
   if (!ed) return html + `<div class="hb-entry"><button type="button" class="linkbtn" data-act="hbEdit">✏️ Startseite anpassen</button></div>`;
