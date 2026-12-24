@@ -2996,28 +2996,42 @@ function googleSheet(vor) {
     };
   });
 }
+// Merkt sich eine laufende Anmeldung (nur welche Teile und bis wann, keine Zugangsdaten). iPhones laden eine App im Hintergrund gern neu.
+const GK_WARTE = KEY + '.gkWarte';
+function gkWarten(soll, vor, bis) {
+  gk.soll = soll; gk.vor = vor; gk.bis = bis; gk.offen = false;
+  try { localStorage.setItem(GK_WARTE, JSON.stringify({ soll, vor, bis })); } catch (e) { }
+  clearInterval(gk.timer); gk.timer = setInterval(() => googlePruefen(false), 5000);
+}
+function gkFertig() { gk.bis = 0; clearInterval(gk.timer); try { localStorage.removeItem(GK_WARTE); } catch (e) { } }
+// Vom Home-Bildschirm geöffnet, oder das Fenster wurde geblockt: ein echter Link, den du antippst. Das klappt auf dem iPhone verlässlich, ein leeres Fenster zum Nachfüllen nicht immer.
+function gkOeffnen(url) {
+  openSheet(`<h2>Weiter bei Google</h2><p>Bei Google: Konto antippen, <b>Weiter</b>, dann <b>Alle auswählen</b> ankreuzen.</p>
+    <p class="small mut">Danach oben auf <b>Fertig</b> oder <b>✕</b> tippen. Dann bist du wieder hier, und CentPilot sieht von selbst nach.</p>
+    <div class="acts"><a class="btn" id="gkLink" target="_blank" rel="noopener" href="${esc(url)}">Google öffnen</a><button type="button" class="btn sec" data-close>Schließen</button></div>`);
+}
 async function googleStart(teile) {
-  const w = window.open('', '_blank'); // sofort öffnen (sonst blockt der Browser das Fenster nach dem Warten)
+  const w = standalone() ? null : window.open('', '_blank'); // im Browser sofort öffnen (sonst blockt er das Fenster nach dem Warten)
   try {
     if (PROFIL && PROFIL.vorhanden()) teile.forEach(t => { if (!profilOk(t)) PROFIL.setzeEinwilligung(t, true); });
     const d = await gcalPost({ op: 'start', umfang: teile });
     if (!/^https:\/\/accounts\.google\.com\//.test(d.url || '')) throw new Error('Der Server hat keine Google-Adresse geschickt.');
-    gk.soll = teile; gk.vor = { kalender: gkSt('kalender').seit, postfach: gkSt('postfach').seit }; gk.bis = Date.now() + 600000; gk.offen = false;
-    clearInterval(gk.timer); gk.timer = setInterval(() => googlePruefen(false), 5000);
-    if (w) w.location.href = d.url; else location.href = d.url;
+    gkWarten(teile, { kalender: gkSt('kalender').seit, postfach: gkSt('postfach').seit }, Date.now() + 600000);
+    if (!w) return gkOeffnen(d.url);
+    w.location.href = d.url;
     toast('Bei Google anmelden, dann hierher zurückkommen');
   } catch (e) { if (w) w.close(); toast(e.message); }
 }
 // Hat es geklappt? Fragt beim Zurückkommen und alle 5 Sekunden nach, höchstens 10 Minuten lang.
 async function googlePruefen(zurueck) {
   if (!gk.bis || gk.laeuft || document.hidden) return;
-  if (Date.now() > gk.bis) { gk.bis = 0; clearInterval(gk.timer); return; }
+  if (Date.now() > gk.bis) return gkFertig();
   gk.laeuft = true;
   try {
     const vorher = gkAus(); await gcalStatus(true); if (!pf.st || gk.soll.includes('postfach')) await pfStatus(!gc.st || !gc.st.projekt);
-    const neu = gk.soll.filter(t => gkAn(t) && (gkSt(t).seit !== gk.vor[t] || vorher.includes(t)));
+    const neu = gk.soll.filter(t => gkAn(t) && (gkSt(t).seit ? gkSt(t).seit !== gk.vor[t] : vorher.includes(t)));
     if (neu.length) {
-      gk.bis = 0; clearInterval(gk.timer); gk.offen = false; gc.ev = null; dn.gLoad = false; pf.err = ''; pf.hilfe = '';
+      gkFertig(); if (!$('#sheet').hidden && $('#gkLink')) closeSheet(); gk.offen = false; gc.ev = null; dn.gLoad = false; pf.err = ''; pf.hilfe = '';
       const fehlt = gk.soll.filter(t => !gkAn(t)), N = { kalender: 'Kalender', postfach: 'Postfach' };
       toast(fehlt.length ? `${neu.map(t => N[t]).join(' und ')} verbunden ✓ ${fehlt.map(t => N[t]).join(' und ')} fehlt: bei Google „Alle auswählen“ ankreuzen.` : `Google verbunden: ${neu.map(t => N[t]).join(' und ')} ✓`);
       if (gkAn('kalender')) gcalToPlanen();
@@ -3027,6 +3041,11 @@ async function googlePruefen(zurueck) {
 }
 function googleNeu() { if (location.hash === '#mehr/verbindungen') route(); else kiChatRender(); hbNeu('tag'); hbNeu('woche'); }
 addEventListener('focus', () => googlePruefen(true));
+try { // App wurde während der Anmeldung neu geladen: weiter nachsehen
+  const w = JSON.parse(localStorage.getItem(GK_WARTE) || 'null'), rest = w ? w.bis - Date.now() : 0;
+  if (rest > 0 && rest <= 600000 && Array.isArray(w.soll) && w.vor) { gkWarten(w.soll.filter(t => t === 'kalender' || t === 'postfach'), w.vor, w.bis); setTimeout(() => googlePruefen(true), 1200); }
+  else if (w) gkFertig();
+} catch (e) { }
 document.addEventListener('visibilitychange', () => {
   if (gk.bis) return googlePruefen(true);
   // App lag länger im Hintergrund: Stand und Termine auffrischen (höchstens alle 15 Minuten)
@@ -3735,7 +3754,7 @@ function viewMore(sub) {
   ${bereiche.map(sektion).join('')}
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.34.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.34.1) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
