@@ -862,7 +862,7 @@ function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der
   return s.join(' ');
 }
 // Google-Termine einmal nachladen, dann „Mein Tag“ und Woche neu zeichnen (egal, welche Kachel zuerst gefragt hat)
-function googleLaden() { if (!gc.ev && !dn.gLoad && S.sync && S.sync.token) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => { hbNeu('tag'); wocheNeu(); }); } }
+function googleLaden() { if (!gc.ev && !dn.gLoad && S.sync && S.sync.token && gkDarf()) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => { hbNeu('tag'); wocheNeu(); }); } }
 function wocheLaden() { googleLaden(); wetterHolen(); }
 function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) $('#view').innerHTML = viewWoche(); }
 function wocheHtml(size) {
@@ -971,7 +971,7 @@ function vbbHtml(size) {
 function dienstSub() { const d = dienste(), n = [S.sync && S.sync.token, gkAn('kalender') || gkAn('postfach'), d.wetter, d.vbb].filter(Boolean).length; return n ? `${n} verbunden` : 'Bank, Google, Wetter …'; }
 function viewDienste() {
   const d = dienste(), tok = S.sync && S.sync.token;
-  if (tok && (!gc.st || !gc.st.err && !pf.st) && !dn.gs) { dn.gs = true; gcalStatus().then(() => pfStatus()).finally(() => { dn.gs = false; if (location.hash === '#mehr/verbindungen') route(); }); }
+  if (tok && (!gc.st || !gc.st.err && !pf.st || !gc.st.ohne !== gkDarf()) && !dn.gs) { dn.gs = true; gcalStatus().then(() => pfStatus()).finally(() => { dn.gs = false; if (location.hash === '#mehr/verbindungen') route(); }); }
   const reihe = (ic, name, status, an, knopf) => `<div class="card dv"><span class="dv-ic" aria-hidden="true">${ic}</span><div class="dv-txt"><b>${name}</b><small class="${an ? 'pos' : 'mut'}">${status}</small></div>${knopf ? `<div class="dv-k">${knopf}</div>` : ''}</div>`;
   const such = (art, ph) => dn.suchArt === art ? `<form class="card dv-such" data-art="${art}"><label class="f"><span>${art === 'wetter' ? 'Ort suchen' : 'Haltestelle suchen'}</span><input name="q" placeholder="${ph}" autocomplete="off" required></label>
     <div class="acts"><button class="btn">Suchen</button>${art === 'wetter' ? '<button type="button" class="btn sec" data-act="dvGps">📍 Meinen Standort</button>' : ''}<button type="button" class="btn sec" data-act="dvZu">Abbrechen</button></div>
@@ -2923,7 +2923,9 @@ function bindBaukasten() {
 // In der App bleiben die Termine nur im Speicher dieser Seite (Titel, Datum, Uhrzeit), nichts in localStorage.
 const gcalUrl = () => SYNC_URL.replace('/mp-sync', '/gcal');
 const gc = { st: null, ev: null, at: 0, frisch: 0 };
-const GK_FREI = ['status', 'start', 'disconnect']; // Verbinden, Nachsehen und Trennen gehen immer. Lesen und Schreiben nur mit Zustimmung im Profil.
+const GK_FREI = ['status', 'start', 'disconnect']; // Verbinden und Trennen gehen immer, Nachsehen mit Zustimmung für mindestens einen Teil (gkDarf). Lesen und Schreiben nur mit Zustimmung für genau diesen Teil.
+const gkDarf = () => profilOk('kalender') || profilOk('postfach');
+const GK_OHNE = { configured: true, connected: false, ohne: true }; // keine Zustimmung im Profil: nicht beim Server nachfragen
 async function gcalPost(body) {
   if (!GK_FREI.includes(body.op)) profilPruefen('kalender');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Google Kalender braucht dein Sync-Passwort.');
@@ -2937,7 +2939,8 @@ async function gcalPost(body) {
 }
 async function gcalStatus(force) {
   if (!S.sync || !S.sync.token) return null;
-  if (gc.st && !gc.st.err && !force) return gc.st;
+  if (!gkDarf()) { gc.ev = null; return gc.st = { ...GK_OHNE }; }
+  if (gc.st && !gc.st.err && !gc.st.ohne && !force) return gc.st;
   try {
     gc.frisch = Date.now(); const d = await gcalPost({ op: 'status' }), k = d.konto || {};
     gc.st = { configured: !!d.configured, connected: !!d.connected, abgelaufen: !!d.abgelaufen, bis: d.bis || null, seit: (k.kalender || {}).seit || null, projekt: d.projekt || '' };
@@ -3045,15 +3048,15 @@ const gkHilfe = () => `<details class="small gk-hilfe" ${gk.offen ? 'open' : ''}
 /** Karte „Google-Konto“ unter Mehr → Dienste: ein Stand, ein Knopf. */
 function googleKarte() {
   const tok = S.sync && S.sync.token, g = gc.st || {}, aus = gkAus(), ab = !!(gkSt('kalender').abgelaufen || gkSt('postfach').abgelaufen), rest = gkRest();
-  const zeile = (t, ic, name, an) => { const s = gkSt(t); return `<div class="gk-z"><span aria-hidden="true">${ic}</span><span><b>${name}</b><small class="${s.connected ? 'pos' : 'mut'}">${s.connected ? an : s.abgelaufen ? 'Anmeldung abgelaufen' : 'nicht verbunden'}</small></span></div>`; };
+  const zeile = (t, ic, name, an) => { const s = gkSt(t); return `<div class="gk-z"><span aria-hidden="true">${ic}</span><span><b>${name}</b><small class="${s.connected ? 'pos' : 'mut'}">${s.connected ? profilOk(t) ? an : 'verbunden, aber in deinem Profil ausgeschaltet' : s.abgelaufen ? 'Anmeldung abgelaufen' : 'nicht verbunden'}</small></span></div>`; };
   const knopf = !tok ? '<a class="btn sec" href="#mehr/bank">Sync-Passwort eingeben</a>' : !gc.st ? '' : g.err ? '<button type="button" class="btn sec" data-act="gkRetry">Erneut prüfen</button>' : !g.configured ? ''
     : ab ? '<button type="button" class="btn" data-act="gkAuf">Neu anmelden</button>' : aus.length === 2 ? '<button type="button" class="btn" data-act="gkAuf">Google-Konto verbinden</button>'
       : aus.length ? `<button type="button" class="btn" data-act="gkAuf" data-arg="${aus[0]}">${aus[0] === 'postfach' ? 'Postfach' : 'Kalender'} dazu verbinden</button>` : rest !== null && rest < 2 ? '<button type="button" class="btn" data-act="gkAuf">Anmeldung erneuern</button>' : '';
-  const stand = !tok ? 'Braucht zuerst dein Sync-Passwort.' : !gc.st ? 'wird geprüft …' : g.err ? esc(g.err) : !g.configured ? 'Noch nicht eingerichtet (Google-Zugang fehlt auf dem Server).' : ab ? 'Google hat die Anmeldung beendet. Einmal neu anmelden, dann läuft alles weiter.' : aus.length === 2 ? 'Kalender und Postfach mit einer Anmeldung.' : rest !== null ? `Google verlangt am ${gkFrist()} eine neue Anmeldung.` : '';
+  const stand = !tok ? 'Braucht zuerst dein Sync-Passwort.' : !gc.st ? 'wird geprüft …' : g.err ? esc(g.err) : !g.configured ? 'Noch nicht eingerichtet (Google-Zugang fehlt auf dem Server).' : g.ohne ? 'Kalender und Postfach mit einer Anmeldung. In deinem Profil sind beide noch nicht erlaubt, darum fragt die App nichts ab.' : ab ? 'Google hat die Anmeldung beendet. Einmal neu anmelden, dann läuft alles weiter.' : aus.length === 2 ? 'Kalender und Postfach mit einer Anmeldung.' : rest !== null ? `Google verlangt am ${gkFrist()} eine neue Anmeldung.` : '';
   return `<div class="card gk" id="gkKarte"><b>Google-Konto</b>${stand ? `<small class="mut">${stand}</small>` : ''}
-    ${tok && gc.st && !g.err && g.configured ? zeile('kalender', '📆', 'Kalender', 'verbunden · Termine lesen und eintragen') + zeile('postfach', '📬', 'Postfach (Gmail)', 'verbunden · auswerten und aufräumen im Tab KI') : ''}
+    ${tok && gc.st && !g.err && g.configured && !g.ohne ? zeile('kalender', '📆', 'Kalender', 'verbunden · Termine lesen und eintragen') + zeile('postfach', '📬', 'Postfach (Gmail)', 'verbunden · auswerten und aufräumen im Tab KI') : ''}
     ${knopf || aus.length < 2 ? `<div class="acts">${knopf}${aus.length < 2 ? '<button type="button" class="btn sec" data-act="gkOff">Trennen</button>' : ''}</div>` : ''}
-    ${tok && g.configured && (aus.length || ab) ? gkHilfe() : ''}
+    ${tok && g.ohne ? '<details class="small gk-hilfe"><summary>War Google schon einmal verbunden?</summary><p>Dann liegt die Anmeldung noch auf deinem Server. Hier kannst du sie löschen.</p><button type="button" class="btn sec" data-act="gkOff">Verbindung löschen</button></details>' : tok && g.configured && (aus.length || ab) ? gkHilfe() : ''}
     ${rest !== null ? `<details class="small gk-hilfe"><summary>Warum alle 7 Tage neu anmelden?</summary><p>Dein Google-Projekt steht auf „Test“. Dann lässt Google jede Anmeldung nach 7 Tagen ablaufen. Tippst du in der Google Cloud auf „App veröffentlichen“, fällt die Frist nach der nächsten Anmeldung weg. Das ist kostenlos, der Hinweis „nicht überprüft“ bleibt.</p><a class="btn sec" target="_blank" rel="noopener" href="${gkCloud('auth/audience', g.projekt)}">Google Cloud öffnen</a></details>` : ''}</div>`;
 }
 /** Hinweis in „Mein Tag“, nur wenn etwas zu tun ist: abgelaufen oder weniger als 24 Stunden übrig. */
@@ -3082,7 +3085,8 @@ async function pfPost(body) {
 }
 async function pfStatus(force) {
   if (!S.sync || !S.sync.token) return null;
-  if (pf.st && !pf.st.err && !force) return pf.st;
+  if (!profilOk('postfach')) { pf.data = null; return pf.st = pf.st && !pf.st.err && gkDarf() ? pf.st : { ...GK_OHNE }; }
+  if (pf.st && !pf.st.err && !pf.st.ohne && !force) return pf.st;
   try { const d = await pfPost({ op: 'status' }); pf.st = { configured: !!d.configured, connected: !!d.connected, abgelaufen: !!d.abgelaufen, bis: d.bis || null }; }
   catch (e) { pf.st = { err: e.message }; }
   return pf.st;
@@ -3134,7 +3138,7 @@ function pfCard() {
   const head = (t, sub, btn = '') => `<div class="kc-gcal" id="kcPf"><span aria-hidden="true">📬</span><div><b>${t}</b><small>${sub}</small></div>${btn}</div>`;
   const st = pf.st;
   if (!S.sync || !S.sync.token) return '';
-  if (!st) { if (!pf.checking) { pf.checking = true; pfStatus().finally(() => { pf.checking = false; kiChatRender(); }); } return head('Postfach', 'wird geprüft …'); }
+  if (!st || st.ohne && profilOk('postfach')) { if (!pf.checking) { pf.checking = true; pfStatus().finally(() => { pf.checking = false; kiChatRender(); }); } return head('Postfach', 'wird geprüft …'); }
   if (st.err) return head('Postfach', esc(st.err), '<button type="button" class="btn sec" data-act="pfRetry">Erneut</button>');
   if (!st.configured) return head('Postfach (Gmail)', 'Noch nicht eingerichtet (Google-Zugang fehlt auf dem Server). Anleitung: sync/GOOGLE-KONTO.md');
   if (!st.connected) return head('Postfach (Gmail)', st.abgelaufen ? 'Die Google-Anmeldung ist abgelaufen. Einmal neu anmelden, dann geht es weiter.' : 'Nicht verbunden. Danach kann die KI dein Postfach auswerten und auf Wunsch aufräumen. Gelesen werden nur Absender und ob ungelesen, kein Betreff, kein Mailtext. Aufräumen heißt „aus dem Posteingang nehmen“, nie löschen.', '<button type="button" class="btn" data-act="gkAuf" data-arg="postfach">' + (st.abgelaufen ? 'Neu anmelden' : 'Verbinden') + '</button>');
@@ -3164,7 +3168,7 @@ function googleCards() {
 function gcalCard() {
   if (!S.sync || !S.sync.token) return '';
   const st = gc.st;
-  if (!st) { if (!gc.checking) { gc.checking = true; gcalStatus().finally(() => { gc.checking = false; kiChatRender(); }); } return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>wird geprüft …</small></div></div>'; }
+  if (!st || st.ohne && gkDarf()) { if (!gc.checking) { gc.checking = true; gcalStatus().finally(() => { gc.checking = false; kiChatRender(); }); } return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>wird geprüft …</small></div></div>'; }
   if (st.err) return `<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>${esc(st.err)}</small></div><button type="button" class="btn sec" data-act="gcRetry">Erneut</button></div>`;
   if (!st.configured) return '<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>Noch nicht eingerichtet (Zugang aus der Google Cloud fehlt auf dem Server). Anleitung: sync/GOOGLE-KONTO.md</small></div></div>';
   if (!st.connected) return `<div class="kc-gcal" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender</b><small>${st.abgelaufen ? 'Die Google-Anmeldung ist abgelaufen. Einmal neu anmelden, dann geht es weiter.' : 'Nicht verbunden. Danach kann die KI Termine lesen und eintragen (nur nach deinem „Übernehmen“).'}</small></div><button type="button" class="btn" data-act="gkAuf" data-arg="kalender">${st.abgelaufen ? 'Neu anmelden' : 'Verbinden'}</button></div>`;
