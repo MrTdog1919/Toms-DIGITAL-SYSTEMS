@@ -1284,14 +1284,16 @@ h2::before,.mk-bereich::before{content:none}
 .zl-i .t{white-space:normal}
 /* Ein „gewählt“-Zustand überall: helle Akzentfläche mit feiner Akzentkante (auch im Dunkelmodus gut erkennbar) */
 .seg{background:var(--fill);border:0}
-.seg button[aria-pressed=true],.setseg input:checked+span,.akzseg input:checked+span{background:var(--soft);color:var(--accInk);box-shadow:inset 0 0 0 1.5px var(--acc);border-color:transparent}
-/* Schalter: „aus“ ist grau, „an“ ist Akzentfarbe (vorher sah „aus“ im Dunkelmodus wie „an“ aus) */
-input.sw{background:#C3CCD6}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) input.sw{background:#3A4757}}
-:root[data-theme=dark] input.sw{background:#3A4757}
-input.sw:checked{background:var(--acc)}
+.seg button[aria-pressed=true],.setseg input:checked+span,.akzseg input:checked+span,.filters button[aria-pressed=true]{background:var(--soft);color:var(--accInk);box-shadow:inset 0 0 0 2px var(--accInk);border-color:transparent}
+/* Schalter: „aus“ grau mit sichtbarem Rand (≥ 3:1), „an“ Akzentfarbe – auch im Dunkelmodus (Abnahme: :checked muss dort gleich stark sein) */
+input.sw{background:var(--fill);box-shadow:inset 0 0 0 2px #7D8B9B}
+input.sw:checked{background:var(--acc);box-shadow:inset 0 0 0 2px var(--accInk)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) input.sw{background:#3A4757;box-shadow:inset 0 0 0 2px #6B7D93}:root:not([data-theme=light]) input.sw:checked{background:var(--acc);box-shadow:none}}
+:root[data-theme=dark] input.sw{background:#3A4757;box-shadow:inset 0 0 0 2px #6B7D93}
+:root[data-theme=dark] input.sw:checked{background:var(--acc);box-shadow:none}
+html.kontrast input.sw{box-shadow:inset 0 0 0 2px var(--ink)!important}
 /* Knopf-Gruppen: gleich breit, umbrechen sauber statt Text abzuschneiden */
-.acts .btn{flex:1 1 0;min-width:max-content}
+.acts .btn{flex:1 1 auto}
 .btn.full+.btn.full{margin-top:var(--s2)}
 details.more>summary{display:block}
 details.more>summary small{display:block;margin-top:2px}
@@ -1317,6 +1319,22 @@ html.kontrast .quick input,html.kontrast .money-in{border:2px solid var(--ink)}
 .ew-angebot .acts{margin-top:10px}
 /* Ausblick: Beschriftung am linken Rand des Verlaufs nicht abschneiden */
 .ochart{overflow:visible;padding-left:6px;box-sizing:border-box}
+/* Abnahme durch das dritte Design-Team (v0.37.0): Kontrast, Umbrüche, Tippflächen */
+.linkbtn{color:var(--accInk)} /* Textlinks 5,8:1 statt 2,5:1 */
+.filters{flex-wrap:wrap;overflow:visible;margin:0 0 14px;padding:2px 0 4px} /* Filter umbrechen statt seitlich aus dem Bild zu laufen */
+.tile.mkt b{white-space:normal;overflow:visible;text-overflow:clip;hyphens:auto;-webkit-hyphens:auto} /* Kachelnamen trennen statt „Verbindun…“ */
+.zl-i .t{overflow:visible;text-overflow:clip;hyphens:auto;-webkit-hyphens:auto}
+details.more>summary::before{margin-right:8px}
+.top-in>.back{flex:none} /* Zurück-Knopf auf kleinen iPhones nicht stauchen */
+.f input.money-in{background:var(--fill);border-color:transparent}
+html.kontrast .f input.money-in{border:2px solid var(--ink)}
+.tabs a.ki .kib,.kc-orb{color:#151A22} /* Tinte auf Akzentfläche wie beim +-Knopf: 6,3:1 */
+.kc-orb{box-shadow:0 10px 30px rgb(0 166 232 / .25)}
+.day-sum.pos{color:var(--greenInk)}
+.mk-ctl button{width:44px;height:44px;font-size:18px} /* Anpassen: Augen-Knopf 44 px */
+.mkt.aus{opacity:1;filter:none}
+.mkt.aus .mk-bild{opacity:.35;filter:grayscale(1)} /* nur das Bild wird blass, der Name bleibt lesbar */
+.mkt.aus .mk-txt{color:var(--mut)}
 
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}
