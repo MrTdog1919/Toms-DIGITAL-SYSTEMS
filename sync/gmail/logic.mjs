@@ -63,7 +63,7 @@ export function groupQuery(g) {
     if (!KATEGORIEN[g.kategorie]) throw new Error("Unbekannte Kategorie");
     const tage = Number.isInteger(g.tage) ? g.tage : 30;
     if (tage < 7 || tage > 365) throw new Error("Alter 7 bis 365 Tage");
-    return { q: `in:inbox category:${g.kategorie === "werbung" ? "promotions" : g.kategorie === "soziales" ? "social" : g.kategorie} older_than:${tage}d -is:starred`, titel: `${KAT_NAME[g.kategorie]} älter als ${tage} Tage` };
+    return { q: `in:inbox category:${g.kategorie === "werbung" ? "promotions" : g.kategorie === "soziales" ? "social" : g.kategorie === "foren" ? "forums" : g.kategorie} older_than:${tage}d -is:starred`, titel: `${KAT_NAME[g.kategorie]} älter als ${tage} Tage` };
   }
   if (g.art === "absender") {
     if (!okDomain(g.domain)) throw new Error("Absender-Domain im falschen Format");

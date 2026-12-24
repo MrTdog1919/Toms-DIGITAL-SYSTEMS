@@ -71,7 +71,7 @@ const r2 = await verbinden(['kalender', 'postfach'], KAL); T.cp2_gmail = null;
 ok(r2.u.searchParams.get('kalender') === 'ja' && r2.u.searchParams.get('postfach') === 'fehlt', 'Häkchen beim Postfach vergessen: Seite sagt es');
 const vorher = T.cp2_gcal; G.widerrufen = [];
 const r3 = await verbinden(['kalender', 'postfach'], 'openid');
-ok(r3.u.searchParams.get('st') === 'ohne' && T.cp2_gcal === vorher && G.widerrufen.length === 1, 'Kein Häkchen gesetzt: nichts gespeichert');
+ok(r3.u.searchParams.get('st') === 'ohne' && T.cp2_gcal === vorher && !G.widerrufen.length, 'Kein Häkchen gesetzt: nichts gespeichert, bestehende Verbindung bleibt');
 ok((await rueck('error=access_denied')).u.searchParams.get('st') === 'abgebrochen', 'Bei Google abgebrochen');
 ok((await rueck('code=gut&state=falsch')).u.searchParams.get('st') === 'abgelaufen' && (await rueck('code=gut&state=' + encodeURIComponent(await L.makeState(ENV.SUPABASE_SERVICE_ROLE_KEY, Date.now() - 11 * 60000)))).u.searchParams.get('st') === 'abgelaufen', 'Fremder oder alter Anmelde-Link abgelehnt');
 ok((await rueck('code=schlecht&state=' + encodeURIComponent(await L.makeState(ENV.SUPABASE_SERVICE_ROLE_KEY)))).u.searchParams.get('st') === 'fehler' && (await rueck('')).u.searchParams.get('st') === 'unmoeglich', 'Tausch fehlgeschlagen / Seite direkt aufgerufen');

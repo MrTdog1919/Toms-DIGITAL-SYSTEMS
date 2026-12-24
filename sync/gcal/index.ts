@@ -67,7 +67,7 @@ async function rueckkehr(u: URL): Promise<Response> {
     if (frei[teil] && (gewollt || await zeile(teil))) { await db(teil, "POST", "", { id: "main", token_enc: await seal(SR(), d.refresh_token, teil), scope: d.scope || null, connected_at: jetzt, ablauf: ablauf(d.refresh_token_expires_in) }); x[teil] = "ja"; }
     else if (gewollt) x[teil] = "fehlt"; // nicht gewollt und nicht verbunden: bleibt aus, auch wenn Google es noch erlaubt
   }
-  if (!Object.values(x).includes("ja")) { if (!frei.kalender && !frei.postfach) await widerrufen(d.refresh_token); return zurueck("ohne"); }
+  if (!Object.values(x).includes("ja")) return zurueck("ohne"); // bewusst kein Widerruf: der könnte eine bestehende Verbindung mit beenden
   if (x.postfach === "ja") { // Ist die Gmail-Schnittstelle im Google-Projekt eingeschaltet? Sonst gleich den passenden Link zeigen.
     const g = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX?fields=id", { headers: { authorization: `Bearer ${d.access_token}` } }).catch(() => null);
     if (g && !g.ok && apiAus(await g.json().catch(() => ({})))) { x.postfach = "api"; x.projekt = projekt; }

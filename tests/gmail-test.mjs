@@ -16,6 +16,7 @@ ok(okDomain('shop.example.de') && !okDomain('a b.de') && !okDomain('x.de OR in:t
 ok(okId('18c3a1b2d4e5f607') && !okId('../x') && !okId('') && !okId(5), 'Mail-ID geprüft');
 ok(groupQuery({ art: 'kategorie', kategorie: 'werbung', tage: 30 }).q === 'in:inbox category:promotions older_than:30d -is:starred' && groupQuery({ art: 'absender', domain: 'shop.de' }).q === 'in:inbox from:shop.de -is:starred', 'Gruppe → feste Suche, Markierte bleiben');
 ok(throws(() => groupQuery({ art: 'kategorie', kategorie: 'spam' })) && throws(() => groupQuery({ art: 'kategorie', kategorie: 'werbung', tage: 1 })) && throws(() => groupQuery({ art: 'absender', domain: 'x.de OR label:wichtig' })) && throws(() => groupQuery({ art: 'frei', q: 'in:anywhere' })) && throws(() => groupQuery(null)), 'Freie Suchen und Unsinn abgelehnt');
+ok(['werbung', 'soziales', 'updates', 'foren'].map(k => groupQuery({ art: 'kategorie', kategorie: k }).q.match(/category:(\w+)/)[1]).join() === 'promotions,social,updates,forums', 'Kategorien mit den Namen, die Gmail kennt');
 const stats = senderStats([{ from: 'N <n@shop.de>', unsub: true, unread: true }, { from: 'N <n@shop.de>', unsub: true }, { from: 'N <x@shop.de>', unsub: true }, { from: 'N <y@shop.de>', unsub: true }, { from: 'Oma <o@gmx.de>' }, { from: '' }]);
 ok(stats.length === 2 && stats[0].domain === 'shop.de' && stats[0].count === 4 && stats[0].unread === 1 && stats[0].newsletter && !stats[1].newsletter, 'Absender gruppiert, Newsletter erkannt');
 const sg = suggestions({ werbung: 120, soziales: 3, updates: 40, foren: 0 }, stats);
