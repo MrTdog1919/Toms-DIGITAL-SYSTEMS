@@ -1,5 +1,14 @@
 # Änderungen
 
+## 24.12.2026 – Mehr Dienste: WhatsApp, Karten, Tankpreise, Spotify-Link (v0.35.0)
+- **Teilen per WhatsApp:** Einkaufsliste („Liste teilen“), KI-Antworten („Teilen“) und eigene Nachrichten. Ein Fenster mit WhatsApp, E-Mail, Kopieren und dem Teilen-Menü des Geräts. Du wählst die Person und sendest selbst.
+- **Geld anfordern:** Umsatz antippen → „Teilen, Geld anfordern“. Rechnet den Anteil pro Person aus und hängt auf Wunsch deinen PayPal.Me-Link mit Betrag an.
+- **Neue Seite Mehr → Unterwegs:** Route mit Google Maps oder Apple Karten (Auto, Bahn, zu Fuß, Rad), Lieblingsorte, „Hier geparkt“ mit „Zum Auto“, günstig tanken (Tankerkönig, eigener kostenloser Schlüssel, nur auf Tipp).
+- **Fokus-Musik:** eigene Spotify- (oder Apple-Music-, YouTube-…) Playlist als Knopf auf der Fokus-Seite.
+- **Kündigen:** direkte Links zu den offiziellen Abo-Seiten von Netflix, Spotify, YouTube, Google Play, Apple und PayPal.
+- **Sprache und Chat ohne Kosten:** „Route nach …“, „Wo steht mein Auto?“, „Schick die Einkaufsliste per WhatsApp“.
+- **Datenschutz:** neue Zustimmung „Tankpreise laden“ im Profil, Eintrag in der Datenschutz-Karte. Orte, Parkplatz, PayPal-Name und Schlüssel bleiben auf dem Gerät. Was nicht geht (WhatsApp-Chats lesen, Spotify steuern), steht unter Mehr → Dienste. Regeln: docs/projekt/DIENSTE.md.
+
 ## 24.12.2026 – Google-Anmeldung auf dem iPhone abgesichert (v0.34.1)
 - **App vom Home-Bildschirm:** Google öffnet sich über einen echten Link („Google öffnen“) statt über ein leeres Fenster. Dasselbe gilt, wenn ein Browser das Fenster blockt.
 - **App im Hintergrund neu geladen:** CentPilot merkt sich bis zu 10 Minuten, dass eine Anmeldung läuft, und sieht danach weiter nach. Gespeichert werden nur die Teile und die Uhrzeit.
