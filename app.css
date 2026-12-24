@@ -1168,7 +1168,7 @@ html.gs-an{overflow:hidden}
 .top-in>b.seite{transition:opacity .18s}
 .top.gross .top-in>b.seite{opacity:0}
 .top-in>b:not(.seite){font-size:24px;font-weight:800;letter-spacing:-.03em;color:var(--accInk)}
-.hsearch,.hset{width:44px;height:44px;margin:0;padding:2px;border-radius:50%;background:var(--fill) content-box;color:var(--fillInk)} /* sichtbar 40 px, Tippfläche 44 px */
+.hsearch,.hset{flex:none;width:44px;height:44px;margin:0;padding:2px;border-radius:50%;background:var(--fill) content-box;color:var(--fillInk)} /* sichtbar 40 px, Tippfläche 44 px */
 .hsearch{margin-left:auto}.hsearch+.hset{margin-left:8px}
 .hsearch:active,.hset:active{background:var(--line) content-box}
 .back{color:var(--accInk)}.back:active{background:var(--fill)}
