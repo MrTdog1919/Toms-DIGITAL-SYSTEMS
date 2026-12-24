@@ -109,6 +109,8 @@ async function ui(url, KEY) {
   // Karte auf Heute + Nein danke
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(500);
   await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.settings.viewChosen = true; localStorage.setItem(k, JSON.stringify(s)); }, KEY); await p.reload(); await p.waitForTimeout(500);
+  ok(!(await p.isVisible('.pr-angebot')) && await p.isVisible('[data-act=startWeg]'), 'Leerer Start: erst die Fixkosten-Frage, keine zweite Karte');
+  await kl('[data-act=startWeg]'); await p.waitForTimeout(300);
   ok(await p.isVisible('.pr-angebot'), 'Ohne Profil: Karte „Dein Profil“ auf Heute');
   await kl('.pr-angebot [data-act=profilNein]'); await p.waitForTimeout(200);
   ok(!(await p.isVisible('.pr-angebot')), '„Nein danke“ blendet sie aus');

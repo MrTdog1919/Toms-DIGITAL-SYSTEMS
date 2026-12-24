@@ -1079,6 +1079,60 @@ h3{font-size:18px;font-weight:700}
 .as-h input{width:24px;height:24px;flex:none}
 .as-h small{display:block;font-size:14px;color:var(--mut);font-weight:400}
 
+/* Leerer Start und „+“ beim Scrollen (24.12.2026) */
+.hero-start{display:block}
+.hero.hero-start h2{margin:4px 0 8px;padding:0;border:0;color:inherit;font-size:24px;line-height:1.2}
+.hero.hero-start h2::before{display:none}
+.hero-start p{margin:0 0 14px;font-size:16px;opacity:.92}
+.hero-start .linkbtn{display:block;width:100%;min-height:44px;margin-top:6px;color:inherit;text-align:center;font-size:15px}
+.add.fab{transition:transform .2s,opacity .2s,visibility .2s}
+.add.fab.weg{transform:translateY(24px);opacity:0;visibility:hidden}
+@media (prefers-reduced-motion:reduce){.add.fab{transition:none}}
+.wenig-bewegung .add.fab{transition:none}
+
+/* Lagebericht, App-Sperre, Datenschutz auf einen Blick (24.12.2026) */
+.as-lage p{margin:6px 0 10px;font-size:16px}
+.as-lage .acts .btn{flex:1 1 auto;min-width:max-content;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+html.gesperrt body>*:not(#asDlg){visibility:hidden!important}
+html.gesperrt .as-dlg::backdrop{background:var(--bg)}
+.ds-z{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:8px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.ds-z small{display:block;font-size:14px;color:var(--mut)}
+.ds .btn{margin-top:12px}
+.ds summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.kc-ki{margin:6px 2px;text-align:center}
+
+/* Gesprächsmodus (24.12.2026): eine große Fläche, ein Zustand, zwei Knöpfe */
+.kc-gs{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.kc-gs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.kc-form:has(#kcQ:placeholder-shown) .kc-send:not(.kc-stop){display:none}
+.kc-form:has(#kcQ:not(:placeholder-shown)) .kc-gs{display:none}
+.gs-dlg{border:0;padding:calc(20px + env(safe-area-inset-top,0px)) 20px calc(20px + var(--safeB));width:100%;height:100%;max-width:none;max-height:none;margin:0;background:var(--bg);color:var(--ink)}
+.gs-dlg[open]{display:flex;flex-direction:column;align-items:center;gap:16px;overflow-y:auto}
+.gs-dlg::backdrop{background:var(--bg)}
+html.gs-an{overflow:hidden}
+.gs-kopf{text-align:center}.gs-kopf b{display:block;font-size:18px}.gs-kopf small,.gs-status small{color:var(--mut);font-size:14px;display:block}
+.gs-orb{flex:none;margin-top:auto;width:168px;height:168px;border-radius:50%;border:0;background:var(--soft);display:grid;place-items:center;cursor:pointer;padding:0}
+.gs-orb span{width:112px;height:112px;border-radius:50%;background:var(--acc);display:block}
+.gs-orb:focus-visible{outline:3px solid var(--accInk);outline-offset:4px}
+.gs-dlg[data-ph=denkt] .gs-orb span{background:var(--mut)}
+.gs-dlg[data-ph=pause] .gs-orb span,.gs-dlg[data-ph=tippen] .gs-orb span,.gs-dlg[data-ph=start] .gs-orb span{background:var(--steel);opacity:.55}
+.gs-dlg[data-ph=spricht] .gs-orb span{border-radius:44%}
+.gs-dlg[data-ph=tippen]{gap:12px}.gs-dlg[data-ph=tippen] .gs-orb{width:88px;height:88px}.gs-dlg[data-ph=tippen] .gs-text{min-height:0}.gs-dlg[data-ph=tippen] .gs-orb span{width:56px;height:56px}
+.gs-status{text-align:center;max-width:340px}.gs-status b{font-size:22px;display:block}
+.gs-text{min-height:60px;max-width:520px;text-align:center;font-size:18px;line-height:1.45;overflow-wrap:anywhere}
+.gs-text.ich{color:var(--mut)}
+.gs-vor{width:100%;max-width:440px}
+.gs-form{display:flex;gap:8px;align-items:center;width:100%;max-width:440px}.gs-form[hidden]{display:none}.gs-form .f{flex:1;margin:0}
+.gs-fuss{margin-top:auto;display:flex;gap:10px;width:100%;max-width:440px}.gs-fuss .btn{flex:1;min-height:52px}.gs-fuss .btn[hidden]{display:none}
+.gs-info{margin:0;font-size:14px;color:var(--mut);text-align:center;max-width:440px}
+@keyframes gsAtem{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@keyframes gsRede{0%,100%{transform:scale(1,1)}30%{transform:scale(1.08,.9)}65%{transform:scale(.94,1.1)}}
+@media (prefers-reduced-motion:no-preference){
+  :root:not(.wenig-bewegung) .gs-dlg[data-ph=hoert] .gs-orb span{animation:gsAtem 2.4s ease-in-out infinite}
+  :root:not(.wenig-bewegung) .gs-dlg[data-ph=spricht] .gs-orb span{animation:gsRede 1s ease-in-out infinite}
+  :root:not(.wenig-bewegung) .gs-dlg[data-ph=denkt] .gs-orb span{animation:gsAtem 1.1s ease-in-out infinite}
+}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
