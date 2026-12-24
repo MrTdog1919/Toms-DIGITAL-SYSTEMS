@@ -699,6 +699,17 @@ h2 .tg-pr{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut)}
 .dv .dv-k{display:flex;gap:8px;margin-left:auto}.dv .dv-txt b,.dv .dv-txt small{display:block}
 .dv .btn{flex:none}
 .dv a.btn{text-decoration:none}
+/* Teilen, Unterwegs, Fokus-Musik (v0.35.0) */
+.tlink{border:0;background:transparent;color:var(--accInk);font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:4px 2px;cursor:pointer;text-align:left}
+.tlink:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:8px}
+.tl-z{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 8px}
+.tl-z .btn{text-decoration:none;text-align:center;padding-left:8px;padding-right:8px}.tl-z .btn:first-child:nth-last-child(odd){grid-column:1/-1}
+.af-teil{font-size:18px;font-weight:700;min-height:1.4em;margin:4px 0 8px}
+#uwForm .acts,#uwPark .acts,#uwTank .acts{margin-top:12px}#uwForm a.btn,#uwPark a.btn,.fk-musik a.btn{text-decoration:none;text-align:center}
+.uw-orte{margin:12px 0 0}.uw-orte .pchip{display:inline-flex;align-items:center;text-decoration:none}
+.uw-fuss{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;margin-top:6px}
+#uwPark .f{margin-top:10px}.uw-tank{margin-top:8px}.uw-tank .li{text-decoration:none;color:inherit}
+.fk-musik{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 4px 6px}
 /* Baukasten (Dev-Patch 99e) */
 .bk-list .bk-ic{font-size:20px;width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--bg);flex:none}
 .bk-at{flex:none;margin-left:6px}
