@@ -1,5 +1,10 @@
 # Änderungen
 
+## 24.12.2026 – Google-Anmeldung auf dem iPhone abgesichert (v0.34.1)
+- **App vom Home-Bildschirm:** Google öffnet sich über einen echten Link („Google öffnen“) statt über ein leeres Fenster. Dasselbe gilt, wenn ein Browser das Fenster blockt.
+- **App im Hintergrund neu geladen:** CentPilot merkt sich bis zu 10 Minuten, dass eine Anmeldung läuft, und sieht danach weiter nach. Gespeichert werden nur die Teile und die Uhrzeit.
+- **Rückkehr-Seite** in der App vom Home-Bildschirm: Der Knopf führt direkt zu den Verbindungen.
+
 ## 24.12.2026 – Google-Konto mit einer Anmeldung (v0.34.0)
 - **Mehr → Dienste → Google-Konto verbinden:** Kalender und Postfach (Gmail) mit einer Anmeldung. Vorher stand das Postfach nur auf der KI-Seite und brauchte eine eigene Weiterleitungsadresse bei Google.
 - **Fenster davor** erklärt die drei Schritte bei Google und holt die Zustimmung. Beim Zurückkommen merkt die App von selbst, was geklappt hat, und hilft, wenn nicht.

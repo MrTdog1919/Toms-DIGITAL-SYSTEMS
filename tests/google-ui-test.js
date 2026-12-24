@@ -97,6 +97,30 @@ const T = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format
   await p.click('#gkKarte summary'); await p.click('#gkKarte [data-act=gkOff]'); await p.waitForTimeout(400);
   ok(calls.some(c => c.op === 'disconnect' && c.alles === true) && !G.kalender.verbunden, 'Verbindung auf dem Server lässt sich trotzdem löschen');
 
+  // iPhone, App vom Home-Bildschirm: echter Link statt leerem Fenster, und die Anmeldung übersteht ein Neuladen der App
+  G.kalender = aus(); G.postfach = aus(); calls.length = 0;
+  const h = await ctx.newPage(); h.on('pageerror', e => errs.push('Home: ' + e.message));
+  await h.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+  await h.goto(url); await h.evaluate(seed, [KEY, true]); await h.goto(url + '#mehr/verbindungen'); await h.reload(); await h.waitForTimeout(900);
+  const warte = () => h.evaluate(k => localStorage.getItem(k + '.gkWarte'), KEY);
+  const starten = async () => { await h.click('#gkKarte [data-act=gkAuf]'); await h.click('#gkForm .btn:not(.sec)'); await h.waitForSelector('#gkLink'); };
+  const vorher = ctx.pages().length; await starten();
+  ok(ctx.pages().length === vorher && /^https:\/\/accounts\.google\.com\//.test(await h.getAttribute('#gkLink', 'href')), 'Home-Bildschirm: kein leeres Fenster, sondern ein Link zu Google');
+  const bh = await h.evaluate(() => [document.documentElement.scrollWidth, innerWidth, document.querySelector('#gkLink').getBoundingClientRect().height]); ok(bh[0] <= bh[1] && bh[2] >= 44, 'Home-Bildschirm: passt aufs iPhone, Knopf groß genug');
+  if (process.env.BILD) await h.waitForTimeout(700), await h.screenshot({ path: process.env.BILD });
+  const tippen = async () => { const [w] = await Promise.all([ctx.waitForEvent('page'), h.click('#gkLink')]); await w.waitForLoadState().catch(() => {}); const z = w.url(); await w.close(); return z; };
+  ok(/^https:\/\/accounts\.google\.com\//.test(await tippen()) && await h.isVisible('#gkLink'), 'Home-Bildschirm: Link öffnet Google, die App bleibt stehen');
+  ok(!/Beispiel-Passwort|accounts/.test(await warte()) && JSON.parse(await warte()).soll.length === 2, 'Gemerkt werden nur Teile und Uhrzeit');
+  an('kalender'); await h.reload(); await h.waitForTimeout(2200);
+  ok(/Kalender verbunden/.test(await h.textContent('#toast')) && (await warte()) === null, 'App neu geladen: Verbindung wird trotzdem erkannt');
+  await starten(); await h.reload(); await h.waitForTimeout(2200);
+  ok((await warte()) !== null && !/verbunden ✓/.test(await h.textContent('#toast')), 'Neu geladen ohne neue Verbindung: kein falsches „verbunden“');
+  an('postfach'); await h.waitForTimeout(5600); ok(/Postfach/.test(await h.textContent('#toast')) && (await warte()) === null, 'Danach erkennt die App das Postfach');
+  G.postfach = aus(); await h.reload(); await h.waitForTimeout(900); await starten(); an('postfach'); await h.evaluate(() => dispatchEvent(new Event('focus'))); await h.waitForTimeout(700);
+  ok(!(await h.isVisible('#gkLink')), 'Nach der Verbindung schließt sich das Fenster von selbst');
+  await h.goto(new URL(url).origin + '/google.html?st=ok&kalender=ja&postfach=ja'); await h.click('#zu'); await h.waitForTimeout(500);
+  ok(/#mehr\/verbindungen$/.test(h.url()), 'Rückkehr-Seite in der App: Knopf führt direkt zurück'); await h.close();
+
   // Rückkehr-Seite
   const seite = new URL(url).origin + '/google.html';
   const lies = async q => { await p.goto(seite + q); return p.evaluate(() => document.querySelector('main').innerText); };
