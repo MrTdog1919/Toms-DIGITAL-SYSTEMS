@@ -27,6 +27,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // Assistent aus den Einstellungen
   await p.goto(url + '#mehr/einstellungen'); await p.reload(); await p.waitForTimeout(500);
   ok(await p.isVisible('.ew-knopf'), 'Einstellungen: Knopf „Einrichtungsassistent“');
+  const mehrVorher = JSON.stringify((await ls('.mehr')).hidden); // v0.37.0: Mehr legt beim Start den aufgeräumten Stand an
   await kl('.ew-knopf'); await p.waitForTimeout(250);
   ok((await titel()).includes('Wie soll CentPilot sein'), 'Schritt 1: Profil');
   ok(await p.isVisible('text=Schritt 1 von 7'), 'Fortschritt „Schritt 1 von 7“');
@@ -67,7 +68,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Rückgängig
   await kl('#toast .undo'); await p.waitForTimeout(300);
-  ok((await ls('.geraet')).theme === undefined && (await ls('.mehr')).hidden === undefined && !(await ls('.einricht')).fertig, 'Rückgängig stellt alles wieder her');
+  ok((await ls('.geraet')).theme === undefined && JSON.stringify((await ls('.mehr')).hidden) === mehrVorher && !(await ls('.einricht')).fertig, 'Rückgängig stellt alles wieder her');
   ok((await p.evaluate(k => JSON.parse(localStorage.getItem(k)).settings, KEY)).calm === false, 'Ruhig-Modus wieder aus');
 
   // Überspringen: alles übersprungen ändert nichts; Zurück funktioniert

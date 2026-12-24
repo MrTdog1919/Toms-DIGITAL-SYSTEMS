@@ -18,7 +18,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const n0 = (await ids()).length;
   const FEST = await p.evaluate(() => document.documentElement.dataset.kernstamm === '1'); // Dev-Patch 99zh (feste Plätze); die Haupt-App hat das noch nicht
   if (FEST) {
-    ok(n0 >= 18, `Mehr zeigt alle ${n0} Kacheln (feste Plätze, nichts unter „Weitere“)`);
+    const klein = await p.$$eval('#view .mk-auch a', a => a.map(n => n.getAttribute('href')));
+    ok(n0 <= 16 && n0 + klein.length >= 18, `Aufgeräumt (v0.37.0): ${n0} große Kacheln, ${klein.length} klein bei „Auch hier“, zusammen alle`);
+    const proBereich = await p.$$eval('#view .tiles.mk', a => a.map(t => t.querySelectorAll('.mkt').length));
+    ok(proBereich.every(n => n <= 5), 'Höchstens 5 große Kacheln je Bereich (COGA 4.6.3): ' + proBereich.join(', '));
     const bereiche = await p.$$eval('#view h2.mk-bereich', a => a.map(n => n.textContent));
     ok(bereiche.join('|') === 'Geld|Alltag|Wissen & Hilfe|Konto & Einstellungen' && !(await p.$('#view .list')), 'Vier feste Bereiche in fester Reihenfolge: ' + bereiche.join(', '));
     const sek = await p.$$eval('#view .tiles.mk', a => a.map(t => [...t.querySelectorAll('.mkt')].map(n => n.getAttribute('href'))));
@@ -34,7 +37,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(bx.width < 130, `Kacheln sind klein (${Math.round(bx.width)} px, 3 pro Reihe)`);
   for (const h of ['#mehr/einstellungen', '#mehr/daten', '#mehr/verbindungen']) ok(!!(await p.$(`#view a.mkt[href="${h}"]`)), `Kachel ${h}`);
   if (FEST) {
-    for (const h of ['#mehr/bank', '#mehr/categories', '#mehr/rules', '#import']) ok(!!(await p.$(`#view a.mkt[href="${h}"]`)), `Kachel ${h} hat einen festen Platz`);
+    for (const h of ['#mehr/bank', '#mehr/categories', '#mehr/rules', '#import']) ok(!!(await p.$(`#view a.mkt[href="${h}"], #view .mk-auch a[href="${h}"]`)), `${h} hat einen festen Platz (groß oder bei „Auch hier“)`);
     // Nutzung darf nichts verschieben: 5× eine hintere Kachel öffnen, Reihenfolge bleibt gleich
     const vorher = (await ids()).join(',');
     for (let i = 0; i < 5; i++) { await p.goto(url + '#mehr/rules'); await p.waitForTimeout(150); await p.goto(url + '#mehr'); await p.waitForTimeout(250); }

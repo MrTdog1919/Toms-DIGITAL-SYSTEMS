@@ -25,11 +25,11 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.goto(url + '#mehr'); await p.waitForTimeout(500);
   const n = (await p.$$('#view .mk .mkt')).length, w = await p.$$eval('.mk-weitere a', a => a.map(x => x.getAttribute('href')));
   if (await p.evaluate(() => document.documentElement.dataset.kernstamm === '1')) { // Dev-Patch 99zh: feste Plätze, alles sichtbar
-    ok(n >= 18, `Mehr zeigt alle ${n} Kacheln an festen Plätzen`);
-    const hrefs = await p.$$eval('#view a.mkt', a => a.map(x => x.getAttribute('href')));
-    ok(['#mehr/bank', '#import', '#mehr/categories', '#mehr/rules'].every(h => hrefs.includes(h)), 'Selten genutzte Bereiche haben eine feste Kachel');
-    await p.click('#view a.mkt[href="#import"]'); await p.waitForTimeout(300);
-    ok(p.url().endsWith('#import'), 'Kachel öffnet den Bereich');
+    ok(n + w.length >= 18 && n <= 16, `Mehr zeigt ${n} große Kacheln und ${w.length} kleine bei „Auch hier“ (v0.37.0), alle an festen Plätzen`);
+    const hrefs = await p.$$eval('#view a.mkt, #view .mk-auch a', a => a.map(x => x.getAttribute('href')));
+    ok(['#mehr/bank', '#import', '#mehr/categories', '#mehr/rules'].every(h => hrefs.includes(h)), 'Selten genutzte Bereiche haben einen festen Platz');
+    await p.click('#view [href="#import"]'); await p.waitForTimeout(300);
+    ok(p.url().endsWith('#import'), 'Kachel bzw. „Auch hier“-Link öffnet den Bereich');
   } else {
   ok(n <= 12, `Mehr zeigt ${n} Kacheln statt 17`);
   ok(['#mehr/bank', '#import', '#mehr/categories', '#mehr/rules'].every(h => w.includes(h)), 'Selten genutzte Bereiche unter „Weitere“: ' + w.join(' '));

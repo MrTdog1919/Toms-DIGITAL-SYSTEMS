@@ -4,7 +4,7 @@ Eine Anmeldung bei Google reicht für alles. Tasks und Drive (ab v0.36.0) nutzen
 Die Google-Freigabe (Refresh-Token) liegt nur verschlüsselt auf dem Server (Tabellen `cp2_gcal`, `cp2_gmail`), nie in der App oder im Repo.
 
 ## Verbinden (in der App)
-Mehr → Dienste → **Google-Konto verbinden** → Konto wählen → „Google hat diese App nicht überprüft“ → Weiter → **Alle auswählen** → Weiter.
+Mehr → Verbindungen → **Google-Konto verbinden** → Konto wählen → „Google hat diese App nicht überprüft“ → Weiter → **Alle auswählen** → Weiter.
 Danach zeigt `google.html`, was geklappt hat. Die App merkt es von selbst.
 
 ## Was Google wissen muss (einmalig, Google Cloud)
@@ -33,7 +33,7 @@ Alternative von Google für reine Eigennutzung: ein neues Projekt im „Personal
 | `drive.file` | Nur Dateien, die CentPilot selbst anlegt: Ordner „CentPilot“, verschlüsselte Sicherungen, Umsätze als Google Tabelle. Laut Google „nicht sensibel“ und empfohlen ([Google: Drive-Bereiche](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)). Das ganze Drive (`drive`) wäre „eingeschränkt“ und wird bewusst nicht genutzt |
 
 - Gelesen werden nur Titel, Datum und Uhrzeit. Teilnehmer, Beschreibungen und Kalender-Adressen gehen nicht an die App.
-- Einzeln trennen: Tab KI. Das andere läuft weiter. **Trennen** unter Mehr → Dienste widerruft die Freigabe bei Google und löscht beides auf dem Server.
+- Einzeln trennen: Tab KI. Das andere läuft weiter. **Trennen** unter Mehr → Verbindungen widerruft die Freigabe bei Google und löscht beides auf dem Server.
 - Sicherungen in Drive nimmt der Server nur verschlüsselt an (Sync-Passwort). Die Google Tabelle mit den Umsätzen ist nicht verschlüsselt, das steht in der Zustimmung.
 - Vor einem Verkauf: Google-Prüfung für alle Bereiche, für Gmail zusätzlich das jährliche Sicherheitsgutachten (CASA).
 

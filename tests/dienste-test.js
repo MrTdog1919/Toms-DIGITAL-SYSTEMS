@@ -73,7 +73,7 @@ const SCHL = '11111111-2222-3333-4444-555555555555';
   ok(/37,50\s€ für „Pizzeria Beispiel“ \(\d\d\.\d\d\.\) durch 3\. Das macht 12,50\s€ pro Person/.test(txt) && txt.includes('https://paypal.me/BeispielName/12.50EUR'), 'Nachricht: Betrag, Anteil und PayPal.Me-Link');
   ok((await D()).paypal === 'BeispielName', 'PayPal-Name gemerkt'); await zu();
   ok(!(await p.evaluate(k => localStorage.getItem(k), KEY)).includes('BeispielName'), 'PayPal-Name liegt nicht in den synchronisierten Daten');
-  await laden('#mehr/verbindungen'); await p.click('[data-act=dzGeld]'); await p.fill('#afForm [name=b]', '20'); await p.selectOption('#afForm [name=n]', '1'); await p.click('#afForm .acts .btn:not(.sec)');
+  await laden('#mehr/verbindungen'); await p.click('#dvMehr > summary'); await p.click('[data-act=dzGeld]'); await p.fill('#afForm [name=b]', '20'); await p.selectOption('#afForm [name=n]', '1'); await p.click('#afForm .acts .btn:not(.sec)');
   txt = await p.inputValue('#tlForm textarea'); ok(/noch 20,00\s€ von dir/.test(txt) && txt.includes('/BeispielName/20EUR'), 'Eine Person zahlt alles: ganzer Betrag'); await zu();
 
   // Unterwegs: Route und Orte
