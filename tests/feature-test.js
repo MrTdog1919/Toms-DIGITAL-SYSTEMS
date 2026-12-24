@@ -43,9 +43,9 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // Mehr als Kacheln
   await p.click('.tabs a[data-v=mehr]'); await p.waitForTimeout(300);
   const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length + (await p.$$('.tiles .tile[href="#mehr/statistik"], .mk-weitere a[href="#mehr/statistik"]')).length + (await p.$$('.tiles .tile[href="#mehr/planen"]')).length + (await p.$$('.tiles .tile[href="#mehr/ki"]')).length // Dev: KI-Chat-Kachel (Test), Planen-Kachel (Life OS), Statistik-Kachel // Dev-Funktion „Wissen“ bringt eine Kachel mehr
-    - ((await p.$$('#searchBtn')).length && !(await p.$$('.tiles .tile[href="#ausblick"]')).length ? 1 : 0); // Dev: doppelte Ausblick-Kachel entfernt (Tab unten)
+    - ((await p.$$('#searchBtn')).length && !(await p.$$('.tiles .tile[href="#ausblick"], .mk-weitere a[href="#ausblick"]')).length ? 1 : 0); // v0.37.0: Ausblick kann klein bei „Auch hier“ stehen // Dev: doppelte Ausblick-Kachel entfernt (Tab unten)
   if (await p.$('.tiles.mk')) { // Dev: Mehr nur aus quadratischen Kacheln (inkl. Einstellungen & Daten), keine Liste
-    const zus = ((await p.$('.tiles.mk a[href="#baukasten"]')) ? 8 : 7) // Dev-Patch 99e: Kachel „Baukasten“
+    const zus = ((await p.$('.tiles.mk a[href="#baukasten"], .mk-weitere a[href="#baukasten"]')) ? 8 : 7) // Dev-Patch 99e: Kachel „Baukasten“
       - ((await p.$('.tiles.mk a[href="#mehr/erfolge"], .mk-weitere a[href="#mehr/erfolge"]')) ? 0 : 1) // Dev-Patch 99za: Erfolge entfernt
       + ((await p.$('.tiles.mk a[href="#mehr/kochen"], .mk-weitere a[href="#mehr/kochen"]')) ? 1 : 0) // Dev-Patch 99p: Kachel „Kochen“
       + ((await p.$('.tiles.mk a[href="#mehr/fokus"], .mk-weitere a[href="#mehr/fokus"]')) ? 1 : 0) // Dev-Patch 99q: Kachel „Fokus“
