@@ -15,15 +15,9 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
   const view = () => p.innerText('#view');
   const go = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(350); };
-  ok(await p.isVisible('.choice'), 'Einmalige Frage „Ruhig oder Alles“ sichtbar');
+  ok(!(await p.$('.choice')), 'Heute: keine Frage „Ruhig oder Alles“ mehr (P1, 24.12.2026)');
   ok(!/Stopp/.test(await view()), 'kein „Stopp“ mehr');
   ok((await view()).includes('Ruhig: aus'), 'Ruhig-Taste zeigt Zustand');
-  await p.click('[data-act=viewPick][data-arg=calm]'); await p.waitForTimeout(300);
-  ok(await p.isVisible('.calm'), 'Wahl „Ruhig“ zeigt einen Satz');
-  ok((await p.$$('#view [data-act=calmOff]')).length === 1 && (await p.$$('#view .acts button')).length === 1, 'Ruhig-Modus: nur eine Taste „Alles anzeigen“ (nicht zwei gleiche)');
-  await p.click('#view [data-act=calmOff]'); await p.waitForTimeout(300);
-  ok(!(await p.isVisible('.choice:has([data-act=viewPick])')), 'Frage kommt nicht wieder');
-  ok((await view()).includes('Ruhig: aus') && !(await p.isVisible('.calm')), '„Alles anzeigen“ schaltet den Ruhig-Modus aus');
   await p.click('[data-act=calmOn]'); await p.waitForTimeout(300);
   ok(await p.isVisible('.calm'), 'Ruhig-Taste schaltet wieder ein');
   await p.click('#view [data-act=calmOff]'); await p.waitForTimeout(300);

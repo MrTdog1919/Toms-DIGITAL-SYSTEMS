@@ -24,13 +24,11 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const origin = new URL(url).origin; const net = [];
   p.on('request', r => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) net.push(r.url()); });
 
-  // Suchfeld ganz oben
-  const top = await p.evaluate(() => { const s = document.querySelector('#view .gsearch'), h = document.querySelector('#view h1'); return s && h ? s.getBoundingClientRect().top < h.getBoundingClientRect().top : false; });
-  ok(top, 'Heute: Suchfeld steht über der Überschrift');
-  ok(await p.evaluate(() => document.querySelector('#view .gsearch').getBoundingClientRect().height >= 44), 'Suchfeld: Tippfläche ≥ 44 px');
+  // Suche nur einmal: Lupe im Kopf (P1, 24.12.2026), kein zweites Suchfeld im Inhalt
+  ok(!(await p.$('#view .gsearch')), 'Heute: kein doppeltes Suchfeld im Inhalt');
   ok(await p.evaluate(() => { const r = document.querySelector('#searchBtn').getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }), 'Lupe oben: Tippfläche ≥ 44 px');
 
-  await p.click('#view .gsearch'); await p.waitForTimeout(250);
+  await p.click('#searchBtn'); await p.waitForTimeout(250);
   ok(await p.isVisible('#gQ'), 'Antippen öffnet die Suche');
   ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'gQ'), 'Cursor steht direkt im Suchfeld');
   ok((await p.innerText('#gList')).includes('Zum Beispiel'), 'Leere Suche zeigt Beispiele');
@@ -69,7 +67,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // Ruhig-Modus: Suche bleibt da
   await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.settings.calm = true; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
-  ok(await p.isVisible('#view .calm') && await p.isVisible('#view .gsearch'), 'Ruhig-Modus: Suchfeld bleibt sichtbar');
+  ok(await p.isVisible('#view .calm') && await p.isVisible('#searchBtn'), 'Ruhig-Modus: Lupe bleibt sichtbar');
 
   // Aufgeräumtes Mehr
   await go('#mehr');

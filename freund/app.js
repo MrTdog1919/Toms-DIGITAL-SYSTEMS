@@ -287,7 +287,7 @@ $('#setBtn').addEventListener('click', () => nav('#mehr/einstellungen'));
 function kopfTitel() {
   const kb = document.querySelector('.top-in > b'); if (!kb) return;
   const heute = /^#?(heute)?$/.test(location.hash), h1 = $('#view h1');
-  const name = heute || GER.kopfTitel === false ? 'CentPilot' : (h1 ? h1.textContent.replace(/\s+/g, ' ').trim().slice(0, 26) : seiteName(location.hash));
+  const name = heute || GER.kopfTitel === false ? 'CentPilot' : /^#ki(\?|$)/.test(location.hash) ? 'KI' : (h1 ? h1.textContent.replace(/\s+/g, ' ').trim().slice(0, 26) : seiteName(location.hash));
   kb.textContent = name; kb.classList.toggle('seite', name !== 'CentPilot');
 }
 // „Mehr anzeigen“ auf Heute bleibt offen, solange die App läuft
@@ -513,7 +513,7 @@ function calmCards() {
 }
 function viewCalm() {
   const cards = calmCards(), i = Math.min(ui.calmIdx || 0, cards.length - 1);
-  return `${searchBar()}<div class="deck" id="calmDeck" role="region" aria-roledescription="Karten" aria-label="Das Wichtigste, zum Wischen">${cards.map((c, k) => `<section class="calm" aria-label="Karte ${k + 1} von ${cards.length}" aria-live="${k ? 'off' : 'polite'}">${c}</section>`).join('')}</div>
+  return `<div class="deck" id="calmDeck" role="region" aria-roledescription="Karten" aria-label="Das Wichtigste, zum Wischen">${cards.map((c, k) => `<section class="calm" aria-label="Karte ${k + 1} von ${cards.length}" aria-live="${k ? 'off' : 'polite'}">${c}</section>`).join('')}</div>
   <div class="dots" aria-hidden="true">${cards.map((c, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
   <p class="note deck-hint">Zur Seite wischen für die nächste Karte. Nach unten ziehen holt neue Umsätze.</p>
   <div class="acts"><button class="btn sec" data-act="calmOff">Alles anzeigen</button></div>
@@ -606,8 +606,7 @@ function viewToday() {
     <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig · <a class="hero-aus" href="#ausblick">Ausblick ›</a></span></div>
   </section>
   <p class="say">${say}</p>`;
-  return `${ui.homeEdit ? '' : searchBar()}
-  ${ui.homeEdit ? '' : `<p class="greet">${gruss()}</p>`}
+  return `${ui.homeEdit ? '' : `<p class="greet">${gruss()}</p>`}
   <div class="h1row"><h1>${C.light === 'red' ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
   ${ui.homeEdit ? '' : viewChoice()}
   ${ui.homeEdit ? '' : ewAngebot()}${ui.homeEdit ? '' : profilAngebot()}
@@ -1012,10 +1011,10 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
   goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
 };
 // Aufräumen (Tom 12.12. „mehr zusammenfassen, wenig überladen“): oben nur Tag, Woche, Geld, Zu erledigen; Wetter steckt in „Mein Tag“, „Nächste 7 Tage“ im Wochenblick
-const HOME_DEFAULT = { items: [['tag', 'l'], ['vbb', 'l'], ['woche', 'l'], ['budget', 'l'], ['todo', 'l'], ['fold'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'soon'] };
+const HOME_DEFAULT = { items: [['budget', 'l'], ['tag', 'l'], ['vbb', 'l'], ['woche', 'l'], ['todo', 'l'], ['fold'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'soon'] };
 // Feste Reihenfolge (Dev-Patch 99zh): Jede Kachel hat ihren Platz. Gespeichert werden nur Größe und Ausblenden, nie die Reihenfolge.
 // NEUE KACHEL = eine Zeile hier (und in HB). Sie schiebt nichts anderes weg, weil die Reihenfolge nur hier steht.
-const HOME_ORDER = ['tag', 'wetter', 'vbb', 'woche', 'soon', 'budget', 'todo', 'fold', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
+const HOME_ORDER = ['budget', 'tag', 'wetter', 'vbb', 'woche', 'soon', 'todo', 'fold', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
 function homeNorm(L) {
   const out = { items: [], hidden: [] }, seen = new Set();
   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
@@ -1205,7 +1204,8 @@ function bindHomeLongPress() {
   grid.oncontextmenu = e => { if (e.target.closest('[data-hb]') && !e.target.closest('input')) e.preventDefault(); };
 }
 function viewChoice() {
-  if (S.settings.viewChosen || S.welcome) return '';
+  return ''; // P1 (24.12.2026): Frage nicht mehr auf Heute; Ruhig/Alles steht im Einrichtungsassistenten und unter Mehr → Einstellungen
+  // eslint-disable-next-line no-unreachable
   return `<div class="card choice"><b>Wie möchtest du CentPilot sehen?</b>
     <div class="acts"><button class="btn sec" data-act="viewPick" data-arg="calm">🌙 Ruhig<small>nur ein Satz</small></button><button class="btn sec" data-act="viewPick" data-arg="all">📊 Alles<small>Zahlen und Listen</small></button></div>
     <p class="note" style="margin:6px 0 0">Jederzeit änderbar: Mehr → Einstellungen.</p></div>`;
@@ -2213,7 +2213,7 @@ function viewKiChat() {
   const msgs = kc.msgs.map(kiMsgHtml).join('');
   const off = ready && !kc.busy ? '' : 'disabled';
   // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
-  const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p>${kw.an ? '<p class="small kc-kw">👂 Oder sag einfach „Hey CentPilot“.</p>' : ''}</div>
+  const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 3.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p>${kw.an ? '<p class="small kc-kw">👂 Oder sag einfach „Hey CentPilot“.</p>' : ''}</div>
     <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
     : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiSave" ${kc.busy ? 'disabled' : ''}>📁 Im Baukasten speichern</button><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
   return `${start}${head}${ready ? gcalCard() + pfCard() : ''}
@@ -3262,7 +3262,7 @@ function viewMore(sub) {
   ${bereiche.map(sektion).join('')}
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.29.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.30.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4608,7 +4608,7 @@ function ewStart() {
 }
 function ewAngebot() {
   const e = ewLesen();
-  if (!S.settings.startDate || !S.settings.viewChosen || S.welcome || e.fertig || e.nein) return '';
+  if (!S.settings.startDate || S.welcome || e.fertig || e.nein) return '';
   return `<div class="card choice ew-angebot"><b>🧭 Neu: Einrichtungsassistent</b><p class="small mut" style="margin:4px 0 8px">Stell CentPilot in 2 Minuten für dich zusammen: Ziele, Startseite, Design. Jeder Schritt ist überspringbar.</p>
     <div class="acts"><button type="button" class="btn" data-act="einrichten">Einrichten</button><button type="button" class="btn sec" data-act="einrichtNein">Nein danke</button></div>
     <p class="note" style="margin:6px 0 0">Später: Mehr → Einstellungen → Einrichtungsassistent.</p></div>`;
@@ -4730,7 +4730,8 @@ function profilSub() {
   return (p.name || 'Ohne Namen') + (n ? ` · ${n} Entscheidung${n === 1 ? '' : 'en'} offen` : ' · Datenschutz geklärt');
 }
 function profilAngebot() {
-  if (!PROFIL || PROFIL.vorhanden() || !S.settings.startDate || !S.settings.viewChosen || S.welcome) return '';
+  if (!PROFIL || PROFIL.vorhanden() || !S.settings.startDate || S.welcome) return '';
+  if (ewAngebot()) return ''; // P1 (24.12.2026): immer nur eine Einstiegskarte; das Profil kommt nach dem Einrichtungsassistenten
   try { if (localStorage.getItem(PROFIL_NEIN_KEY)) return ''; } catch (e) { }
   return `<div class="card choice pr-angebot"><b>👤 Dein Profil</b><p class="small mut" style="margin:4px 0 8px">Name (freiwillig) und deine Datenschutz-Entscheidungen. Alles bleibt auf diesem Gerät.</p>
     <div class="acts"><button type="button" class="btn" data-act="profilErst">Profil anlegen</button><button type="button" class="btn sec" data-act="profilNein">Nein danke</button></div></div>`;

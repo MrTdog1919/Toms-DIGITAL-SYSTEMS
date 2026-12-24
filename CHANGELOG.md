@@ -1,5 +1,11 @@
 # Änderungen
 
+## 24.12.2026 – Bedienung P1 (v0.30.0)
+- **Heute:** Die Geldzahl („Pro Tag bis Monatsende“, Rest im Monat) steht jetzt ganz oben, vor „Mein Tag“. Die Frage „Ruhig oder Alles“ ist von Heute weg (Auswahl im Einrichtungsassistenten und unter Mehr → Einstellungen). Das große Suchfeld im Inhalt ist weg; gesucht wird über die Lupe im Kopf.
+- **KI-Seite:** Stern im Symbol, Titel im Kopf „KI“ statt abgeschnittenem Satz, Vorschläge umbrechen mit 44 px Höhe.
+- **Leiste:** Untere Leiste ist deckend (kein Durchscheinen).
+- Bestehende gespeicherte Heute-Anordnungen behalten ihre Größen; die Reihenfolge ist fest (Geldzahl zuerst).
+
 ## LIVE (15.12.2026) – Dev und Live sind jetzt dieselbe App (v0.29.0)
 - Alle bisherigen Dev-Funktionen (Einrichtungsassistent, Kernstamm/feste Plätze, Konto + Feedback, KI im Siri-Stil, Postfach, Fristen-/Rechnungs-Zeitleiste u. a.) sind in der Haupt-App (Live). `tools/dev-patches/` ist leer; neue Funktionen kommen direkt in den Hauptordner und gehen mit dem Merge sofort live.
 - **Fehler behoben:** `konto.js` und `feedback.js` fehlten im Hauptordner (404 beim Start, der Offline-Speicher konnte nicht aufgebaut werden). Beide liegen jetzt im Hauptordner (Kopie aus `billing/`).
