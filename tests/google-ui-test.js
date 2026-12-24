@@ -107,7 +107,7 @@ const T = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format
   const vorher = ctx.pages().length; await starten();
   ok(ctx.pages().length === vorher && /^https:\/\/accounts\.google\.com\//.test(await h.getAttribute('#gkLink', 'href')), 'Home-Bildschirm: kein leeres Fenster, sondern ein Link zu Google');
   const bh = await h.evaluate(() => [document.documentElement.scrollWidth, innerWidth, document.querySelector('#gkLink').getBoundingClientRect().height]); ok(bh[0] <= bh[1] && bh[2] >= 44, 'Home-Bildschirm: passt aufs iPhone, Knopf groß genug');
-  if (process.env.BILD) await h.screenshot({ path: process.env.BILD });
+  if (process.env.BILD) await h.waitForTimeout(700), await h.screenshot({ path: process.env.BILD });
   const tippen = async () => { const [w] = await Promise.all([ctx.waitForEvent('page'), h.click('#gkLink')]); await w.waitForLoadState().catch(() => {}); const z = w.url(); await w.close(); return z; };
   ok(/^https:\/\/accounts\.google\.com\//.test(await tippen()) && await h.isVisible('#gkLink'), 'Home-Bildschirm: Link öffnet Google, die App bleibt stehen');
   ok(!/Beispiel-Passwort|accounts/.test(await warte()) && JSON.parse(await warte()).soll.length === 2, 'Gemerkt werden nur Teile und Uhrzeit');
