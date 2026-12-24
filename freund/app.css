@@ -1058,5 +1058,12 @@ h3{font-size:18px;font-weight:700}
 /* Profil (Dev-Patch 99zm) */
 .pr-angebot{margin-top:12px}
 
+/* P1 (24.12.2026): Leiste deckend, Platz für „+“ und Leiste, KI-Symbol, Vorschläge nicht abgeschnitten */
+.tabs{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}
+.kc-orb{display:inline-grid;place-items:center;color:#fff}
+.kc-orb svg{width:34px;height:34px;fill:currentColor;stroke:none}
+.kc-chips{flex-wrap:wrap;gap:8px}
+.kc-chips .pchip{min-height:44px}
+
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}

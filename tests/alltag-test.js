@@ -37,7 +37,8 @@ const WETTER = () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); const time
   await p.reload(); await p.waitForTimeout(700);
   // Mein Tag
   const erste = await p.evaluate(() => document.querySelector('#view .hb')?.dataset.hb);
-  ok(erste === 'tag', 'Heute: „Mein Tag“ steht ganz oben (' + erste + ')');
+  const reihe = await p.evaluate(() => [...document.querySelectorAll('#view .hb')].map(n => n.dataset.hb));
+  ok(erste === 'budget' && reihe.indexOf('tag') === 1, 'Heute: Geldzahl steht ganz oben, „Mein Tag“ direkt danach (' + reihe.slice(0, 3).join() + ')');
   const tag = await p.locator('[data-hb=tag]').innerText();
   ok(tag.includes('Zahnarzt Testtermin') && tag.includes('Testaufgabe Alltag'), 'Mein Tag zeigt Termin und Aufgabe aus Planen');
   ok(!/frei verfügbar/.test(await p.locator('h1').first().innerText()), 'Überschrift ist der Tag, nicht nur das Geld');

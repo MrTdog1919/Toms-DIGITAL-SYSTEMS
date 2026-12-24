@@ -183,7 +183,7 @@ const { chromium, devices } = require('playwright');
   ok(await p.evaluate(k => !/Kartenzahlung|REWE|Hausverwaltung/i.test(localStorage.getItem(k + '.pilot') || ''), KEY), 'Gespeichert werden nur die letzten Fragen, keine Umsätze');
 
   // Globale Suche bietet „Pilot fragen“
-  await go('#heute'); await p.click('#view .gsearch'); await p.waitForTimeout(200);
+  await go('#heute'); await p.click('#searchBtn'); await p.waitForTimeout(200);
   await p.fill('#gQ', 'Was wird diese Woche abgebucht?'); await p.waitForTimeout(150);
   ok(await p.isVisible('#gList .pask'), 'Suche: Eintrag „Pilot fragen: …“');
   await p.click('#gList .pask'); await p.waitForTimeout(400);
