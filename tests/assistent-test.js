@@ -67,6 +67,37 @@ async function kern() {
   for (const [n, o] of [['alte Anfrage', { ch: c.randomBytes(32) }], ['fremde Seite', { origin: 'https://x.example' }], ['fremder Host', { host: 'x' }], ['ohne Gesichtsprüfung', { flags: 1 }], ['fremder Schlüssel', { key: fremd }], ['falscher Typ', { type: 'webauthn.create' }]])
     ok(!(await A.antwortPruefen(pass, ch, antwort(o), O, H)), 'Face ID: ' + n + ' wird abgelehnt');
 
+  // v0.33.0: Jahreszahlungen, doppelte Abos, steigende Kategorien
+  const lauf = tx => A.verhalten(tx, now), hat = (l, id) => l.find(y => y.id.startsWith(id)), voll = x('2026-01-02', -5, 'Kiosk');
+  const jahr = lauf([voll, x('2026-01-05', -120, 'Hausrat Versicherung')]), jahr2 = lauf([x('2025-01-04', -80, 'Verein'), x('2026-01-05', -80, 'Verein')]);
+  ok(hat(jahr, 'jahr:') && hat(jahr2, 'jahr:').sicher === 'hoch', 'Jahreszahlung wird vorher angekündigt');
+  ok(!hat(lauf([voll, x('2026-01-05', -120, 'Möbelhaus')]), 'jahr:') && !hat(lauf([x('2026-01-05', -80, 'Verein'), x('2026-06-05', -80, 'Verein')]), 'jahr:'), 'Einmaliger Einkauf oder kurzer Abstand: keine Ankündigung');
+  const zwei = (n, t) => [x(plus(now, -t), -10, n), x(plus(now, -t - 30), -10, n)];
+  ok(hat(lauf([...zwei('Spotify', 5), ...zwei('Deezer', 8)]), 'doppelt:Musik') && !hat(lauf([...zwei('Netflix', 5), ...zwei('DAZN', 8)]), 'doppelt:'), 'Zwei Musik-Abos fallen auf, zwei Streaming-Abos nicht');
+  ok(!hat(lauf([...zwei('Spotify', 5), x(plus(now, -8), -10, 'Deezer')]), 'doppelt:'), 'Neues Abo nur einmal bezahlt: kein Hinweis');
+  const mon = (d, b, c) => ({ ...x(d, b, 'Laden ' + d), cat: c }), hoch = [mon('2026-08-20', -10, 'Freizeit'), mon('2026-09-10', -50, 'Freizeit'), mon('2026-10-10', -70, 'Freizeit'), mon('2026-11-10', -100, 'Freizeit')];
+  ok(hat(lauf(hoch), 'steigt:Freizeit') && !hat(lauf(hoch.slice(1)), 'steigt:'), 'Steigende Kategorie nur mit drei vollen Monaten');
+
+  // Tageszeit
+  const dz = A.leer(); for (let k = 0; k < 4; k++) { A.zeitMerken(dz, 'umsaetze', 8, plus(now, -k * 2)); A.zeitMerken(dz, 'umsaetze', 9, plus(now, -k * 2)); }
+  ok(dz.zeit['umsaetze|morgens'].n === 4 && A.zeitSeite(dz, 7, now).seite === 'umsaetze' && !A.zeitSeite(dz, 20, now), 'Seite nach Tageszeit: einmal pro Tag gezählt, ab 4 Tagen');
+  ok(!A.zeitSeite(dz, 7, plus(now, 40)) && !A.zeitMerken(dz, 'heute', 8, now) && !A.zeitMerken(dz, 'ki?frage=x', 8, now), 'Altes zählt nicht, Startseite und fremde Adressen auch nicht');
+
+  // Lagebericht
+  const lb = { jetzt: '10:00', now, daily: 23.4, rest: 200, light: 'green', termine: [{ t: 'Zahnarzt', von: '14:00' }, { t: 'Früh', von: '08:00' }], ueber: 2, offen: 3, faellig: [{ name: 'Miete', amount: -700, date: now }, { name: 'Gehalt', amount: 2000, date: now }], wichtig: 'Konto wird knapp: 12 €' };
+  const ls = A.lagebericht(lb).join(' '), lv = A.lagebericht({ ...lb, verborgen: true }).join(' ');
+  ok(/23 €/.test(ls) && /14:00/.test(ls) && !/Früh/.test(ls) && /2 Aufgaben sind überfällig/.test(ls) && /700 €.*Miete/.test(ls) && !/Gehalt/.test(ls), 'Lagebericht: Geld, nächster Termin, Überfälliges, Fälliges');
+  ok(!/€|\d{3}/.test(lv) && /eine Zahlung/.test(lv), 'Beträge ausgeblendet: Lagebericht nennt keine');
+  ok(/fehlen 50 €/.test(A.lagebericht({ ...lb, rest: -50 })[0]) && /Fixkosten/.test(A.lagebericht({ start: true })[0]) && A.lagebericht({ jetzt: '1', daily: 5, rest: 5, light: 'green' }).length === 2, 'Lagebericht: Minus, Neustart und leerer Tag');
+
+  // Gesprächsmodus
+  const viel = A.saetze('**Heute** hast du am 24. Dezember um 14 Uhr einen Termin. Danach z. B. einkaufen! 🙂 Und', 0, false);
+  ok(viel.teile.length === 2 && viel.teile[0].endsWith('einen Termin.') && !/[*🙂]/u.test(viel.teile.join()), 'Sätze: Datum und Abkürzung trennen nicht, Zeichen fallen weg');
+  ok(A.saetze('**Heute** hast du am 24. Dezember um 14 Uhr einen Termin. Danach z. B. einkaufen! 🙂 Und Schluss.', viel.ab, true).teile.join() === 'Und Schluss.', 'Rest wird am Ende gesprochen, nichts doppelt');
+  ok(A.saetze('Liste:\n- Einkaufen\n- Sport', 0, true).teile.join('|') === 'Liste:|Einkaufen|Sport' && !A.saetze('```js\nx\n```', 0, true).teile.length, 'Listen einzeln, Programmtext gar nicht');
+  ok([['Ja', 1], ['ja bitte', 1], ['Okay, mach das', 1], ['Nein danke.', -1], ['Okay, was steht morgen an?', 0], ['Ja aber erst morgen', 0], ['Neun Uhr', 0]].every(([t, w]) => A.jaNein(t) === w), 'Ja und Nein nur, wenn der ganze Satz so gemeint ist');
+  ok(A.sprachBefehl('Stopp.') === 'ende' && A.sprachBefehl('Okay, das war\'s, danke') === 'ende' && A.sprachBefehl('Moment mal') === 'pause' && A.sprachBefehl('Noch einmal bitte') === 'nochmal' && !A.sprachBefehl('Stopp meine Abos') && !A.sprachBefehl('Was kostet das'), 'Steuerwörter: Ende, Pause, noch einmal');
+
   // Server-Werkzeug der KI
   const L = await import('../sync/ki-chat/logic.mjs');
   if (L.TOOLS.some(t => t.name === 'erweiterung_vorschlagen')) {

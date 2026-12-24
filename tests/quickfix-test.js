@@ -14,8 +14,18 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // Neu eingerichtet: nur Kontostand, keine Fixkosten
   await p.evaluate(k => { const s = MP.emptyState(); s.welcome = false; s.betaOk = true; s.settings.viewChosen = true; s.settings.startBalance = 900; s.settings.startDate = MP.localToday(); localStorage.setItem(k, JSON.stringify(s)); }, KEY);
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
-  const v = await p.innerText('#view');
+  // Leerer Start: genau eine Frage statt einer Zahl, die nicht stimmen kann
+  let v = await p.innerText('#view');
+  ok(v.includes('Was geht jeden Monat fest ab?') && !/Kontoauszug importieren/.test(v) && !/Alles\s+gut/.test(v), 'Leerer Start: nur die Frage nach den Fixkosten');
+  await p.click('[data-act=startWeg]'); await p.waitForTimeout(300); v = await p.innerText('#view');
   ok(v.includes('Noch ohne Fixkosten') && !/Alles\s+gut/.test(v) && await p.isVisible('.say a[href="#mehr/recurring"]'), 'Ohne Fixkosten: Hinweis statt „Alles gut“');
+
+  // „+“ macht beim Runterscrollen Platz und kommt beim Hochscrollen zurück
+  const weg = () => p.evaluate(() => document.querySelector('#addBtn').classList.contains('weg'));
+  await p.evaluate(() => { document.querySelector('#view').style.minHeight = '3000px'; window.scrollTo(0, 0); }); await p.waitForTimeout(100);
+  await p.evaluate(() => window.scrollTo(0, 500)); await p.waitForTimeout(250); const unten = await weg();
+  await p.evaluate(() => window.scrollTo(0, 300)); await p.waitForTimeout(250); ok(unten && !(await weg()), '„+“ verschwindet beim Runterscrollen, kommt beim Hochscrollen zurück');
+  await p.evaluate(() => { document.querySelector('#view').style.minHeight = ''; window.scrollTo(0, 0); }); await p.waitForTimeout(100);
 
   // Kaufcheck 1.200
   ok(await p.evaluate(() => MP.parseAmount('1.200') === 1200), 'Betrag „1.200“ = 1.200 €');

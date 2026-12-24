@@ -1,5 +1,15 @@
 # Änderungen
 
+## 24.12.2026 – Assistent ausgebaut, Gespräch, Datenschutz (v0.33.0)
+- **Gespräch (KI, Wellen-Knopf):** zuhören, antworten, wieder zuhören, ohne Tippen. Die Antwort wird schon vorgelesen, während der Rest noch kommt. Kreis antippen: unterbrechen oder Pause. „Pause“, „noch einmal“ und „Tschüss“ gehen per Stimme, Vorschläge mit „Ja“ oder „Nein“. Geld und Löschen nur per Tippen. Ohne Spracherkennung: schreiben oder Mikrofon der Tastatur, die Antwort kommt trotzdem laut. Einzelheiten zum iPhone: `docs/assistent/GESPRAECH.md`.
+- **Stimme und Tempo** wählbar (KI → Stimme). Voreinstellung ist eine Stimme, die auf dem Gerät liegt.
+- **Lagebericht:** höchstens fünf Sätze auf Heute (nur wenn Lernen an ist), im Chat und im Gespräch. Rechnet nur auf dem Gerät.
+- **Lernt mehr:** Jahreszahlungen, mehrere Abos für dasselbe, Kategorien, die drei Monate steigen, passende Seite nach Tageszeit.
+- **App-Sperre:** Öffnen erst nach Face ID oder Code, beim Start und nach 2 Minuten Pause. Inhalt im App-Umschalter verdeckt. Braucht Gerätesync als Rückweg. Verschlüsselt nichts.
+- **Datenschutz auf einen Blick (Mehr → Daten):** zeigt, was gerade das Gerät verlässt. Ein Knopf schaltet alles Optionale aus. Der Zähler für Seitenaufrufe ist abschaltbar. Klarer Hinweis, dass der Assistent eine KI ist.
+- **Fehlerprotokoll (Mehr → Daten):** nur auf dem Gerät, ohne Beträge und Namen, zum Kopieren.
+- **Leerer Start:** eine Frage nach den Fixkosten statt einer Zahl, die nicht stimmen kann. **„+“** macht beim Runterscrollen Platz.
+
 ## 24.12.2026 – Persönlicher Assistent (v0.32.0)
 - **Neu unter Mehr → Assistent:** Lernt auf dem Gerät aus den Umsätzen (anfangs aus): nach Geldeingang, Wochenende, viele kleine Beträge, Gebühren, teurer gewordene Zahlungen, neue Händler. Jede Beobachtung nennt ihre Grundlage. „Stimmt nicht“ macht die Suche strenger.
 - **Vorschläge:** Funktionen, die zu den Daten passen und noch nicht genutzt werden. Dazu eine Wunschliste mit fertigem Bauauftrag. Die App ändert ihren Programmcode nie selbst.
