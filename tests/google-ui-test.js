@@ -42,6 +42,10 @@ const T = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format
   const zuGoogle = async () => { const [w] = await Promise.all([ctx.waitForEvent('page'), p.click('#gkForm .btn:not(.sec)')]); await w.waitForLoadState().catch(() => {}); await p.waitForTimeout(300); const ziel = w.url(); await w.close(); return ziel; };
   await p.goto(url); await p.waitForTimeout(300); await p.evaluate(seed, [KEY, true]);
 
+  // Ohne Zustimmung im Profil: keine Anfrage, auch nicht „nur nachsehen“
+  for (const h of ['#heute', '#ki', '#mehr/verbindungen']) await laden(h);
+  ok(calls.length === 0, 'Ohne Zustimmung im Profil: keine Anfrage an Kalender und Postfach' + (calls.length ? ' ' + JSON.stringify(calls) : ''));
+  ok(/noch nicht erlaubt/.test(await karte()), 'Karte nennt den Grund');
   // Verbinden
   await laden('#mehr/verbindungen');
   ok(/Kalender/.test(await karte()) && /Postfach/.test(await karte()) && (await p.textContent('#gkKarte .acts .btn')).trim() === 'Google-Konto verbinden', 'Verbindungen: eine Google-Karte mit einem Knopf');
@@ -85,6 +89,13 @@ const T = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format
   await p.click('#gkKarte [data-act=gkOff]'); await p.waitForTimeout(500);
   ok(calls.some(c => c.op === 'disconnect' && c.alles === true) && (await p.textContent('#gkKarte .acts .btn')).includes('Google-Konto verbinden'), 'Trennen: beides aus');
   ok(calls.every(c => !JSON.stringify(c).includes('Beispiel-Passwort')) && !(await p.evaluate(() => JSON.stringify({ ...localStorage }))).includes('Oma'), 'Kein Sync-Passwort im Inhalt, keine Termine im Speicher');
+
+  // Zustimmung zurückgenommen, auf dem Server aber noch verbunden: keine Anfrage, Löschen bleibt möglich
+  an('kalender'); an('postfach'); await p.evaluate(k => { const x = CPP.create({ prefix: k }); x.setzeEinwilligung('kalender', false); x.setzeEinwilligung('postfach', false); }, KEY); calls.length = 0;
+  for (const h of ['#heute', '#ki', '#mehr/verbindungen']) await laden(h);
+  ok(calls.length === 0, 'Zustimmung zurückgenommen: keine Anfrage mehr');
+  await p.click('#gkKarte summary'); await p.click('#gkKarte [data-act=gkOff]'); await p.waitForTimeout(400);
+  ok(calls.some(c => c.op === 'disconnect' && c.alles === true) && !G.kalender.verbunden, 'Verbindung auf dem Server lässt sich trotzdem löschen');
 
   // Rückkehr-Seite
   const seite = new URL(url).origin + '/google.html';
