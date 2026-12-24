@@ -1,4 +1,4 @@
-# Externe Dienste in CentPilot (Stand 24.12.2026, v0.35.0, Zustimmung im Profil: `unterwegs` für Tankpreise und Wechselkurse)
+# Externe Dienste in CentPilot (Stand 24.12.2026, v0.36.0, Zustimmung im Profil: `unterwegs` für Tankpreise und Wechselkurse)
 
 Grundregel: **nur offizielle Wege, nichts verlässt das Gerät, bevor jemand tippt, CentPilot verschickt nie selbst.** Keine Schlüssel im Repo, keine Kosten.
 Einstellungen liegen in `<KEY>.dienste` (nur dieses Gerät, kein Sync).
@@ -16,11 +16,15 @@ Einstellungen liegen in `<KEY>.dienste` (nur dieses Gerät, kein Sync).
 | Kalender-Datei | `.ics` mit Wiederholung und Erinnerung, entsteht auf dem Gerät | nichts; nach dem Import liegt sie im Kalender der Person | – | RFC 5545 |
 | Fokus-Musik | Playlist-Link (Spotify, Apple Music, YouTube, Deezer, SoundCloud, Amazon Music), nur https, bekannte Domains | nichts, bis man tippt | kostenlos | – |
 | Abo verwalten | Offizielle Abo-Seiten im Kündigen-Fenster (Netflix, Spotify, YouTube, Google Play, Apple, PayPal) | – | – | Hilfeseiten der Anbieter |
+| Google Tasks (v0.36.0) | Supabase-Funktion `gcal`, Bereich `tasks`, Zustimmung `aufgaben` | Titel der Einkaufsliste, Kündigungsfristen (Name + Datum, ohne Betrag), nur auf Tipp. Löscht nie, hakt nur ab | kostenlos, Kontingent 50.000 Anfragen/Tag | https://developers.google.com/workspace/tasks/auth , https://developers.google.com/workspace/tasks/limits |
+| Google Drive (v0.36.0) | Supabase-Funktion `gcal`, Bereich `drive.file`, Zustimmung `drive` | Sicherung (verschlüsselt mit dem Sync-Passwort), Umsätze als Google Tabelle (unverschlüsselt), nur auf Tipp; sieht nur eigene Dateien | kostenlos (Speicher des Google-Kontos), Upload bis 5 MB | https://developers.google.com/workspace/drive/api/guides/api-specific-auth , https://developers.google.com/workspace/drive/api/guides/manage-uploads |
 
 ## Bewusst nicht gebaut
 - **WhatsApp-Chats lesen/automatisch senden:** keine offizielle Schnittstelle für private Konten; die Business-Plattform ist nicht für Privatnutzung. Inoffizielle Clients verstoßen gegen die Nutzungsbedingungen (EWR, gültig ab 17.08.2026: kein Zugriff „through automated means“ in unerlaubter Weise) und können zur Sperre führen.
 - **Spotify-Schnittstelle (Wiedergabe, Hörverlauf):** Personal-Stufe braucht Premium beim App-Inhaber, max. 5 weitere Nutzer, nur nichtkommerziell; Steuerung per Sprachassistent und Analyse/Profilbildung sind laut Developer Policy untersagt. Für ein verkaufbares Produkt ungeeignet → nur Link.
 - **Google Maps Platform (APIs mit Schlüssel):** braucht Abrechnungskonto. Die URLs reichen.
+- **Ganzes Google Drive (`drive`):** Bereich ist „eingeschränkt“ (Sicherheitsprüfung nötig). `drive.file` reicht für eigene Dateien.
+- **Google Kontakte, Fotos, Keep:** Kontakte bringen fremde personenbezogene Daten ins Spiel, Fotos-Bibliothek ist für neue Apps nur noch über die Auswahl einzelner Bilder lesbar, Keep hat keine Schnittstelle für private Konten. Kein klarer Nutzen für CentPilot. Quellen: https://developers.google.com/photos/support/updates (seit 31.03.2025 nur noch eigene Inhalte bzw. Picker), https://developers.google.com/workspace/keep/api/guides (nur Workspace-Admins).
 - **Tankerkönig-Schlüssel im Code:** verboten (Anbieter) und unsicher. Jede Person beantragt ihren eigenen.
 
 ## Vor einem Verkauf prüfen

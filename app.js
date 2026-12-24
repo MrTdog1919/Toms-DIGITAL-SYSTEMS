@@ -123,7 +123,7 @@ function toast(msg, undo) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Rückgängig';
     b.onclick = () => { t.hidden = true; undo(); }; t.append(' ', b);
   }
-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, undo ? (S.settings.undoSec === 20 ? 20000 : 10000) : 2600); // Rückgängig 10 s (oder 20 s, Einstellung) sichtbar: kein Zeitdruck
+  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, undo ? (S.settings.undoSec === 20 ? 20000 : 10000) : Math.min(6000, 3000 + String(msg).length * 35)); // Rückgängig 10 s (oder 20 s, Einstellung) sichtbar: kein Zeitdruck. Sonst je nach Länge 3–6 s, damit man es in Ruhe lesen kann (ADHS-Leitfaden)
 }
 // ---------- Anzeige je Gerät (Schrift, Farben, Kontrast, Bewegung): eigener Speicher-Eintrag, wird nicht synchronisiert ----------
 const GER_KEY = KEY + '.geraet';
@@ -651,12 +651,14 @@ function viewToday() {
     <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig · <a class="hero-aus" href="#ausblick">Ausblick ›</a></span></div>
   </section>
   <p class="say">${say}</p>`;
-  return `${ui.homeEdit ? '' : `<p class="greet">${gruss()}</p>`}
-  <div class="h1row"><h1>${C.light === 'red' && !start ? 'Heute lieber nichts kaufen' : tagTitel()}</h1>${ui.homeEdit ? '' : S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>'}</div>
+  // ADHS-Leitfaden (v0.36.0): oben eine ruhige Zeile (Gruß + Ruhig), dann der Tag als Überschrift, dann sofort die Geldzahl.
+  // Hinweis- und Einstiegskarten kommen erst nach der Geldzahl (W3C COGA 4.3.4: das Wichtigste zuerst).
+  const ruhig = S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>';
+  return `${ui.homeEdit ? '' : `<div class="greet-row"><p class="greet">${gruss()}</p>${ruhig}</div>`}
+  <div class="h1row"><h1 class="h1-tag">${C.light === 'red' && !start ? 'Heute lieber nichts kaufen' : tagTitel()}</h1></div>
   ${ui.homeEdit ? '' : viewChoice()}
-  ${ui.homeEdit || start ? '' : ewAngebot() + profilAngebot() || asLageHtml()}
   ${wiederDa()}
-  ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length })}
+  ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length, einstieg: ui.homeEdit || start ? '' : ewAngebot() + profilAngebot() || asLageHtml() })}
   ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
 }
 
@@ -1405,9 +1407,9 @@ function homeBlock(id, size, x) {
     case 'todo':
       if (!big) return tileHtml('#heute', 'hbOpen', todos.length ? '📌' : '✅', 'Zu erledigen', todos.length ? `${todos.length} offen` : 'Alles ok', 'data-arg="todo"');
       return `<h2 id="todoH">Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
-  <div class="list">${todos.length ? todos.slice(0, 2).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
+  <div class="list todo-jetzt">${todos.length ? todos.slice(0, 1).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
   ${x.todoWeg ? `<p class="todo-weg small mut">${x.todoWeg} ausgeblendet oder verschoben · <button type="button" class="linkbtn" data-act="todoZurueck">alle zurückholen</button></p>` : ''}
-  ${todos.length > 2 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(2).map(todoRow).join('')}</div></details>` : ''}`;
+  ${todos.length > 1 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(1).map(todoRow).join('')}</div></details>` : ''}`;
     case 'pots':
       if (!big) { const top = C.pots.slice().sort((a, b) => b.share - a.share)[0]; return tileHtml('#heute', 'hbOpen', '🍯', top ? esc(top.name) : 'Budget-Töpfe', top ? (top.share > 1 ? `${fm0(top.spent - top.limit)} drüber` : `noch ${fm0(top.limit - top.spent)}`) : 'Keine Limits', 'data-arg="pots"'); }
       return `<h2>Budget-Töpfe</h2>
@@ -1437,7 +1439,9 @@ function homeGrid(x) {
   const top = ed ? L.items : L.items.slice(0, fi), rest = ed ? [] : L.items.slice(fi + 1);
   const restHtml = rest.map(cell).join('');
   const restNames = rest.filter(([id]) => homeBlock(id, open[id] ? 'l' : rest.find(r => r[0] === id)[1], x)).map(([id]) => HB[id][0]);
-  let html = `<div class="hgrid${ed ? ' editing' : ''}" id="homeGrid">${top.map(cell).join('')}</div>`;
+  const zellen = top.map(cell);
+  if (!ed && x.einstieg) { const bi = top.findIndex(i => i[0] === 'budget'); zellen.splice(bi < 0 ? 0 : bi + 1, 0, `<div class="hb l hb-einstieg">${x.einstieg}</div>`); }
+  let html = `<div class="hgrid${ed ? ' editing' : ''}" id="homeGrid">${zellen.join('')}</div>`;
   if (!ed && restNames.length) html += `<details class="more today-more" id="todayMore" ${ui.todayMore ? 'open' : ''}><summary>Mehr anzeigen <small>${esc(restNames.join(', '))}</small></summary><div class="hgrid">${restHtml}</div></details>`;
   if (!ed) return html + `<div class="hb-entry"><button type="button" class="linkbtn" data-act="hbEdit">✏️ Startseite anpassen</button></div>`;
   const sel = ui.homeSel && ui.homeSel !== 'fold' && HB[ui.homeSel] ? ui.homeSel : null, cur = sel ? L.items.find(i => i[0] === sel) : null;
@@ -4171,7 +4175,7 @@ function viewMore(sub) {
   ${bereiche.map(sektion).join('')}
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
-  <p class="note">CentPilot v0.35.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.36.0 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
