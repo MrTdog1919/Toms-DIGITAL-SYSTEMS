@@ -4710,12 +4710,13 @@ function schnellMenue() {
   });
 }
 { // „+“ macht beim Runterscrollen Platz und kommt beim Hochscrollen zurück. Der erste Wert nach einem Seitenwechsel zählt nur als Ausgangspunkt.
-  const b = $('#addBtn');
+  const b = $('#addBtn'); let hand = 0; // nur eigenes Scrollen (Finger, Mausrad): springt die App selbst zu einem Feld, bleibt „+“ da
+  ['touchmove', 'wheel'].forEach(t => addEventListener(t, () => { hand = Date.now(); }, { passive: true }));
   addEventListener('scroll', () => {
     const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight)), alt = ui.plusY; // ohne Nachfedern am Rand (iPhone)
     if (alt == null || alt.h !== location.hash) { ui.plusY = { h: location.hash, y }; b.classList.remove('weg'); return; }
     if (Math.abs(y - alt.y) < 8 && y > 40) return;
-    b.classList.toggle('weg', y > 40 && y > alt.y && document.activeElement !== b); alt.y = y;
+    b.classList.toggle('weg', y > 40 && y > alt.y && Date.now() - hand < 3000 && document.activeElement !== b); alt.y = y;
   }, { passive: true });
   addEventListener('hashchange', () => { ui.plusY = null; b.classList.remove('weg'); });
 }
