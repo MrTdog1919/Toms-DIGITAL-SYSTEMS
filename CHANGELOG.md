@@ -1,5 +1,14 @@
 # Änderungen
 
+## 24.12.2026 – Persönlicher Assistent (v0.32.0)
+- **Neu unter Mehr → Assistent:** Lernt auf dem Gerät aus den Umsätzen (anfangs aus): nach Geldeingang, Wochenende, viele kleine Beträge, Gebühren, teurer gewordene Zahlungen, neue Händler. Jede Beobachtung nennt ihre Grundlage. „Stimmt nicht“ macht die Suche strenger.
+- **Vorschläge:** Funktionen, die zu den Daten passen und noch nicht genutzt werden. Dazu eine Wunschliste mit fertigem Bauauftrag. Die App ändert ihren Programmcode nie selbst.
+- **Freigabe per Code oder Face ID:** Vor Geld eintragen, Löschen, Ändern und Postfach (einzeln abschaltbar, mit Protokoll). Schützt vor fremden Händen am entsperrten Gerät, nicht vor verändertem Programmcode.
+- **Eigener Name:** gilt auch als Aktivierungswort („Hey …“).
+- **KI-Prompt neu** (`docs/assistent/KI-PROMPT.md`), neues Werkzeug für Wunschlisten-Ideen. Wirkt erst, wenn `ki-chat` neu bereitgestellt ist.
+- Muster gehen nur nach eigener Zustimmung an die KI.
+- **Freunde-Beta:** Startseite und Offline-Liste verweisen nicht mehr auf zwei fehlende Dateien.
+
 ## 24.12.2026 – Bedienung P2 (v0.31.0)
 - **Zurück-Pfeil** nur noch auf Unterseiten. Auf Planen, KI, Umsätze und Mehr führt die Leiste unten (oder die Zurück-Geste).
 - **Heute kürzer:** Wochenblick liegt unter „Mehr anzeigen“, „Zu erledigen“ zeigt 2 statt 3 Punkte.
