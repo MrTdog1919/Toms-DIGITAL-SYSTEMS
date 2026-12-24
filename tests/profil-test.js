@@ -119,7 +119,7 @@ async function ui(url, KEY) {
   await p.goto(url + '#mehr/profil'); await p.waitForTimeout(400);
   await kl('[data-act=profilAsk][data-arg=alles]'); await kl('[data-act=datenAllDel]'); await p.waitForTimeout(1200);
   const rest = await p.evaluate(() => Object.keys(localStorage));
-  const eigene = rest.filter(k => k.startsWith(KEY)); ok(eigene.every(k => ['', '.geraet', '.zuletzt', '.nutzung'].includes(k.slice(KEY.length))) && !eigene.includes(KEY + '.profil') && !eigene.includes(KEY + '.einricht'), 'Alles löschen: Daten dieser Ausgabe entfernt (übrig: ' + eigene.join(',') + ')');
+  const eigene = rest.filter(k => k.startsWith(KEY)); ok(eigene.every(k => ['', '.geraet', '.zuletzt', '.nutzung', '.mehr'].includes(k.slice(KEY.length))) && !eigene.includes(KEY + '.profil') && !eigene.includes(KEY + '.einricht'), 'Alles löschen: Daten dieser Ausgabe entfernt (übrig: ' + eigene.join(',') + ')');
   ok(rest.includes('lifeos.v1') && rest.includes('anderer.schluessel'), 'Planen (lifeos) und fremde Einträge bleiben unberührt');
   ok(await p.isVisible('[data-w=setup]') && ((await ls(KEY)) === null || JSON.parse(await ls(KEY)).tx.length === 0), 'Danach wieder Willkommen-Fenster, leerer Stand');
   // Zustimmungen gelten wirklich: mit Profil, aber ohne Zustimmung, geht nichts an Server (Sync, KI, Bank)

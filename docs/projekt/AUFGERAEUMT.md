@@ -3,14 +3,14 @@
 Auftrag von Tom: „Die App ist zu überladen mit Funktionen … erstelle ein ganzes Team an Assistenten für die Überarbeitung … mit anschließender Veröffentlichung“ und „3 Assistenten für das Design, so dass es schön aussieht“.
 
 ## Regel für alles Neue
-1. **Groß oder klein, nie weg.** Jeder Bereich unter „Mehr“ zeigt höchstens 4 große Kacheln (Ausnahme: Daten, die jemand schon eingetragen hat). Alles andere steht klein im selben Bereich bei „Auch hier“. Gelöscht wird nichts.
+1. **Groß oder klein, nie weg.** Jeder Bereich unter „Mehr“ zeigt 3 große Kacheln, also eine volle Reihe (Ausnahme: Bereiche, in die jemand schon etwas eingetragen hat). Alles andere steht klein im selben Bereich bei „Auch hier“. Gelöscht wird nichts.
 2. **Feste Plätze bleiben** (KERNSTAMM.md): Reihenfolge und Bereich stehen in `MEHR_BEREICHE`. Nichts wird nach Nutzung sortiert. Welche Kacheln ab Werk klein sind, steht in `MK_KLEIN` (app.js).
 3. **Eine Funktion, ein Ort.** Neue Knöpfe nur dort, wo die Funktion wohnt. Andere Seiten verlinken höchstens.
 4. **Eine Hauptaktion oben.** „+ Neu“ steht neben dem Titel, nicht unter einer langen Liste.
 5. **Was nichts braucht, ist zugeklappt.** Fertige Dienste, Auswertungen und Hilfetexte stehen in einem Aufklapper.
 
 ## Was in v0.37.0 umgesetzt ist
-- Mehr: 24 → 14 große Kacheln (mit eingetragenen Schulden 15). Klein: Schulden, Ausblick, Import, Kategorien, Regeln, Baukasten, Pilot, Profil, Konto, Tarif. Einmaliger Hinweis „Aufgeräumt ✓“ mit „Alles wie vorher“. Anpassen: 👁️ groß/klein, „Aufgeräumter Standard“, „Alle groß“. Speicher nur auf dem Gerät: `<KEY>.mehr` mit `v5`, `hidden`, `vorher`, `hinweis`.
+- Mehr: 24 → 12 große Kacheln (Geld: Fixkosten, Einnahmen, Sparziele · Alltag: Kochen, Fokus, Unterwegs · Wissen & Hilfe: Pilot, Assistent, Rückmeldung · Konto & Einstellungen: Verbindungen, Daten, Einstellungen). Klein: Schulden, Statistik, Ausblick, Import, Kategorien, Regeln, Gewohnheiten, Baukasten, Profil, Konto, Tarif, Sync & Bank. Mit eingetragenen Schulden oder Gewohnheiten bleibt deren Kachel groß. Einmaliger Hinweis „Aufgeräumt ✓“ mit „Alles wie vorher“. Anpassen: 👁️ groß/klein, „Aufgeräumter Standard“ (setzt genau die feste Liste `MK_KLEIN`, auch Schulden/Gewohnheiten klein), „Alle groß“. Speicher nur auf dem Gerät: `<KEY>.mehr` mit `v5`, `hidden`, `vorher`, `hinweis`.
 - KI: 4 Startideen statt 8; ist die KI gesperrt, steht der Grund oben.
 - Umsätze: „Wohin ging das Geld?“ zugeklappt, Import-Link unter der Liste.
 - Verbindungen: „Teilen, Wege, Musik“ zugeklappt, „Demnächst“ entfernt. Ein Name: „Verbindungen“.

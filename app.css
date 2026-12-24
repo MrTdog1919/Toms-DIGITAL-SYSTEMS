@@ -1267,6 +1267,7 @@ h2::before,.mk-bereich::before{content:none}
 .mk-auch{margin:var(--s3) 2px 0;gap:var(--s2)}
 .mk-auch>.mut{font-size:14px}
 .mk-auch a{min-height:44px;background:var(--fill);border:0;color:var(--fillInk);font-weight:600}
+html.kontrast .mk-auch a{border:2px solid var(--ink)}
 .mk-hinweis{margin:var(--s2) 0 var(--s4)}
 .mk-hinweis p{margin:6px 0 10px}
 /* Listen-Seiten: „+ Neu“ oben neben dem Titel */
@@ -1293,13 +1294,14 @@ input.sw:checked{background:var(--acc);box-shadow:inset 0 0 0 2px var(--accInk)}
 :root[data-theme=dark] input.sw:checked{background:var(--acc);box-shadow:none}
 html.kontrast input.sw{box-shadow:inset 0 0 0 2px var(--ink)!important}
 /* Knopf-Gruppen: gleich breit, umbrechen sauber statt Text abzuschneiden */
-.acts .btn{flex:1 1 auto}
+.acts .btn{flex:1 1 auto;max-width:100%}
 .btn.full+.btn.full{margin-top:var(--s2)}
 details.more>summary{display:block}
 details.more>summary small{display:block;margin-top:2px}
 /* Zweitknöpfe und Pillen: alle grau gefüllt, ohne Schatten (die Ruhig-Pille war als einzige weiß) */
 .pill{background:var(--fill);color:var(--fillInk);box-shadow:none}
 .iconbtn,.kc-rund.kc-mic{width:44px;height:44px;border-radius:50%;border:0;box-shadow:none;background:var(--fill);color:var(--fillInk)}
+.kc-rund.kc-mic.an{background:var(--soft);color:var(--accInk);box-shadow:inset 0 0 0 2px var(--acc)} /* hört zu: deutlich sichtbar, auch ohne Bewegung */
 /* KI: nur die Akzentfarbe (kein Violett), Beschriftung wie die anderen Plätze, Startideen als ruhige Spalte */
 .tabs a.ki .kib,:root[data-akzent] .tabs a.ki .kib,.kc-orb{background:var(--acc)}
 .tabs a.ki .kib{height:30px}

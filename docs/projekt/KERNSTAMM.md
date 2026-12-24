@@ -14,11 +14,11 @@ Ziel (Tom, 15.12.2026): Jede Funktion hat einen festen Platz. Nichts wird versch
 Die Reihenfolge steht nur in `MEHR_BEREICHE` (app.js). **Neue Funktion = eine Zeile im passenden Bereich.** Nichts wird nach Nutzung sortiert, es gibt keinen Verschieben-Modus. Unbekannte neue Kacheln landen unter „Weiteres“ ganz unten, ebenfalls fest.
 
 1. **Geld:** Fixkosten, Einnahmen, Sparziele, Schulden, Statistik, Ausblick, Import, Kategorien, Regeln
-2. **Alltag:** Kochen, Fokus, Routinen, Baukasten
-3. **Wissen & Hilfe:** Pilot, Feedback / Rückmeldung
-4. **Konto & Einstellungen:** Konto, Tarif, Sync & Bank, Dienste, Daten, Optionen
+2. **Alltag:** Kochen, Fokus, Gewohnheiten, Baukasten, Unterwegs
+3. **Wissen & Hilfe:** Pilot, Assistent, Feedback / Rückmeldung
+4. **Konto & Einstellungen:** Profil, Konto, Tarif, Sync & Bank, Verbindungen, Daten, Einstellungen
 
-Bereiche, die jemand nicht braucht, lassen sich mit „Anpassen“ ausblenden (👁️). Sie bleiben als Link unter „Ausgeblendet“ erreichbar. Die Plätze der anderen ändern sich dadurch nicht.
+**Groß oder klein (seit v0.37.0, siehe AUFGERAEUMT.md):** Jede Kachel steht entweder groß oder klein bei „Auch hier“ – immer im eigenen Bereich, in derselben festen Reihenfolge. Ab Werk klein ist die feste Liste `MK_KLEIN` (app.js), damit jeder Bereich nur eine volle Reihe großer Kacheln zeigt. Mit „Anpassen“ (👁️) macht jede Person eine Kachel groß oder klein; die Plätze der anderen ändern sich dadurch nicht.
 
 ## Heute: feste Reihenfolge
 Die Reihenfolge steht nur in `HOME_ORDER` (app.js): Mein Tag, Wetter, Abfahrten, Wochenblick, Nächste 7 Tage, Tagesbudget, Zu erledigen, Trennlinie „Mehr anzeigen“, Kaufcheck, Einnahme, Tiefster Stand, Fixkosten, Töpfe, Sparziele. Anpassen = Größe ändern oder ausblenden, **nicht verschieben**. Eine neu eingeblendete Kachel kommt an ihren festen Platz zurück.
@@ -28,4 +28,4 @@ Die Reihenfolge steht nur in `HOME_ORDER` (app.js): Mein Tag, Wetter, Abfahrten,
 2. Neue Heute-Kachel: eine Zeile in `HB` und in `HOME_ORDER`.
 3. Keine neuen Plätze in der Leiste unten. Der Kern bleibt bei fünf.
 4. Kachelname = Seitenname (Gewohnheiten, Einstellungen usw. heißen überall gleich).
-5. Nichts nach Nutzung sortieren oder automatisch ein- und ausblenden.
+5. Nichts nach Nutzung sortieren oder automatisch ein- und ausblenden. Einzige Ausnahme: der einmalige Umstieg auf v0.37.0. Dabei bleiben Schulden und Gewohnheiten groß, wenn schon Einträge da sind, und ein Hinweis bietet „Alles wie vorher“ an. Danach ändert sich nichts mehr von allein.

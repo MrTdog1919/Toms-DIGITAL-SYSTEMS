@@ -994,7 +994,7 @@ function viewDienste() {
   ${such('wetter', 'z. B. Bernau bei Berlin')}
   ${reihe('🚆', 'Abfahrten (VBB, optional)', d.vbb ? esc(d.vbb.name) : 'aus · nur für Bus & Bahn in Berlin/Brandenburg', !!d.vbb, d.vbb ? '<button class="btn sec" data-act="dvAus" data-arg="vbb">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="vbb">Ändern</button>' : '<button class="btn sec" data-act="dvSuch" data-arg="vbb">Einschalten</button>')}
   ${such('vbb', 'z. B. S Bernau')}
-  <details class="card how dv-mehr" id="dvMehr"><summary><b>Teilen, Wege, Musik</b> <span class="small mut">bereit, nichts einzurichten</span></summary>
+  <details class="card how dv-mehr" id="dvMehr"><summary><b>Teilen, Wege, Musik</b> <span class="small mut">WhatsApp, Karten, Tanken, Kurse, Musik</span></summary>
   <div class="list">${[['dzTeilen', '💬', 'WhatsApp und Teilen', 'bereit · Einkaufsliste, KI-Antwort, Nachricht'], ['dzGeld', '💳', 'Geld anfordern mit PayPal.Me', d.paypal ? 'paypal.me/' + esc(d.paypal) : 'bereit · PayPal-Name optional'], ['#mehr/unterwegs', '🗺️', KARTEN[karteWahl()], 'bereit · Route und Parkplatz'], ['#mehr/unterwegs', '⛽', 'Tankpreise', d.tank && d.tank.key ? 'an · ' + (TANK_ART[d.tank.art] || '') + ', ' + d.tank.km + ' km' : 'aus · kostenloser Schlüssel nötig'], ['dzMusik', '🎵', 'Fokus-Musik', musik() ? musik().name + '-Link gespeichert' : 'aus · Spotify, Apple Music, YouTube …'], ['#mehr/unterwegs', '💱', 'Wechselkurse', 'bereit · Frankfurter, nur auf Tipp'], ['dzIcs', '📅', 'Abbuchungen in den Kalender', 'bereit · Datei für Apple oder Google Kalender']]
     .map(([z, ic, t, u]) => { const i = `<span class="tg-ic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${t}</span><span class="s">${u}</span></span><span aria-hidden="true">›</span>`; return z[0] === '#' ? `<a class="li" href="${z}">${i}</a>` : `<button type="button" class="li" data-act="${z}">${i}</button>`; }).join('')}</div></details>
   <details class="card how"><summary><b>Was nicht geht, und warum</b></summary>
@@ -2522,7 +2522,7 @@ const KI_ZIELE = [
   [/^(einnahmen|einkommen|gehalt)$/, '#mehr/incomes', 'Einnahmen'], [/^(sparziele|ziele|sparen)$/, '#mehr/goals', 'Sparziele'],
   [/^(schulden|kredite)$/, '#mehr/debts', 'Schulden'], [/^(statistik|auswertung)$/, '#mehr/statistik', 'Statistik'],
   [/^(einstellungen|optionen|einstellung)$/, '#mehr/einstellungen', 'Einstellungen'], [/^(baukasten|threads)$/, '#baukasten', 'Baukasten'],
-  [/^(kochen|rezepte)$/, '#mehr/kochen', 'Kochen'], [/^(fokus|fokusmodus)$/, '#mehr/fokus', 'Fokus'], [/^(gewohnheiten|routinen)$/, '#mehr/gewohnheiten', 'Gewohnheiten'], [/^(unterwegs|parkplatz|tankpreise|karten|tankstellen)$/, '#mehr/unterwegs', 'Unterwegs'], [/^(dienste|verbindungen)$/, '#mehr/verbindungen', 'Dienste'],
+  [/^(kochen|rezepte)$/, '#mehr/kochen', 'Kochen'], [/^(fokus|fokusmodus)$/, '#mehr/fokus', 'Fokus'], [/^(gewohnheiten|routinen)$/, '#mehr/gewohnheiten', 'Gewohnheiten'], [/^(unterwegs|parkplatz|tankpreise|karten|tankstellen)$/, '#mehr/unterwegs', 'Unterwegs'], [/^(dienste|verbindungen)$/, '#mehr/verbindungen', 'Verbindungen'],
   [/^(kategorien)$/, '#mehr/categories', 'Kategorien'], [/^(regeln)$/, '#mehr/rules', 'Regeln'], [/^(import|csv-import)$/, '#mehr/import', 'Import'],
   [/^(tarif|mein tarif|abo von centpilot)$/, '#mehr/tarif', 'Mein Tarif'], [/^(sync|bank|sync und bank|bankabruf|banken)$/, '#mehr/bank', 'Sync & Bank'],
   [/^(daten|datenschutz|meine daten)$/, '#mehr/daten', 'Daten'], [/^(assistent|berechtigungen|freigaben|wunschliste)$/, '#mehr/assistent', 'Assistent'], [/^(pilot|hilfe|wissen)$/, '#mehr/pilot', 'Pilot'], [/^(feedback|rückmeldung)$/, '#mehr/feedback', 'Feedback'],
@@ -4160,7 +4160,6 @@ function viewMore(sub) {
   const bereiche = MEHR_BEREICHE.map(([t, l]) => [t, l.filter(id => ids.includes(id))]);
   const rest = ids.filter(id => !MEHR_BEREICHE.some(([, l]) => l.includes(id))); // neue, noch nicht eingeordnete Funktion: ganz unten, fester Platz
   if (rest.length) bereiche.push(['Weiteres', rest]);
-  const order = bereiche.flatMap(([, l]) => l);
   let nr = 0;
   const tile = x => {
     const n = nr++, hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
@@ -4213,10 +4212,13 @@ const MK_BILD = {
 };
 // Mehr-Kacheln anpassen (nur dieses Gerät, nichts wird synchronisiert)
 const MK_KEY = KEY + '.mehr', mk = { edit: false };
-// Aufgeräumt (v0.37.0): Diese Kacheln stehen ab Werk klein im eigenen Bereich („Auch hier“). Groß bleiben je Bereich höchstens 4.
+// Aufgeräumt (v0.37.0): Diese Kacheln stehen ab Werk klein im eigenen Bereich („Auch hier“). Groß bleiben je Bereich 3 (eine volle Reihe).
 // Feste Liste, nichts wird nach Nutzung umsortiert. Groß machen: Mehr → Anpassen → 👁️.
-const MK_KLEIN = ['debts', 'ausblick', 'import', 'categories', 'rules', 'baukasten', 'pilot', 'profil', 'konto', 'tarif'];
-function mkKleinStart() { return MK_KLEIN.filter(id => !(id === 'debts' && S && (S.debts || []).length)); } // wer Schulden eingetragen hat, behält die große Kachel
+const MK_KLEIN = ['debts', 'statistik', 'ausblick', 'import', 'categories', 'rules', 'gewohnheiten', 'baukasten', 'profil', 'konto', 'tarif', 'bank'];
+function mkKleinStart() { // nur beim einmaligen Umstieg: was schon eigene Einträge hat, bleibt groß
+  const hat = { debts: !!(S && (S.debts || []).length), gewohnheiten: (() => { try { return gwLaden().liste.length > 0; } catch (e) { return false; } })() };
+  return MK_KLEIN.filter(id => !hat[id]);
+}
 // Feste Plätze (Dev-Patch 99zh): Reihenfolge und Bereich jeder Kachel stehen hier und nirgends sonst.
 // NEUE FUNKTION = eine Zeile in der Liste des passenden Bereichs. Nichts anderes rutscht dadurch, nichts wird nach Nutzung sortiert.
 const MEHR_BEREICHE = [
@@ -5751,7 +5753,7 @@ function viewProfil() {
     <div class="acts" style="margin-top:12px"><button type="button" class="btn" data-act="profilSpeichern">${p ? 'Speichern' : 'Profil anlegen'}</button></div>
   </form>
   <div class="card"><p><b>Meine Daten</b></p><p class="small mut">Das Profil als Datei sichern (ohne Umsätze, ohne Passwörter) oder auf einem anderen Gerät laden. Umsätze sicherst du unter Mehr → Daten.</p>
-    <div class="acts"><button class="btn sec" data-act="profilExport" ${p ? '' : 'disabled'}>Profil exportieren</button><label class="btn sec" style="text-align:center">Profil laden<input type="file" id="prFile" accept=".json,application/json" hidden></label><button class="btn sec" data-act="einrichten">🧭 Assistent</button></div></div>
+    <div class="acts"><button class="btn sec" data-act="profilExport" ${p ? '' : 'disabled'}>Profil exportieren</button><label class="btn sec" style="text-align:center">Profil laden<input type="file" id="prFile" accept=".json,application/json" hidden></label><button class="btn sec" data-act="einrichten">🧭 Einrichtung</button></div></div>
   <div class="card"><p><b>Löschen</b></p>${loeschen}</div>`;
 }
 function profilAct(a, arg) {
