@@ -23,8 +23,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // „+“ macht beim Runterscrollen Platz und kommt beim Hochscrollen zurück
   const weg = () => p.evaluate(() => document.querySelector('#addBtn').classList.contains('weg'));
   await p.evaluate(() => { document.querySelector('#view').style.minHeight = '3000px'; window.scrollTo(0, 0); }); await p.waitForTimeout(100);
-  await p.evaluate(() => window.scrollTo(0, 500)); await p.waitForTimeout(250); const unten = await weg();
-  await p.evaluate(() => window.scrollTo(0, 300)); await p.waitForTimeout(250); ok(unten && !(await weg()), '„+“ verschwindet beim Runterscrollen, kommt beim Hochscrollen zurück');
+  await p.evaluate(() => window.scrollTo(0, 500)); await p.waitForTimeout(250); ok(!(await weg()), 'Springt die App selbst nach unten, bleibt „+“ da');
+  const rad = y => p.evaluate(n => { dispatchEvent(new WheelEvent('wheel')); window.scrollTo(0, n); }, y);
+  await rad(900); await p.waitForTimeout(250); const unten = await weg();
+  await rad(600); await p.waitForTimeout(250); ok(unten && !(await weg()), '„+“ verschwindet beim Runterscrollen, kommt beim Hochscrollen zurück');
   await p.evaluate(() => { document.querySelector('#view').style.minHeight = ''; window.scrollTo(0, 0); }); await p.waitForTimeout(100);
 
   // Kaufcheck 1.200
