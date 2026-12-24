@@ -15,7 +15,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
   const view = () => p.innerText('#view');
   const go = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(350); };
-  ok(!(await p.$('.choice')), 'Heute: keine Frage „Ruhig oder Alles“ mehr (P1, 24.12.2026)');
+  ok(!(await p.$('.choice:has([data-act=viewPick])')), 'Heute: keine Frage „Ruhig oder Alles“ mehr (P1, 24.12.2026)');
   ok(!/Stopp/.test(await view()), 'kein „Stopp“ mehr');
   ok((await view()).includes('Ruhig: aus'), 'Ruhig-Taste zeigt Zustand');
   await p.click('[data-act=calmOn]'); await p.waitForTimeout(300);

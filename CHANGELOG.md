@@ -1,5 +1,10 @@
 # Änderungen
 
+## 24.12.2026 – Bedienung P2 (v0.31.0)
+- **Zurück-Pfeil** nur noch auf Unterseiten. Auf Planen, KI, Umsätze und Mehr führt die Leiste unten (oder die Zurück-Geste).
+- **Heute kürzer:** Wochenblick liegt unter „Mehr anzeigen“, „Zu erledigen“ zeigt 2 statt 3 Punkte.
+- **Schrift:** Nebentexte und Leiste mindestens 14 px. Wochentage, Badges und Kachelnamen bleiben bei 13 px, sonst passen sie nicht.
+
 ## 24.12.2026 – Bedienung P1 (v0.30.0)
 - **Heute:** Die Geldzahl („Pro Tag bis Monatsende“, Rest im Monat) steht jetzt ganz oben, vor „Mein Tag“. Die Frage „Ruhig oder Alles“ ist von Heute weg (Auswahl im Einrichtungsassistenten und unter Mehr → Einstellungen). Das große Suchfeld im Inhalt ist weg; gesucht wird über die Lupe im Kopf.
 - **KI-Seite:** Stern im Symbol, Titel im Kopf „KI“ statt abgeschnittenem Satz, Vorschläge umbrechen mit 44 px Höhe.

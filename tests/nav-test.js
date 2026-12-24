@@ -24,8 +24,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
 
     ok(!(await vis()), 'Startseite: keine Zurück-Taste');
-    await tab('umsaetze'); ok(await vis(), 'Umsätze: Zurück-Taste sichtbar');
-    ok((await p.innerText('#backBtn')).includes('Heute'), 'Zurück-Taste sagt „Heute“');
+    await tab('umsaetze'); ok(!(await vis()), 'Umsätze (Hauptbereich): keine Zurück-Taste (P2, 24.12.2026)');
     await back(); ok(await hash() === '#heute', 'Heute → Umsätze → Zurück(Geste) = Heute');
     await tab('umsaetze'); await tab('mehr'); await back(); ok(await hash() === '#umsaetze', 'Heute → Umsätze → Mehr → Zurück = Umsätze (echter Verlauf, eine Seite zurück)');
     await tab('mehr'); await p.click('a[href="#mehr/einstellungen"]'); await p.waitForTimeout(250);
@@ -34,14 +33,14 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     await back(); ok(await hash() === '#mehr/einstellungen', '… und Zurück führt genau eine Seite zurück (Einstellungen)');
     await tab('mehr'); await p.click('a[href="#mehr/einstellungen"]'); await p.waitForTimeout(250);
     await backBtn(); ok(await hash() === '#mehr', 'Zurück-Taste: Einstellungen → Mehr');
-    await backBtn(); ok(['#heute', '#umsaetze'].includes(await hash()), 'Zurück-Taste: Mehr → vorherige Seite (' + (await hash()) + ')');
+    await back(); ok(['#heute', '#umsaetze'].includes(await hash()), 'Zurück (Geste): Mehr → vorherige Seite (' + (await hash()) + ')');
     await tab('mehr'); await p.click('a[href="#mehr/einstellungen"]'); await p.waitForTimeout(250);
     await backBtn(); ok(await hash() === '#mehr', 'Zurück-Taste führt zu Mehr (kleiner „‹ Mehr“-Link entfällt seit v0.16)');
     await back(); ok(await hash() !== '#mehr', '… danach Zurück = eine Seite weiter zurück');
 
     // Direkt geöffnet (z. B. Lesezeichen) ohne Verlauf
     await p.goto(url + '#umsaetze'); await p.waitForTimeout(400);
-    await backBtn(); ok(await hash() === '#heute', 'Direkt auf Umsätze geöffnet: Zurück-Taste = Heute');
+    ok(!(await vis()), 'Direkt auf Umsätze geöffnet: keine Zurück-Taste (Hauptbereich)');
 
     // Als iPhone-App (Homescreen): Zurückwischen vom linken Rand
     await p.evaluate(() => sessionStorage.setItem('sa', '1')); await p.reload(); await p.waitForTimeout(500);
