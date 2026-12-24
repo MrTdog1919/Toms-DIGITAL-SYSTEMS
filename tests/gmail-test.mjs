@@ -1,16 +1,16 @@
 // Gmail, reine Regeln: node tests/gmail-test.mjs   (kein Netz, keine Zugangsdaten)
-import { makeState, checkState, seal, unseal, authUrl, parseFrom, okDomain, okId, groupQuery, senderStats, suggestions, batchBody, terminMails, TERMIN_QUERY, SCOPE, STATE_MAX_AGE_MS, MAX_PER_RUN } from '../sync/gmail/logic.mjs';
+import { seal, unseal, zustand, apiAus, projektNr, parseFrom, okDomain, okId, groupQuery, senderStats, suggestions, batchBody, terminMails, TERMIN_QUERY, SCOPE, MAX_PER_RUN } from '../sync/gmail/logic.mjs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 const throws = f => { try { f(); return false; } catch { return true; } };
 const S = 'test-geheimnis', t0 = Date.UTC(2026, 11, 14, 12);
-const st = await makeState(S, t0);
-ok(await checkState(S, st, t0 + 1000) && !(await checkState(S, st, t0 + STATE_MAX_AGE_MS + 1)) && !(await checkState('x', st, t0)), 'state: gültig, abgelaufen, fremder Schlüssel');
 const sealed = await seal(S, '1//refresh-beispiel');
 ok(sealed.startsWith('m1.') && !sealed.includes('refresh') && await unseal(S, sealed) === '1//refresh-beispiel', 'Token verschlüsselt und wieder lesbar');
 let bad = false; try { await unseal('anderes', sealed); } catch { bad = true; } ok(bad, 'falscher Schlüssel: nicht lesbar');
-const u = new URL(authUrl('cid', 'https://x.supabase.co/functions/v1/gmail', 'st'));
-ok(u.searchParams.get('scope') === SCOPE && SCOPE.endsWith('gmail.modify') && !SCOPE.includes('mail.google.com'), 'Anmelde-Link: gmail.modify (kein Vollzugriff, kein endgültiges Löschen)');
+ok(SCOPE.endsWith('gmail.modify') && !SCOPE.includes('mail.google.com'), 'Bereich gmail.modify (kein Vollzugriff, kein endgültiges Löschen)');
+ok(zustand(null).connected === false && zustand({ token_enc: 'm1.x', ablauf: null }, t0).connected && zustand({ token_enc: 'm1.x', ablauf: new Date(t0 - 1).toISOString() }, t0).abgelaufen && zustand({ token_enc: '', ablauf: null }, t0).abgelaufen, 'Zustand: aus, verbunden, Frist vorbei, von Google beendet');
+ok(apiAus({ error: { errors: [{ reason: 'accessNotConfigured' }] } }) && apiAus({ error: { details: [{ reason: 'SERVICE_DISABLED' }] } }) && !apiAus({ error: { errors: [{ reason: 'insufficientPermissions' }] } }) && !apiAus(null), 'Fehler „Schnittstelle aus“ erkannt');
+ok(projektNr('123456789012-abc.apps.googleusercontent.com') === '123456789012' && projektNr('boese?x=1') === '', 'Projektnummer aus der Client-ID');
 ok(JSON.stringify(parseFrom('"Shop & Co" <News@Shop.example.de>')) === JSON.stringify({ name: 'Shop & Co', domain: 'shop.example.de' }) && parseFrom('a@b.de').name === 'b.de' && parseFrom('').domain === '', 'Absender: nur Name und Domain');
 ok(okDomain('shop.example.de') && !okDomain('a b.de') && !okDomain('x.de OR in:trash') && !okDomain('-x.de') && !okDomain('de'), 'Domain geprüft (keine Such-Operatoren)');
 ok(okId('18c3a1b2d4e5f607') && !okId('../x') && !okId('') && !okId(5), 'Mail-ID geprüft');

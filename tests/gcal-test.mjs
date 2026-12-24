@@ -1,19 +1,24 @@
 // Google Kalender, reine Regeln: node tests/gcal-test.mjs   (kein Netz, keine Zugangsdaten)
-import { makeState, checkState, seal, unseal, slimEvent, newEventBody, range, authUrl, eventId, SCOPE, STATE_MAX_AGE_MS } from '../sync/gcal/logic.mjs';
+import { makeState, readState, umfang, freigaben, ablauf, kalenderListe, MAX_KALENDER, SCOPE_LISTE, SCOPE_POST, seal, unseal, slimEvent, newEventBody, range, authUrl, eventId, SCOPE, STATE_MAX_AGE_MS } from '../sync/gcal/logic.mjs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 const throws = f => { try { f(); return false; } catch { return true; } };
 const S = 'test-geheimnis', t0 = Date.UTC(2026, 11, 11, 12);
 const st = await makeState(S, t0);
-ok(await checkState(S, st, t0 + 1000), 'state: gültig');
-ok(!(await checkState(S, st, t0 + STATE_MAX_AGE_MS + 1)), 'state: nach 10 Minuten abgelaufen');
-ok(!(await checkState('anderes', st, t0 + 1000)), 'state: fremder Schlüssel abgelehnt');
-ok(!(await checkState(S, st.replace(/^./, c => c === 'A' ? 'B' : 'A'), t0 + 1000)) && !(await checkState(S, 'kaputt', t0)), 'state: verändert/kaputt abgelehnt');
+ok(await readState(S, st, t0 + 1000), 'state: gültig');
+ok(!(await readState(S, st, t0 + STATE_MAX_AGE_MS + 1)), 'state: nach 10 Minuten abgelaufen');
+ok(!(await readState('anderes', st, t0 + 1000)), 'state: fremder Schlüssel abgelehnt');
+ok(!(await readState(S, st.replace(/^./, c => c === 'A' ? 'B' : 'A'), t0 + 1000)) && !(await readState(S, 'kaputt', t0)), 'state: verändert/kaputt abgelehnt');
+ok((await readState(S, await makeState(S, t0, ['postfach', 'x']), t0)).teile.join() === 'postfach', 'state: trägt die gewünschten Teile, Unbekanntes fällt weg');
+ok(umfang(['kalender', 'kalender', 'constructor', 5]).join() === 'kalender' && umfang('postfach').join() === 'kalender' && umfang(null).join() === 'kalender', 'Umfang geprüft');
+ok(freigaben(SCOPE + ' ' + SCOPE_POST).postfach && !freigaben('https://www.googleapis.com/auth/calendar.events.readonly').kalender && !freigaben(undefined).kalender, 'Freigaben genau erkannt');
+ok(ablauf(604799, t0) === new Date(t0 + 604799000).toISOString() && ablauf(undefined) === null && ablauf(-5) === null && ablauf('x') === null, 'Ablauf nur, wenn Google ihn nennt');
+ok(kalenderListe(Array.from({ length: 30 }, (_, i) => ({ id: 'k' + i, summary: 'K' + i, selected: true, accessRole: 'reader' }))).length === MAX_KALENDER && kalenderListe(null)[0].id === 'primary' && kalenderListe([{ id: 'x', selected: true, accessRole: 'freeBusyReader' }]).length === 1, 'Kalenderliste begrenzt, ohne reine Frei/Belegt-Kalender');
 const sealed = await seal(S, '1//refresh-beispiel');
 ok(sealed.startsWith('g1.') && !sealed.includes('refresh') && await unseal(S, sealed) === '1//refresh-beispiel', 'Token verschlüsselt und wieder lesbar');
 let bad = false; try { await unseal('anderes', sealed); } catch { bad = true; } ok(bad, 'Token mit falschem Schlüssel nicht lesbar');
 const u = new URL(authUrl('cid', 'https://x.supabase.co/functions/v1/gcal', 'st'));
-ok(u.searchParams.get('scope') === SCOPE && u.searchParams.get('access_type') === 'offline' && u.searchParams.get('prompt') === 'consent', 'Anmelde-Link: nur Termine, dauerhaft, mit Zustimmung');
+ok(u.searchParams.get('scope') === SCOPE + ' ' + SCOPE_LISTE && u.searchParams.get('access_type') === 'offline' && u.searchParams.get('prompt') === 'consent', 'Anmelde-Link: nur Termine, dauerhaft, mit Zustimmung');
 ok(JSON.stringify(slimEvent({ id: 'a', summary: ' Zahnarzt ', start: { dateTime: '2026-12-15T09:30:00Z' }, end: { dateTime: '2026-12-15T10:15:00Z' }, attendees: [{ email: 'x@y' }], description: 'geheim' }))
   === JSON.stringify({ id: 'a', title: 'Zahnarzt', date: '2026-12-15', start: '10:30', end: '11:15', allDay: false }), 'Termin: Berliner Zeit, ohne Teilnehmer/Beschreibung');
 ok(slimEvent({ id: 'b', summary: 'Urlaub', start: { date: '2026-12-24' }, end: { date: '2026-12-27' } }).allDay && slimEvent({ status: 'cancelled' }) === null, 'Ganztägig erkannt, abgesagt fällt weg');

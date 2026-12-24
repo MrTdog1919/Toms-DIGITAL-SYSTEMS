@@ -10,20 +10,13 @@ Die Google-Freigabe (Refresh-Token) liegt nur verschlüsselt auf dem Server (Tab
 - **Nie** endgültig löschen, nie in den Papierkorb, nie senden, nie Entwürfe. Die App schickt keine freie Suche, nur eine feste Auswahl (Kategorie + Alter oder ein Absender).
 - Nach „Neu auswerten“ kennt die KI Absendernamen und Zahlen (nur mit gesetztem Haken „Überblick mitschicken“). Sie kann nur Vorschläge aus der Liste vorschlagen, du bestätigst jeden.
 
-## Einrichtung (macht Tom, ca. 10 Minuten)
-| # | Wer | Was |
-|---|-----|-----|
-| 1 | Tom | console.cloud.google.com → dasselbe Projekt wie beim Kalender → APIs & Dienste → Bibliothek → „Gmail API“ → Aktivieren |
-| 2 | Tom | Google Auth Platform → Datenzugriff → Bereich `https://www.googleapis.com/auth/gmail.modify` hinzufügen |
-| 3 | Tom | Clients → „Webclient 1“ → Autorisierte Weiterleitungs-URI **zusätzlich**: `https://hcmuusxtdonazyrupgui.supabase.co/functions/v1/gmail` |
-| 4 | Claude | Funktion `gmail` + Tabelle `cp2_gmail` bereitstellen (erst nach Toms Okay), `ki-chat` aktualisieren |
-| 5 | Tom | Dev-App → Tab „KI“ → Karte „Postfach“ → Verbinden → bei Google anmelden („nicht überprüft“ → Weiter) → „Postfach auswerten“ |
-
-Die Secrets `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` sind dieselben wie beim Kalender, es ist nichts Neues einzutragen.
+## Einrichtung
+Anmeldung und Google Cloud: siehe [GOOGLE-KONTO.md](GOOGLE-KONTO.md). Eine eigene Weiterleitungsadresse für Gmail ist seit 24.12.2026 nicht mehr nötig.
+Danach: Tab „KI“ → „Postfach auswerten“.
 
 ## Wichtig vor einem Verkauf
 - Gmail-Bereiche gelten bei Google als **eingeschränkt** (restricted). Für andere Nutzer braucht die App die Google-Überprüfung und ein jährliches Sicherheitsgutachten (CASA), das meist vierstellig kostet. Für Tom allein im Testmodus entfällt das.
-- Im Testmodus läuft die Google-Freigabe nach **7 Tagen** ab, die Karte zeigt dann wieder „Verbinden“.
+- Im Testmodus läuft die Google-Freigabe nach **7 Tagen** ab, die App erinnert am letzten Tag und zeigt danach „Neu anmelden“.
 - Datenschutzerklärung und Verarbeitungsverzeichnis müssen Gmail und die KI-Auswertung nennen, bevor Fremde es nutzen.
 
 ## Tests

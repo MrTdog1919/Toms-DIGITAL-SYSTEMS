@@ -22,6 +22,7 @@ const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin'
   await ctx.route(/^https?:\/\/(?!localhost)/, r => {
     const u = r.request().url();
     if (/^https:\/\/accounts\.google\.com\//.test(u)) return r.fulfill({ contentType: 'text/html', body: '<p>Google-Anmeldung (nachgebildet)</p>' });
+    if (/\/functions\/v1\/gmail$/.test(u)) return r.fulfill({ json: { ok: true, configured, connected: false } });
     if (/\/functions\/v1\/gcal$/.test(u)) {
       const d = JSON.parse(r.request().postData() || '{}'); gcal.push(d);
       if (d.op === 'status') return r.fulfill({ json: { ok: true, configured, connected } });
@@ -50,10 +51,12 @@ const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin'
   await p.goto(url + '#ki'); await p.reload(); await p.waitForTimeout(900);
   ok((await p.textContent('#kcGcal')).includes('Noch nicht eingerichtet'), 'Ohne Google-Zugang: „Noch nicht eingerichtet“');
   configured = true; await p.reload(); await p.waitForTimeout(900);
-  ok(await p.isVisible('#kcGcal button[data-act=gcConnect]'), 'Eingerichtet: Knopf „Verbinden“');
-  const [popup] = await Promise.all([ctx.waitForEvent('page'), p.click('#kcGcal button[data-act=gcConnect]')]);
+  ok(await p.isVisible('#kcGoogle button[data-act=gkAuf]') && await p.locator('#kcGcal,#kcPf').count() === 0, 'Eingerichtet: ein Knopf „Verbinden“ für beides');
+  await p.click('#kcGoogle button[data-act=gkAuf]'); await p.uncheck('#gkForm input[value=postfach]');
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), p.click('#gkForm .btn:not(.sec)')]);
   await popup.waitForLoadState().catch(() => {}); await p.waitForTimeout(400);
   ok(/accounts\.google\.com/.test(popup.url()), 'Verbinden öffnet die Google-Anmeldung');
+  ok(gcal.find(x => x.op === 'start').umfang.join() === 'kalender', 'Nur der angekreuzte Teil wird angefragt');
   await popup.close(); connected = true;
   await p.evaluate(() => dispatchEvent(new Event('focus'))); await p.waitForTimeout(900);
   ok((await p.textContent('#kcGcal')).includes('verbunden') && (await p.textContent('#kcGcal')).includes('Zahnarzt'), 'Nach Rückkehr: verbunden, heutiger Termin sichtbar');
@@ -95,7 +98,7 @@ const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin'
   // Trennen
   await p.click('.tabs a[data-v=ki]'); await p.waitForTimeout(700);
   await p.click('#kcGcal button[data-act=gcOff]'); await p.waitForTimeout(700);
-  ok(gcal.some(x => x.op === 'disconnect') && await p.isVisible('#kcGcal button[data-act=gcConnect]'), 'Trennen: wieder „Verbinden“');
+  ok(gcal.some(x => x.op === 'disconnect') && await p.isVisible('#kcGoogle button[data-act=gkAuf]'), 'Trennen: wieder „Verbinden“');
   ok(gcal.every(x => !JSON.stringify(x).includes('Beispiel-Passwort')), 'Sync-Passwort nicht im Inhalt');
   ok(fremd.length === 0, 'Keine Aufrufe zu fremden Servern' + (fremd.length ? ' ' + fremd.join(',') : ''));
   ok(errs.length === 0, 'Keine JS-Fehler' + (errs.length ? ': ' + errs.join(' | ') : ''));

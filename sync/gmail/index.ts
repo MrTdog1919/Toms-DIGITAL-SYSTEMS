@@ -1,51 +1,52 @@
 // CentPilot Gmail – Supabase Edge Function (Postfach auswerten und aufräumen)
 // Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (dieselben wie bei gcal), MP_AUTH/MP_TOKEN (gibt es schon).
-// Zusätzlich im Google-Client eintragen: Weiterleitungs-URI https://<projekt>.supabase.co/functions/v1/gmail
+// Die Anmeldung bei Google läuft komplett über die Funktion gcal (eine Weiterleitungsadresse für Kalender und Postfach).
 // Der Google-Refresh-Token liegt verschlüsselt in cp2_gmail (Schlüssel aus SUPABASE_SERVICE_ROLE_KEY abgeleitet), nie in der App.
 // Für Überblick und Aufräumen werden nur Kopfzeilen gelesen (Absender, Abmelde-Link-Hinweis, gelesen/ungelesen), nie Betreff oder Text.
 // Nur die Aktion „termine“ (auf ausdrücklichen Wunsch, Opt-in in der App) liefert Absendername, Betreff und einen kurzen Auszug von höchstens 15 Mails der letzten 14 Tage.
 // Routen (POST nur mit Sync-Passwort, Header x-mp-auth oder x-mp-token):
-//   GET  ?code=…&state=…        Rücksprung von Google
-//   {op:"status"}               → {ok, configured, connected}
-//   {op:"start"}                → {ok, url}
+//   {op:"status"}               → {ok, configured, connected, abgelaufen, bis}
+//   {op:"start"}                → {ok, url}  (kommt von der Funktion gcal)
 //   {op:"overview"}             → {ok, counts:{…}, absender:[{name,domain,count,unread,newsletter}], vorschlaege:[{id,gruppe,titel,anzahl,grund}]}
 //   {op:"termine"}              → {ok, mails:[{von,betreff,auszug,datum}]}  nur auf Wunsch, für Terminvorschläge der KI
 //   {op:"cleanup", gruppe}      → {ok, moved, ids}   Gruppe = feste Auswahl (logic.mjs), „aus dem Posteingang nehmen + Label“, nie löschen
 //   {op:"undo", ids}            → {ok, back}         zurück in den Posteingang
-//   {op:"disconnect"}           → Verbindung lösen (Token bei Google widerrufen + löschen)
-import { API, authUrl, batchBody, checkState, groupQuery, KATEGORIEN, LABEL_NAME, makeState, MAX_PER_RUN, okId, SAMPLE, senderStats, seal, suggestions, terminMails, TERMIN_QUERY, TOKEN_URL, unseal } from "./logic.mjs";
+//   {op:"disconnect"}           → Postfach trennen (Token löschen; bei Google widerrufen, wenn der Kalender nicht mehr dranhängt)
+import { API, apiAus, batchBody, groupQuery, KATEGORIEN, LABEL_NAME, MAX_PER_RUN, okId, projektNr, SAMPLE, senderStats, suggestions, terminMails, TERMIN_QUERY, TOKEN_URL, unseal, zustand } from "./logic.mjs";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-mp-token, x-mp-auth, authorization, apikey", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
-const page = (title: string, text: string, status = 200) => new Response(`<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:17px/1.5 system-ui,sans-serif;max-width:480px;margin:15vh auto;padding:0 20px;color:#151A22"><h1 style="font-size:22px">${title}</h1><p>${text}</p></body></html>`, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" } });
 const env = (k: string) => Deno.env.get(k) || "";
 const SB = () => env("SUPABASE_URL"), SR = () => env("SUPABASE_SERVICE_ROLE_KEY");
-const redirectUri = () => `${SB()}/functions/v1/gmail`;
 
-async function db(method: string, query = "", body?: unknown) {
-  const r = await fetch(`${SB()}/rest/v1/cp2_gmail${query}`, { method, headers: { apikey: SR(), authorization: `Bearer ${SR()}`, "content-type": "application/json", prefer: "resolution=merge-duplicates,return=representation" }, body: body ? JSON.stringify(body) : undefined });
+async function db(method: string, query = "", body?: unknown, tabelle = "cp2_gmail") {
+  const r = await fetch(`${SB()}/rest/v1/${tabelle}${query}`, { method, headers: { apikey: SR(), authorization: `Bearer ${SR()}`, "content-type": "application/json", prefer: "return=representation" }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error("Datenbank nicht erreichbar (" + r.status + ")");
   return r.status === 204 ? null : r.json();
 }
-async function getRefresh(): Promise<string | null> {
-  const rows = await db("GET", "?id=eq.main&select=token_enc");
-  if (!rows || !rows.length) return null;
-  try { return await unseal(SR(), rows[0].token_enc); } catch { return null; }
-}
+const zeile = async () => ((await db("GET", "?id=eq.main&select=token_enc,connected_at,ablauf")) || [])[0] || null;
+const oeffnen = async (row: any): Promise<string | null> => { if (!row || !row.token_enc) return null; try { return await unseal(SR(), row.token_enc); } catch { return null; } };
 async function accessToken(): Promise<string> {
-  const rt = await getRefresh();
-  if (!rt) { const e: any = new Error("Das Postfach ist nicht verbunden."); e.code = 409; throw e; }
+  const row = await zeile(), rt = await oeffnen(row);
+  if (!rt) { const e: any = new Error(row && !row.token_enc ? "Die Google-Anmeldung ist abgelaufen. Bitte neu verbinden." : "Das Postfach ist nicht verbunden."); e.code = 409; throw e; }
   const r = await fetch(TOKEN_URL, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: rt, grant_type: "refresh_token" }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
-    if (d.error === "invalid_grant") { await db("DELETE", "?id=eq.main"); const e: any = new Error("Die Google-Anmeldung ist abgelaufen. Bitte neu verbinden."); e.code = 409; throw e; }
+    if (d.error === "invalid_grant") { // Google hat die Freigabe beendet: Token weg, Zeile bleibt als „abgelaufen“ (auch beim Kalender, wenn es dieselbe Anmeldung war)
+      const leer = { token_enc: "", ablauf: new Date().toISOString() }, q = `?id=eq.main&connected_at=eq.${encodeURIComponent(row.connected_at)}`;
+      await db("PATCH", q, leer); await db("PATCH", q, leer, "cp2_gcal");
+      const e: any = new Error("Die Google-Anmeldung ist abgelaufen. Bitte neu verbinden."); e.code = 409; throw e;
+    }
     throw new Error("Google-Anmeldung fehlgeschlagen (" + r.status + ")");
   }
   return d.access_token;
 }
 const g = async (at: string, path: string, init: RequestInit = {}) => {
   const r = await fetch(API + path, { ...init, headers: { authorization: `Bearer ${at}`, "content-type": "application/json", ...(init.headers || {}) } });
-  if (!r.ok) throw new Error("Gmail antwortet nicht (" + r.status + ")");
+  if (!r.ok) {
+    if (r.status === 403 && apiAus(await r.json().catch(() => ({})))) { const e: any = new Error("Fast fertig: In deinem Google-Projekt ist die Gmail-Schnittstelle noch ausgeschaltet."); e.hilfe = "gmail-api"; throw e; }
+    throw new Error("Gmail antwortet nicht (" + r.status + ")");
+  }
   return r.status === 204 ? null : r.json();
 };
 const schaetze = async (at: string, q: string) => Number((await g(at, `/messages?maxResults=1&q=${encodeURIComponent(q)}`)).resultSizeEstimate) || 0;
@@ -60,18 +61,6 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const configured = !!(env("GOOGLE_CLIENT_ID") && env("GOOGLE_CLIENT_SECRET"));
 
-  if (req.method === "GET") { // Rücksprung von Google
-    const u = new URL(req.url), code = u.searchParams.get("code"), state = u.searchParams.get("state") || "";
-    if (u.searchParams.get("error")) return page("Nicht verbunden", "Die Anmeldung bei Google wurde abgebrochen. Du kannst dieses Fenster schließen.");
-    if (!code || !configured) return page("Nicht möglich", "Dieser Link funktioniert nur direkt aus CentPilot heraus.", 400);
-    if (!(await checkState(SR(), state))) return page("Abgelaufen", "Der Anmelde-Link ist abgelaufen oder ungültig. Bitte in CentPilot noch einmal auf „Verbinden“ tippen.", 400);
-    const r = await fetch(TOKEN_URL, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), redirect_uri: redirectUri(), grant_type: "authorization_code" }) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.refresh_token) return page("Nicht verbunden", "Google hat keine dauerhafte Freigabe geschickt. Bitte noch einmal verbinden.", 400);
-    if (!String(d.scope || "").includes("gmail.modify")) return page("Nicht verbunden", "Die Postfach-Freigabe wurde nicht erteilt. Bitte noch einmal verbinden und alle Häkchen setzen.", 400);
-    await db("POST", "", { id: "main", token_enc: await seal(SR(), d.refresh_token), scope: d.scope || null, connected_at: new Date().toISOString() });
-    return page("Postfach verbunden ✓", "Du kannst dieses Fenster schließen und zu CentPilot zurückgehen.");
-  }
   if (req.method !== "POST") return json({ ok: false, error: "Nur POST" }, 405);
 
   const token = env("MP_TOKEN"), authCode = env("MP_AUTH");
@@ -80,12 +69,19 @@ Deno.serve(async (req) => {
   let b: any = {}; try { b = await req.json(); } catch { return json({ ok: false, error: "Ungültige Anfrage" }, 400); }
 
   try {
-    if (b.op === "status") return json({ ok: true, configured, connected: configured && !!(await getRefresh()) });
+    if (b.op === "status") return json({ ok: true, configured, ...(configured ? await (async () => { const r = await zeile(); return zustand(r && { ...r, token_enc: await oeffnen(r) }); })() : { connected: false }) });
     if (!configured) return json({ ok: false, error: "Das Postfach ist noch nicht eingerichtet (Google-Zugang fehlt auf dem Server)." }, 503);
-    if (b.op === "start") return json({ ok: true, url: authUrl(env("GOOGLE_CLIENT_ID"), redirectUri(), await makeState(SR())) });
+    if (b.op === "start") { // ältere App-Versionen fragen noch hier: an die gemeinsame Anmeldung weitergeben
+      const h: Record<string, string> = { "content-type": "application/json" };
+      for (const k of ["x-mp-auth", "x-mp-token"]) { const v = req.headers.get(k); if (v) h[k] = v; }
+      const r = await fetch(`${SB()}/functions/v1/gcal`, { method: "POST", headers: h, body: JSON.stringify({ op: "start", umfang: ["postfach"] }) });
+      return json(await r.json(), r.status);
+    }
     if (b.op === "disconnect") {
-      const rt = await getRefresh();
-      if (rt) await fetch("https://oauth2.googleapis.com/revoke", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: rt }) }).catch(() => {});
+      const rt = await oeffnen(await zeile());
+      // Widerruf beendet bei Google die ganze Freigabe. Läuft der Kalender noch, wird hier nur das Postfach gelöscht.
+      const kal = await db("GET", "?id=eq.main&select=token_enc", undefined, "cp2_gcal");
+      if (rt && !(kal && kal[0] && kal[0].token_enc)) await fetch("https://oauth2.googleapis.com/revoke", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: rt }) }).catch(() => {});
       await db("DELETE", "?id=eq.main");
       return json({ ok: true });
     }
@@ -131,6 +127,7 @@ Deno.serve(async (req) => {
     }
     return json({ ok: false, error: "Unbekannte Aktion" }, 400);
   } catch (e: any) {
+    if (e.hilfe) return json({ ok: false, error: e.message, hilfe: e.hilfe, projekt: projektNr(env("GOOGLE_CLIENT_ID")) }, 424);
     return json({ ok: false, error: e.message || "Fehler" }, e.code === 409 ? 409 : /ungültig|Format|fehlt|Unbekannte|Alter/.test(e.message) ? 400 : 502);
   }
 });

@@ -17,20 +17,25 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block', timezoneId: 'Europe/Berlin' });
-  const fremd = [], pf = [], ki = []; let configured = false, connected = false;
+  const fremd = [], pf = [], ki = [], start = []; let configured = false, connected = false, apiAus = true;
   await ctx.route(/^https?:\/\/(?!localhost)/, r => {
     const u = r.request().url();
     if (/^https:\/\/accounts\.google\.com\//.test(u)) return r.fulfill({ contentType: 'text/html', body: '<p>Google-Anmeldung (nachgebildet)</p>' });
     if (/\/functions\/v1\/gmail$/.test(u)) {
       const d = JSON.parse(r.request().postData() || '{}'); pf.push(d);
       if (d.op === 'status') return r.fulfill({ json: { ok: true, configured, connected } });
-      if (d.op === 'start') return r.fulfill({ json: { ok: true, url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=beispiel' } });
+      if (d.op === 'overview' && apiAus) return r.fulfill({ status: 424, json: { ok: false, error: 'Fast fertig: In deinem Google-Projekt ist die Gmail-Schnittstelle noch ausgeschaltet.', hilfe: 'gmail-api', projekt: '123456789012' } });
       if (d.op === 'overview') return r.fulfill({ json: OV });
       if (d.op === 'cleanup') return r.fulfill({ json: { ok: true, moved: d.gruppe.art === 'kategorie' ? 120 : 12, ids: ['18c3a1b2d4e5f607'] } });
       if (d.op === 'undo') return r.fulfill({ json: { ok: true, back: d.ids.length } });
       if (d.op === 'disconnect') { connected = false; return r.fulfill({ json: { ok: true } }); }
     }
-    if (/\/functions\/v1\/gcal$/.test(u)) return r.fulfill({ json: { ok: true, configured: false, connected: false } });
+    if (/\/functions\/v1\/gcal$/.test(u)) { // Anmeldung für beide Teile. Der Kalender ist hier schon verbunden.
+      const d = JSON.parse(r.request().postData() || '{}'); start.push(d);
+      if (d.op === 'start') return r.fulfill({ json: { ok: true, url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=beispiel' } });
+      if (d.op === 'events') return r.fulfill({ json: { ok: true, events: [] } });
+      return r.fulfill({ json: { ok: true, configured: true, connected: true } });
+    }
     if (/\/functions\/v1\/ki-chat$/.test(u)) {
       const d = JSON.parse(r.request().postData() || '{}'); ki.push(d);
       if (d.check) return r.fulfill({ json: { ok: true, ready: true, model: 'claude-haiku-5-5', usedUsd: 0.01, limitUsd: 1.1 } });
@@ -46,14 +51,21 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
   await p.goto(url + '#ki'); await p.reload(); await p.waitForTimeout(900);
   ok((await p.textContent('#kcPf')).includes('Noch nicht eingerichtet'), 'Ohne Google-Zugang: „Noch nicht eingerichtet“');
   configured = true; await p.reload(); await p.waitForTimeout(900);
-  ok((await p.textContent('#kcPf')).includes('nie löschen') && await p.isVisible('#kcPf button[data-act=pfConnect]'), 'Eingerichtet: Knopf „Verbinden“, Hinweis „nie löschen“');
-  const [popup] = await Promise.all([ctx.waitForEvent('page'), p.click('#kcPf button[data-act=pfConnect]')]);
+  ok((await p.textContent('#kcPf')).includes('nie löschen') && await p.isVisible('#kcPf button[data-act=gkAuf]'), 'Eingerichtet: Knopf „Verbinden“, Hinweis „nie löschen“');
+  await p.click('#kcPf button[data-act=gkAuf]');
+  ok(await p.isChecked('#gkForm input[value=postfach]') && !(await p.isChecked('#gkForm input[value=kalender]')), 'Fenster: Postfach vorgewählt, Kalender ist schon verbunden');
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), p.click('#gkForm .btn:not(.sec)')]);
   await popup.waitForLoadState().catch(() => {}); await p.waitForTimeout(400);
   ok(/accounts\.google\.com/.test(popup.url()), 'Verbinden öffnet die Google-Anmeldung');
+  ok(start.find(x => x.op === 'start').umfang.join() === 'postfach', 'Nur das Postfach wird angefragt');
   await popup.close(); connected = true;
   await p.evaluate(() => dispatchEvent(new Event('focus'))); await p.waitForTimeout(900);
   ok((await p.textContent('#kcPf')).includes('Postfach verbunden') && await p.isVisible('#kcPf button[data-act=pfRun]'), 'Nach Rückkehr: verbunden, „Postfach auswerten“');
   ok(!pf.some(x => x.op === 'overview' || x.op === 'cleanup'), 'Verbinden wertet nichts aus und ändert nichts');
+  // Gmail im Google-Projekt noch aus: ein Knopf statt Fehlernummer
+  await p.click('#kcPf button[data-act=pfRun]'); await p.waitForTimeout(600);
+  ok(await p.getAttribute('#kcPf a.btn', 'href') === 'https://console.cloud.google.com/apis/library/gmail.googleapis.com?project=123456789012', 'Gmail-Schnittstelle aus: Knopf „Gmail einschalten“ zum richtigen Projekt');
+  apiAus = false;
   // Auswerten
   await p.click('#kcPf button[data-act=pfRun]'); await p.waitForTimeout(700);
   const t = await p.textContent('#kcPf');
@@ -84,7 +96,7 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
   ok(pf.filter(x => x.op === 'cleanup').pop().gruppe.domain === 'shop.example', 'Knopf „Aufräumen“ bei Absender-Vorschlag');
   // Trennen
   await p.click('#kcPf button[data-act=pfOff]'); await p.waitForTimeout(700);
-  ok(pf.some(x => x.op === 'disconnect') && await p.isVisible('#kcPf button[data-act=pfConnect]'), 'Trennen: wieder „Verbinden“');
+  ok(pf.some(x => x.op === 'disconnect') && await p.isVisible('#kcPf button[data-act=gkAuf]'), 'Trennen: wieder „Verbinden“');
   ok(pf.every(x => !JSON.stringify(x).includes('Beispiel-Passwort')), 'Sync-Passwort nicht im Inhalt');
   ok(fremd.length === 0, 'Keine Aufrufe zu fremden Servern' + (fremd.length ? ' ' + fremd.join(',') : ''));
   ok(errs.length === 0, 'Keine JS-Fehler' + (errs.length ? ': ' + errs.join(' | ') : ''));

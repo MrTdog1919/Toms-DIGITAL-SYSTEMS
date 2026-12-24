@@ -1,5 +1,15 @@
 # Änderungen
 
+## 24.12.2026 – Google-Konto mit einer Anmeldung (v0.34.0)
+- **Mehr → Dienste → Google-Konto verbinden:** Kalender und Postfach (Gmail) mit einer Anmeldung. Vorher stand das Postfach nur auf der KI-Seite und brauchte eine eigene Weiterleitungsadresse bei Google.
+- **Fenster davor** erklärt die drei Schritte bei Google und holt die Zustimmung. Beim Zurückkommen merkt die App von selbst, was geklappt hat, und hilft, wenn nicht.
+- **Rückkehr-Seite `google.html`:** Bisher zeigte Supabase nach der Anmeldung nur Programmtext.
+- **7-Tage-Frist:** Google nennt den Ablauf beim Verbinden. Die App zeigt ihn an, erinnert am letzten Tag in „Mein Tag“ und danach steht dort „Google neu anmelden“.
+- **Weitere Kalender:** Eingeblendete Kalender wie „Familie“ erscheinen mit, nur zum Lesen.
+- **Fehler behoben:** Google-Termine fehlten in „Mein Tag“, wenn die Wochen-Kachel zuerst geladen hat.
+- **Gmail noch aus im Google-Projekt:** Knopf „Gmail einschalten“ statt „Fehler 403“.
+- Server: `gcal`, `gmail` neu, Spalte `ablauf` in `cp2_gcal` und `cp2_gmail`. Anleitung `sync/GOOGLE-KONTO.md`.
+
 ## 24.12.2026 – Assistent ausgebaut, Gespräch, Datenschutz (v0.33.0)
 - **Gespräch (KI, Wellen-Knopf):** zuhören, antworten, wieder zuhören, ohne Tippen. Die Antwort wird schon vorgelesen, während der Rest noch kommt. Kreis antippen: unterbrechen oder Pause. „Pause“, „noch einmal“ und „Tschüss“ gehen per Stimme, Vorschläge mit „Ja“ oder „Nein“. Geld und Löschen nur per Tippen. Ohne Spracherkennung: schreiben oder Mikrofon der Tastatur, die Antwort kommt trotzdem laut. Einzelheiten zum iPhone: `docs/assistent/GESPRAECH.md`.
 - **Stimme und Tempo** wählbar (KI → Stimme). Voreinstellung ist eine Stimme, die auf dem Gerät liegt.

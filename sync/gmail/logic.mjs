@@ -4,11 +4,9 @@
 // CentPilot/Aufgeräumt“. Endgültig löschen und in den Papierkorb legen gibt es hier nicht.
 // WebCrypto (globalThis.crypto) gibt es in Deno und Node ≥ 20.
 export const SCOPE = "https://www.googleapis.com/auth/gmail.modify";
-export const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const API = "https://gmail.googleapis.com/gmail/v1/users/me";
 export const LABEL_NAME = "CentPilot/Aufgeräumt";
-export const STATE_MAX_AGE_MS = 10 * 60 * 1000;
 export const MAX_PER_RUN = 500;      // höchstens so viele Mails je „Übernehmen“
 export const SAMPLE = 150;           // so viele neueste Posteingangs-Mails werden für die Absender-Auswertung angesehen
 export const KATEGORIEN = { werbung: "CATEGORY_PROMOTIONS", soziales: "CATEGORY_SOCIAL", updates: "CATEGORY_UPDATES", foren: "CATEGORY_FORUMS" };
@@ -16,21 +14,6 @@ export const KAT_NAME = { werbung: "Werbung", soziales: "Soziale Netzwerke", upd
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
-async function hmacKey(secret) { return crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]); }
-/** Signierter state für den Google-Rücksprung. */
-export async function makeState(secret, now = Date.now()) {
-  const body = b64u(enc.encode(JSON.stringify({ t: now, n: b64u(crypto.getRandomValues(new Uint8Array(12))) })));
-  const sig = b64u(await crypto.subtle.sign("HMAC", await hmacKey("gmail-state:" + secret), enc.encode(body)));
-  return body + "." + sig;
-}
-export async function checkState(secret, state, now = Date.now()) {
-  const [body, sig] = String(state || "").split(".");
-  if (!body || !sig) return false;
-  let ok = false;
-  try { ok = await crypto.subtle.verify("HMAC", await hmacKey("gmail-state:" + secret), unb64u(sig), enc.encode(body)); } catch { return false; }
-  if (!ok) return false;
-  try { const { t } = JSON.parse(dec.decode(unb64u(body))); return typeof t === "number" && now - t >= 0 && now - t <= STATE_MAX_AGE_MS; } catch { return false; }
-}
 async function aesKey(secret) {
   const raw = await crypto.subtle.digest("SHA-256", enc.encode("gmail-token:" + secret));
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
@@ -45,10 +28,19 @@ export async function unseal(secret, sealed) {
   if (v !== "m1" || !iv || !ct) throw new Error("Unbekanntes Format");
   return dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64u(iv) }, await aesKey(secret), unb64u(ct)));
 }
-export function authUrl(clientId, redirectUri, state) {
-  const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope: SCOPE, access_type: "offline", prompt: "consent", state });
-  return AUTH_URL + "?" + q;
+/** Tabellenzeile → Zustand für die App (nie das Token). Leeres Token = Google hat die Freigabe beendet. */
+export function zustand(row, now = Date.now()) {
+  if (!row) return { connected: false, abgelaufen: false, bis: null };
+  const zuEnde = !row.token_enc || !!(row.ablauf && Date.parse(row.ablauf) <= now);
+  return { connected: !zuEnde, abgelaufen: zuEnde, bis: zuEnde ? null : row.ablauf || null };
 }
+/** Google-Fehler „Schnittstelle im Projekt nicht eingeschaltet“ erkennen. */
+export function apiAus(d) {
+  const e = d && d.error || {};
+  return (e.details || []).some(x => x && x.reason === "SERVICE_DISABLED") || (e.errors || []).some(x => x && x.reason === "accessNotConfigured");
+}
+/** Projektnummer aus der Client-ID (für den Link zum Einschalten). */
+export const projektNr = clientId => (String(clientId || "").match(/^(\d{6,20})-/) || [])[1] || "";
 const txt = (v, n = 120) => typeof v === "string" ? v.replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "";
 /** Absender-Header „Name <a@b.de>“ → { name, domain }. Nur Name und Domain, nie die volle Adresse. */
 export function parseFrom(h) {
