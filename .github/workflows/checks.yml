@@ -81,6 +81,7 @@ jobs:
           node tests/ki-chat-ui-test.js $U moneypilot.v1
           node tests/gcal-ui-test.js $U moneypilot.v1
           node tests/google-ui-test.js $U moneypilot.v1
+          node tests/dienste-test.js $U moneypilot.v1
           node tests/mehr-kacheln-test.js $U moneypilot.v1
           node tests/ki-steuerung-test.js $U moneypilot.v1
           node tests/finanzguru-test.js $U moneypilot.v1
@@ -130,6 +131,7 @@ jobs:
           node tests/ki-chat-ui-test.js $U centpilot.dev.v1
           node tests/gcal-ui-test.js $U centpilot.dev.v1
           node tests/google-ui-test.js $U centpilot.dev.v1
+          node tests/dienste-test.js $U centpilot.dev.v1
           node tests/mehr-kacheln-test.js $U centpilot.dev.v1
           node tests/ki-steuerung-test.js $U centpilot.dev.v1
           node tests/konto-test.js $U centpilot.dev.v1

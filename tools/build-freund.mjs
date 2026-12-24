@@ -36,7 +36,7 @@ js = rep(js, "CentPilot v" + ver + " · ", "CentPilot Beta (Stand v" + ver + ") 
 let html = read('index.html');
 html = rep(html, '<title>CentPilot</title>', '<title>CentPilot Beta</title>', 'Titel');
 html = rep(html, '<meta name="apple-mobile-web-app-title" content="CentPilot">', '<meta name="apple-mobile-web-app-title" content="CP Beta">', 'Homescreen-Name');
-html = rep(html, '<meta name="theme-color" content="#151A22">', '<meta name="theme-color" content="#151A22">\n<meta name="robots" content="noindex">', 'noindex');
+html = rep(html, '<meta name="theme-color" content="#1C2430" media="(prefers-color-scheme: dark)">', '<meta name="theme-color" content="#1C2430" media="(prefers-color-scheme: dark)">\n<meta name="robots" content="noindex">', 'noindex');
 html = html.replace(/\?v=[\d.]+/g, '?v=' + stamp);
 html = rep(html, '<b>CentPilot</b>', '<b>CentPilot</b><span class="tag dev">BETA</span>', 'BETA-Zeichen');
 // Schalter für die Freunde-Beta vor dem App-Skript
