@@ -67,7 +67,8 @@ li a{margin-top:10px}
     var x = Object.prototype.hasOwnProperty.call(TEXT, st) ? TEXT[st] : TEXT.unmoeglich;
     el('titel').textContent = x[0]; el('text').textContent = x[1];
   }
-  el('zu').onclick = function () { try { window.close(); } catch (e) { } setTimeout(function () { el('hinweis').hidden = false; el('hier').hidden = false; }, 300); };
+  el('zu').onclick = function () { if (navigator.standalone === true) { location.replace('./#mehr/verbindungen'); return; } // steckt schon in der App vom Home-Bildschirm
+    try { window.close(); } catch (e) { } setTimeout(function () { el('hinweis').hidden = false; el('hier').hidden = false; }, 300); };
 })();
 </script>
 </body>
