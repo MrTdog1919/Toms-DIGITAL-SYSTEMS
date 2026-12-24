@@ -25,6 +25,7 @@ jobs:
           node tests/wissen-db-test.js
           node tests/ki-chat-test.mjs
           node tests/gcal-test.mjs
+          node tests/assistent-test.js
       - name: Erkennung Abos & Fixkosten (Dev, Rechenkern)
         run: node tests/erkennung-test.js
       - name: Pilot – lokaler Assistent (Rechenkern)
@@ -48,9 +49,9 @@ jobs:
       - name: Entwickler-Version aktuell?
         run: |
           node tools/build-dev.mjs
-          git diff --quiet -- dev/app.js dev/core.js dev/app.css dev/wissen-db.js dev/license.js dev/konto.js dev/feedback.js || { echo "dev/ ist nicht neu gebaut: node tools/build-dev.mjs ausführen"; git diff --stat -- dev/; exit 1; }
+          git diff --quiet -- dev/app.js dev/core.js dev/app.css dev/wissen-db.js dev/license.js dev/konto.js dev/feedback.js dev/assistent.js || { echo "dev/ ist nicht neu gebaut: node tools/build-dev.mjs ausführen"; git diff --stat -- dev/; exit 1; }
           node tools/build-freund.mjs
-          git diff --quiet -- freund/app.js freund/core.js freund/app.css || { echo "freund/ ist nicht neu gebaut: node tools/build-freund.mjs ausführen"; git diff --stat -- freund/; exit 1; }
+          git diff --quiet -- freund/app.js freund/core.js freund/app.css freund/assistent.js || { echo "freund/ ist nicht neu gebaut: node tools/build-freund.mjs ausführen"; git diff --stat -- freund/; exit 1; }
           node tests/beta-feedback-test.mjs
       - name: Browser installieren
         run: npm install --no-save --no-audit --no-fund playwright@1.48.2 && npx playwright install --with-deps chromium
@@ -100,6 +101,7 @@ jobs:
           node tests/vertrag-lesen-test.js $U moneypilot.v1
           node tests/design-test.js $U moneypilot.v1
           node tests/design-planen-test.js $U moneypilot.v1
+          node tests/assistent-test.js $U moneypilot.v1
       - name: Entwickler-Version im Browser
         run: |
           python3 -m http.server 8000 >/dev/null 2>&1 &
@@ -151,6 +153,7 @@ jobs:
           node tests/freund-test.js http://localhost:8000/freund/
           node tests/design-test.js $U centpilot.dev.v1
           node tests/design-planen-test.js $U centpilot.dev.v1
+          node tests/assistent-test.js $U centpilot.dev.v1
           node tools/betatest-sim.js --n 200 --url $U --bn 15 --key centpilot.dev.v1 --strict
       - name: App-Widget-Brücke
         run: |

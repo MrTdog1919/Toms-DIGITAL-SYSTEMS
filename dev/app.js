@@ -1657,6 +1657,7 @@ const PAGES = [
   ['Firmenlogos', '#mehr/einstellungen/logos', '🔒', 'logos firmenlogo symbol duckduckgo'],
   ['Kochen & Einkaufsliste', '#mehr/kochen', '🍳', 'kochen rezept essen einkauf einkaufsliste einkaufen zutaten liste supermarkt abendessen'],
   ['Fokus-Timer, nächste Aufgabe, Aufgabe zerlegen', '#mehr/fokus', '🎯', 'fokus timer pomodoro konzentration jetzt nächste aufgabe zerlegen schritte arbeiten block pause'],
+  ['Assistent, Freigaben, Face ID', '#mehr/assistent', '🧠', 'assistent jarvis lernen muster zahlungsverhalten freigabe face id faceid code sperre schutz berechtigung erweiterung wunsch wunschliste'],
   ['Gewohnheiten & Check-in', '#mehr/gewohnheiten', '🌱', 'gewohnheit gewohnheiten habit routine check-in checkin stimmung energie wohlbefinden tagebuch trinken bewegung'],
   ['Kontostand korrigieren', '#mehr/einstellungen', '⚙️', 'kontostand stimmt nicht korrektur'],
   ['Backup & Daten', '#mehr/daten', '💾', 'backup sichern export datenschutz neu einrichten löschen daten'],
@@ -1851,6 +1852,7 @@ function kiActLabel(a) {
   if (a.art === 'ziel') return ['🎯', `Ziel: ${a.titel}`, a.anzahl ? `${a.anzahl} Schritte` : 'ohne feste Anzahl'];
   if (a.art === 'geld') return [a.einnahme ? '💶' : '🧾', `${a.einnahme ? 'Einnahme' : 'Ausgabe'}: ${fm(a.betrag)}`, a.wofuer];
   if (a.art === 'seite') return ['➡️', `Öffnen: ${KI_SEITE_TXT[a.seite] || a.seite}`, ''];
+  if (a.art === 'erweiterung') return ['💡', `Wunschliste: ${a.titel}`, a.nutzen];
   if (a.art === 'anpassen') return ['🛠️', `App anpassen: ${KI_ANPASS_TXT[a.aenderung] || a.aenderung}`, a.ziel ? (a.aenderung === 'startseite' ? (START_TABS[a.ziel] || a.ziel) : (MK_NAME[a.ziel] || a.ziel)) : 'gilt für dieses Gerät'];
   const z = a.ziel, wo = z ? (z.typ === 'g' ? 'Google Kalender' : z.typ === 'a' ? 'Aufgabe in Planen' : 'Termin in Planen') : '';
   const alt = z ? `${z.title} · ${wann(z.date, z.start)}` : 'Eintrag nicht gefunden';
@@ -1892,6 +1894,130 @@ async function kiChatCtx0() {
   } catch (er) { /* Google nicht erreichbar */ }
   s += pfKontext();
   return s;
+}
+
+// ---------- Persönlicher Assistent (24.12.2026): lernt Zahlungsverhalten auf dem Gerät, schlägt Erweiterungen vor, Freigabe per Face ID oder Code ----------
+// Kern: assistent.js (CPA). Prompt für die KI: docs/assistent/KI-PROMPT.md. Alles in <KEY>.assistent, nur auf diesem Gerät, wird nicht synchronisiert.
+var AS_KEY = KEY + '.assistent', as = null, asBis = 0, asFace = null;
+function asD() { if (!as) { let r = null; try { r = localStorage.getItem(AS_KEY); } catch (e) { } as = CPA.lesen(r); } return as; }
+function asSave() { try { localStorage.setItem(AS_KEY, JSON.stringify(asD())); } catch (e) { toast('Konnte nicht gespeichert werden.'); } kc.ctxCache = null; }
+const asName = () => asD().name || 'Assistent';
+const asErkenntnisse = () => { const d = asD(); if (!d.lernen) return []; try { return CPA.sichtbar(CPA.verhalten(C.tx, C.now, d.strenge), d, C.now); } catch (e) { console.error(e); return []; } };
+function asErweiterungen() {
+  const d = asD(); if (!d.lernen) return [];
+  try {
+    const st = MP.stats(S, C), done = (C.months || []).slice(0, -1).slice(-3), nu = mkNutzung();
+    return CPA.erweiterungen({ tx: C.tx || [], now: C.now, cats: st.cats || [], toepfe: (C.pots || []).map(p => p.name), fix: S.recurring.filter(r => r.active !== false && !r.cancelled).map(r => ({ name: r.name, end: r.endDate })),
+      ziele: (S.goals || []).length, uebrig: done.length ? done.reduce((a, m) => a + m.inc - m.exp, 0) / done.length : 0, genutzt: nu.n }, d);
+  } catch (e) { console.error(e); return []; }
+}
+// Geht nur mit der Frage mit, wenn „Überblick“ an ist UND du es unter Berechtigungen erlaubt hast. Der Name geht immer mit.
+function asKontext() {
+  const d = asD(), n = d.name ? `Dein Name in dieser App: ${d.name}.\n` : '';
+  return n + (kc.ctx && d.muster ? CPA.kontext(asErkenntnisse(), d) : '');
+}
+const AS_ART = { aufgabe: 'anlegen', termin: 'anlegen', ziel: 'anlegen', erledigen: 'anlegen', aendern: 'aendern', loeschen: 'loeschen', geld: 'geld', mail: 'mail' };
+const AS_TXT = { geld: 'Geld eintragen', loeschen: 'Termine und Aufgaben löschen', aendern: 'Termine und Aufgaben ändern', mail: 'Postfach aufräumen', anlegen: 'Anlegen und abhaken' };
+function asLog(t, gut) { const d = asD(); d.log = [{ at: new Date().toISOString().slice(0, 16), t, ok: !!gut }, ...d.log].slice(0, 50); asSave(); }
+// Fragt nach Face ID oder Code. Ohne eingerichteten Code gilt wie bisher das Tippen auf „Übernehmen“.
+// Ändern, Anlegen und Postfach bleiben nach einer Freigabe 2 Minuten offen. Geld, Löschen und Einstellungen fragen jedes Mal.
+async function asFreigabe(art, text) {
+  const d = asD(); if (!d.gate || (art !== 'einstellung' && !d.schutz[art])) return true;
+  if (['aendern', 'anlegen', 'mail'].includes(art) && Date.now() < asBis) return true;
+  const gut = await asDialog({ text }); if (gut) asBis = Date.now() + 120000;
+  asLog(AS_TXT[art] || text, gut); return gut;
+}
+function asDialog({ text, neu }) {
+  if ($('#asDlg')) return Promise.resolve(false);
+  return new Promise(fertig => {
+    const d = asD(), dl = document.createElement('dialog'); dl.id = 'asDlg'; dl.className = 'as-dlg'; let erg = false;
+    const feld = (id, t) => `<label class="f"><span>${t}</span><input id="${id}" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>`;
+    dl.innerHTML = `<form method="dialog"><h2>${neu ? 'Code festlegen' : 'Freigabe'}</h2><p>${esc(text)}</p>
+      ${!neu && d.gate.pass ? '<button type="button" class="btn full" id="asFaceBtn">Mit Face ID bestätigen</button><p class="small mut">Oder mit Code:</p>' : ''}
+      ${feld('asCode', neu ? 'Neuer Code (6 Ziffern)' : 'Dein Code')}${neu ? feld('asCode2', 'Noch einmal') : ''}<p class="kc-err" id="asErr" role="alert"></p>
+      <div class="acts"><button type="button" class="btn ${!neu && d.gate.pass ? 'sec' : ''}" id="asOk">${neu ? 'Speichern' : 'Freigeben'}</button><button type="button" class="btn sec" id="asNein">Abbrechen</button></div>
+      ${neu ? '' : `<details><summary>Code vergessen?</summary>${S.sync && S.sync.token ? '<label class="f"><span>Sync-Passwort</span><input id="asPw" type="password" autocomplete="off"></label><button type="button" class="btn sec" id="asReset">Sperre entfernen</button>' : '<p class="small mut">Ohne Sync-Passwort hilft nur „Alle Daten löschen“ unter Mehr → Profil.</p>'}</details>`}</form>`;
+    document.body.appendChild(dl);
+    dl.addEventListener('keydown', e => e.stopPropagation()); // Escape schließt nur dieses Fenster, nicht die Seite
+    const q = s => dl.querySelector(s), err = t => { q('#asErr').textContent = t; };
+    dl.addEventListener('close', () => { dl.remove(); fertig(erg); });
+    const zu = v => { erg = v; dl.close(); };
+    q('#asNein').onclick = () => zu(false);
+    let lauf = false; const einmal = f => async () => { if (lauf) return; lauf = true; try { await f(); } catch (e) { err(e && e.name === 'NotAllowedError' ? 'Abgebrochen. Versuch es noch einmal oder nimm den Code.' : e.message || 'Hat nicht geklappt.'); } lauf = false; };
+    const ok = einmal(async () => {
+      const c = q('#asCode').value.trim();
+      if (neu) { if (c !== q('#asCode2').value.trim()) return err('Die beiden Codes sind verschieden.'); const g = await CPA.codeSetzen(c); g.pass = d.gate ? d.gate.pass : null; d.gate = g; asSave(); return zu(true); }
+      const r = await CPA.codePruefen(d.gate, c); asSave();
+      if (r.ok) return zu(true); q('#asCode').value = '';
+      err(r.warte ? `Zu viele Fehlversuche. Warte ${r.warte > 90 ? Math.ceil(r.warte / 60) + ' Minuten' : r.warte + ' Sekunden'}.` : 'Der Code stimmt nicht.');
+    });
+    q('#asOk').onclick = ok; q('form').onsubmit = e => { e.preventDefault(); ok(); };
+    if (q('#asFaceBtn')) q('#asFaceBtn').onclick = einmal(async () => { if (await CPA.facePruefen(d.gate.pass)) zu(true); else err('Face ID wurde nicht bestätigt. Nimm den Code.'); });
+    if (q('#asReset')) q('#asReset').onclick = () => { if (q('#asPw').value !== S.sync.token) return err('Das Sync-Passwort stimmt nicht.'); d.gate = null; asSave(); toast('Sperre entfernt. Leg einen neuen Code fest.'); zu(false); if (/^#mehr\/assistent/.test(location.hash)) route(); };
+    if (dl.showModal) dl.showModal(); else dl.setAttribute('open', '');
+    if (neu || !d.gate.pass) q('#asCode').focus();
+  });
+}
+function asWunschDazu(t, g) {
+  const d = asD(); t = String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!t) return false;
+  if (d.wuensche.some(w => w.t.toLowerCase() === t.toLowerCase())) return false;
+  d.wuensche = [{ t, g: String(g || '').slice(0, 200), at: C.now }, ...d.wuensche].slice(0, 30); asSave(); return true;
+}
+function viewAssistent() {
+  const d = asD(), L = asErkenntnisse(), E = asErweiterungen();
+  if (asFace === null) { asFace = false; CPA.faceGeht().then(g => { asFace = g; if (g && /^#mehr\/assistent/.test(location.hash) && !$('#asDlg')) route(); }); }
+  const karte = x => { const u = (d.urteil[x.id] || {}).w === 'ja'; return `<div class="card as-k"><b>${esc(x.t)}</b><p>${esc(x.s)}</p><p class="small mut">Grundlage: ${esc(x.basis)}. Sicherheit: ${x.sicher}.</p>
+    <div class="acts">${u ? '<span class="kc-st ok">✓ Von dir bestätigt</span>' : `<button type="button" class="btn sec" data-act="jvJa" data-arg="${esc(x.id)}">Stimmt</button>`}<button type="button" class="btn sec" data-act="jvNein" data-arg="${esc(x.id)}">Stimmt nicht</button><a class="btn sec" href="${x.href}">Ansehen</a></div></div>`; };
+  const erw = x => `<div class="card as-k"><b>${esc(x.t)}</b><p>${esc(x.warum)}</p><div class="acts"><button type="button" class="btn" data-act="jvAuf" data-arg="${esc(x.id)}">Ausprobieren</button><button type="button" class="btn sec" data-act="jvSpaeter" data-arg="${esc(x.id)}">Später</button><button type="button" class="btn sec" data-act="jvKein" data-arg="${esc(x.id)}">Kein Interesse</button></div></div>`;
+  const mehr = (l, f, n) => l.slice(0, n).map(f).join('') + (l.length > n ? `<details class="more"><summary>${l.length - n} weitere</summary>${l.slice(n).map(f).join('')}</details>` : '');
+  const haken = (id, an, t, s) => `<label class="as-h"><input type="checkbox" id="${id}" ${an ? 'checked' : ''}><span><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span></label>`;
+  return `<h1>${esc(asName())}</h1>
+  ${!d.lernen ? `<div class="card"><b>Ich lerne aus deinen Zahlungen</b><p>Ich suche Muster in deinen Umsätzen, zum Beispiel teurere Abos oder Ausgaben nach dem Gehalt. Das passiert nur auf diesem Gerät.</p><button type="button" class="btn full" data-act="jvLernen">Lernen einschalten</button></div>`
+    : `<h2>Das fällt mir auf</h2>${L.length ? mehr(L, karte, 2) : '<p class="empty card">Noch kein klares Muster. Ich sage nur etwas, wenn genug Buchungen da sind.</p>'}
+  <h2>Passt zu dir</h2>${E.length ? mehr(E, erw, 1) : '<p class="empty card">Gerade kein Vorschlag.</p>'}`}
+  <h2>Wunschliste</h2>
+  <p class="small mut">Neue Funktionen, die es noch nicht gibt. „Bauauftrag“ kopiert einen fertigen Text für Claude.</p>
+  ${d.wuensche.map((w, i) => `<div class="card as-k"><b>${esc(w.t)}</b>${w.g ? `<p>${esc(w.g)}</p>` : ''}<div class="acts"><button type="button" class="btn sec" data-act="jvBau" data-arg="${i}">Bauauftrag kopieren</button><button type="button" class="btn sec" data-act="jvWeg" data-arg="${i}">Entfernen</button></div></div>`).join('')}
+  <form id="jvWunsch" class="ek-add"><label class="f"><span class="sr">Neuer Wunsch</span><input id="jvW" maxlength="80" autocomplete="off" placeholder="z. B. Tankkosten im Blick"></label><button class="btn">Dazu</button></form>
+  <h2>Berechtigungen</h2>
+  <div class="card">
+    <label class="f"><span>Name (auch als „Hey …“)</span><input id="jvName" maxlength="24" autocomplete="off" value="${esc(d.name)}" placeholder="z. B. Jarvis"></label>
+    ${haken('jvL', d.lernen, 'Aus Zahlungen lernen', 'Nur auf diesem Gerät.')}
+    ${haken('jvM', d.muster, 'Muster an die KI mitschicken', 'Die Sätze oben, mit Beträgen und Händlernamen, gehen mit deiner Frage an Anthropic. Nur wenn „Überblick“ an ist.')}
+  </div>
+  <div class="card"><b>${d.gate ? `🔒 Geschützt mit ${d.gate.pass ? 'Face ID und Code' : 'Code'}` : '🔓 Noch ohne Schutz'}</b>
+    <p class="small mut">${d.gate ? 'Bevor die KI das Folgende ausführt, fragt die App nach:' : 'Leg einen Code fest. Dann kann niemand mit deinem entsperrten Handy die KI für dich handeln lassen.'}</p>
+    ${d.gate ? CPA.SCHUTZ_ARTEN.map(k => haken('jvS_' + k, d.schutz[k], AS_TXT[k])).join('') : ''}
+    <div class="acts">${d.gate && !d.gate.pass && asFace ? '<button type="button" class="btn" data-act="jvFace">Face ID hinzufügen</button>' : ''}<button type="button" class="btn ${d.gate ? 'sec' : ''}" data-act="jvCode">${d.gate ? 'Code ändern' : 'Code festlegen'}</button>${d.gate ? '<button type="button" class="btn sec" data-act="jvOffen">Schutz ausschalten</button>' : ''}</div>
+    <p class="small mut">Bezahlen und überweisen kann die KI nie, auch nicht mit Freigabe.</p></div>
+  ${d.log.length ? `<details class="more"><summary>Protokoll der Freigaben (${d.log.length})</summary>${d.log.slice(0, 20).map(l => `<p class="small">${esc(String(l.at).replace('T', ' '))} UTC · ${esc(l.t)} · ${l.ok ? 'freigegeben' : 'abgelehnt'}</p>`).join('')}</details>` : ''}
+  <details class="more"><summary>Was der Schutz kann und was nicht</summary><p class="small mut">Er hält Menschen auf, die dein entsperrtes Handy in der Hand haben. Er verschlüsselt keine Daten und schützt nicht, wenn jemand den Programmcode im Browser verändert. Dein Gesicht sieht die App nie, das prüft das Gerät. Der Code liegt nur als Prüfwert auf dem Gerät.</p></details>
+  <button type="button" class="btn sec full" data-act="jvLeer">Alles Gelernte löschen</button>`;
+}
+function bindAssistent() {
+  const d = asD(), f = $('#jvWunsch');
+  if (f) f.onsubmit = e => { e.preventDefault(); if (asWunschDazu($('#jvW').value, '')) { toast('Auf der Wunschliste ✓'); route(); } else toast('Leer oder schon auf der Liste.'); };
+  const n = $('#jvName'); if (n) n.onchange = () => { d.name = n.value.replace(/[^\p{L}\p{N} .-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24); asSave(); route(); };
+  // Mehr erlauben oder Schutz senken braucht die Freigabe, einschränken nicht.
+  const schalter = (id, set, heikel, text) => { const el = $(id); if (el) el.onchange = async () => { const an = el.checked; if (heikel(an) && !(await asFreigabe('einstellung', text))) { el.checked = !an; return; } set(an); asSave(); route(); }; };
+  schalter('#jvL', v => { d.lernen = v; }, an => an, 'Aus Zahlungen lernen erlauben');
+  schalter('#jvM', v => { d.muster = v; }, an => an, 'Muster an die KI mitschicken');
+  CPA.SCHUTZ_ARTEN.forEach(k => schalter('#jvS_' + k, v => { d.schutz[k] = v; }, an => !an, `Nicht mehr nachfragen: ${AS_TXT[k]}`));
+}
+async function asAct(a, arg) {
+  const d = asD(), E = () => asErkenntnisse().find(x => x.id === arg);
+  if (a === 'jvLernen') { if (!(await asFreigabe('einstellung', 'Aus Zahlungen lernen erlauben'))) return; d.lernen = true; asSave(); toast('Ich lerne ab jetzt mit ✓'); return route(); }
+  if (a === 'jvJa' || a === 'jvNein') { const x = E(); if (!x) return; CPA.urteilen(d, x, a === 'jvJa' ? 'ja' : 'nein', C.now); asSave(); toast(a === 'jvJa' ? 'Gemerkt ✓' : 'Okay, da werde ich vorsichtiger.'); return route(); }
+  if (a === 'jvAuf' || a === 'jvSpaeter' || a === 'jvKein') {
+    const x = asErweiterungen().find(y => y.id === arg); d.erw[arg] = { st: a === 'jvAuf' ? 'ja' : a === 'jvSpaeter' ? 'spaeter' : 'nein', at: C.now }; asSave();
+    if (a === 'jvAuf' && x) return nav(x.href); toast(a === 'jvKein' ? 'Kommt nicht wieder.' : 'In 30 Tagen noch einmal.'); return route();
+  }
+  if (a === 'jvBau') { const w = d.wuensche[+arg]; if (!w) return; try { await navigator.clipboard.writeText(CPA.bauauftrag(w)); toast('Kopiert. Füg ihn bei Claude ein.'); } catch (e) { toast('Kopieren hat nicht geklappt.'); } return; }
+  if (a === 'jvWeg') { d.wuensche.splice(+arg, 1); asSave(); return route(); }
+  if (a === 'jvCode') { if (d.gate && !(await asFreigabe('einstellung', 'Code ändern'))) return; if (await asDialog({ neu: true, text: 'Nimm nicht den Code deines Handys.' })) { toast('Code gespeichert ✓'); route(); } return; }
+  if (a === 'jvFace') { if (!(await asFreigabe('einstellung', 'Face ID hinzufügen'))) return; try { d.gate.pass = await CPA.faceEinrichten(asName()); asSave(); toast('Face ID ist an ✓'); } catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Face ID wurde abgebrochen.' : e.message || 'Face ID geht hier nicht.'); } return route(); }
+  if (a === 'jvOffen') { if (!(await asFreigabe('einstellung', 'Schutz ausschalten'))) return; d.gate = null; asBis = 0; asSave(); toast('Schutz ist aus'); return route(); }
+  if (a === 'jvLeer') { if (!confirm('Alles Gelernte löschen? Name, Wünsche und Schutz bleiben.')) return; Object.assign(d, { urteil: {}, strenge: {}, erw: {}, log: d.gate ? d.log : [] }); asSave(); toast('Gelöscht'); return route(); }
 }
 
 // ---------- Siri-Stil (Dev-Patch 99zm, 15.12.2026) ----------
@@ -2000,7 +2126,7 @@ const KI_ZIELE = [
   [/^(kochen|rezepte)$/, '#mehr/kochen', 'Kochen'], [/^(fokus|fokusmodus)$/, '#mehr/fokus', 'Fokus'], [/^(gewohnheiten|routinen)$/, '#mehr/gewohnheiten', 'Gewohnheiten'],
   [/^(kategorien)$/, '#mehr/categories', 'Kategorien'], [/^(regeln)$/, '#mehr/rules', 'Regeln'], [/^(import|csv-import)$/, '#mehr/import', 'Import'],
   [/^(tarif|mein tarif|abo von centpilot)$/, '#mehr/tarif', 'Mein Tarif'], [/^(sync|bank|sync und bank|bankabruf|banken)$/, '#mehr/bank', 'Sync & Bank'],
-  [/^(daten|datenschutz|meine daten)$/, '#mehr/daten', 'Daten'], [/^(pilot|hilfe|wissen)$/, '#mehr/pilot', 'Pilot'], [/^(feedback|rückmeldung)$/, '#mehr/feedback', 'Feedback'],
+  [/^(daten|datenschutz|meine daten)$/, '#mehr/daten', 'Daten'], [/^(assistent|berechtigungen|freigaben|wunschliste)$/, '#mehr/assistent', 'Assistent'], [/^(pilot|hilfe|wissen)$/, '#mehr/pilot', 'Pilot'], [/^(feedback|rückmeldung)$/, '#mehr/feedback', 'Feedback'],
 ];
 const KI_BEFEHL = /^(?:hey centpilot[,.!]?\s*)?(?:bitte\s+)?(?:öffne|öffnen|zeig(?:e)?(?:\s+mir)?|geh(?:e)?(?:\s+bitte)?\s+(?:zu|zur|zum|auf|in)|bring\s+mich\s+(?:zu|zur|zum|auf)|navigiere\s+(?:zu|zur|zum)|wechsle\s+(?:zu|zur|zum|auf))\s+(?:(?:die|der|den|das|dem|meine|meinen|mein|meiner|meinem)\s+)?(.+?)\s*(?:bitte)?\s*[.!?]*$/i;
 // Nur wenn der ganze Satz ein reiner Seitenbefehl ist; alles andere geht wie bisher an die KI
@@ -2016,7 +2142,7 @@ async function kiChatCtx() {
   else { s = await kiChatCtx0(); kc.ctxCache = { t: Date.now(), key, s, refs: { ...kc.refs } }; }
   const mt = kc.mailCtx || ''; kc.mailCtx = '';
   const gm = kiGemerkt(), gt = gm.length ? 'Vom Nutzer Gemerktes: ' + gm.join(' | ') + '\n' : '';
-  return mt + kiProfilText() + gt + s + (kc.ctx ? kiMuster() : '');
+  return mt + asKontext() + kiProfilText() + gt + s + (kc.ctx ? kiMuster() : '');
 }
 // Ausgaben nur als Summen je Kategorie + größte Händler (keine einzelnen Buchungen, keine IBAN)
 function kiGeldKontext() {
@@ -2033,7 +2159,7 @@ function kiNutzKontext() {
   const cfg = mkCfg(); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
   return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Ausgeblendet: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
 }
-const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', feedback: 'Feedback' };
+const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', assistent: 'Assistent', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', feedback: 'Feedback' };
 const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten', 'kochen', 'fokus', 'gewohnheiten', 'feedback', 'profil'];
 const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
 function kiAnpassen(a) {
@@ -2118,6 +2244,8 @@ function kiSprich(text, fertig) {
 }
 // --- Aktivierungswort „Hey CentPilot“ ---
 const KW_RE = /\b(?:hey|hei|hi|hallo|okay|ok)[\s,]*(?:c|s|z|ts)ent[\s-]*pilot\b[\s,.!?]*/i;
+// Eigener Name des Assistenten (ab 3 Buchstaben) gilt zusätzlich als Aktivierungswort
+function kwRe() { const n = asD().name; return n.length < 3 ? KW_RE : new RegExp(KW_RE.source + '|\\b(?:hey|hei|hi|hallo|okay|ok)[\\s,]*' + n.replace(/\./g, '\\.') + '(?![\\p{L}\\p{N}])[\\s,.!?]*', 'iu'); }
 var kw = { an: (() => { try { return localStorage.getItem(KW_KEY) === 'an'; } catch (e) { return false; } })(), rec: null, phase: 'aus', bis: 0, starts: [], vorlesen: (() => { try { return localStorage.getItem(KW_KEY + '.vorlesen') !== 'aus'; } catch (e) { return true; } })() };
 function kwSpeichern() { try { localStorage.setItem(KW_KEY, kw.an ? 'an' : 'aus'); localStorage.setItem(KW_KEY + '.vorlesen', kw.vorlesen ? 'an' : 'aus'); } catch (e) { } }
 function kwTon(hoch) { try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; kw.ac = kw.ac || new A(); const o = kw.ac.createOscillator(), g = kw.ac.createGain(); o.frequency.value = hoch ? 880 : 520; g.gain.value = 0.08; o.connect(g); g.connect(kw.ac.destination); o.start(); o.stop(kw.ac.currentTime + 0.12); } catch (e) { } }
@@ -2140,8 +2268,8 @@ function kwStart(nutzer) {
   rec.onresult = e => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i]; if (!r.isFinal) continue; const t = (r[0].transcript || '').trim();
-      if (kw.phase === 'warte') { const m = t.match(KW_RE); if (!m) continue; const rest = t.slice(m.index + m[0].length).trim(); if (rest.length > 2) return kwBefehl(rest); kwTon(true); kw.bis = Date.now() + 8000; kwSetze('hoert'); continue; }
-      if (kw.phase === 'hoert') { const rest = t.replace(KW_RE, '').trim(); if (rest.length > 1) return kwBefehl(rest); }
+      if (kw.phase === 'warte') { const m = t.match(kwRe()); if (!m) continue; const rest = t.slice(m.index + m[0].length).trim(); if (rest.length > 2) return kwBefehl(rest); kwTon(true); kw.bis = Date.now() + 8000; kwSetze('hoert'); continue; }
+      if (kw.phase === 'hoert') { const rest = t.replace(kwRe(), '').trim(); if (rest.length > 1) return kwBefehl(rest); }
       if (kw.phase === 'bestaetigen') return kwBestaetigung(t);
     }
     if (kw.phase === 'hoert' && Date.now() > kw.bis) { kwTon(false); kwSetze('warte'); }
@@ -2169,7 +2297,7 @@ async function kwBestaetigung(t) {
   const mi = kw.ja; kw.ja = null;
   if (/\b(ja|jo|klar|okay|ok|übernehmen|mach( das)?|passt|gerne)\b/i.test(t)) {
     const acts = ((kc.msgs[mi] || {}).actions || []);
-    let n = 0; for (let ai = 0; ai < acts.length; ai++) if (!acts[ai].st && KW_SPRACH_OK.includes(acts[ai].art)) { await kiDo(mi + '.' + ai, true); n++; }
+    let n = 0; for (let ai = 0; ai < acts.length; ai++) if (!acts[ai].st && KW_SPRACH_OK.includes(acts[ai].art)) { await kiDo(mi + '.' + ai, true); if (acts[ai].st === 'ok') n++; } // nicht freigegeben zählt nicht
     kwTon(true); if (kw.vorlesen) kiSprich(n ? 'Erledigt.' : 'Nichts zu übernehmen.');
   } else if (/\b(nein|nö|abbrechen|stopp|lass)\b/i.test(t)) { kwTon(false); if (kw.vorlesen) kiSprich('Okay, nicht übernommen.'); }
   kwSetze('warte');
@@ -2224,7 +2352,8 @@ function viewKiChat() {
     <label class="kc-ctx"><input type="checkbox" id="kwVor" ${kw.vorlesen ? 'checked' : ''}> Antworten auf Sprachfragen vorlesen</label>
     <p class="small mut">So geht's: „Hey CentPilot, was steht morgen an?“ oder erst „Hey CentPilot“ sagen, Ton abwarten, dann sprechen. Vorschläge bestätigst du mit „Ja“ (Löschen und Geld nur per Tippen). Die Spracherkennung macht dein Browser bzw. Gerät (Safari: Apple, Chrome: Google). Funktioniert nur, solange die App offen und der Bildschirm an ist, und braucht mehr Akku.</p>
     <p class="small mut">Bei gesperrtem iPhone: Siri-Kurzbefehl „Hey Siri, CentPilot“ – <a href="https://github.com/MrTdog1919/Toms-DIGITAL-SYSTEMS/blob/claude/project-thread-uuxvih/docs/SIRI-GEMINI.md" target="_blank" rel="noopener">Anleitung (2 Minuten)</a>.</p></details>` : ''}
-  ${kiProfilHtml()}<details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Auf dem Server wird nichts gespeichert; der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/dev/#ki?frage=…</code></p></details>
+  <p class="small"><a href="#mehr/assistent" class="linkplain">🧠 Gelerntes, Vorschläge und Freigaben ›</a></p>
+  ${kiProfilHtml()}<details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Erlaubst du unter „Assistent“ zusätzlich die Muster, gehen auch diese Sätze mit, zum Beispiel ein alter und neuer Abo-Preis. Der Name, den du dem Assistenten gibst, geht immer mit. Auf dem Server wird nichts gespeichert; der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/dev/#ki?frage=…</code></p></details>
   <form id="kcForm" class="kc-form" autocomplete="off">
     <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${kc.hoert ? ' an' : ''}" data-act="kiMic" aria-pressed="${kc.hoert}" aria-label="${kc.hoert ? 'Spracheingabe stoppen' : 'Sprechen'}" ${off}>${kc.hoert ? '⏹' : '🎤'}</button>` : ''}
       <label class="f kc-feld"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="1" maxlength="2000" ${off} placeholder="${kc.hoert ? 'Ich höre zu …' : kiSprache() ? 'Schreib oder sprich …' : 'Schreib, was du brauchst …'}"></textarea></label>
@@ -2280,11 +2409,14 @@ function kiZuGoogle(a) { return a.art === 'termin' && (a.google || !!(typeof gc 
 async function kiDo(arg, ja) {
   const [mi, ai] = String(arg).split('.').map(Number); const a = ((kc.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
   if (!ja) { a.st = 'nein'; return kiChatRender(); }
+  if (AS_ART[a.art] && !(await asFreigabe(AS_ART[a.art], kiActLabel(a)[1]))) { a.err = 'Nicht freigegeben.'; return kiChatRender(); }
+  if (a.st) return; // während der Freigabe schon erledigt
   kc.ctxCache = null; // nach einer Änderung den Überblick neu holen
   a.err = '';
   try {
     if (a.art === 'seite') { a.st = 'ok'; return nav(KI_SEITE[a.seite] || '#heute'); }
     if (a.art === 'geld') { a.st = 'offen'; kiChatRender(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
+    if (a.art === 'erweiterung') { a.st = 'ok'; toast(asWunschDazu(a.titel, a.nutzen) ? 'Auf der Wunschliste ✓' : 'Steht schon auf der Wunschliste.'); return kiChatRender(); }
     if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); return kiChatRender(); }
     if (a.art === 'mail') { await pfAufraeumen(a.vorschlag); a.st = 'ok'; return kiChatRender(); }
     if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); return kiChatRender(); }
@@ -2482,11 +2614,14 @@ function bkRender() { if (location.hash.startsWith('#baukasten')) { $('#view').i
 async function bkDo(t, arg, ja) {
   const [mi, ai] = String(arg).split('.').map(Number); const a = ((t.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
   if (!ja) { a.st = 'nein'; bkSpeichern(); return bkRender(); }
+  if (AS_ART[a.art] && !(await asFreigabe(AS_ART[a.art], kiActLabel(a)[1]))) { a.err = 'Nicht freigegeben.'; return bkRender(); }
+  if (a.st) return;
   a.err = '';
   try {
     if (a.art === 'seite') { a.st = 'ok'; bkSpeichern(); return nav(KI_SEITE[a.seite] || '#heute'); }
     if (a.art === 'geld') { a.st = 'ok'; bkSpeichern(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
-    if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); }
+    if (a.art === 'erweiterung') { a.st = 'ok'; toast(asWunschDazu(a.titel, a.nutzen) ? 'Auf der Wunschliste ✓' : 'Steht schon auf der Wunschliste.'); }
+    else if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); }
     else if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); }
     else if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); }
     else {
@@ -2662,7 +2797,7 @@ async function pfAct(a, arg) {
     else if (a === 'pfRun') await pfAuswerten();
     else if (a === 'pfTermine') await pfTermine();
     else if (a === 'pfMailOk') { try { localStorage.setItem(KM_KEY, arg === '1' ? 'an' : 'aus'); } catch (e) { } kiChatRender(); }
-    else if (a === 'pfDo') { await pfAufraeumen(arg); }
+    else if (a === 'pfDo') { if (await asFreigabe('mail', 'Postfach aufräumen')) await pfAufraeumen(arg); }
     else if (a === 'pfUndo') await pfRueckgaengig();
   } catch (e) { pf.err = e.message; toast(e.message); kiChatRender(); }
 }
@@ -3168,6 +3303,7 @@ function viewMore(sub) {
   if (sub === 'kochen') return viewKochen();
   if (sub === 'fokus') return viewFokus();
   if (sub === 'gewohnheiten') return viewGewohn();
+  if (sub === 'assistent') return viewAssistent();
   if (sub === 'feedback' && window.CP_FREUND) return viewFeedback();
   if (sub === 'tarif') return viewTarif();
   if (sub === 'profil') return viewProfil();
@@ -3233,6 +3369,7 @@ function viewMore(sub) {
     ['#mehr/kochen', '🍳', 'Kochen & Einkauf', (() => { const n = kochLaden().liste.filter(x => !x.ok).length; return n ? `${n} auf der Einkaufsliste` : 'Rezeptideen, Einkaufsliste'; })()],
     ['#mehr/fokus', '🎯', 'Fokus', fokusKachelText()],
     ['#mehr/gewohnheiten', '🌱', 'Gewohnheiten & Check-in', gwKachelText()],
+    ['#mehr/assistent', '🧠', 'Assistent', asD().lernen ? 'Muster, Vorschläge, Freigaben' : 'Lernt aus deinen Zahlungen'],
     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
   ];
   // Mehr = nur quadratische Bild-Kacheln (keine Unterkategorien). Reihenfolge, Farbe und Ausblenden je Gerät in <KEY>.mehr
@@ -3262,7 +3399,7 @@ function viewMore(sub) {
   ${bereiche.map(sektion).join('')}
   ${!mk.edit && cfg.hidden.length ? `<nav class="mk-weitere" aria-label="Ausgeblendete Bereiche"><span class="mut">Ausgeblendet:</span> ${order.filter(id => cfg.hidden.includes(id)).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => `<a href="${x.h}">${esc(x.t)}</a>`).join('')}</nav>` : ''}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Alle einblenden</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.31.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.32.0) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -3278,6 +3415,7 @@ const MK_BILD = {
   statistik: '<rect class="l" x="10" y="8" width="44" height="30" rx="4"/><rect class="t" x="16" y="24" width="5" height="9" rx="1"/><rect class="a" x="24" y="18" width="5" height="15" rx="1"/><rect class="t" x="32" y="21" width="5" height="12" rx="1"/><rect class="d" x="40" y="14" width="5" height="19" rx="1"/><g class="mk-f"><path class="as" d="M16 20l9-6 8 4 11-8"/></g>',
   import: '<path class="w" d="M18 6h18l8 8v24H18z"/><path class="l" d="M36 6v8h8"/><path class="ls" d="M23 19h14M23 24h10"/><g class="mk-f"><circle class="a" cx="44" cy="32" r="8"/><path class="ws" d="M44 27.5v8M40.5 32.5l3.5 3.5 3.5-3.5"/></g>',
   ausblick: '<circle class="t mk-f" cx="46" cy="13" r="5"/><path class="l" d="M6 36l14-16 9 9 7-6 22 13z"/><path class="a" d="M6 36l14-16 6 6-8 10z"/><path class="ds" d="M30 36c2-4 8-5 10-9" stroke-dasharray="2 3"/>',
+  assistent: '<circle class="t" cx="32" cy="22" r="17"/><g class="mk-f"><circle class="a" cx="32" cy="22" r="10"/><circle class="d" cx="32" cy="22" r="4"/></g>',
   pilot: '<path class="ls" d="M8 34c8 0 12-6 20-8" stroke-dasharray="2 3"/><g class="mk-f"><path class="a" d="M54 8L26 20l9 4z"/><path class="d" d="M54 8L35 24l3 10z"/><path class="t" d="M35 24l2 10 3-7z"/></g>',
   categories: '<path class="l" d="M10 12h16l12 12-12 12-16-16z" transform="translate(14 -2)"/><g class="mk-f"><path class="a" d="M10 14h16l12 12-12 12-16-16z"/><circle class="w" cx="17" cy="20" r="2.5"/></g>',
   rules: '<rect class="w" x="10" y="8" width="30" height="28" rx="3"/><path class="ls" d="M15 15h20M15 21h16M15 27h12"/><g class="mk-f"><circle class="as" cx="42" cy="26" r="7"/><path class="ds" d="M47 31l6 6"/></g>',
@@ -3298,7 +3436,7 @@ const MK_STD_AUS = ['pilot', 'import', 'categories', 'rules', 'tarif', 'bank', '
 const MEHR_BEREICHE = [
   ['Geld', ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'ausblick', 'import', 'categories', 'rules']],
   ['Alltag', ['kochen', 'fokus', 'gewohnheiten', 'baukasten']],
-  ['Wissen & Hilfe', ['pilot', 'feedback', 'rueckmeldung']],
+  ['Wissen & Hilfe', ['pilot', 'assistent', 'feedback', 'rueckmeldung']],
   ['Konto & Einstellungen', ['profil', 'konto', 'tarif', 'bank', 'verbindungen', 'daten', 'einstellungen']],
 ];
 function mkCfg() {
@@ -4049,6 +4187,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'kochen') bindKochen();
   if (v === 'mehr' && sub === 'fokus') bindFokus();
   if (v === 'mehr' && sub === 'gewohnheiten') bindGewohn();
+  if (v === 'mehr' && sub === 'assistent') bindAssistent();
   if (v === 'mehr' && sub === 'feedback' && window.CP_FREUND) bindFeedback();
   if (v === 'mehr' && sub === 'bank' && window.CP_FREUND && !freundServer()) bindFreundEinrichten();
   if (v === 'baukasten') bindBaukasten();
@@ -4090,6 +4229,7 @@ function bind(v, sub) {
     if (a === 'kochKi' || a.startsWith('ek')) { kochAct(a, arg); return; }
     if (a.startsWith('fok')) { fokusAct(a, arg); return; }
     if (a.startsWith('gw')) { gwAct(a, arg); return; }
+    if (a.startsWith('jv')) { asAct(a, arg); return; }
     if (a.startsWith('fr') && freundAct(a, arg)) return;
     // KI-Zentrale
     if (a === 'kiRetry') { kc.status = null; kiChatRender(); return; }

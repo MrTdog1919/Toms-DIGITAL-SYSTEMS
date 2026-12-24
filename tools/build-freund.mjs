@@ -23,7 +23,7 @@ const read = f => fs.readFileSync(path.join(src, f), 'utf8');
 const rep = (s, a, b, name) => { if (!s.includes(a)) throw new Error('Patch passt nicht mehr: ' + name); return s.split(a).join(b); };
 const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
 if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
-const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-freund.mjs', 'billing/license.js', 'billing/profil.js'];
+const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-freund.mjs', 'billing/license.js', 'billing/profil.js', 'assistent.js'];
 let ct = '';
 try { ct = execFileSync('git', ['log', '-1', '--format=%ct', '--', ...eingaben], { cwd: root, stdio: 'pipe' }).toString().trim(); } catch (e) { }
 const zeit = new Date((ct ? +ct : Math.floor(Date.now() / 1000)) * 1000);
@@ -55,7 +55,10 @@ fs.writeFileSync(path.join(out, 'core.js'), read('core.js'));
 fs.writeFileSync(path.join(out, 'wissen-db.js'), read('wissen-db.js'));
 fs.copyFileSync(path.join(root, 'billing/license.js'), path.join(out, 'license.js'));
 fs.copyFileSync(path.join(root, 'billing/profil.js'), path.join(out, 'profil.js')); // Profil (Name, Ziele, Datenschutz-Entscheidungen), nur auf dem Gerät
+fs.copyFileSync(path.join(root, 'assistent.js'), path.join(out, 'assistent.js')); // Assistent-Kern (Lernen, Freigabe), nur auf dem Gerät
 fs.writeFileSync(path.join(out, 'app.css'), read('app.css') + '\n/* Freunde-Beta */\n.tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}\n');
+// Konto und Rückmeldung gibt es in der Freunde-Beta nicht. Fehlende Dateien in der Liste würden den Offline-Speicher verhindern.
+for (const f of ['konto.js', 'feedback.js']) { html = html.replace(new RegExp(`<script src="${f}[^"]*"></script>\\n?`), ''); sw = sw.replace(`'${f}', `, ''); }
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'sw.js'), sw);
 fs.writeFileSync(path.join(out, 'wartung.html'), read('wartung.html').replace('<title>CentPilot – Wartungsarbeiten</title>', '<title>CentPilot Beta – Wartungsarbeiten</title>'));

@@ -26,7 +26,7 @@ ok(cleanContext('IBAN DE89 3704 0044 0532 0130 00 und 123456789012') === 'IBAN #
 ok(cleanContext('x'.repeat(9000)).length === 6000, 'Kontext auf 6.000 Zeichen begrenzt (Termine mit Kürzel + Ausgaben je Kategorie)');
 ok(maxCostMicro('claude-haiku-5-5') <= 2000, 'Haiku: teuerste Antwort ≤ 0,002 $ (' + maxCostMicro('claude-haiku-5-5') + ' Mikro-$), Budget 1,10 $ reicht für ≥ 550 Antworten');
 ok(MAX_OUT_TOKENS >= 1000 && EFFORT === 'low', 'Antwortgrenze lässt Platz fürs Mitdenken, effort low');
-ok(TOOLS.length === 9 && !TOOLS.some(t => t.name === 'ziel_anlegen') && TOOLS.every(t => t.strict && t.input_schema.additionalProperties === false && Object.keys(t.input_schema.properties).every(k => t.input_schema.required.includes(k))), 'Werkzeuge: 9 (ohne Ziele, Tom 12.12.; plus Postfach), strict, alle Felder Pflicht (null erlaubt)');
+ok(TOOLS.length === 10 && !TOOLS.some(t => t.name === 'ziel_anlegen') && TOOLS.every(t => t.strict && t.input_schema.additionalProperties === false && Object.keys(t.input_schema.properties).every(k => t.input_schema.required.includes(k))), 'Werkzeuge: 10 (ohne Ziele, Tom 12.12.; plus Postfach und Erweiterung), strict, alle Felder Pflicht (null erlaubt)');
 ok(sanitizeActions([{ name: "postfach_aufraeumen", input: { vorschlag: "m2" } }, { name: "postfach_aufraeumen", input: { vorschlag: "in:anywhere" } }, { name: "postfach_aufraeumen", input: {} }]).map(a => a.art + a.vorschlag).join() === "mailm2", "Postfach-Vorschlag: nur Kürzel m1–m99, sonst verworfen");
 let a = sanitizeActions([
   { name: 'aufgabe_anlegen', input: { titel: ' Müll  rausbringen ', datum: '2026-12-12', uhrzeit: '18:30', wichtig: true } },

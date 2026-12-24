@@ -1068,6 +1068,17 @@ h3{font-size:18px;font-weight:700}
 /* P2 (24.12.2026): Nebentext mindestens 14 px (Wochentage, Badges, Kachelnamen bleiben bewusst bei 13 px) */
 .tabs a,.sumrow span,.incnext small,.li.tx .s,.li.tx .chip,.choice .acts .btn small,details.more>summary small,.olegend,.kc-ctx,.kc-info summary,.tg-sep,.hb-size,.zl-d small,.zl-i .chip,.gw-t small,.gw-d small,.day-sum,.kc-topb .btn,.kc-tools button,.tag,.wo-k small,.wo-wt2,.hb-bar{font-size:14px}
 
+/* Persönlicher Assistent (24.12.2026) */
+.as-dlg{border:0;border-radius:20px;padding:20px;width:min(92vw,400px);background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0006}
+.as-dlg::backdrop{background:#0009}
+.as-dlg h2{margin:0 0 6px}
+.as-dlg summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.as-k p{margin:6px 0}
+.as-k .acts .btn{flex:1 1 auto;min-width:max-content;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.as-h{display:flex;gap:12px;align-items:center;min-height:48px;padding:4px 0}
+.as-h input{width:24px;height:24px;flex:none}
+.as-h small{display:block;font-size:14px;color:var(--mut);font-weight:400}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
