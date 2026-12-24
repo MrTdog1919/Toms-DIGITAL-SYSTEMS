@@ -130,7 +130,7 @@ const seed = ([k, profil]) => {
   await laden('#mehr/kochen'); ok(await p.locator('[data-act=ekGoogle]').count() === 0, 'Alter Server: kein Abgleich-Knopf');
 
   // Rückkehr-Seite
-  await p.goto(url + 'google.html?st=ok&kalender=ja&aufgaben=ja&drive=api&projekt=123456789012');
+  await p.goto(new URL('/google.html', url).href + '?st=ok&kalender=ja&aufgaben=ja&drive=api&projekt=123456789012'); // die Rückkehr-Seite gibt es nur einmal, im Hauptordner
   const rs = await p.textContent('main');
   ok(/Google Tasks ✓/.test(rs) && /Google Drive einschalten/.test(rs) && /drive\.googleapis\.com\?project=123456789012/.test(await p.getAttribute('#liste a', 'href')), 'Rückkehr-Seite: Tasks verbunden, Drive mit Link zum Einschalten');
 
