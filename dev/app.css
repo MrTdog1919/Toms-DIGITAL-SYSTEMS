@@ -1338,6 +1338,44 @@ html.kontrast .f input.money-in{border:2px solid var(--ink)}
 .mkt.aus .mk-bild{opacity:.35;filter:grayscale(1)} /* nur das Bild wird blass, der Name bleibt lesbar */
 .mkt.aus .mk-txt{color:var(--mut)}
 
+/* ---------- Heute kürzer (v0.38.0): gleiche Inhalte, weniger Höhe. Ziel: Geldzahl, Mein Tag und die erste Aufgabe auf dem ersten Bildschirm ---------- */
+.greet-row{margin:0 0 2px}
+.h1row h1.h1-tag{margin:0 0 10px}
+.hero{padding:16px 18px;gap:6px 12px}
+.hero .hero-konto{padding-bottom:10px;margin-bottom:2px}
+.hero .big{font-size:clamp(42px,12.5vw,58px)}
+.hero .meter{margin-top:6px}
+.hero .sub{justify-content:space-between;align-items:baseline;gap:2px 12px}
+.hero .sub .hero-aus{white-space:nowrap}
+/* Mein Tag: „Ort wählen“ rechts neben der Überschrift statt eigener Zeile; leerer Tag als schmale Zeile */
+.hb h2.tg-h2{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;margin-bottom:4px}
+.tg-h2>span{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tg-h2 .tg-wetter{margin:0;min-height:44px;font-size:14px;font-weight:500;letter-spacing:0;flex:none}
+html.cp-bg #view .tg-h2 .tg-wetter{margin:0}
+.list.tg .tg-leer{padding:12px 16px;text-align:left}
+details.tg-more{margin:8px 0 0}
+details.todo-more{margin:8px 0 0}
+details.today-more{margin:10px 0 4px}
+.hb-entry{margin:0 0 6px}
+/* Einstiegskarten (Einrichten, Profil, Lage): kompakter, gleiche Knöpfe */
+.hb-einstieg>.card{padding:12px 14px}
+.hb-einstieg .acts{margin-top:8px}
+.hb>h2{margin:2px 0 8px}
+/* „Mehr anzeigen“: Namen in einer Zeile (alle stehen beim Aufklappen da) */
+details.today-more>summary small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Wetter-Zeile: lieber zweizeilig als abgeschnitten (ADHS-Leitfaden: nichts Wichtiges abschneiden) */
+.tg-wetter{white-space:normal;line-height:1.35}
+.tg-wetter{display:block;padding:11px 0;min-height:44px;margin:-6px 0 2px}
+.tg-wetter>span[aria-hidden]{margin-right:4px}
+.tg-h2 .tg-wetter{display:inline-flex;align-items:center;padding:0}
+/* Mein Tag: Zeilen etwas flacher (Termin = Name + Uhrzeit) */
+.list.tg .li{min-height:52px;padding-top:8px;padding-bottom:8px}
+.list.tg .tg-ic{width:36px;height:36px;font-size:18px}
+html.cp-bg #view .tg-wetter{padding:11px 12px}
+html.cp-bg #view .tg-h2 .tg-wetter{padding:0 4px;background:none;box-shadow:none}
+/* Fokus nicht verdeckt (WCAG 2.2, 2.4.11): beim Hinscrollen bleibt Platz für Kopf und Leiste unten */
+html{scroll-padding-top:84px;scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+
 /* Entwickler-Version */
 .tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
 .tag.dev+.tag{margin-left:8px}
