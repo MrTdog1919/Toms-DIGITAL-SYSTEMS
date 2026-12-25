@@ -10,7 +10,6 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const out = path.join(root, 'freund');
-const BETA_VERSION = 'Beta 1.0';
 const patchDir = path.join(root, 'tools/dev-patches');
 const patches = fs.existsSync(patchDir) ? fs.readdirSync(patchDir).filter(f => f.endsWith('.patch')).sort() : [];
 const src = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-freund-'));
@@ -28,10 +27,21 @@ let ct = '';
 try { ct = execFileSync('git', ['log', '-1', '--format=%ct', '--', ...eingaben], { cwd: root, stdio: 'pipe' }).toString().trim(); } catch (e) { }
 const zeit = new Date((ct ? +ct : Math.floor(Date.now() / 1000)) * 1000);
 const stamp = ver + '-freund.' + zeit.toISOString().slice(0, 16).replace(/[-:T]/g, '');
+// Geht mit jedem Feedback an Tom (Feld „version“, höchstens 40 Zeichen): echter Stand statt einer festen Nummer
+const BETA_VERSION = `Beta v${ver} (${zeit.toISOString().replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*$/, '$3.$2.$1 $4')} UTC)`;
+if (BETA_VERSION.length > 40) throw new Error('Versionstext zu lang für das Feedback: ' + BETA_VERSION);
 
 let js = read('app.js');
 js = rep(js, "const KEY = 'moneypilot.v1';", "const KEY = 'centpilot.freund.v1'; // Freunde-Beta: eigener Speicher", 'Speicher-Schlüssel');
 js = rep(js, "CentPilot v" + ver + " · ", "CentPilot Beta (Stand v" + ver + ") · ", 'Versionszeile');
+// Feedback nennt die zuletzt geöffnete Seite statt immer „#mehr/feedback“. Nur der Seitenname, nie Suchtext, Fragen oder Kennungen aus der Adresse.
+js = rep(js, "function fbGeraet() {", `const fbSeite = () => ui.fbSeite || '#mehr';
+function fbMerken() { const s = (location.hash.match(/^#(mehr\\/[a-z]+|[a-z]+)/) || ['#heute'])[0]; if (s !== '#mehr/feedback' && (s !== '#mehr' || !ui.fbSeite)) ui.fbSeite = s; }
+function fbGeraet() {`, 'Feedback: Seite merken');
+js = rep(js, "  if (location.hash !== ui.lastHash) nutzZaehlen(", "  fbMerken();\n  if (location.hash !== ui.lastHash) nutzZaehlen(", 'Feedback: Seitenwechsel');
+js = rep(js, "die aktuelle Seite (${esc(location.hash || '#heute')}), die App-Version und", "die zuletzt geöffnete Seite (${esc(fbSeite())}), die App-Version (${esc(window.CP_FREUND.version)}) und", 'Feedback: Hinweis');
+js = rep(js, "seite: (location.hash || '#heute').slice(0, 60), version: (window.CP_FREUND.version || 'Beta').slice(0, 40)", "seite: fbSeite().slice(0, 60), version: window.CP_FREUND.version", 'Feedback: Seite und Version');
+js = rep(js, "const kopie = `Feedback (${FB_ART[fd.get('art')] || ''}): ${text}`;", "const kopie = `Feedback (${FB_ART[fd.get('art')] || ''}): ${text}\\nVersion: ${window.CP_FREUND.version}, Seite: ${fbSeite()}`;", 'Feedback: Text kopieren');
 
 let html = read('index.html');
 html = rep(html, '<title>CentPilot</title>', '<title>CentPilot Beta</title>', 'Titel');

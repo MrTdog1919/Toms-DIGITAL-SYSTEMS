@@ -82,6 +82,9 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 
   // Feedback
+  // Vorher eine Seite mit Suchtext in der Adresse öffnen: Der Seitenname geht mit, der Suchtext nie
+  await p.goto(url + '#mehr/einstellungen/Geheimwort'); await p.waitForTimeout(300);
+  await p.goto(url + '#mehr'); await p.waitForTimeout(200);
   await p.goto(url + '#mehr/feedback'); await p.waitForTimeout(500);
   ok(await p.isVisible('h1 >> text=Feedback an Tom'), 'Feedback-Seite');
   await p.check('#fbForm [value=fehler]'); await p.fill('#fbForm [name=text]', 'Umsätze lassen sich nicht öffnen'); await p.fill('#fbForm [name=name]', 'Max');
@@ -89,9 +92,18 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   ok(fbBodies.length === 1 && fbBodies[0].art === 'fehler' && fbBodies[0].text.includes('Umsätze') && fbBodies[0].name === 'Max', 'Feedback geht an Toms Feedback-Funktion');
   ok(Object.keys(fbBodies[0]).sort().join() === 'art,geraet,name,seite,text,version' && !/\d+[,.]\d\d\s*€/.test(JSON.stringify(fbBodies[0])), 'Nur Text, Art, Seite, Version, Gerät, Name – keine Beträge');
   ok(await p.isVisible('#toast') && (await p.innerText('#toast')).includes('Danke'), 'Bestätigung „Danke“');
+  // Echte Version statt fester Nummer: Versionszeile der App und Stempel des Offline-Speichers müssen dazu passen
+  const quelle = async f => (await ctx.request.get(url + f)).text();
+  const [, live] = (await quelle('app.js')).match(/CentPilot Beta \(Stand v([\d.]+)\)/) || [], [, st] = (await quelle('sw.js')).match(/cp-freund-[\d.]+-freund\.(\d{12})'/) || [];
+  const soll = live && st ? `Beta v${live} (${st.slice(6, 8)}.${st.slice(4, 6)}.${st.slice(0, 4)} ${st.slice(8, 10)}:${st.slice(10)} UTC)` : '?';
+  ok(fbBodies[0].version === soll && soll.length <= 40, 'Feedback nennt den echten Stand: ' + fbBodies[0].version);
+  ok(fbBodies[0].seite === '#mehr/einstellungen' && !JSON.stringify(fbBodies[0]).includes('Geheimwort'), 'Feedback nennt die Seite davor, ohne Suchtext: ' + fbBodies[0].seite);
+  ok((await p.innerText('#fbForm .note')).includes(soll) && (await p.innerText('#fbForm .note')).includes('#mehr/einstellungen'), 'Formular zeigt vorher, was mitgeschickt wird');
   fbStatus = 429;
   await p.fill('#fbForm [name=text]', 'noch eins'); await p.click('#fbForm button'); await p.waitForTimeout(600);
   ok((await p.innerText('#fbErg')).includes('zu viele') && await p.isVisible('#fbKopie'), 'Fehler: Meldung und „Text kopieren“, nichts geht verloren');
+  await p.click('#fbKopie'); await p.waitForTimeout(200);
+  ok((await p.evaluate(() => window.__kopie)) === `Feedback (💡 Idee): noch eins\nVersion: ${soll}, Seite: #mehr/einstellungen`, 'Kopierter Text enthält Version und Seite');
 
   // Datenschutz: nie zu Toms Bankabruf
   await p.goto(url + '#heute'); await p.waitForTimeout(500);
