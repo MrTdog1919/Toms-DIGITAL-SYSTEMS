@@ -25,7 +25,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   p.on('request', r => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) net.push(r.url()); });
 
   // Suche nur einmal: Lupe im Kopf (P1, 24.12.2026), kein zweites Suchfeld im Inhalt
-  ok(!(await p.$('#view .gsearch')), 'Heute: kein doppeltes Suchfeld im Inhalt');
+  // Die Beta hat noch den Stand vor P1 (Suchfeld über der Überschrift + Lupe): dort höchstens ein Feld, richtig platziert.
+  const feld = await p.$$eval('#view .gsearch', l => l.map(e => { const r = e.getBoundingClientRect(), h = document.querySelector('#view h1'); return r.height >= 44 && !!h && r.top < h.getBoundingClientRect().top; }));
+  if (BETA && feld.length) ok(feld.length === 1 && feld[0], 'Beta: genau ein Suchfeld, über der Überschrift, Tippfläche ≥ 44 px');
+  else ok(!feld.length, 'Heute: kein doppeltes Suchfeld im Inhalt');
   ok(await p.evaluate(() => { const r = document.querySelector('#searchBtn').getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }), 'Lupe oben: Tippfläche ≥ 44 px');
 
   await p.click('#searchBtn'); await p.waitForTimeout(250);

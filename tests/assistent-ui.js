@@ -114,9 +114,9 @@ module.exports = async (url, KEY, ok) => {
   ok(await p.evaluate(k => localStorage.getItem(k + '.nutzung') === null, KEY) && !Object.keys((await st()).zeit).length, 'Zähler aus: es wird nichts mehr gezählt');
 
   // Fehlerprotokoll
-  await p.evaluate(() => { for (let i = 0; i < 3; i++) dispatchEvent(new ErrorEvent('error', { error: new Error('Betrag "Miete Müller" 1.234,56 passt nicht DE12500105170648489890') })); dispatchEvent(new ErrorEvent('error', { error: new TypeError("Cannot read properties of undefined (reading 'x')") })); });
+  await p.evaluate(() => { for (let i = 0; i < 3; i++) dispatchEvent(new ErrorEvent('error', { error: new Error('Betrag "Miete Müller" 1.234,56 passt nicht DE89370400440532013000') })); dispatchEvent(new ErrorEvent('error', { error: new TypeError("Cannot read properties of undefined (reading 'x')") })); });
   await p.goto(url + '#mehr/daten'); await p.waitForTimeout(300); const fp = JSON.parse(await p.evaluate(k => localStorage.getItem(k + '.fehler'), KEY));
-  ok(fp.length === 2 && fp[1].n === 3 && !/Miete|Müller|1\.234|125001/.test(JSON.stringify(fp)) && /reading 'x'/.test(fp[0].m), 'Fehlerprotokoll: zusammengefasst, ohne Namen, Beträge und IBAN');
+  ok(fp.length === 2 && fp[1].n === 3 && !/Miete|Müller|1\.234|370400/.test(JSON.stringify(fp)) && /reading 'x'/.test(fp[0].m), 'Fehlerprotokoll: zusammengefasst, ohne Namen, Beträge und IBAN');
   await p.click('summary:has-text("Fehlerprotokoll")'); await klick('[data-act=errKopie]'); ok(/reading 'x'/.test(await p.evaluate(() => navigator.clipboard.readText())), 'Fehlerprotokoll kopieren');
   await klick('[data-act=errWeg]'); ok(await p.evaluate(k => localStorage.getItem(k + '.fehler') === null, KEY), 'Fehlerprotokoll leeren');
   errs.splice(0, errs.length, ...errs.filter(e => !/passt nicht|reading 'x'/.test(e)));
