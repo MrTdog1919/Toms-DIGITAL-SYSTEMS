@@ -19,11 +19,23 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const stored = () => p.evaluate(hk => JSON.parse(localStorage.getItem(hk) || 'null'), HK);
   const before = await (await p.$('#view')).innerText();
   const ALLTAG = true ? 'woche:l,' : ''; // P2: Wochenblick liegt unter „Mehr anzeigen“; // P1 (24.12.2026): Geldzahl (budget) steht jetzt vor „Mein Tag“ // Dev-Patch 99d/99f: „Mein Tag“, Wetter, Wochenblick stehen oben (VBB nur, wenn eingeschaltet)
-  const DEF = true ? 'budget:l,tag:l,todo:l' : 'budget:l,income:l,buy:l,soon:s,low:s,fixed:s,todo:l', noInc = x => x.filter(y => y !== 'income:l').join();
+  const DEF = true ? 'budget:l,tag:l,todo:l,buy:l' : 'budget:l,income:l,buy:l,soon:s,low:s,fixed:s,todo:l', noInc = x => x.filter(y => y !== 'income:l').join();
   ok(noInc(await order()) === noInc(DEF.split(',')), 'Standard-Anordnung wie bisher (Hero, Einnahme, Kaufcheck, 3 Kacheln, To-dos): ' + (await order()).join());
   ok(before.includes('Pro Tag bis Monatsende') && before.includes('Kann ich mir das leisten?'), 'Wichtigste Inhalte sichtbar');
   ok(await p.isVisible('#todayMore') && !(await p.isVisible('#todayMore h2')), 'Rest eingeklappt unter „Mehr anzeigen“');
   ok(await stored() === null, 'Ohne Änderung wird nichts gespeichert');
+  // Kaufcheck ohne „Mehr anzeigen“ (v0.38.1): Standard, alte gespeicherte Anordnung (Kaufcheck hinter der Trennlinie) und ausgeblendet
+  const kauf = () => p.evaluate(() => { const i = document.querySelectorAll('#price'); return i.length === 1 && i[0].checkVisibility() && !i[0].closest('#todayMore'); });
+  ok(await kauf(), 'Kaufcheck ohne „Mehr anzeigen“ sichtbar');
+  await p.fill('#price', '5'); ok(/Ja|Knapp|Nein/.test(await p.innerText('#verdict')), 'Kaufcheck antwortet direkt auf „Heute“');
+  await p.fill('#price', '');
+  const ALT = [['budget', 'l'], ['tag', 'l'], ['vbb', 'l'], ['todo', 'l'], ['fold'], ['woche', 'l'], ['buy', 'm'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']];
+  const setzen = async (items, hidden) => { await p.evaluate(([hk, l]) => localStorage.setItem(hk, JSON.stringify(l)), [HK, { v: 1, v2: true, items, hidden }]); await p.reload(); await p.waitForTimeout(600); };
+  await setzen(ALT, ['wetter', 'soon']);
+  ok(await kauf() && (await order()).includes('buy:m'), 'Alte gespeicherte Anordnung: Kaufcheck sichtbar, gewählte Größe bleibt');
+  await setzen(ALT.filter(i => i[0] !== 'buy'), ['wetter', 'soon', 'buy']);
+  ok(!(await p.$('#price')), 'Selbst ausgeblendeter Kaufcheck bleibt ausgeblendet');
+  await p.evaluate(hk => localStorage.removeItem(hk), HK); await p.reload(); await p.waitForTimeout(600);
   // Dev-Patch 99h: Standard ist aufgeräumt (ohne „Nächste 7 Tage“). Für die Bearbeiten-Prüfungen eine volle Anordnung setzen.
   if (ALLTAG) {
     ok(!(await order()).some(x => x.startsWith('soon') || x.startsWith('wetter')), 'Dev: „Nächste 7 Tage“ und Wetter-Kachel standardmäßig zusammengefasst');
