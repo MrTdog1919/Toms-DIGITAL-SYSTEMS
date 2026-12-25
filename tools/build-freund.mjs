@@ -22,9 +22,13 @@ const read = f => fs.readFileSync(path.join(src, f), 'utf8');
 const rep = (s, a, b, name) => { if (!s.includes(a)) throw new Error('Patch passt nicht mehr: ' + name); return s.split(a).join(b); };
 const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
 if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
-const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-freund.mjs', 'billing/license.js', 'billing/profil.js', 'assistent.js'];
+const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-freund.mjs', 'billing/license.js', 'billing/profil.js', 'assistent.js', 'lifeos'];
 let ct = '';
-try { ct = execFileSync('git', ['log', '-1', '--format=%ct', '--', ...eingaben], { cwd: root, stdio: 'pipe' }).toString().trim(); } catch (e) { }
+// Noch nicht eingecheckte Änderungen: aktuelle Zeit nehmen, sonst trägt der neue Bau den Stempel des vorigen Stands
+try {
+  const git = (...a) => execFileSync('git', a, { cwd: root, stdio: 'pipe' }).toString().trim();
+  if (!git('status', '--porcelain', '--', ...eingaben)) ct = git('log', '-1', '--format=%ct', '--', ...eingaben);
+} catch (e) { }
 const zeit = new Date((ct ? +ct : Math.floor(Date.now() / 1000)) * 1000);
 const stamp = ver + '-freund.' + zeit.toISOString().slice(0, 16).replace(/[-:T]/g, '');
 // Geht mit jedem Feedback an Tom (Feld „version“, höchstens 40 Zeichen): echter Stand statt einer festen Nummer
@@ -35,11 +39,12 @@ let js = read('app.js');
 js = rep(js, "const KEY = 'moneypilot.v1';", "const KEY = 'centpilot.freund.v1'; // Freunde-Beta: eigener Speicher", 'Speicher-Schlüssel');
 js = rep(js, "CentPilot v" + ver + " · ", "CentPilot Beta (Stand v" + ver + ") · ", 'Versionszeile');
 // Feedback nennt die zuletzt geöffnete Seite statt immer „#mehr/feedback“. Nur der Seitenname, nie Suchtext, Fragen oder Kennungen aus der Adresse.
-js = rep(js, "function fbGeraet() {", `const fbSeite = () => ui.fbSeite || '#mehr';
-function fbMerken() { const s = (location.hash.match(/^#(mehr\\/[a-z]+|[a-z]+)/) || ['#heute'])[0]; if (s !== '#mehr/feedback' && (s !== '#mehr' || !ui.fbSeite)) ui.fbSeite = s; }
+js = rep(js, "function fbGeraet() {", `const fbSeite = () => ui.fbSeite || 'unbekannt'; // z. B. direkt nach dem Neuladen
+function fbMerken() { const s = (location.hash.match(/^#(mehr\\/[a-z]+|[a-z]+)/) || ['#heute'])[0]; if (s !== '#mehr/feedback' && s !== '#mehr') ui.fbSeite = s; }
 function fbGeraet() {`, 'Feedback: Seite merken');
 js = rep(js, "  if (location.hash !== ui.lastHash) nutzZaehlen(", "  fbMerken();\n  if (location.hash !== ui.lastHash) nutzZaehlen(", 'Feedback: Seitenwechsel');
 js = rep(js, "die aktuelle Seite (${esc(location.hash || '#heute')}), die App-Version und", "die zuletzt geöffnete Seite (${esc(fbSeite())}), die App-Version (${esc(window.CP_FREUND.version)}) und", 'Feedback: Hinweis');
+js = rep(js, "<b>Keine Kontodaten und keine Beträge.</b> Bitte keine privaten", "Gegen Spam speichert der Server einen Prüfwert deiner Internetadresse. <b>Keine Kontodaten und keine Beträge.</b> Bitte keine privaten", 'Feedback: Prüfwert');
 js = rep(js, "seite: (location.hash || '#heute').slice(0, 60), version: (window.CP_FREUND.version || 'Beta').slice(0, 40)", "seite: fbSeite().slice(0, 60), version: window.CP_FREUND.version", 'Feedback: Seite und Version');
 js = rep(js, "const kopie = `Feedback (${FB_ART[fd.get('art')] || ''}): ${text}`;", "const kopie = `Feedback (${FB_ART[fd.get('art')] || ''}): ${text}\\nVersion: ${window.CP_FREUND.version}, Seite: ${fbSeite()}`;", 'Feedback: Text kopieren');
 

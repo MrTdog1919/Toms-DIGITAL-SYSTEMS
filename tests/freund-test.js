@@ -98,12 +98,22 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   const soll = live && st ? `Beta v${live} (${st.slice(6, 8)}.${st.slice(4, 6)}.${st.slice(0, 4)} ${st.slice(8, 10)}:${st.slice(10)} UTC)` : '?';
   ok(fbBodies[0].version === soll && soll.length <= 40, 'Feedback nennt den echten Stand: ' + fbBodies[0].version);
   ok(fbBodies[0].seite === '#mehr/einstellungen' && !JSON.stringify(fbBodies[0]).includes('Geheimwort'), 'Feedback nennt die Seite davor, ohne Suchtext: ' + fbBodies[0].seite);
+  ok((await p.innerText('#fbForm .note')).includes('Prüfwert deiner Internetadresse'), 'Formular nennt den Prüfwert gegen Spam');
   ok((await p.innerText('#fbForm .note')).includes(soll) && (await p.innerText('#fbForm .note')).includes('#mehr/einstellungen'), 'Formular zeigt vorher, was mitgeschickt wird');
   fbStatus = 429;
   await p.fill('#fbForm [name=text]', 'noch eins'); await p.click('#fbForm button'); await p.waitForTimeout(600);
   ok((await p.innerText('#fbErg')).includes('zu viele') && await p.isVisible('#fbKopie'), 'Fehler: Meldung und „Text kopieren“, nichts geht verloren');
   await p.click('#fbKopie'); await p.waitForTimeout(200);
   ok((await p.evaluate(() => window.__kopie)) === `Feedback (💡 Idee): noch eins\nVersion: ${soll}, Seite: #mehr/einstellungen`, 'Kopierter Text enthält Version und Seite');
+
+  // Nur der Seitenname, nie Kennung oder Text aus der Adresse. Nach dem Neuladen ehrlich „unbekannt“
+  const gemerkt = async () => ((await p.innerText('#fbForm .note')).match(/geöffnete Seite \(([^)]*)\)/) || [])[1];
+  for (const [adr, soll2] of [['#umsaetze', '#umsaetze'], ['#baukasten/a1b2c3', '#baukasten'], ['#mehr/pilot?frage=Geheim', '#mehr/pilot']]) {
+    await p.goto(url + adr); await p.waitForTimeout(200); await p.goto(url + '#mehr/feedback'); await p.waitForTimeout(250);
+    ok(await gemerkt() === soll2, `Seite davor: ${adr} → ${await gemerkt()}`);
+  }
+  await p.reload(); await p.waitForTimeout(500);
+  ok(await gemerkt() === 'unbekannt', 'Nach dem Neuladen: Seite „unbekannt“ statt falsch');
 
   // Datenschutz: nie zu Toms Bankabruf
   await p.goto(url + '#heute'); await p.waitForTimeout(500);

@@ -5,7 +5,7 @@
 ## Was der Tester bekommt
 - Alle Funktionen von Dev (Heute, Planen, Umsätze, Mehr mit Kochen, Fokus, Routinen, Suche …) mit **eigenen Daten auf dem eigenen Gerät**.
 - Ohne Einrichtung: Kontostand eintragen oder CSV aus dem Online-Banking importieren (Mehr → Kontoauszug importieren).
-- **Feedback an Tom** (Mehr → Feedback): geht direkt in Toms Feedback-Tabelle, ohne E-Mail. Mitgeschickt wird nur Text, Art, zuletzt geöffnete Seite (nur der Name, z. B. `#umsaetze`), genauer Stand der App (z. B. „Beta v0.38.0 (25.12.2026 09:20 UTC)“), Gerätetyp und freiwillig der Vorname. Keine Konto- oder Finanzdaten.
+- **Feedback an Tom** (Mehr → Feedback): geht direkt in Toms Feedback-Tabelle, ohne E-Mail. Mitgeschickt wird nur Text, Art, zuletzt geöffnete Seite (nur der Name, z. B. `#umsaetze`), genauer Stand der App (z. B. „Beta v0.38.0 (25.12.2026 09:20 UTC)“), Gerätetyp und freiwillig der Vorname. Gegen Spam speichert der Server dazu einen Prüfwert der Internetadresse. Keine Konto- oder Finanzdaten.
 
 ## Eigener Bankabruf (Mehr → Sync & Bank, ca. 30 Minuten, einmalig)
 Der Tester richtet seinen **eigenen** Server ein. Tom hat darauf keinen Zugriff, und der Tester hat keinen Zugriff auf Toms Server. Der Assistent in der App führt durch 6 Schritte:
