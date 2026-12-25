@@ -215,6 +215,7 @@ function route() {
   if (/^#ki\?gespraech/.test(location.hash)) { history.replaceState(history.state, '', '#ki'); setTimeout(() => toast('Tippe unten rechts auf die Wellen, dann reden wir.'), 900); } // Mikrofon und Ton gibt der Browser erst nach einem Tippen frei
   if (/^#mehr\/(ki|planen)$/.test(location.hash)) history.replaceState(history.state, '', '#' + location.hash.split('/')[1]); // KI und Planen sind eigene Tabs (Dev-Patch 98)
   const [v, sub, extra] = (location.hash.slice(1) || 'heute').split('/');
+  fbMerken();
   if (location.hash !== ui.lastHash) nutzZaehlen(location.hash.split('/').slice(0, 2).join('/'));
   const fn = VIEWS[v] || viewToday;
   if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
@@ -4953,6 +4954,8 @@ function freundAct(a, arg) {
 }
 // --- Feedback direkt an Tom ---
 const FB_ART = { fehler: '🐞 Fehler', idee: '💡 Idee', lob: '👍 Gefällt mir', frage: '❓ Frage' };
+const fbSeite = () => ui.fbSeite || '#mehr';
+function fbMerken() { const s = (location.hash.match(/^#(mehr\/[a-z]+|[a-z]+)/) || ['#heute'])[0]; if (s !== '#mehr/feedback' && (s !== '#mehr' || !ui.fbSeite)) ui.fbSeite = s; }
 function fbGeraet() { const u = navigator.userAgent || ''; return /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android' : /Macintosh|Windows|Linux/.test(u) ? 'PC/Mac' : 'unbekannt'; }
 function viewFeedback() {
   const f = ui.fb || { art: 'idee', text: '', name: '' };
@@ -4962,7 +4965,7 @@ function viewFeedback() {
     <fieldset class="setrow segrow"><legend>Worum geht es?</legend><div class="setseg fb-art">${Object.entries(FB_ART).map(([k, t]) => `<label><input type="radio" name="art" value="${k}" ${f.art === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>
     <label class="f"><span>Was ist passiert oder was wünschst du dir?</span><textarea name="text" rows="5" maxlength="2000" required placeholder="z. B. Auf Umsätze tippen, dann passiert nichts …">${esc(f.text)}</textarea></label>
     <label class="f"><span>Dein Vorname (freiwillig, für Rückfragen)</span><input name="name" maxlength="40" value="${esc(f.name)}"></label>
-    <p class="note">Mitgeschickt werden: dein Text, die Art, die aktuelle Seite (${esc(location.hash || '#heute')}), die App-Version und der Gerätetyp (${fbGeraet()}). <b>Keine Kontodaten und keine Beträge.</b> Bitte keine privaten Daten in den Text schreiben.</p>
+    <p class="note">Mitgeschickt werden: dein Text, die Art, die zuletzt geöffnete Seite (${esc(fbSeite())}), die App-Version (${esc(window.CP_FREUND.version)}) und der Gerätetyp (${fbGeraet()}). <b>Keine Kontodaten und keine Beträge.</b> Bitte keine privaten Daten in den Text schreiben.</p>
     <button class="btn full">Absenden</button><div id="fbErg" role="status" class="fr-erg"></div></form>`;
 }
 function bindFeedback() {
@@ -4972,12 +4975,12 @@ function bindFeedback() {
     e.preventDefault(); const fd = new FormData(f), b = f.querySelector('button'), erg = $('#fbErg'); const text = String(fd.get('text') || '').trim(); if (text.length < 3) return;
     b.disabled = true; b.textContent = 'Sende …';
     try {
-      const r = await fetch(FEEDBACK_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ art: fd.get('art'), text: text.slice(0, 2000), name: String(fd.get('name') || '').slice(0, 40), seite: (location.hash || '#heute').slice(0, 60), version: (window.CP_FREUND.version || 'Beta').slice(0, 40), geraet: fbGeraet() }) });
+      const r = await fetch(FEEDBACK_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ art: fd.get('art'), text: text.slice(0, 2000), name: String(fd.get('name') || '').slice(0, 40), seite: fbSeite().slice(0, 60), version: window.CP_FREUND.version, geraet: fbGeraet() }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) throw new Error(r.status === 429 ? 'Gerade zu viele Nachrichten. Bitte in einer Stunde nochmal.' : d.error || 'Senden hat nicht geklappt.');
       ui.fb = null; toast('Danke! Ist bei Tom angekommen ✓'); route();
     } catch (er) {
-      const kopie = `Feedback (${FB_ART[fd.get('art')] || ''}): ${text}`;
+      const kopie = `Feedback (${FB_ART[fd.get('art')] || ''}): ${text}\nVersion: ${window.CP_FREUND.version}, Seite: ${fbSeite()}`;
       erg.innerHTML = `${esc(er.message === 'Failed to fetch' ? 'Keine Verbindung.' : er.message)} Dein Text ist nicht verloren. <button type="button" class="btn sec" id="fbKopie">Text kopieren</button>`;
       const k = $('#fbKopie'); if (k) k.onclick = () => navigator.clipboard.writeText(kopie).then(() => toast('Kopiert ✓ Schick es Tom per Nachricht.'), () => toast('Kopieren nicht möglich.'));
       b.disabled = false; b.textContent = 'Absenden';
