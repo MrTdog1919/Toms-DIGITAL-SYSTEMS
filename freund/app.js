@@ -4954,8 +4954,8 @@ function freundAct(a, arg) {
 }
 // --- Feedback direkt an Tom ---
 const FB_ART = { fehler: '🐞 Fehler', idee: '💡 Idee', lob: '👍 Gefällt mir', frage: '❓ Frage' };
-const fbSeite = () => ui.fbSeite || '#mehr';
-function fbMerken() { const s = (location.hash.match(/^#(mehr\/[a-z]+|[a-z]+)/) || ['#heute'])[0]; if (s !== '#mehr/feedback' && (s !== '#mehr' || !ui.fbSeite)) ui.fbSeite = s; }
+const fbSeite = () => ui.fbSeite || 'unbekannt'; // z. B. direkt nach dem Neuladen
+function fbMerken() { const s = (location.hash.match(/^#(mehr\/[a-z]+|[a-z]+)/) || ['#heute'])[0]; if (s !== '#mehr/feedback' && s !== '#mehr') ui.fbSeite = s; }
 function fbGeraet() { const u = navigator.userAgent || ''; return /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android' : /Macintosh|Windows|Linux/.test(u) ? 'PC/Mac' : 'unbekannt'; }
 function viewFeedback() {
   const f = ui.fb || { art: 'idee', text: '', name: '' };
@@ -4965,7 +4965,7 @@ function viewFeedback() {
     <fieldset class="setrow segrow"><legend>Worum geht es?</legend><div class="setseg fb-art">${Object.entries(FB_ART).map(([k, t]) => `<label><input type="radio" name="art" value="${k}" ${f.art === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>
     <label class="f"><span>Was ist passiert oder was wünschst du dir?</span><textarea name="text" rows="5" maxlength="2000" required placeholder="z. B. Auf Umsätze tippen, dann passiert nichts …">${esc(f.text)}</textarea></label>
     <label class="f"><span>Dein Vorname (freiwillig, für Rückfragen)</span><input name="name" maxlength="40" value="${esc(f.name)}"></label>
-    <p class="note">Mitgeschickt werden: dein Text, die Art, die zuletzt geöffnete Seite (${esc(fbSeite())}), die App-Version (${esc(window.CP_FREUND.version)}) und der Gerätetyp (${fbGeraet()}). <b>Keine Kontodaten und keine Beträge.</b> Bitte keine privaten Daten in den Text schreiben.</p>
+    <p class="note">Mitgeschickt werden: dein Text, die Art, die zuletzt geöffnete Seite (${esc(fbSeite())}), die App-Version (${esc(window.CP_FREUND.version)}) und der Gerätetyp (${fbGeraet()}). Gegen Spam speichert der Server einen Prüfwert deiner Internetadresse. <b>Keine Kontodaten und keine Beträge.</b> Bitte keine privaten Daten in den Text schreiben.</p>
     <button class="btn full">Absenden</button><div id="fbErg" role="status" class="fr-erg"></div></form>`;
 }
 function bindFeedback() {
