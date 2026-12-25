@@ -170,9 +170,8 @@ const LifeFeatures = (() => {
     scrim.append(h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Datenschutz' }, h('div', { class: 'grab', 'aria-hidden': 'true' }),
       h('h3', {}, '🛡️ Datenschutz in Life OS'),
       sec('Auf deinem Gerät', 'Aufgaben, Termine, Ziele, Bilder und Einstellungen liegen im Speicher dieses Browsers. Importierte Kalenderdateien werden nur hier gelesen. Es gibt keine Werbung, kein Tracking, keine Cookies und keine Analyse-Dienste.'),
-      sec('Beim Aufruf der App', 'Die App wird über Cloudflare ausgeliefert. Dabei verarbeitet Cloudflare technisch notwendig deine IP-Adresse und Browser-Angaben, um die Seite zu senden. Life OS selbst speichert davon nichts.'),
-      sec('Nur wenn du Sync einschaltest', 'Deine Daten werden auf dem Gerät mit deinem Sync-Passwort verschlüsselt (AES-256) und erst dann an unseren Server bei Supabase in Frankfurt geschickt. Der Server sieht nur unlesbaren Text. Bilder bleiben auf dem Gerät. Gegen Missbrauch zählen wir Anfragen pro Minute; die IP-Adresse wird dafür nur als Prüfsumme mit täglich wechselndem Schlüssel gespeichert und nach einer Stunde gelöscht.'),
-      sec('Deine Rechte', 'Unter „Mehr“ kannst du alles exportieren, alles auf diesem Gerät löschen und deine Server-Daten mit einem Tipp löschen. Ein vergessenes Sync-Passwort kann niemand wiederherstellen, auch wir nicht.'),
+      sec('Beim Aufruf der App', 'Die App wird über GitHub ausgeliefert. Dabei verarbeitet GitHub technisch notwendig deine IP-Adresse und Browser-Angaben, um die Seite zu senden. Life OS selbst speichert davon nichts.'),
+      sec('Deine Rechte', 'Unter „Mehr“ kannst du alles exportieren und alles auf diesem Gerät löschen.'),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: close }, 'Verstanden'))));
     document.body.append(scrim); scrim.querySelector('.btn.primary').focus();
   }
