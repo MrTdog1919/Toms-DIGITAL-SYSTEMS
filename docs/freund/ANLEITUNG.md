@@ -22,7 +22,9 @@ Danach in Mehr → Sync & Bank die Bank auswählen und freigeben. Abruf per Knop
 In Mehr → Sync & Bank oben auf „Automatischer Abruf“ tippen, „SQL kopieren“, im Supabase SQL Editor einfügen und auf Run tippen. Danach ruft dein Server die Bank täglich um 6 und 18 Uhr (Winterzeit) ab. Abschalten: `select cron.unschedule('mp-sync-morgens'); select cron.unschedule('mp-sync-abends');`. Das SQL folgt dem Muster von Toms Server, wurde aber mit einem fremden Supabase-Projekt noch nicht live ausprobiert.
 
 ## Was in der Beta bewusst fehlt
-KI-Chat, Baukasten und Google Kalender (sie laufen über Toms Schlüssel und Budget), Gerätesync auf Toms Server. Alles andere läuft lokal.
+KI-Chat, Baukasten und Google Kalender (sie laufen über Toms Schlüssel und Budget), Gerätesync auf Toms Server (auch nicht in Planen → Optionen, dort gibt es Export und Import). Alles andere läuft lokal.
+
+Firmenlogos (DuckDuckGo) sind aus, bis der Tester sie im Profil oder unter Einstellungen einschaltet.
 
 ## Betrieb (Tom)
 - Bauen: `node tools/build-dev.mjs && node tools/build-freund.mjs` (CI prüft beides).
