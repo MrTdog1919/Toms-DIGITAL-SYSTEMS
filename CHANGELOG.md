@@ -1,5 +1,10 @@
 # Änderungen
 
+## Freunde-Beta (25.12.2026) – Feedback nennt den echten Stand (Live und Dev unverändert)
+- Statt fest „Beta 1.0“ geht der echte Stand mit, z. B. „Beta v0.38.0 (25.12.2026 13:15 UTC)“. Statt immer „#mehr/feedback“ geht die zuletzt geöffnete Seite mit, nur ihr Name, nie Suchtext oder Kennungen.
+- Das Formular zeigt beides vorher an und nennt jetzt den Prüfwert der Internetadresse, den der Server gegen Spam speichert. „Text kopieren“ enthält Version und Seite.
+- `tools/build-freund.mjs`: Bei noch nicht eingecheckten Änderungen trägt der Bau die aktuelle Zeit statt der des vorigen Stands.
+
 ## 25.12.2026 – Heute kürzer (v0.38.0)
 - **Gleiche Inhalte, weniger Höhe:** Auf dem iPhone ist „Heute“ rund ein Fünftel kürzer (Beispieldaten ohne Termine: 1.286 → 1.038 px, mit 3 Terminen und 2 Aufgaben: 1.643 → 1.302 px). Auf dem ersten Bildschirm stehen jetzt Geldzahl und die ersten Termine von „Mein Tag“.
 - **Geldkarte:** Rest und Tage in einer Zeile („1.165 € übrig für 7 Tage · Ausblick ›“), Zahl etwas kleiner. Der Satz unter der Karte kommt nur noch, wenn es etwas zu tun gibt. Bei „Alles gut“ reicht die Pille.

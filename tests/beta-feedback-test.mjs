@@ -3,7 +3,8 @@ import { pruefe, erlaubt, ARTEN, GRENZE_IP_STUNDE, GRENZE_GESAMT_STUNDE } from '
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 const wirft = f => { try { f(); return false; } catch { return true; } };
-ok(pruefe({ art: 'fehler', text: ' Geht nicht ', name: 'Max', seite: '#heute', version: 'Beta 1.0', geraet: 'Android' }).text === 'Geht nicht', 'Gültiges Feedback wird übernommen und getrimmt');
+ok(pruefe({ art: 'fehler', text: ' Geht nicht ', name: 'Max', seite: '#heute', version: 'Beta v0.38.0 (25.12.2026 09:20 UTC)', geraet: 'Android' }).text === 'Geht nicht', 'Gültiges Feedback wird übernommen und getrimmt');
+ok(pruefe({ text: 'abc', version: 'Beta v0.100.10 (25.12.2026 09:20 UTC)' }).version === 'Beta v0.100.10 (25.12.2026 09:20 UTC)', 'Versionstext der Freunde-Beta wird nicht gekürzt');
 ok(pruefe({ art: 'quatsch', text: 'abc' }).art === 'idee', 'Unbekannte Art wird zu „idee“');
 ok(ARTEN.join() === 'fehler,idee,lob,frage', 'Arten: fehler, idee, lob, frage');
 ok(wirft(() => pruefe({ text: 'ab' })) && wirft(() => pruefe(null)) && wirft(() => pruefe([])) && wirft(() => pruefe('x')), 'Zu kurz oder kein Objekt wird abgelehnt');
