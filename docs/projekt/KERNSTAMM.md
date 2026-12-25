@@ -21,7 +21,7 @@ Die Reihenfolge steht nur in `MEHR_BEREICHE` (app.js). **Neue Funktion = eine Ze
 **Groß oder klein (seit v0.37.0, siehe AUFGERAEUMT.md):** Jede Kachel steht entweder groß oder klein bei „Auch hier“ – immer im eigenen Bereich, in derselben festen Reihenfolge. Ab Werk klein ist die feste Liste `MK_KLEIN` (app.js), damit jeder Bereich nur eine volle Reihe großer Kacheln zeigt. Mit „Anpassen“ (👁️) macht jede Person eine Kachel groß oder klein; die Plätze der anderen ändern sich dadurch nicht.
 
 ## Heute: feste Reihenfolge
-Die Reihenfolge steht nur in `HOME_ORDER` (app.js): Mein Tag, Wetter, Abfahrten, Wochenblick, Nächste 7 Tage, Tagesbudget, Zu erledigen, Trennlinie „Mehr anzeigen“, Kaufcheck, Einnahme, Tiefster Stand, Fixkosten, Töpfe, Sparziele. Anpassen = Größe ändern oder ausblenden, **nicht verschieben**. Eine neu eingeblendete Kachel kommt an ihren festen Platz zurück.
+Die Reihenfolge steht nur in `HOME_ORDER` (app.js): Tagesbudget, Mein Tag, Wetter, Abfahrten, Nächste 7 Tage, Zu erledigen, Kaufcheck, Trennlinie „Mehr anzeigen“, Wochenblick, Einnahme, Tiefster Stand, Fixkosten, Töpfe, Sparziele. Anpassen = Größe ändern oder ausblenden, **nicht verschieben**. Eine neu eingeblendete Kachel kommt an ihren festen Platz zurück.
 
 ## Regeln für neue Funktionen
 1. Neue Seite unter Mehr: eine Zeile in `MEHR_BEREICHE`, Namen wie die Kachel benennen (Kachelname = Seitenname = Kopf).

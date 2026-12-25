@@ -1330,10 +1330,11 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
   goals: ['Sparziele', '🎯', ['s', 'm', 'l']],
 };
 // Aufräumen (Tom 12.12. „mehr zusammenfassen, wenig überladen“): oben nur Tag, Woche, Geld, Zu erledigen; Wetter steckt in „Mein Tag“, „Nächste 7 Tage“ im Wochenblick
-const HOME_DEFAULT = { items: [['budget', 'l'], ['tag', 'l'], ['vbb', 'l'], ['todo', 'l'], ['fold'], ['woche', 'l'], ['buy', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'soon'] };
+// Kaufcheck (v0.38.1): steht als letzte Kachel vor „Mehr anzeigen“, also ohne Aufklappen. Gilt auch für gespeicherte Anordnungen, weil homeNorm nach HOME_ORDER sortiert; ausgeblendet bleibt ausgeblendet.
+const HOME_DEFAULT = { items: [['budget', 'l'], ['tag', 'l'], ['vbb', 'l'], ['todo', 'l'], ['buy', 'l'], ['fold'], ['woche', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'soon'] };
 // Feste Reihenfolge (Dev-Patch 99zh): Jede Kachel hat ihren Platz. Gespeichert werden nur Größe und Ausblenden, nie die Reihenfolge.
 // NEUE KACHEL = eine Zeile hier (und in HB). Sie schiebt nichts anderes weg, weil die Reihenfolge nur hier steht.
-const HOME_ORDER = ['budget', 'tag', 'wetter', 'vbb', 'soon', 'todo', 'fold', 'woche', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
+const HOME_ORDER = ['budget', 'tag', 'wetter', 'vbb', 'soon', 'todo', 'buy', 'fold', 'woche', 'income', 'low', 'fixed', 'pots', 'goals'];
 function homeNorm(L) {
   const out = { items: [], hidden: [] }, seen = new Set();
   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
@@ -4189,7 +4190,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.38.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.38.1) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

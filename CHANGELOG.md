@@ -1,5 +1,10 @@
 # Änderungen
 
+## Kaufcheck ohne „Mehr anzeigen“ (v0.38.1)
+- **Heute:** „Kann ich mir das leisten?“ steht jetzt direkt über „Mehr anzeigen“ statt darunter. Alles davor bleibt an seinem Platz.
+- **Gilt auch für schon angepasste Startseiten.** Die gewählte Größe bleibt. Wer die Kachel ausgeblendet hat, sieht sie weiter nicht.
+- „Heute“ ist dadurch auf dem iPhone 13 rund 240 px länger (Beispieldaten: 1.038 → 1.277 px).
+
 ## Freunde-Beta – Weniger Daten nach außen (Live und Dev unverändert)
 - **Firmenlogos** sind anfangs aus. Vorher waren sie an, wenn man das Profil mit „Später“ übersprang, obwohl dort „anfangs aus“ steht. Wer sie schon eingeschaltet hat, behält sie.
 - **Planen → Optionen:** Der Geräte-Abgleich ist entfernt, weil er über Toms Server gelaufen wäre. Unter dieser Adresse ging er ohnehin nicht (der Server lehnt sie ab). Zum Mitnehmen gibt es Export und Import.
