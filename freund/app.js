@@ -648,9 +648,9 @@ function viewToday() {
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
     <div class="meter" title="Anteil ausgegeben vs. Monat vergangen"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${(C.monthGone * 100).toFixed(1)}%"></b></div>
-    <div class="sub"><span>Rest im Monat: <b>${fm(C.rest)}</b></span><span>${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"} übrig · <a class="hero-aus" href="#ausblick">Ausblick ›</a></span></div>
+    <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span><a class="hero-aus" href="#ausblick">Ausblick ›</a></div>
   </section>
-  <p class="say">${say}</p>`;
+  ${C.light === 'green' && !noFix && !(nFix < 3 && !C.tx.length) ? '' : `<p class="say">${say}</p>`}`; // Heute kürzer (v0.38.0): bei „Alles gut“ reicht die Pille, der Satz kommt nur, wenn es etwas zu tun gibt
   // ADHS-Leitfaden (v0.36.0): oben eine ruhige Zeile (Gruß + Ruhig), dann der Tag als Überschrift, dann sofort die Geldzahl.
   // Hinweis- und Einstiegskarten kommen erst nach der Geldzahl (W3C COGA 4.3.4: das Wichtigste zuerst).
   const ruhig = S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>';
@@ -819,13 +819,20 @@ function tagHtml(size) {
   const naechster = T.termine.find(t => t.von && (t.bis || t.von) >= jetzt);
   if (size !== 'l') return tileHtml('#planen', '', '📆', 'Mein Tag', T.termine.length || T.aufgaben.length ? `${T.termine.length} Termin${T.termine.length === 1 ? '' : 'e'} · ${T.aufgaben.length} Aufgabe${T.aufgaben.length === 1 ? '' : 'n'}` : 'Frei');
   const zeile = (ic, t, s, cls = '') => `<a class="li${cls}" href="#planen"><span class="tg-ic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span><span aria-hidden="true">›</span></a>`;
-  const termine = T.termine.map(t => zeile(t.e, t.t, (t.von ? t.von + (t.bis ? '–' + t.bis : '') : 'ganztägig') + (t.q === 'g' ? ' · Google' : ''), t === naechster ? (t.von <= jetzt ? ' tg-next tg-jetzt' : ' tg-next') : (t.von && (t.bis || t.von) < jetzt ? ' tg-vorbei' : ''))).join('');
-  const aufgaben = T.aufgaben.map(a => zeile(a.e, a.t, a.s)).join('');
   const bis = naechster && naechster.von > jetzt ? minBis(jetzt, naechster.von) : -1; // Zeit sichtbar machen (ADHS: „Zeitblindheit“)
   const uhr = !naechster ? '' : naechster.von <= jetzt ? `<div class="tg-uhr jetzt">● Läuft gerade: ${esc(naechster.t)}</div>` : bis <= 180 ? `<div class="tg-uhr">⏳ ${bis < 60 ? `In ${bis} Min` : `In ${Math.floor(bis / 60)} Std${bis % 60 ? ' ' + (bis % 60) + ' Min' : ''}`}: ${esc(naechster.t)}</div>` : '';
   const leer = !T.termine.length && !T.aufgaben.length;
-  return `<h2>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</h2>
-  ${tagWetter()}${uhr}<div class="list tg">${gkTag()}${leer ? '<div class="empty">Heute nichts geplant.</div>' : ''}${termine}${T.termine.length && T.aufgaben.length ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : ''}${aufgaben}</div>`;
+  // Heute kürzer (v0.38.0): höchstens 3 Zeilen sichtbar (was jetzt und gleich kommt), der Rest unter „Alle anzeigen“ wie bei „Zu erledigen“
+  const MAX = 3, vorbei = t => t.von && (t.bis || t.von) < jetzt;
+  const zeilen = [...T.termine.map(t => ['t', t]), ...T.aufgaben.map(a => ['a', a])];
+  const zuerst = zeilen.filter(([k, t]) => !(k === 't' && vorbei(t) && t !== naechster)), zeig = new Set(zeilen.length <= MAX ? zeilen : (zuerst.length ? zuerst : zeilen).slice(0, MAX));
+  const termin = t => zeile(t.e, t.t, (t.von ? t.von + (t.bis ? '–' + t.bis : '') : 'ganztägig') + (t.q === 'g' ? ' · Google' : ''), t === naechster ? (t.von <= jetzt ? ' tg-next tg-jetzt' : ' tg-next') : (vorbei(t) ? ' tg-vorbei' : ''));
+  const html = liste => liste.map(([k, x], i) => (k === 'a' && i && liste[i - 1][0] === 't' ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : '') + (k === 't' ? termin(x) : zeile(x.e, x.t, x.s))).join('');
+  const rest = zeilen.filter(z => !zeig.has(z));
+  const wetter = tagWetter(), ortFehlt = !dienste().wetter;
+  return `<h2 class="tg-h2"><span>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</span>${ortFehlt ? wetter : ''}</h2>
+  ${ortFehlt ? '' : wetter}${uhr}<div class="list tg">${gkTag()}${leer ? '<div class="empty tg-leer">Heute nichts geplant.</div>' : ''}${html(zeilen.filter(z => zeig.has(z)))}</div>
+  ${rest.length ? `<details class="more tg-more"><summary>Alle ${zeilen.length} anzeigen</summary><div class="list tg">${html(rest)}</div></details>` : ''}`;
 }
 // --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
 const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -4181,7 +4188,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.37.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.38.0) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5571,7 +5578,7 @@ function ewStart() {
 function ewAngebot() {
   const e = ewLesen();
   if (!S.settings.startDate || S.welcome || e.fertig || e.nein) return '';
-  return `<div class="card choice ew-angebot"><b>🧭 CentPilot in 2 Minuten für dich einstellen?</b>
+  return `<div class="card choice ew-angebot"><b>🧭 In 2 Minuten für dich einstellen?</b>
     <div class="acts"><button type="button" class="btn" data-act="einrichten">Einrichten</button><button type="button" class="btn sec" data-act="einrichtNein">Nein danke</button></div></div>`;
 }
 function ewOpt(type, name, val, on, titel, sub) {
@@ -5694,7 +5701,7 @@ function profilAngebot() {
   if (!PROFIL || PROFIL.vorhanden() || !S.settings.startDate || S.welcome) return '';
   if (ewAngebot()) return ''; // P1 (24.12.2026): immer nur eine Einstiegskarte; das Profil kommt nach dem Einrichtungsassistenten
   try { if (localStorage.getItem(PROFIL_NEIN_KEY)) return ''; } catch (e) { }
-  return `<div class="card choice pr-angebot"><b>👤 Dein Profil</b><p class="small mut" style="margin:4px 0 8px">Name (freiwillig) und deine Datenschutz-Entscheidungen. Alles bleibt auf diesem Gerät.</p>
+  return `<div class="card choice pr-angebot"><b>👤 Dein Profil</b><p class="small mut" style="margin:2px 0 0">Name und Datenschutz, bleibt auf diesem Gerät.</p>
     <div class="acts"><button type="button" class="btn" data-act="profilErst">Profil anlegen</button><button type="button" class="btn sec" data-act="profilNein">Nein danke</button></div></div>`;
 }
 const profilEinwHtml = p => Object.entries(CPP.EINWILLIGUNGEN).map(([id, e]) => {

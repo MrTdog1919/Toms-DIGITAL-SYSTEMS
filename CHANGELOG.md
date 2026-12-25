@@ -1,5 +1,12 @@
 # Änderungen
 
+## 25.12.2026 – Heute kürzer (v0.38.0)
+- **Gleiche Inhalte, weniger Höhe:** Auf dem iPhone ist „Heute“ rund ein Fünftel kürzer (Beispieldaten ohne Termine: 1.286 → 1.038 px, mit 3 Terminen und 2 Aufgaben: 1.643 → 1.302 px). Auf dem ersten Bildschirm stehen jetzt Geldzahl und die ersten Termine von „Mein Tag“.
+- **Geldkarte:** Rest und Tage in einer Zeile („1.165 € übrig für 7 Tage · Ausblick ›“), Zahl etwas kleiner. Der Satz unter der Karte kommt nur noch, wenn es etwas zu tun gibt. Bei „Alles gut“ reicht die Pille.
+- **Mein Tag:** höchstens 3 Zeilen, was jetzt und als Nächstes kommt. Vergangene Termine und der Rest stehen unter „Alle … anzeigen“ (wie bei „Zu erledigen“). „Wetter: Ort wählen“ steht neben der Überschrift. Ein leerer Tag ist eine schmale Zeile. Die Wetter-Zeile wird nicht mehr abgeschnitten, sondern bricht um.
+- **Einstiegskarten** (Einrichten, Profil) kürzer. „Mehr anzeigen“ nennt die Karten in einer Zeile.
+- Nichts entfernt, feste Reihenfolge bleibt. Notiz: docs/projekt/AUFGERAEUMT.md.
+
 ## 24.12.2026 – Aufgeräumt und ruhiger (v0.37.0)
 - **Mehr aufgeräumt:** Jeder Bereich zeigt nur noch 3 große Kacheln, eine volle Reihe (24 → 12). Selteneres steht klein im selben Bereich bei „Auch hier“ (Schulden, Statistik, Ausblick, Import, Kategorien, Regeln, Gewohnheiten, Baukasten, Profil, Konto, Tarif, Sync & Bank). Nichts gelöscht, Plätze bleiben fest. Einmaliger Hinweis mit „Alles wie vorher“. Wer schon Schulden oder Gewohnheiten eingetragen hat, behält die große Kachel. Anpassen: 👁️ macht groß oder klein, „Aufgeräumter Standard“ und „Alle groß“.
 - **Weniger auf einmal:** KI zeigt 4 statt 8 Startideen (zweispaltig) und bei gesperrter KI den Grund zuerst. Umsätze: „Wohin ging das Geld?“ startet zugeklappt, der Import-Link steht unter der Liste. Verbindungen: „Teilen, Wege, Musik“ (nichts einzurichten) zugeklappt, „Demnächst“ entfällt. Heute: Einrichtungs-Angebot auf eine Zeile gekürzt.

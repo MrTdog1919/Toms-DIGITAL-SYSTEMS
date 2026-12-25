@@ -24,7 +24,7 @@ Auftrag von Tom: „Die App ist zu überladen mit Funktionen … erstelle ein ga
 - Nielsen Norman Group, The Power of Defaults (die meisten sehen nur den Standard): https://www.nngroup.com/articles/the-power-of-defaults/
 
 ## Noch offen (nächste Schritte, nicht umgesetzt)
-- Heute ist noch etwa 2 Bildschirme hoch (Ziel 1,5).
+- ~~Heute ist noch etwa 2 Bildschirme hoch (Ziel 1,5).~~ Erledigt in v0.38.0: Geldkarte kompakter, „Mein Tag“ höchstens 3 Zeilen (Rest unter „Alle … anzeigen“), Satz unter der Geldkarte nur bei Handlungsbedarf, Einstiegskarten kürzer. Gemessen auf iPhone 13 (Safari-Höhe 664 px): Beispieldaten 1,94 → 1,56 Bildschirme, mit 3 Terminen und 2 Aufgaben 2,47 → 1,96.
 - Profil: 11 Zustimmungen untereinander (6 Bildschirme). Besser: Zustimmung dort fragen, wo ein Dienst eingeschaltet wird.
 - Regeln und Kategorien zusammenlegen; Woche und Ausblick zusammenführen; Planen zeigt Gruß und Datum doppelt.
 - Emojis und Linien-Symbole gemischt: einheitliche Symbole (eigene Zeichnungen) wären der nächste große Schritt fürs Aussehen.
