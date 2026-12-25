@@ -129,12 +129,12 @@ function toast(msg, undo) {
 const GER_KEY = KEY + '.geraet';
 const GER_STD = { fs: 'normal', theme: 'auto', kontrast: false, bewegung: false, keinRot: false,
   // Dev-Patch 99l: mehr anpassbar (alles nur auf diesem Gerät)
-  akzent: 'blau', dichte: 'normal', ecken: 'rund', anim: 'voll', wischen: true, zurueckWischen: true, zurueckTaste: true, vibration: true, tabText: true, kopfTitel: true, einstellKnopf: true, plusArt: 'direkt',
+  akzent: 'salbei', dichte: 'normal', ecken: 'rund', anim: 'voll', wischen: true, zurueckWischen: true, zurueckTaste: true, vibration: true, tabText: true, kopfTitel: true, einstellKnopf: true, plusArt: 'direkt',
   // Dev-Patch 99o
   verbergen: false, tabPlanen: true, tabKi: true, tasten: true, dunkelVon: 20, dunkelBis: 7,
   // Dev-Patch 99r
   mehrSpalten: '3' };
-const AKZENT_TXT = { blau: 'Blau', tuerkis: 'Türkis', violett: 'Violett', orange: 'Orange', rosa: 'Rosa' };
+const AKZENT_TXT = { salbei: 'Salbei', blau: 'Blau', tuerkis: 'Türkis', violett: 'Violett', orange: 'Orange', rosa: 'Rosa' };
 const DICHTE_TXT = { kompakt: 'Kompakt', normal: 'Normal', luftig: 'Luftig' };
 const ECKEN_TXT = { eckig: 'Eckig', rund: 'Rund', sehrrund: 'Sehr rund' };
 const ANIM_TXT = { voll: 'Voll', dezent: 'Dezent', aus: 'Aus' };
@@ -4189,7 +4189,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.38.1) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.38.2) · liest deine echten Daten, schreibt nichts zurück · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

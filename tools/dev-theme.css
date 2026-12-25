@@ -1,0 +1,42 @@
+/* CentPilot Dev · Salbei
+   Farbwahl und ruhige Flächen für die gemeinsame App Oberfläche.
+   Ampelfarben behalten ihre bestehende Bedeutung. */
+:root[data-akzent=salbei] {
+  --bg: #f2f6f3;
+  --card: #ffffff;
+  --card2: #eaf1ed;
+  --ink: #172e2a;
+  --mut: #49635b;
+  --line: #cbdad2;
+  --acc: #78b9a2;
+  --accInk: #185b49;
+  --soft: #dceee5;
+  --hero: #205b4d;
+  --heroInk: #ffffff;
+  --sh: 0 2px 8px #183e3010;
+  --sh2: 0 10px 28px #183e3020;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-akzent=salbei]:not([data-theme=light]) {
+    --bg: #14231f; --card: #1d3029; --card2: #263b32;
+    --ink: #e8f4ec; --mut: #aec8ba; --line: #385448;
+    --acc: #83cbb0; --accInk: #a4e4c9; --soft: #254637;
+    --hero: #244e40; --heroInk: #f1fff5;
+  }
+}
+:root[data-theme=dark][data-akzent=salbei] {
+  --bg: #14231f; --card: #1d3029; --card2: #263b32;
+  --ink: #e8f4ec; --mut: #aec8ba; --line: #385448;
+  --acc: #83cbb0; --accInk: #a4e4c9; --soft: #254637;
+  --hero: #244e40; --heroInk: #f1fff5;
+}
+:root.kontrast[data-akzent=salbei] { --line: #526b60; --mut: var(--ink); --accInk: #124a38; }
+@media (prefers-color-scheme: dark) {
+  :root.kontrast[data-akzent=salbei]:not([data-theme=light]) { --line: #92ae9e; --accInk: #b7f4da; }
+}
+:root.kontrast[data-theme=dark][data-akzent=salbei] { --line: #92ae9e; --accInk: #b7f4da; }
+.akz-salbei i { background: #78b9a2; }
+:root[data-akzent=salbei] .top { background: var(--hero); color: var(--heroInk); }
+:root[data-akzent=salbei] .hero { border: 1px solid #ffffff24; box-shadow: var(--sh2); }
+:root[data-akzent=salbei] .tabs { box-shadow: 0 -3px 14px #183e3010; }
+:root[data-akzent=salbei] .tabs a.on { background: var(--soft); border-radius: 12px; }

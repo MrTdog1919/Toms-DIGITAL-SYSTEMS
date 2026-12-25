@@ -71,11 +71,11 @@ const seed = (k, old) => {
   await openGrp('anzeige');
   await pick('theme', 'dunkel'); await p.waitForTimeout(150);
   ok((await html()).theme === 'dark', 'Farbschema Dunkel: data-theme=dark');
-  ok(await p.evaluate(() => getComputedStyle(document.body).backgroundColor === 'rgb(21, 26, 34)'), 'Dunkel: Hintergrund #151A22');
+  ok(await p.evaluate(() => getComputedStyle(document.body).backgroundColor === (document.documentElement.dataset.akzent === 'salbei' ? 'rgb(20, 35, 31)' : 'rgb(21, 26, 34)')), 'Dunkel: Hintergrund passend zur Farbwahl');
   ok(await p.evaluate(() => document.querySelector('details[data-grp=anzeige]').open), 'Gruppe bleibt nach dem Speichern offen');
   await p.click('details[data-grp=anzeige] .setrow:has([data-set=kontrast])'); await p.waitForTimeout(150);
   ok((await html()).cls.includes('kontrast'), 'Hoher Kontrast: Klasse kontrast');
-  ok(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mut').trim().toLowerCase() === '#d5dde6'), 'Hoher Kontrast (dunkel): hellere Nebenschrift');
+  ok(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mut').trim().toLowerCase() === (document.documentElement.dataset.akzent === 'salbei' ? '#e8f4ec' : '#d5dde6')), 'Hoher Kontrast (dunkel): hellere Nebenschrift');
 
   // Fokus & Ruhe
   await openGrp('fokus');
