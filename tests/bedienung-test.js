@@ -15,6 +15,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.goto(url); await p.waitForTimeout(300);
   await p.evaluate(k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.settings.calm = false; s.settings.viewChosen = true; s.betaOk = true; s.betaSince = Date.now(); localStorage.setItem(k, JSON.stringify(s)); localStorage.removeItem(k + '.geraet'); }, KEY);
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(700);
+  const standardAkzent = await p.evaluate(() => document.documentElement.dataset.akzent || '');
   const hash = () => p.evaluate(() => location.hash || '#heute');
   const tab = async v => { await p.click(`.tabs a[data-v=${v}]`); await p.waitForTimeout(250); };
   const vis = () => p.isVisible('#backBtn');
@@ -100,7 +101,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // Zurücksetzen
   await p.goto(url + '#mehr/einstellungen'); await p.waitForTimeout(400);
   await openGrp('anzeige'); await p.click('[data-act=gerReset]'); await p.waitForTimeout(300);
-  ok(await p.evaluate(() => !document.documentElement.dataset.akzent && !document.documentElement.classList.contains('tab-ohne-text') && !document.documentElement.classList.contains('wenig-bewegung')), 'Auf Standard zurücksetzen: alles wieder normal');
+  ok(await p.evaluate(standard => (document.documentElement.dataset.akzent || '') === standard && !document.documentElement.classList.contains('tab-ohne-text') && !document.documentElement.classList.contains('wenig-bewegung'), standardAkzent), 'Auf Standard zurücksetzen: alles wieder normal');
   await openGrp('bedienung'); await p.click('[data-act=setMehr]'); await p.waitForTimeout(300);
   ok(await hash() === '#mehr' && await p.isVisible('.mk-btn >> text=Fertig'), 'Link „Mehr-Kacheln anpassen“ öffnet Mehr im Anpassen-Modus');
   await p.click('.mk-btn'); await p.waitForTimeout(200);
