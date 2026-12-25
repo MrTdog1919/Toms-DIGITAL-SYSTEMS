@@ -3,7 +3,8 @@
 // Gleiche Funktionen wie Dev (alle tools/dev-patches/*.patch), aber:
 //  - eigener Speicher (centpilot.freund.v1), Schreiben/Bank verbinden ist erlaubt, aber nur über den EIGENEN Supabase-Server des Testers
 //  - window.CP_FREUND schaltet frei: Willkommen, Einrichtungs-Assistent (Mehr → Sync & Bank), „Feedback an Tom“, kein Baukasten/Verbindungen
-//  - kein Zugang zu Toms Server: SYNC_URL zeigt ohne eigenen Server auf eine ungültige Adresse (siehe Dev-Patch 99s)
+//  - kein Zugang zu Toms Server: SYNC_URL zeigt ohne eigenen Server auf eine ungültige Adresse (siehe Dev-Patch 99s), Planen hat keinen Geräte-Abgleich
+//  - Firmenlogos (DuckDuckGo) sind aus, bis der Tester sie einschaltet
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -48,6 +49,10 @@ js = rep(js, "<b>Keine Kontodaten und keine Beträge.</b> Bitte keine privaten",
 js = rep(js, "seite: (location.hash || '#heute').slice(0, 60), version: (window.CP_FREUND.version || 'Beta').slice(0, 40)", "seite: fbSeite().slice(0, 60), version: window.CP_FREUND.version", 'Feedback: Seite und Version');
 js = rep(js, "const kopie = `Feedback (${FB_ART[fd.get('art')] || ''}): ${text}`;", "const kopie = `Feedback (${FB_ART[fd.get('art')] || ''}): ${text}\\nVersion: ${window.CP_FREUND.version}, Seite: ${fbSeite()}`;", 'Feedback: Text kopieren');
 
+// Datenschutz: Firmenlogos (DuckDuckGo) nur nach Zustimmung. Auch wer das Profil mit „Später“ überspringt, startet ohne.
+js = rep(js, "localStorage.getItem(LOGO_KEY) !== 'aus'; } catch (e) { return true; }", "localStorage.getItem(LOGO_KEY) === 'an'; } catch (e) { return false; }", 'Logos: anfangs aus');
+js = rep(js, "für bekannte Firmen lädt die App das Logo von DuckDuckGo (nur die Webadresse, z. B. netflix.com). Abschaltbar unter Einstellungen.", "anfangs aus. Schaltest du sie unter Einstellungen oder im Profil ein, lädt die App für bekannte Firmen das Logo von DuckDuckGo (nur die Webadresse, z. B. netflix.com).", 'Logos: Datenschutz-Text');
+
 let html = read('index.html');
 html = rep(html, '<title>CentPilot</title>', '<title>CentPilot Beta</title>', 'Titel');
 html = rep(html, '<meta name="apple-mobile-web-app-title" content="CentPilot">', '<meta name="apple-mobile-web-app-title" content="CP Beta">', 'Homescreen-Name');
@@ -85,6 +90,24 @@ if (fs.existsSync(lo)) {
   fs.rmSync(loOut, { recursive: true, force: true }); fs.mkdirSync(path.join(loOut, 'icons'), { recursive: true });
   for (const f of ['index.html', 'app.js', 'app.css', 'core.js', 'features.js', 'import.js', 'quick.js', 'sw.js', 'manifest.webmanifest']) fs.copyFileSync(path.join(lo, f), path.join(loOut, f));
   for (const f of fs.readdirSync(path.join(lo, 'icons'))) fs.copyFileSync(path.join(lo, 'icons', f), path.join(loOut, 'icons', f));
+  // Planen ohne Geräte-Abgleich: Der liefe über Toms Server. Adresse, Formular und Erlaubnis (CSP) sind in der Freunde-Beta entfernt.
+  const lese = f => fs.readFileSync(path.join(loOut, f), 'utf8'), schreibe = (f, s) => fs.writeFileSync(path.join(loOut, f), s);
+  let la = lese('app.js');
+  const loSync = (la.match(/const SYNC_URL = '(https:\/\/[^/']+)[^']*';/) || [])[1];
+  if (!loSync) throw new Error('Patch passt nicht mehr: Planen, Sync-Adresse');
+  la = la.replace(/const SYNC_URL = '[^']*';/, "const SYNC_URL = 'https://kein-server.invalid/'; window.LIFEOS_NO_SYNC = true; // Freunde-Beta: kein Abgleich, nie Toms Server");
+  la = rep(la, "const meta = () => { try {", "const meta = () => { if (window.LIFEOS_NO_SYNC) return null; try {", 'Planen: Sync aus');
+  la = rep(la, "ℹ️ Im Prototyp-Link ist Sync nicht möglich (Verbindungen nach außen sind hier gesperrt). In der installierten App unter deiner eigenen Adresse funktioniert er.", "Gibt es in der Beta nicht. Aufgaben, Termine und Ziele bleiben auf diesem Gerät. Zum Mitnehmen: unten „Exportieren“, auf dem anderen Gerät „Importieren“.", 'Planen: Hinweis statt Sync');
+  schreibe('app.js', la);
+  schreibe('index.html', rep(lese('index.html'), " " + loSync, '', 'Planen: Erlaubnis für die Sync-Adresse'));
+  let lf = lese('features.js');
+  lf = rep(lf, "Die App wird über Cloudflare ausgeliefert. Dabei verarbeitet Cloudflare technisch notwendig", "Die App wird über GitHub ausgeliefert. Dabei verarbeitet GitHub technisch notwendig", 'Planen: Anbieter');
+  lf = lf.replace(/\n *sec\('Nur wenn du Sync einschaltest'[^\n]*/, '');
+  lf = rep(lf, "alles auf diesem Gerät löschen und deine Server-Daten mit einem Tipp löschen. Ein vergessenes Sync-Passwort kann niemand wiederherstellen, auch wir nicht.", "und alles auf diesem Gerät löschen.", 'Planen: Rechte');
+  lf = rep(lf, "kannst du alles exportieren, und alles", "kannst du alles exportieren und alles", 'Planen: Satz');
+  if (/Sync/.test(lf.slice(lf.indexOf('function privacySheet'), lf.indexOf('return { init')))) throw new Error('Patch passt nicht mehr: Planen, Datenschutz nennt noch Sync');
+  schreibe('features.js', lf);
+  for (const f of fs.readdirSync(loOut)) if (/\.(js|html)$/.test(f) && lese(f).includes(loSync)) throw new Error('Sync-Adresse noch in freund/lifeos/' + f);
 }
 fs.rmSync(src, { recursive: true, force: true });
 console.log('Freunde-Beta gebaut: freund/ (Stand v' + ver + ', ' + stamp + ')');

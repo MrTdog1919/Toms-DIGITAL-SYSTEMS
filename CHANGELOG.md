@@ -1,5 +1,10 @@
 # Änderungen
 
+## Freunde-Beta – Weniger Daten nach außen (Live und Dev unverändert)
+- **Firmenlogos** sind anfangs aus. Vorher waren sie an, wenn man das Profil mit „Später“ übersprang, obwohl dort „anfangs aus“ steht. Wer sie schon eingeschaltet hat, behält sie.
+- **Planen → Optionen:** Der Geräte-Abgleich ist entfernt, weil er über Toms Server gelaufen wäre. Unter dieser Adresse ging er ohnehin nicht (der Server lehnt sie ab). Zum Mitnehmen gibt es Export und Import.
+- **Planen → Datenschutz** nennt jetzt GitHub als Anbieter der Seite statt Cloudflare.
+
 ## Freunde-Beta (25.12.2026) – Feedback nennt den echten Stand (Live und Dev unverändert)
 - Statt fest „Beta 1.0“ geht der echte Stand mit, z. B. „Beta v0.38.0 (25.12.2026 13:15 UTC)“. Statt immer „#mehr/feedback“ geht die zuletzt geöffnete Seite mit, nur ihr Name, nie Suchtext oder Kennungen.
 - Das Formular zeigt beides vorher an und nennt jetzt den Prüfwert der Internetadresse, den der Server gegen Spam speichert. „Text kopieren“ enthält Version und Seite.

@@ -23,6 +23,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
     return r.fulfill({ status: 404, headers: cors, contentType: 'application/json', body: '{}' });
   });
   await ctx.route('**/api.open-meteo.com/**', r => r.abort());
+  await ctx.route('**/icons.duckduckgo.com/**', r => r.abort());
   await ctx.route('**/*', r => { // zuletzt registriert = läuft zuerst: protokolliert alles Fremde
     const u = r.request().url(); if (!/^https?:\/\/(localhost|127\.0\.0\.1)/.test(u)) reqs.push(r.request().method() + ' ' + u);
     r.fallback();
@@ -114,6 +115,28 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   }
   await p.reload(); await p.waitForTimeout(500);
   ok(await gemerkt() === 'unbekannt', 'Nach dem Neuladen: Seite „unbekannt“ statt falsch');
+
+  // Firmenlogos: ohne Zustimmung keine Anfrage, auch wenn das Profil übersprungen wurde (kein Eintrag gespeichert)
+  const logo = () => reqs.filter(r => r.includes('duckduckgo'));
+  await p.goto(url + '#mehr/recurring'); await p.reload(); await p.waitForTimeout(500);
+  ok(await p.evaluate(k => localStorage.getItem(k + '.logos') === null && localStorage.getItem(k + '.profil') === null, KEY) && await p.isVisible('.av.brand') && logo().length === 0, 'Firmenlogos: anfangs aus, keine Anfrage an DuckDuckGo');
+  await p.goto(url + '#mehr/daten'); await p.waitForTimeout(300);
+  ok((await p.innerText('.card.ds')).startsWith('Alles bleibt auf deinem Gerät') === !(await p.evaluate(k => (JSON.parse(localStorage.getItem(k)).sync || {}).token, KEY)) && !(await p.$$eval('.card.ds .ds-z', z => z.some(x => x.textContent.includes('Firmenlogos')))), 'Datenschutz-Karte: Firmenlogos nicht bei „verlässt dein Gerät“');
+  await p.evaluate(k => localStorage.setItem(k + '.logos', 'an'), KEY); await p.goto(url + '#mehr/recurring'); await p.reload(); await p.waitForTimeout(500);
+  ok(logo().length > 0, 'Firmenlogos: nach dem Einschalten werden sie geladen');
+  await p.evaluate(k => localStorage.removeItem(k + '.logos'), KEY);
+
+  // Planen: kein Geräte-Abgleich über Toms Server, auch nicht mit einem alten Eintrag im Speicher
+  await p.evaluate(() => localStorage.setItem('lifeos.sync', JSON.stringify({ code: 'x'.repeat(43), pass: 'geheim-geheim', remember: true, rev: 1, fp: 'alt', at: 1 })));
+  const vorPlanen = reqs.length;
+  await p.goto(url + 'lifeos/index.html?embed=1#mehr'); await p.waitForTimeout(800);
+  const opt = await p.innerText('body');
+  ok(opt.includes('Gibt es in der Beta nicht') && !(await p.$('input[type=password]')) && opt.includes('Alles liegt nur auf diesem Gerät'), 'Planen → Optionen: kein Sync-Formular, Hinweis auf Export');
+  await p.click('text=was passiert mit meinen Daten'); await p.waitForTimeout(200);
+  const ds = await p.innerText('.sheet');
+  ok(ds.includes('GitHub') && !/Cloudflare|Sync|unseren Server/.test(ds), 'Planen → Datenschutz: nennt GitHub, keinen Sync');
+  ok(reqs.length === vorPlanen, 'Planen: keine einzige Anfrage nach außen' + (reqs.length > vorPlanen ? ': ' + reqs.slice(vorPlanen).join(', ') : ''));
+  await p.evaluate(() => localStorage.removeItem('lifeos.sync'));
 
   // Datenschutz: nie zu Toms Bankabruf
   await p.goto(url + '#heute'); await p.waitForTimeout(500);

@@ -2,7 +2,7 @@
 (() => {
   const KEY = 'lifeos.v1';
   const SKEY = 'lifeos.sync';
-  const SYNC_URL = 'https://xjcbnvznnmyiwikqzwwm.supabase.co/functions/v1/lifeos-sync';
+  const SYNC_URL = 'https://kein-server.invalid/'; window.LIFEOS_NO_SYNC = true; // Freunde-Beta: kein Abgleich, nie Toms Server
   const WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
   const WD2 = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
   const REPEAT = { none: 'einmalig', daily: 'täglich', weekdays: 'werktags (Mo–Fr)', weekly: 'wöchentlich', biweekly: 'alle 2 Wochen', monthly: 'monatlich' };
@@ -360,7 +360,7 @@
   }
 
   // ---------- Sync (Ende-zu-Ende verschlüsselt) ----------
-  const meta = () => { try { return JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch { return null; } };
+  const meta = () => { if (window.LIFEOS_NO_SYNC) return null; try { return JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch { return null; } };
   const setMeta = m => { try { m ? localStorage.setItem(SKEY, JSON.stringify(m)) : localStorage.removeItem(SKEY); } catch { /* ohne Speicher kein Sync */ } };
   let syncing = false, syncTimer = null, syncMsg = '';
   function scheduleSync() { const m = meta(); if (!m || !m.pass) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow({ quiet: true }), 4000); }
@@ -413,7 +413,7 @@
     } catch (e) { syncMsg = '⚠️ ' + e.message; toast(e.message); render(); }
   }
   function syncSection() {
-    if (window.LIFEOS_NO_SYNC) return h('p', { class: 'muted' }, 'ℹ️ Im Prototyp-Link ist Sync nicht möglich (Verbindungen nach außen sind hier gesperrt). In der installierten App unter deiner eigenen Adresse funktioniert er.');
+    if (window.LIFEOS_NO_SYNC) return h('p', { class: 'muted' }, 'Gibt es in der Beta nicht. Aufgaben, Termine und Ziele bleiben auf diesem Gerät. Zum Mitnehmen: unten „Exportieren“, auf dem anderen Gerät „Importieren“.');
     const m = meta();
     const when = m?.at ? new Date(m.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
     if (!m) return [

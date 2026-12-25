@@ -1725,7 +1725,7 @@ const BRANDS = [
   ['flixbus', 'flixbus.de', '#73D700', 'F', 1], ['sixt', 'sixt.de', '#FF5F00', 'S'], ['adobe', 'adobe.com', '#FA0F00', 'A'], ['chatgpt', 'openai.com', '#10A37F', 'AI'], ['openai', 'openai.com', '#10A37F', 'AI'], ['anthropic', 'anthropic.com', '#D97757', 'A'],
 ];
 const LOGO_KEY = KEY + '.logos';
-const logosOn = () => { try { return localStorage.getItem(LOGO_KEY) !== 'aus'; } catch (e) { return true; } };
+const logosOn = () => { try { return localStorage.getItem(LOGO_KEY) === 'an'; } catch (e) { return false; } };
 function brandOf(name) { const n = ' ' + String(name || '').toLowerCase() + ' '; return BRANDS.find(b => n.includes(b[0])); }
 function avatar(t, name) {
   const b = brandOf(name || t.payee || t.purpose);
@@ -4129,7 +4129,7 @@ function viewMore(sub) {
       <li><b>Gerätesync:</b> Supabase-Server in Frankfurt (EU). Deine Einträge werden auf dem Gerät mit deinem Sync-Passwort verschlüsselt (AES-256), der Server sieht nur unlesbare Daten. Bankumsätze holt der Server selbst und kann sie deshalb lesen.</li>
       <li><b>Bankabruf:</b> Enable Banking (lizenzierter Kontoinformationsdienst, EU). Nur Lesezugriff, nie dein Bank-Passwort. Freigabe max. 180 Tage, jederzeit trennbar.</li>
       <li><b>Keine Werbung, kein Tracking,</b> keine Cookies, keine fremden Schriften oder Analyse-Dienste.</li>
-      <li><b>Firmenlogos:</b> für bekannte Firmen lädt die App das Logo von DuckDuckGo (nur die Webadresse, z. B. netflix.com). Abschaltbar unter Einstellungen.</li>
+      <li><b>Firmenlogos:</b> anfangs aus. Schaltest du sie unter Einstellungen oder im Profil ein, lädt die App für bekannte Firmen das Logo von DuckDuckGo (nur die Webadresse, z. B. netflix.com).</li>
       <li><b>Deine Rechte:</b> Backup = Export deiner Daten. „Neu einrichten“ löscht auf dem Gerät, „Bank trennen“ beendet den Abruf.</li>
     </ul></details>
     <details class="card how"><summary><b>🛠️ Fehlerprotokoll</b>${errLesen().length ? ` <span class="chip warn">${errLesen().length}</span>` : ''}</summary><p class="small mut">Technische Fehler, nur auf diesem Gerät, ohne Beträge und Namen. Gesendet wird nichts.</p>
