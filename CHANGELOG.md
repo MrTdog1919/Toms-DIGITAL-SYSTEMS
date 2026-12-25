@@ -1,5 +1,10 @@
 # Änderungen
 
+## Salbei Gestaltung für Dev (v0.38.2)
+- Neue Farbwahl Salbei mit hellen und dunklen Flächen sowie erhöhtem Kontrast.
+- Neue Installationen der Entwicklerversion starten mit Salbei. Gespeicherte Farbwahl bleibt erhalten.
+- Designvergleich und Prüfschritte in `docs/projekt/DESIGN_STUDIE_SALBEI.md`.
+
 ## Kaufcheck ohne „Mehr anzeigen“ (v0.38.1)
 - **Heute:** „Kann ich mir das leisten?“ steht jetzt direkt über „Mehr anzeigen“ statt darunter. Alles davor bleibt an seinem Platz.
 - **Gilt auch für schon angepasste Startseiten.** Die gewählte Größe bleibt. Wer die Kachel ausgeblendet hat, sieht sie weiter nicht.
