@@ -385,6 +385,7 @@ const MP = (() => {
       incoming, incomingSoon: incoming.filter(i => i.date <= addDays(now, 7)), incomeLate: incoming.filter(i => i.late),
       nextIncome: incoming.find(i => i.date >= now) || null,
       expectedOpen: round2(incoming.filter(i => i.openThisMonth).reduce((a, i) => a + i.amount, 0)),
+      nFix: state.recurring.filter(r => r.active !== false && (!r.cancelled || r.cancelled >= now)).length, // laufende Fixkosten/Abos; 0 = Tagesbudget ist zu hoch
       forecast, aboCandidates, lastTx, daysSinceTx: lastTx ? dayNum(now) - dayNum(lastTx) : 999,
       uncategorized: btx.filter(t => t.cat === 'Unkategorisiert').length,
       duplicates: btx.filter(t => t.hint === 'Doppelt?').length,
@@ -643,9 +644,11 @@ const MP = (() => {
     if (price <= 0) return null;
     const after = c.rest - price;
     const dailyAfter = Math.max(0, after) / c.daysLeft;
-    if (after < 0) return { verdict: 'nein', after, dailyAfter, missing: -after };
-    if (after < c.buffer || price > c.daily * 3) return { verdict: 'knapp', after, dailyAfter };
-    return { verdict: 'ja', after, dailyAfter };
+    // Ohne eingetragene Fixkosten ist der Rest zu hoch: „Nein“ stimmt trotzdem, ein „Ja“ wäre geraten → „offen“ (v0.38.4)
+    const noFix = c.nFix === 0;
+    if (after < 0) return { verdict: 'nein', after, dailyAfter, noFix, missing: -after };
+    if (after < c.buffer || price > c.daily * 3) return { verdict: 'knapp', after, dailyAfter, noFix };
+    return { verdict: noFix ? 'offen' : 'ja', after, dailyAfter, noFix };
   }
 
   // ---------- CSV-Import ----------
@@ -1211,9 +1214,11 @@ MP.pilot = (() => {
       R.intent = 'leisten';
       if (!A) { R.title = 'Wie viel kostet es?'; R.text = 'Nenn mir den Preis, z. B. „Kann ich mir 80 € leisten?“. Dann rechne ich mit deinem Tagesbudget.'; L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' }); return done('impulskauf'); }
       const v = MP.buyCheck(c, A); R.value = A;
-      if (v.verdict === 'nein') { R.title = `Nein, ${fm(A)} passen gerade nicht.`; R.big = 'Nein'; R.bigLabel = `${fm0(v.missing)} fehlen dann bis Monatsende`; R.text = 'Heute lieber nicht. Leg den Wunsch auf die Merkliste und schau nach dem nächsten Geldeingang wieder.'; R.tone = 'bad'; }
-      else if (v.verdict === 'knapp') { R.title = `Knapp. ${fm(A)} gehen, aber es wird eng.`; R.big = 'Knapp'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = 'Schlaf eine Nacht drüber (24-Stunden-Regel). Willst du es morgen noch, ist es ein echter Wunsch.'; R.tone = 'warn'; }
+      if (v.verdict === 'nein') { R.title = `Nein, ${fm(A)} passen gerade nicht.`; R.big = 'Nein'; R.bigLabel = `${v.noFix ? 'mindestens ' : ''}${fm0(v.missing)} fehlen dann bis Monatsende`; R.text = 'Heute lieber nicht. Leg den Wunsch auf die Merkliste und schau nach dem nächsten Geldeingang wieder.'; R.tone = 'bad'; }
+      else if (v.verdict === 'knapp') { R.title = `Knapp. ${fm(A)} gehen, aber es wird eng.`; R.big = 'Knapp'; R.bigLabel = v.noFix ? 'Fixkosten fehlen noch' : `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = 'Schlaf eine Nacht drüber (24-Stunden-Regel). ' + (v.noFix ? 'Miete, Handy und Abos sind noch nicht eingerechnet.' : 'Willst du es morgen noch, ist es ein echter Wunsch.'); R.tone = 'warn'; }
+      else if (v.verdict === 'offen') { R.title = `Noch unklar, ob ${fm(A)} passen.`; R.big = 'Noch unklar'; R.bigLabel = 'Fixkosten fehlen noch'; R.text = 'Das Geld ist gerade da. Miete, Handy und Abos sind aber noch nicht eingerechnet. Trag sie ein, dann bekommst du ein klares Ja oder Nein.'; R.tone = 'warn'; }
       else { R.title = `Ja, ${fm(A)} passen.`; R.big = 'Ja'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = `Danach bleiben dir bis Monatsende etwa ${fm0(v.dailyAfter)} pro Tag.`; R.tone = 'ok'; }
+      if (v.noFix) L('Fixkosten eintragen', { act: 'entNew', arg: 'recurring', icon: '📋' });
       L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' });
       return done('impulskauf kaufen');
     }
