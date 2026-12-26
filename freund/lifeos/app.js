@@ -17,6 +17,9 @@
   const STILL = EMBED && QS.get('motion') === 'reduce';
   const BRIDGE = EMBED && QS.get('bridge') === '1'; // unsichtbar für die KI-Zentrale: kein eigener Abgleich, keine Erinnerungen
   let ext = []; // Google-Kalender-Termine von CentPilot (nur anzeigen, nicht gespeichert)
+  let extBis = ''; // so weit voraus sind sie geladen
+  let geld = null; // feste Zahlungen und geschätzter Kontostand je Tag von CentPilot (nur anzeigen, nicht gespeichert)
+  const LOESCH_MS = ({ 10: 10000, 20: 20000 })[QS.get('loesch')] || 2000; // Hinweis nach dem Löschen, einstellbar in CentPilot
   if (EMBED) {
     const root = document.documentElement, th = QS.get('theme');
     const mq = matchMedia('(prefers-color-scheme: light)');
@@ -37,7 +40,8 @@
       if (e.origin !== location.origin || e.source !== parent || !e.data) return;
       const d = e.data;
       if (d.type === 'cp-add') return document.getElementById('fab').click();
-      if (d.type === 'cp-gcal') { ext = (Array.isArray(d.events) ? d.events : []).filter(x => x && typeof x.date === 'string' && typeof x.title === 'string').slice(0, 300); return render(); }
+      if (d.type === 'cp-gcal') { ext = (Array.isArray(d.events) ? d.events : []).filter(x => x && typeof x.date === 'string' && typeof x.title === 'string').slice(0, 1500); extBis = typeof d.bis === 'string' ? d.bis : ''; return kalNeu(); }
+      if (d.type === 'cp-geld') { geld = d.geld && d.geld.tage && d.geld.stand ? d.geld : null; return kalNeu(); }
       if (d.type === 'cp-get') { state = fresh(); return reply(e, { type: 'cp-info', id: d.id, info: bridgeInfo() }); }
       if (d.type === 'cp-do') {
         try {
@@ -90,16 +94,16 @@
   const nice = d => { const [y, m, dd] = d.split('-'); return `${WD[LP.weekday(d)]}, ${+dd}.${+m}.${y === today().slice(0, 4) ? '' : y}`; };
   const short = d => d === today() ? 'heute' : d === LP.addDays(today(), 1) ? 'morgen' : d === LP.addDays(today(), -1) ? 'gestern' : `${+d.slice(8)}.${+d.slice(5, 7)}.`;
   const nowHM = () => { const t = new Date(); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
-  function toast(msg, action = null) {
+  function toast(msg, action = null, ms = 0) {
     document.querySelectorAll('.toast').forEach(t => t.remove());
     const t = h('div', { class: 'toast', role: 'status' }, msg, action && h('button', { class: 'undo', onclick: () => { t.remove(); action.fn(); } }, action.label));
-    document.body.append(t); setTimeout(() => t.remove(), action ? 6000 : 2200);
+    document.body.append(t); setTimeout(() => t.remove(), ms || (action ? 6000 : 2200));
   }
   /* Rückgängig über einen Schnappschuss des ganzen Stands (klein, nur lokal). */
-  function undoable(msg, fn) {
+  function undoable(msg, fn, ms = 0) {
     const snap = LP.serialize(state);
     const r = act(fn);
-    toast(msg, { label: '↩️ Rückgängig', fn: () => { state = LP.parse(snap); save(); render(); toast('Wiederhergestellt'); } });
+    toast(msg, { label: '↩️ Rückgängig', fn: () => { state = LP.parse(snap); save(); render(); toast('Wiederhergestellt'); } }, ms);
     return r;
   }
   function act(fn) { try { const r = fn(); save(); render(); return r; } catch (e) { toast(e.message); } }
@@ -177,6 +181,140 @@
     }, reduced() ? 0 : 380);
   }
 
+  // ---------- Kalender (v0.15.0) ----------
+  // Woche oder Monat. Wischen, ‹ › oder Pfeiltasten gleiten in die Zukunft (oder zurück). Darunter der Ausblick für den gezeigten Zeitraum.
+  // Der gewählte Tag wandert mit, so passt der Plan darunter immer zum Kalender.
+  const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const KAL_KEY = 'lifeos.kal';
+  let monat = false; try { monat = localStorage.getItem(KAL_KEY) === 'monat'; } catch { /* Woche */ }
+  const montag = d => LP.addDays(d, -((LP.weekday(d) + 6) % 7));
+  const erster = d => d.slice(0, 8) + '01';
+  const blatt = (d, k) => { if (!k) return d; if (!monat) return LP.addDays(d, 7 * k); const e = LP.addMonths(erster(d), k); return e === erster(today()) ? today() : e; };
+  const spanne = d => { const a = monat ? erster(d) : montag(d); return [a, monat ? LP.addDays(LP.addMonths(a, 1), -1) : LP.addDays(a, 6)]; };
+  const euro = x => geld && geld.verborgen ? '••• €' : Math.round(x).toLocaleString('de-DE') + ' €';
+  const zahlungen = d => (geld && geld.tage[d]) || [];
+  const mz = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  function kalTitel(d) {
+    const [a, b] = spanne(d), jahr = b.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + b.slice(0, 4), m = x => MON[+x.slice(5, 7) - 1];
+    if (monat) return `${m(a)} ${a.slice(0, 4)}`;
+    return a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}.–${+b.slice(8)}. ${m(b)}${jahr}` : `${+a.slice(8)}. ${m(a).slice(0, 3)} – ${+b.slice(8)}. ${m(b).slice(0, 3)}${jahr}`;
+  }
+  function kalBlatt(k) {
+    const d0 = blatt(day, k), [a] = spanne(d0), von = montag(a);
+    const tage = []; for (let i = 0; i < (monat ? 6 : 1); i++) tage.push(...LP.week(state, LP.addDays(von, 7 * i)));
+    return h('div', { class: 'week' + (monat ? ' monat' : ''), ...(k ? { inert: true, 'aria-hidden': 'true' } : { role: 'group', 'aria-label': 'Tag wählen' }) }, tage.map(w => {
+      const n = w.count + ext.filter(e => e.date === w.day).length, z = zahlungen(w.day), fremd = monat && w.day.slice(0, 7) !== a.slice(0, 7);
+      const ab = z.some(x => x[1] < 0), zu = z.some(x => x[1] > 0);
+      return h('button', { type: 'button', class: (n ? 'has' : '') + (w.day === today() ? ' today' : '') + (fremd ? ' fremd' : ''), 'data-tag': w.day, 'aria-pressed': String(w.day === d0),
+        'aria-label': nice(w.day) + (n ? `, ${mz(n, 'Eintrag', 'Einträge')}` : '') + (ab ? ', Zahlung fällig' : '') + (zu ? ', Geld kommt' : ''),
+        onclick: () => { day = w.day; animate = true; render(); fokus(GEWAEHLT); } },
+        !monat && h('small', {}, WD2[LP.weekday(w.day)]), h('b', {}, +w.day.slice(8)), h('span', { class: 'mk' }, h('i', {}), ab && h('em', { class: 'ab' }), zu && h('em', { class: 'zu' })));
+    }));
+  }
+  /* Was kommt im gezeigten Zeitraum? Nur ab heute, Geld immer als Schätzung. */
+  function ausblick() {
+    const [a, b] = spanne(day), t0 = today(); if (b < t0) return null;
+    const tage = []; for (let d = a < t0 ? t0 : a; d <= b; d = LP.addDays(d, 1)) tage.push(d);
+    const nT = tage.reduce((x, d) => x + LP.eventsOn(state, d).length, 0) + ext.filter(e => e.date >= tage[0] && e.date <= b).length;
+    const nA = state.tasks.filter(t => !t.done && t.due && t.due >= tage[0] && t.due <= b).length;
+    const zeile = (cls, text, art) => h('p', { class: art || null }, h('span', { class: 'mk', 'aria-hidden': 'true' }, cls === 'i' ? h('i', {}) : cls && h('em', { class: cls })), h('span', {}, text));
+    const out = [zeile('i', nT || nA ? [nT && mz(nT, 'Termin', 'Termine'), nA && mz(nA, 'Aufgabe', 'Aufgaben')].filter(Boolean).join(' · ') : 'Keine Termine und Aufgaben')];
+    if (geld && tage[0] <= geld.bis) {
+      const z = tage.flatMap(zahlungen), ab = -z.filter(x => x[1] < 0).reduce((x, y) => x + y[1], 0), zu = z.filter(x => x[1] > 0).reduce((x, y) => x + y[1], 0);
+      if (ab) out.push(zeile('ab', `${euro(ab)} gehen fest ab`));
+      if (zu) out.push(zeile('zu', `${euro(zu)} kommen rein`));
+      if (!ab && !zu) out.push(zeile('ab', 'Keine festen Zahlungen'));
+      const da = tage.filter(d => d in geld.stand);
+      const fehlt = [!geld.fix && 'Fixkosten', !geld.ein && 'regelmäßigen Einnahmen'].filter(Boolean);
+      if (fehlt.length) out.push(zeile('', `Für den Kontostand fehlen noch deine ${fehlt.join(' und ')} (unter „Mehr“ eintragen).`, 'muted')); // sonst stünde dort ein Minus, das nicht stimmt
+      else if (da.length) {
+        const letzter = da[da.length - 1], tief = da.reduce((x, d) => geld.stand[d] < geld.stand[x] ? d : x, da[0]), kurz = d => `${+d.slice(8)}.${+d.slice(5, 7)}.`;
+        out.push(zeile('', h('span', {}, `Am ${kurz(letzter)} etwa `, h('b', {}, euro(geld.stand[letzter])), ' auf dem Konto')));
+        if (geld.stand[tief] < geld.puffer) out.push(zeile('', geld.stand[tief] < 0 ? `Achtung: Am ${kurz(tief)} könnte das Konto im Minus sein.` : `Am ${kurz(tief)} wird es knapp, unter deinem Puffer.`, 'knapp'));
+      }
+    } else if (geld) out.push(zeile('', 'So weit reicht die Vorschau auf dein Geld noch nicht.', 'muted'));
+    if (extBis && b > extBis) out.push(zeile('', `Google-Termine sind bis ${short(extBis)}${extBis.slice(0, 4)} geladen.`, 'muted'));
+    return h('div', { class: 'ausblick', id: 'ausblick' }, h('b', { class: 'ab-t' }, 'Ausblick'), out);
+  }
+  function kalender() {
+    const [a, b] = spanne(day), t0 = today(), wort = monat ? 'Monat' : 'Woche';
+    const pfeil = (k, t) => h('button', { type: 'button', class: 'kal-pf', 'data-kal': k, 'aria-label': t, onclick: () => gleite(k, `[data-kal="${k}"]`) }, k < 0 ? '‹' : '›');
+    const band = h('div', { class: 'kal-band' }, kalBlatt(-1), kalBlatt(0), kalBlatt(1));
+    const fenster = h('div', { class: 'kal-fenster' }, band);
+    kalWischen(fenster, band);
+    return h('section', { class: 'kal', 'data-noswipe': true, 'aria-label': 'Kalender', onkeydown: e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' || !e.target.dataset.tag) return;
+      e.preventDefault(); if (gleitEnde) gleitEnde();
+      const ziel = LP.addDays(e.target.dataset.tag, e.key === 'ArrowRight' ? 1 : -1), da = () => document.querySelector(`.week:not([inert]) [data-tag="${ziel}"]`);
+      if (!da() || monat && ziel.slice(0, 7) !== day.slice(0, 7)) { day = ziel; animate = true; render(); } if (da()) da().focus();
+    } },
+      h('div', { class: 'kal-kopf' }, pfeil(-1, monat ? 'Voriger Monat' : 'Vorige Woche'), h('b', { class: 'kal-titel' }, kalTitel(day)), pfeil(1, monat ? 'Nächster Monat' : 'Nächste Woche'),
+        h('span', { class: 'kal-re' }, h('button', { type: 'button', class: 'kal-kn' + (t0 < a || t0 > b ? '' : ' leer'), 'data-kal': 'heute', onclick: () => { day = t0; animate = true; render(); fokus(GEWAEHLT); } }, 'Heute'), // behält seinen Platz, damit die Pfeile nicht wandern
+          h('button', { type: 'button', class: 'kal-kn', 'data-kal': 'art', 'aria-label': monat ? 'Nur die Woche zeigen' : 'Ganzen Monat zeigen', onclick: () => { monat = !monat; try { localStorage.setItem(KAL_KEY, monat ? 'monat' : 'woche'); } catch { /* gilt nur bis zum Schließen */ } render(); fokus('[data-kal=art]'); } }, monat ? 'Woche' : 'Monat'))),
+      monat && h('div', { class: 'kal-wt', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5, 6, 0].map(i => h('small', {}, WD2[i]))),
+      fenster, ausblick());
+  }
+  const GEWAEHLT = '.week:not([inert]) [aria-pressed=true]';
+  const fokus = sel => { const el = document.querySelector(sel); if (el) el.focus({ preventScroll: true }); };
+  /* Neuen Zeitraum vorlesen lassen (Bildschirmleser). Das Element bleibt stehen, sonst wird nichts gelesen. */
+  let sprecher = null;
+  function ansagen(text) {
+    if (!sprecher) document.body.append(sprecher = h('div', { class: 'nur-lesen', role: 'status' }));
+    sprecher.textContent = text;
+  }
+  let gleitEnde = null, gleitUhr = 0, gleitAb = 0; // laufendes Gleiten: sofort abschließen, Uhr, Beginn
+  let zug = null, gezogen = 0; // Finger oder Maus auf dem Kalender, Ende des letzten Wischens
+  let spaeter = false; // neue Angaben von CentPilot kamen mitten in der Bewegung
+  /* Ein Blatt weiter (k = 1) oder zurück (k = -1). Ohne Bewegung (Einstellung oder Gerät) springt es sofort. */
+  function gleite(k, danach) {
+    if (gleitEnde) gleitEnde();
+    const band = document.querySelector('.kal-band');
+    const fertig = () => { clearTimeout(gleitUhr); gleitEnde = null; day = blatt(day, k); animate = true; render(); ansagen(kalTitel(day)); if (danach) fokus(danach); };
+    if (!band || reduced()) return fertig();
+    gleitEnde = fertig; gleitAb = Date.now();
+    band.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)'; band.style.transform = `translateX(${k > 0 ? -200 : 0}%)`; gleitUhr = setTimeout(fertig, 310);
+  }
+  // Wer schon weitertippt, während es noch gleitet, meint den neuen Zeitraum.
+  document.addEventListener('click', () => { if (gleitEnde && Date.now() - gleitAb > 60) gleitEnde(); }, true);
+  function kalWischen(fenster, band) {
+    fenster.addEventListener('pointerdown', e => {
+      if (e.button > 0) return; const spaet = !!gleitEnde; if (spaet) clearTimeout(gleitUhr); // nächstes Wischen beginnt, bevor das letzte fertig ist
+      zug = { x: e.clientX, y: e.clientY, t: Date.now(), dx: 0, an: false, spaet, fenster, band };
+    });
+    fenster.addEventListener('pointermove', e => {
+      if (!zug) return; if (!e.buttons) return kalLos({ type: 'pointercancel' }); // Maustaste außerhalb losgelassen
+      const dx = e.clientX - zug.x;
+      if (!zug.an) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - zug.y)) return; zug.an = true; try { fenster.setPointerCapture(e.pointerId); } catch { /* geht auch ohne */ } }
+      zug.dx = dx; if (!zug.spaet && !reduced()) { band.style.transition = 'none'; band.style.transform = `translateX(calc(-100% + ${dx}px))`; }
+    });
+    fenster.addEventListener('click', e => { if (Date.now() - gezogen < 100) { e.preventDefault(); e.stopPropagation(); } }, true); // Wischen ist kein Antippen
+  }
+  function kalLos(e) {
+    const w = zug; if (!w) return; zug = null; if (w.an) gezogen = Date.now();
+    const weit = Math.abs(w.dx) > w.fenster.clientWidth * .22 || Math.abs(w.dx) / Math.max(1, Date.now() - w.t) > .45 && Math.abs(w.dx) > 24;
+    if (w.an && weit && e.type === 'pointerup') return gleite(w.dx < 0 ? 1 : -1);
+    if (w.spaet) { if (gleitEnde) gleitUhr = setTimeout(gleitEnde, 30); return; }
+    if (w.an) { w.band.style.transition = 'transform .2s'; w.band.style.transform = ''; }
+    if (spaeter) kalNeu();
+  }
+  document.addEventListener('pointerup', kalLos); document.addEventListener('pointercancel', kalLos);
+  /* Google-Termine und Geld von CentPilot, stehen unter dem Plan. */
+  function vonAussen() {
+    const gx = ext.filter(e => e.date === day), zl = zahlungen(day), out = [];
+    if (gx.length) out.push(h('h2', {}, '📆 Google Kalender', h('span', { class: 'n' }, gx.length)),
+      h('div', { class: 'gcal' }, gx.map(e => h('div', { class: 'gcal-i' }, h('span', { class: 'time' }, e.allDay || !e.start ? 'ganztägig' : e.start + (e.end ? '–' + e.end : '')), h('b', {}, e.title)))));
+    if (zl.length) out.push(h('h2', {}, '💶 Geld an diesem Tag'), h('div', { class: 'gcal geld' }, zl.map(x => h('div', { class: 'gcal-i' }, h('b', {}, x[0]), h('span', { class: x[1] > 0 ? 'zu' : '' }, (x[1] > 0 ? '+' : '−') + euro(Math.abs(x[1])))))),
+      geld.fix && geld.ein && day in geld.stand && h('p', { class: 'muted' }, `Danach etwa ${euro(geld.stand[day])} auf dem Konto (geschätzt).`));
+    return h('div', { id: 'von-aussen' }, out);
+  }
+  /* Neue Angaben von CentPilot: nur Kalender und diese Listen neu zeichnen. Was gerade getippt wird, bleibt stehen. */
+  function kalNeu() {
+    if (zug || gleitEnde) { spaeter = true; return; }
+    spaeter = false; const kal = document.querySelector('.kal'), alt = document.getElementById('von-aussen'); if (!kal) return;
+    const a = document.activeElement, sel = !kal.contains(a) ? '' : a.dataset.tag ? `.week:not([inert]) [data-tag="${a.dataset.tag}"]` : `[data-kal="${a.dataset.kal}"]`;
+    kal.replaceWith(kalender()); if (alt) alt.replaceWith(vonAussen()); if (sel) fokus(sel);
+  }
+
   // ---------- Kopf ----------
   function hero(tab) {
     const el = document.getElementById('hero');
@@ -192,13 +330,10 @@
     if (tab !== 'heute') { el.replaceChildren(h('div', { class: 'top' }, h('h1', {}, { aufgaben: '✅ Aufgaben', mehr: '⚙️ Mehr' }[tab]))); return; }
     const v = LP.todayView(state, today(), new Date().getHours());
     const pr = LP.dayProgress(state, day);
-    const wk = LP.week(state, day);
     el.replaceChildren(
       h('div', { class: 'top' }, h('div', {}, h('h1', { id: 'greeting' }, v.greeting + ' 👋'), h('p', { class: 'muted' }, day === today() ? nice(day) : `Plan für ${nice(day)}`)),
         ring(pr.pct, `${pr.done} von ${pr.total} Aufgaben erledigt`)),
-      h('div', { class: 'week', role: 'group', 'aria-label': 'Tag wählen' }, wk.map(w => h('button', {
-        class: (w.count ? 'has' : '') + (w.day === today() ? ' today' : ''), 'aria-pressed': String(w.day === day), 'aria-label': nice(w.day) + (w.count ? `, ${w.count} Einträge` : ''),
-        onclick: () => { day = w.day; animate = true; render(); } }, h('small', {}, WD2[LP.weekday(w.day)]), h('b', {}, +w.day.slice(8)), h('i', {})))),
+      kalender(),
     );
   }
 
@@ -234,9 +369,7 @@
         if (!nowDone) list.append(h('div', { class: 'now', role: 'separator', 'aria-label': 'Jetzt ' + now }, h('span', {}, now)));
         out.push(list);
       }
-      const gx = ext.filter(e => e.date === day);
-      if (gx.length) out.push(h('h2', {}, '📆 Google Kalender', h('span', { class: 'n' }, gx.length)),
-        h('div', { class: 'gcal' }, gx.map(e => h('div', { class: 'gcal-i' }, h('span', { class: 'time' }, e.allDay || !e.start ? 'ganztägig' : e.start + (e.end ? '–' + e.end : '')), h('b', {}, e.title)))));
+      out.push(vonAussen());
       return out;
     },
     aufgaben() {
@@ -338,7 +471,7 @@
       }
       f.push(h('div', { class: 'actions' },
         h('button', { type: 'submit', class: 'btn primary' }, edit ? 'Speichern' : 'Hinzufügen'),
-        edit && h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (await ask({ task: 'Aufgabe löschen?', event: 'Termin löschen (alle Wiederholungen)?', goal: 'Ziel löschen? Aufgaben bleiben erhalten.' }[k], 'Löschen')) { close(); undoable('Gelöscht 🗑️', () => ({ task: LP.deleteTask, event: LP.deleteEvent, goal: LP.deleteGoal })[k](state, item.id)); } } }, 'Löschen'),
+        edit && h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (await ask({ task: 'Aufgabe löschen?', event: 'Termin löschen (alle Wiederholungen)?', goal: 'Ziel löschen? Aufgaben bleiben erhalten.' }[k], 'Löschen')) { close(); undoable('Gelöscht 🗑️', () => ({ task: LP.deleteTask, event: LP.deleteEvent, goal: LP.deleteGoal })[k](state, item.id), LOESCH_MS); } } }, 'Löschen'),
         h('button', { type: 'button', class: 'btn', onclick: close }, 'Abbrechen')));
       const form = h('form', { onsubmit: submit }, f);
       box.replaceChildren(form);
@@ -499,8 +632,10 @@
     const tab = location.hash.slice(1) || 'heute';
     const view = views[tab] ? tab : 'heute';
     document.querySelectorAll('.tabs a').forEach(a => { if (a.dataset.tab === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    hero(view);
+    const q = document.getElementById('quick'), text = q ? q.value : '', tippt = q && document.activeElement === q; // angefangene Schnell-Eingabe behalten
+    spaeter = false; hero(view);
     document.getElementById('main').replaceChildren(...[views[view]()].flat(Infinity).filter(x => x && x.nodeType));
+    const q2 = text && document.getElementById('quick'); if (q2) { q2.value = text; q2.dispatchEvent(new Event('input')); if (tippt) q2.focus({ preventScroll: true }); }
     document.getElementById('fab').hidden = view === 'mehr';
     animate = false;
   }

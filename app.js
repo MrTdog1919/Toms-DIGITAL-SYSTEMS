@@ -123,13 +123,17 @@ let fbArt = 'idee', fbText = '', fbMsg = null, fbBusy = false;
 function lizenzNeu() { if (window.CPL && CPL_PUB) CPL.verifyToken(localStorage.getItem(KEY + '.lizenz'), CPL_PUB).then(l => { LIC = l; if (/^#mehr/.test(location.hash)) route(); }).catch(() => { LIC = null; }); }
 function plusHinweis(f) { const n = (window.CPL && CPL.FEATURES[f] || {}).name || 'Diese Funktion'; toast(`${n} gehört zu CentPilot Plus. Deine Daten bleiben erhalten.`); nav('#mehr/tarif'); }
 
-function toast(msg, undo) {
+const loeschSec = () => [10, 20].includes(S.settings.loeschSec) ? S.settings.loeschSec : 2;
+const toastWeg = (msg, undo) => toast(msg, undo, true); // Hinweis, dass etwas gelöscht oder entfernt wurde
+function toast(msg, undo, geloescht) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
   if (undo) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Rückgängig';
     b.onclick = () => { t.hidden = true; undo(); }; t.append(' ', b);
   }
-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, undo ? (S.settings.undoSec === 20 ? 20000 : 10000) : Math.min(6000, 3000 + String(msg).length * 35)); // Rückgängig 10 s (oder 20 s, Einstellung) sichtbar: kein Zeitdruck. Sonst je nach Länge 3–6 s, damit man es in Ruhe lesen kann (ADHS-Leitfaden)
+  // Nach dem Löschen: kurz (ab Werk 2 s, Tom 26.12.2026), einstellbar. Sonst „Rückgängig“ 10 s (oder 20 s) und reine Hinweise je nach Länge 3–6 s (ADHS-Leitfaden).
+  const kurz = geloescht && loeschSec() === 2, ms = kurz ? 2000 : !undo ? Math.min(6000, 3000 + String(msg).length * 35) : (geloescht ? loeschSec() : S.settings.undoSec === 20 ? 20 : 10) * 1000;
+  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, ms);
 }
 // ---------- Anzeige je Gerät (Schrift, Farben, Kontrast, Bewegung): eigener Speicher-Eintrag, wird nicht synchronisiert ----------
 const GER_KEY = KEY + '.geraet';
@@ -836,6 +840,7 @@ async function saldenHolen(force) {
   C = MP.compute(S, undefined, saldenStand());
   kontenNeu();
   if (zeigt() !== vorher && /^#?(heute|ausblick)?$/.test(location.hash) && !ui.homeEdit && !busy() && $('#sheet').hidden) route(); // neuer Kontostand: Heute und Ausblick sofort nachrechnen
+  else if (location.hash === '#planen') geldNachPlanen();
 }
 function viewKonten() {
   const hat = !!(S.sync && S.sync.token), d = saldenLesen(), grund = hat && !profilOk('bank') ? profilFehlt('bank') : ko.err;
@@ -1350,7 +1355,7 @@ function uwAct(a) {
   if (a === 'uwTankEin') return tankSheet();
   if (a === 'uwTank') return tankLaden();
   if (a === 'uwKurs') return kursLaden();
-  if (a === 'uwParkWeg') { const d = dienste(), alt = d.park; delete d.park; diensteSave(d); route(); return toast('Parkplatz gelöscht', () => { const n = dienste(); n.park = alt; diensteSave(n); uwNeu(); }); }
+  if (a === 'uwParkWeg') { const d = dienste(), alt = d.park; delete d.park; diensteSave(d); route(); return toastWeg('Parkplatz gelöscht', () => { const n = dienste(); n.park = alt; diensteSave(n); uwNeu(); }); }
   if (a === 'uwParken' && !uw.gps) {
     uw.gps = true; route();
     uwPos(true, 0).then(c => { const d = dienste(); d.park = { lat: +c.latitude.toFixed(6), lon: +c.longitude.toFixed(6), m: Math.round(c.accuracy || 0), at: Date.now(), notiz: '' }; diensteSave(d); fuehlen(); toast('Parkplatz gemerkt ✓'); }, e => toast(e.message)).finally(() => { uw.gps = false; uwNeu(); });
@@ -1433,9 +1438,9 @@ function musikSheet() {
     <label class="f"><span>Link</span><input name="u" inputmode="url" value="${esc(m ? m.url : '')}" placeholder="https://open.spotify.com/playlist/…" autocapitalize="off" spellcheck="false" maxlength="500" required><small>Geht auch mit Apple Music, YouTube, Deezer, SoundCloud und Amazon Music.</small></label>
     <div class="acts"><button class="btn">Speichern</button><button type="button" class="btn sec" data-close>Abbrechen</button></div>${m ? '<button type="button" class="tlink" data-mu="aus">Link entfernen</button>' : ''}
     <p class="note">Der Link bleibt nur auf diesem Gerät. CentPilot meldet sich nicht bei Spotify an und sieht nicht, was du hörst.</p></form>`, root => {
-    const f = root.querySelector('#muForm'), fertig = t => { closeSheet(); route(); toast(t); };
+    const f = root.querySelector('#muForm'), fertig = (t, weg) => { closeSheet(); route(); (weg ? toastWeg : toast)(t); };
     f.onsubmit = e => { e.preventDefault(); const n = musikLesen(f.u.value); if (!n) { toast('Das ist kein Link von einem bekannten Musikdienst.'); f.u.focus(); return; } const d = dienste(); d.musik = n; diensteSave(d); fertig(`${n.name} gespeichert ✓`); };
-    const aus = root.querySelector('[data-mu=aus]'); if (aus) aus.onclick = () => { const d = dienste(); delete d.musik; diensteSave(d); fertig('Entfernt'); };
+    const aus = root.querySelector('[data-mu=aus]'); if (aus) aus.onclick = () => { const d = dienste(); delete d.musik; diensteSave(d); fertig('Entfernt', true); };
   });
 }
 function dzAct(a, arg) {
@@ -1940,7 +1945,7 @@ function viewTx(sub) {
   ${catBreakdown(m)}
   ${merchantBox(m)}`}
   <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
-  ${ui.filter === 'hinweis' ? '<p class="small mut">Alle Monate · nur Umsätze mit Hinweis (Kategorie fehlt, doppelt?). Zurück zur Monatsansicht: „Alle“.</p>' : ''}
+  ${ui.filter === 'hinweis' ? '<p class="small mut">Alle Monate · nur Umsätze mit Hinweis (Kategorie fehlt, doppelt?). Zurück zur Monatsansicht: „Alle“.</p>' + eiKarte() : ''}
   ${ui.cat ? `<p class="small"><span class="chip">${esc(ui.cat)}</span> <button class="linkbtn" data-act="catPick" data-arg="">Filter aufheben</button></p>` : ''}
   ${ui.payee ? `<p class="small"><span class="chip">${esc(merchantName(ui.payee))}</span> <button class="linkbtn" data-act="payPick" data-arg="">Filter aufheben</button></p>` : ''}
   ${ui.filter === 'neu' ? '<p class="small mut">Neu von der Bank, seit du zuletzt „Alle gesehen“ getippt hast.</p>' : ''}
@@ -2110,6 +2115,8 @@ const HELP = [
   ['Wie trage ich eine Ausgabe ein?', 'Große +-Taste unten. Betrag und Name reichen. Oder ins Schnellfeld tippen/sprechen: „12 Döner“.', ''],
   ['Wie kündige ich ein Abo?', 'Mehr → Fixkosten & Abos → Abo antippen → „Kündigen …“. CentPilot schreibt den Text, dein Mail-Programm verschickt ihn.', '#mehr/recurring'],
   ['Was wird demnächst abgebucht?', 'Tab „Ausblick“: alle Abbuchungen und Einnahmen der nächsten 30 Tage und der tiefste Kontostand.', '#ausblick'],
+  ['Wie schaue ich im Kalender voraus?', 'Planen: Kalender nach links wischen oder auf › tippen. „Monat“ zeigt den ganzen Monat. Darunter steht der Ausblick mit Terminen, festen Zahlungen und geschätztem Kontostand.', '#planen'],
+  ['Wie sortiere ich viele Buchungen auf einmal ein?', 'Umsätze → Hinweise → „Einsortieren“. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen. Ist der Name eindeutig, auch für künftige.', '#umsaetze/hinweis'],
   ['Wie importiere ich Umsätze?', 'Mehr → Kontoauszug importieren. CSV aus dem Online-Banking wählen. Doppelte werden übersprungen.', '#import'],
   ['Warum zählt eine Buchung nicht?', 'Buchungen vor deinem Stichtag zählen nicht. Umbuchungen zwischen eigenen Konten zählen auch nicht.', '#mehr/einstellungen'],
   ['Wie stelle ich CentPilot für mich ein?', 'Mehr → Einstellungen → Einrichtungsassistent. In wenigen Schritten wählst du Profil, Ziele, Startseite, Bereiche und Design. Jeder Schritt ist überspringbar, danach gibt es „Rückgängig“.', '#mehr/einstellungen'],
@@ -2573,7 +2580,7 @@ async function asAct(a, arg) {
   if (a === 'jvCode') { if (d.gate && !(await asFreigabe('einstellung', 'Code ändern'))) return; if (await asDialog({ neu: true, text: 'Nimm nicht den Code deines Handys.' })) { toast('Code gespeichert ✓'); route(); } return; }
   if (a === 'jvFace') { if (!(await asFreigabe('einstellung', 'Face ID hinzufügen'))) return; try { d.gate.pass = await CPA.faceEinrichten(asName()); asSave(); toast('Face ID ist an ✓'); } catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Face ID wurde abgebrochen.' : e.message || 'Face ID geht hier nicht.'); } return route(); }
   if (a === 'jvOffen') { if (!(await asFreigabe('einstellung', 'Schutz ausschalten'))) return; d.gate = null; d.sperre = false; asBis = 0; asSave(); toast('Schutz ist aus'); return route(); }
-  if (a === 'jvLeer') { if (!confirm('Alles Gelernte löschen? Name, Wünsche und Schutz bleiben.')) return; Object.assign(d, { urteil: {}, strenge: {}, erw: {}, zeit: {}, lageWeg: '', log: d.gate ? d.log : [] }); asSave(); toast('Gelöscht'); return route(); }
+  if (a === 'jvLeer') { if (!confirm('Alles Gelernte löschen? Name, Wünsche und Schutz bleiben.')) return; Object.assign(d, { urteil: {}, strenge: {}, erw: {}, zeit: {}, lageWeg: '', log: d.gate ? d.log : [] }); asSave(); toastWeg('Gelöscht'); return route(); }
 }
 
 // ---------- Siri-Stil (Dev-Patch 99zm, 15.12.2026) ----------
@@ -3105,7 +3112,7 @@ async function kiDo(arg, ja) {
     if (a.art === 'erweiterung') { a.st = 'ok'; toast(asWunschDazu(a.titel, a.nutzen) ? 'Auf der Wunschliste ✓' : 'Steht schon auf der Wunschliste.'); return kiChatRender(); }
     if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); return kiChatRender(); }
     if (a.art === 'mail') { await pfAufraeumen(a.vorschlag); a.st = 'ok'; return kiChatRender(); }
-    if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); return kiChatRender(); }
+    if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; (a.art === 'loeschen' ? toastWeg : toast)(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); return kiChatRender(); }
     if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); return kiChatRender(); }
     const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
     const data = a.art === 'aufgabe' ? { title: a.titel, due: a.datum, time: a.uhrzeit, prio: a.wichtig ? 1 : 2 }
@@ -3309,7 +3316,7 @@ async function bkDo(t, arg, ja) {
     if (a.art === 'geld') { a.st = 'ok'; bkSpeichern(); return txSheet({ id: '', date: C.now, payee: a.wofuer, purpose: '', amount: a.einnahme ? a.betrag : -a.betrag, ownCat: '', ownRef: '', note: '' }); }
     if (a.art === 'erweiterung') { a.st = 'ok'; toast(asWunschDazu(a.titel, a.nutzen) ? 'Auf der Wunschliste ✓' : 'Steht schon auf der Wunschliste.'); }
     else if (a.art === 'anpassen') { kiAnpassen(a); a.st = 'ok'; toast('App angepasst ✓'); }
-    else if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; toast(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); }
+    else if (['loeschen', 'erledigen', 'aendern'].includes(a.art)) { await kiEintrag(a); a.st = 'ok'; (a.art === 'loeschen' ? toastWeg : toast)(a.art === 'loeschen' ? 'Gelöscht' : a.art === 'erledigen' ? 'Abgehakt ✓' : 'Geändert ✓'); }
     else if (kiZuGoogle(a) && window.kiGoogleTermin) { await window.kiGoogleTermin(a); a.st = 'ok'; toast('Im Google Kalender eingetragen'); }
     else {
       const kind = { aufgabe: 'task', termin: 'event', ziel: 'goal' }[a.art];
@@ -3337,7 +3344,7 @@ function bkAct(a, arg) {
   }
   if (a === 'bkDel') {
     const d = bkLaden(), i = d.threads.indexOf(t); d.threads.splice(i, 1); bkSpeichern(); bk.offen = false; nav('#baukasten', true);
-    toast('Thread gelöscht', () => { d.threads.splice(i, 0, t); bkSpeichern(); nav('#baukasten/' + t.id); }); return;
+    toastWeg('Thread gelöscht', () => { d.threads.splice(i, 0, t); bkSpeichern(); nav('#baukasten/' + t.id); }); return;
   }
   if (a === 'bkMic') return bkMic();
 }
@@ -3407,10 +3414,11 @@ async function gcalStatus(force) {
   return gc.st;
 }
 // Termine von vor 7 bis in 30 Tagen, höchstens alle 2 Minuten neu
+const GCAL_TAGE = 92; // so weit voraus kommen Google-Termine in den Kalender von Planen (der Anbieter liefert höchstens 250, die nächsten zuerst)
 async function gcalEvents(force) {
   const st = await gcalStatus(); if (!st || !st.connected) return [];
   if (gc.ev && !force && Date.now() - gc.at < 120000) return gc.ev;
-  const d = await gcalPost({ op: 'events', from: MP.addDays(C.now, -7), to: MP.addDays(C.now, 30) });
+  const d = await gcalPost({ op: 'events', from: MP.addDays(C.now, -7), to: MP.addDays(C.now, GCAL_TAGE) });
   gc.ev = d.events || []; gc.at = Date.now(); return gc.ev;
 }
 // Für die KI: „Übernehmen“ bei einem Termin mit Google
@@ -3772,18 +3780,32 @@ function gcalCard() {
   return `<div class="kc-gcal on" id="kcGcal"><span aria-hidden="true">📆</span><div><b>Google Kalender verbunden</b><small>${gc.ev ? (heute.length ? 'Heute: ' + esc(heute.slice(0, 3).map(e => (e.start ? e.start + ' ' : '') + e.title).join(' · ')) : 'Heute keine Termine') : 'Termine werden geladen …'}</small></div><button type="button" class="btn sec" data-act="gcOff">Trennen</button></div>`;
 }
 // Google-Termine in Planen anzeigen (nur lesen), sobald der Planen-Rahmen geladen ist
-document.addEventListener('load', e => { if (e.target && e.target.classList && e.target.classList.contains('lo-frame')) gcalToPlanen(); }, true);
+document.addEventListener('load', e => { if (e.target && e.target.classList && e.target.classList.contains('lo-frame')) { geldNachPlanen(); gcalToPlanen(); } }, true);
+// Kalender in Planen (v0.40.0): feste Zahlungen, Einnahmen und geschätzter Kontostand je Tag, ein Jahr voraus.
+// Geht nur an den eingebetteten Rahmen derselben App, wird dort angezeigt und nicht gespeichert.
+function geldNachPlanen() {
+  const fr = document.querySelector('.lo-frame'); if (!fr || !fr.contentWindow) return;
+  let geld = null;
+  if ((S.recurring || []).length || (S.incomes || []).length || (S.debts || []).length) {
+    const F = MP.compute(S, C.now, saldenStand(), 366).forecast, tage = {}, stand = {};
+    F.list.forEach(f => { (tage[f.date] = tage[f.date] || []).push([f.name, f.amount]); });
+    F.curve.forEach(x => { if (!x.start) stand[x.date] = Math.round(x.bal); });
+    geld = { bis: F.until, puffer: C.buffer, fix: !!C.nFix, ein: !!(S.incomes || []).length, verborgen: !!GER.verbergen, tage, stand };
+  }
+  fr.contentWindow.postMessage({ type: 'cp-geld', geld }, loTarget());
+}
 async function gcalToPlanen() {
   const fr = document.querySelector('.lo-frame'); if (!fr || !fr.contentWindow) return;
   let ev = []; try { ev = await gcalEvents(); } catch (e) { return; }
   if (!ev.length && !gc.st?.connected) return;
-  fr.contentWindow.postMessage({ type: 'cp-gcal', events: ev }, loTarget());
+  fr.contentWindow.postMessage({ type: 'cp-gcal', events: ev, bis: MP.addDays(C.now, GCAL_TAGE) }, loTarget());
 }
 // Planen (Life OS) als eigener Tab. Bereichs-Navigation oben, das „+“ von CentPilot legt dort an
 function viewPlanen() {
   const q = new URLSearchParams({ embed: '1' });
   { const th = themaJetzt(); if (th !== 'auto') q.set('theme', th === 'hell' ? 'light' : 'dark'); }
   if (GER.bewegung) q.set('motion', 'reduce');
+  if (loeschSec() !== 2) q.set('loesch', loeschSec()); // Hinweis nach dem Löschen: gleiche Dauer wie in CentPilot
   if (GER.akzent !== 'blau') q.set('akzent', GER.akzent); // gleiche Farbwahl auch in Planen
   return `<iframe class="lo-frame" src="lifeos/index.html?${q}#heute" title="Planen: Aufgaben, Termine, Ziele"></iframe>`;
 }
@@ -3818,7 +3840,7 @@ function wSheet(id, preset) {
     if (del) del.onclick = () => {
       if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Wirklich löschen?'; return; }
       const i = W.notes.findIndex(x => x.id === n.id); const gone = W.notes.splice(i, 1)[0]; wSave(); closeSheet(); route();
-      toast('Gelöscht', () => { W.notes.push(gone); wSave(); route(); toast('Wiederhergestellt ✓'); });
+      toastWeg('Gelöscht', () => { W.notes.push(gone); wSave(); route(); toast('Wiederhergestellt ✓'); });
     };
   });
 }
@@ -3879,7 +3901,7 @@ const ENT = {
   rules: {
     title: 'Regeln', hint: 'Kommt das Suchwort in Empfänger oder Zweck vor, wird einsortiert. Die erste passende Regel gewinnt: Spezielles nach oben.', ordered: true,
     fields: () => [['word', 'Suchwort', 'text'], ['cat', 'Kategorie', 'select', allCats()], ['ref', 'Bezug (optional)', 'select', [['', '–'], ...refs()]]],
-    line: r => [r.word, r.cat + (r.ref ? ' · ' + r.ref : ''), ''],
+    line: r => [r.word, r.cat + (r.ref ? ' · ' + r.ref : '') + (r.laden ? ' · nur Ausgaben, Empfänger beginnt so' : ''), ''],
     blank: () => ({ word: '', cat: 'Sonstige Ausgaben', ref: '' }),
   },
   goals: {
@@ -4044,8 +4066,9 @@ function viewSettings() {
     setSeg('startTab', START_TABS[st.startTab] ? st.startTab : 'heute', START_TABS, 'Beim Öffnen starten mit', 'startseite start öffnen tab beginnen heute umsätze ausblick')
     + setSwitch('bewegung', g.bewegung, 'Bewegung reduzieren', 'Keine Animationen. Gilt für dieses Gerät.', 'bewegung animation reduzieren wackeln übergang')
     + setSwitch('keinRot', g.keinRot, 'Rot vermeiden', 'Warnungen in ruhigem Orange statt Rot.', 'rot vermeiden ampel orange farbe warnung stress'))}
-  ${setGroup('hinweise', '🔔', 'Hinweise & Rückgängig', `Rückgängig ${undo} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
+  ${setGroup('hinweise', '🔔', 'Hinweise & Rückgängig', `Rückgängig ${undo} s · nach Löschen ${loeschSec()} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
     setSeg('undoSec', undo, { 10: '10 Sekunden', 20: '20 Sekunden' }, '„Rückgängig“ zeigen für', 'rückgängig undo sekunden zeit dauer')
+    + setSeg('loeschSec', loeschSec(), { 2: '2 s', 10: '10 s', 20: '20 s' }, 'Hinweis nach dem Löschen', 'löschen gelöscht banner hinweis ausblenden rückgängig sekunden zeit dauer')
     + setSwitch('confirmDel', st.confirmDel !== false, 'Vor dem Löschen nachfragen', '„Wirklich löschen?“ als zweiter Tipp.', 'löschen nachfrage bestätigung sicher fragen'))}
   ${setGroup('geld', '💶', 'Geld & Budget', `${st.round ? 'Ganze Euro' : 'Mit Cent'} · Korrektur`, 'geld budget euro betrag',
     setSwitch('round', st.round, 'Beträge runden', 'Ganze Euro statt Cent.', 'runden beträge cent euro ganze')
@@ -4083,7 +4106,7 @@ function setChange(inp) {
   if (k in GER_STD) { GER[k] = typeof GER_STD[k] === 'boolean' ? !!v : v; if (k === 'anim') GER.bewegung = v === 'aus'; if (k === 'dunkelVon' || k === 'dunkelBis') GER[k] = +v; if (k === 'bewegung') GER.anim = v ? 'aus' : 'voll'; gerSave(); gerApply(); }
   else if (k === 'logos') { try { localStorage.setItem(LOGO_KEY, v ? 'an' : 'aus'); } catch (e) { } }
   else {
-    S.settings[k] = k === 'undoSec' ? +v : v;
+    S.settings[k] = k === 'undoSec' || k === 'loeschSec' ? +v : v;
     if (k === 'calm') { S.settings.viewChosen = true; ui.showAll = false; }
     save();
   }
@@ -4341,7 +4364,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.39.2 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.40.0 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4678,7 +4701,7 @@ function txSheet(t) {
     };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
-      if (del.dataset.sure || S.settings.confirmDel === false) { const gone = S.tx.find(x => x.id === t.id); S.tx = S.tx.filter(x => x.id !== t.id); tomb(t.id); closeSheet(); refresh(); toast('Gelöscht', () => { untomb(gone.id); S.tx.push({ ...gone, mt: Date.now() }); refresh(); toast('Wiederhergestellt ✓'); }); }
+      if (del.dataset.sure || S.settings.confirmDel === false) { const gone = S.tx.find(x => x.id === t.id); S.tx = S.tx.filter(x => x.id !== t.id); tomb(t.id); closeSheet(); refresh(); toastWeg('Gelöscht', () => { untomb(gone.id); S.tx.push({ ...gone, mt: Date.now() }); refresh(); toast('Wiederhergestellt ✓'); }); }
       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
     };
   };
@@ -4696,6 +4719,46 @@ function txSheet(t) {
     f.addEventListener('input', keep); f.addEventListener('change', keep);
     f.addEventListener('submit', () => { if (f.amount.value) ui.txDraft = null; });
   });
+}
+
+// ---------- Einsortieren (v0.40.0): ein Empfänger nach dem anderen. Ein Tipp gilt für alle seine Buchungen, bei eindeutigem Namen auch für künftige (Regel). ----------
+const ei = { weg: new Set(), getrennt: new Set(), zurueck: null, ab: 0 };
+function eiKarte() {
+  const l = C.uncategorized ? MP.ohneKategorie(C) : []; if (!l.length) return '';
+  return `<div class="card" id="eiKarte"><b>${C.uncategorized} ${C.uncategorized === 1 ? 'Buchung' : 'Buchungen'} ohne Kategorie</b>
+    <p class="small">Von ${l.length === 1 ? 'einem' : l.length} Empfänger${l.length === 1 ? '' : 'n'}. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen.</p>
+    <div class="acts"><button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div></div>`;
+}
+function eiSheet() {
+  ei.weg.clear(); ei.getrennt.clear(); ei.zurueck = null; ei.ab = 0;
+  openSheet('<div id="eiForm"></div>', () => {
+    $('#eiForm').addEventListener('click', e => {
+      const b = e.target.closest('button'), g = eiDran(); if (!b || 'close' in b.dataset || Date.now() < ei.ab) return; // Doppeltipp: der zweite Tipp gilt nicht für den nächsten Empfänger
+      if (b.dataset.ei && g) { const m = MP.gruppeEinsortieren(S, g.ids, b.dataset.ei); ei.zurueck = { ...m, key: g.key, name: eiName(g) }; fuehlen(); refresh(); }
+      else if ('eiweiter' in b.dataset && g) ei.weg.add(g.key);
+      else if ('eigetrennt' in b.dataset && g) ei.getrennt.add(g.key);
+      else if ('eizurueck' in b.dataset && ei.zurueck) { MP.gruppeZurueck(S, ei.zurueck); ei.zurueck = null; refresh(); }
+      else return;
+      ei.ab = Date.now() + 400; eiZeichnen(true);
+    });
+    eiZeichnen();
+  });
+}
+const eiDran = () => MP.ohneKategorie(C, ei.getrennt).find(g => !ei.weg.has(g.key));
+const eiName = g => nice(g.name).slice(0, 60);
+function eiZeichnen(weiter) {
+  const el = $('#eiForm'); if (!el) return;
+  const g = eiDran(), rest = C.uncategorized, z = ei.zurueck;
+  const zurueck = z ? `<p class="small ei-zurueck"><span>✓ ${esc(z.cat)}: ${z.n > 1 ? z.n + '× ' : ''}${esc(z.name)}</span><button type="button" class="linkbtn" data-eizurueck>Rückgängig</button></p>` : g ? '<p class="small mut ei-zurueck">Ein Tipp auf die Kategorie reicht.</p>' : ''; // Zeile ist immer da: so bleiben die Kategorien am gleichen Platz
+  el.innerHTML = g ? `<p class="small mut ei-rest">Noch ${rest} ${rest === 1 ? 'Buchung' : 'Buchungen'} ohne Kategorie</p>${zurueck}
+    <h2 tabindex="-1">Wohin gehört „${esc(eiName(g))}“?</h2>
+    <p class="small">${g.n} ${g.n === 1 ? 'Buchung' : 'Buchungen'} · ${g.n === 1 ? '' : 'zusammen '}${fm(g.summe)}<br>zuletzt ${dDE(g.letzte)}</p><p class="small mut ei-zweck">${g.namen.length > 1 ? 'Dabei: ' + esc(g.namen.slice(0, 4).map(n => nice(n).slice(0, 34)).join(' · ')) + (g.namen.length > 4 ? ` und ${g.namen.length - 4} weitere` : '') : esc((g.zweck || '').slice(0, 90)) || '&nbsp;'}</p>
+    <div class="incseg ei-kat">${outCats().map(c => `<button type="button" data-ei="${esc(c)}">${(CAT_ICON[c] || ['🏷️'])[0]} ${esc(c)}${trCats().includes(c) ? ' (zählt nicht)' : ''}</button>`).join('')}</div>
+    <div class="acts"><button type="button" class="btn sec" data-close>Später weiter</button>${g.namen.length > 1 ? '<button type="button" class="btn sec" data-eigetrennt>Getrennt fragen</button>' : ''}<button type="button" class="btn sec" data-eiweiter>Überspringen</button></div>`
+    : `<h2 tabindex="-1">Fertig für jetzt</h2><p>${rest ? `${rest} ${rest === 1 ? 'Buchung hast' : 'Buchungen hast'} du übersprungen. ${rest === 1 ? 'Sie bleibt' : 'Sie bleiben'} in der Liste.` : 'Jede Buchung hat jetzt eine Kategorie.'}</p>${zurueck}
+    <div class="acts"><button type="button" class="btn" data-close>Schließen</button></div>`;
+  symbole(el); betraegeMaskieren(el);
+  if (weiter) { const c = $('#sheet .sheet-card'); if (c) c.scrollTop = 0; el.querySelector('h2').focus({ preventScroll: true }); }
 }
 
 function payeeHint(cat) { return (MP.INCOME_TYPES.find(x => x[0] === cat) || MP.INCOME_TYPES[0])[3]; }
@@ -4738,7 +4801,7 @@ function entSheet(kind, idx, preset) {
     if (kb) kb.onclick = () => { closeSheet(); kuendSheet(idx); };
     const del = root.querySelector('[data-del]');
     if (del) del.onclick = () => {
-      if (del.dataset.sure || S.settings.confirmDel === false) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); if (kind === 'recurring') erkForget(gone); closeSheet(); refresh(); toast('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
+      if (del.dataset.sure || S.settings.confirmDel === false) { const gone = S[kind].splice(idx, 1)[0]; if (gone && gone.id) tomb(gone.id); if (kind === 'recurring') erkForget(gone); closeSheet(); refresh(); toastWeg('Gelöscht', () => { if (gone.id) untomb(gone.id); S[kind].splice(Math.min(idx, S[kind].length), 0, gone.id ? { ...gone, mt: Date.now() } : gone); refresh(); toast('Wiederhergestellt ✓'); }); }
       else { del.dataset.sure = 1; del.textContent = 'Wirklich löschen?'; }
     };
     const up = root.querySelector('[data-up]');
@@ -4839,8 +4902,8 @@ function kochAct(a, arg) {
   const o = kochLaden();
   if (a === 'kochKi') { const el = $('#kVorrat'); if (el) { o.vorrat = el.value.slice(0, 300); o.zeit = $('#kZeit').value; o.personen = $('#kPers').value; kochSpeichern(o); } nav('#ki'); setTimeout(() => kiSend(kochFrage(arg)), 50); return; }
   if (a === 'ekWeg') { ekWegMerken(o, o.liste.filter(x => x.id === arg)); o.liste = o.liste.filter(x => x.id !== arg); kochSpeichern(o); return route(); }
-  if (a === 'ekAufr') { ekWegMerken(o, o.liste.filter(x => x.ok)); o.liste = o.liste.filter(x => !x.ok); kochSpeichern(o); toast('Erledigte entfernt'); return route(); }
-  if (a === 'ekAlle') { const alt = o.liste, altWeg = o.weg; ekWegMerken(o, o.liste); o.liste = []; kochSpeichern(o); route(); toast('Liste geleert', () => { const n = kochLaden(); n.liste = alt; n.weg = altWeg; kochSpeichern(n); route(); }); return; }
+  if (a === 'ekAufr') { ekWegMerken(o, o.liste.filter(x => x.ok)); o.liste = o.liste.filter(x => !x.ok); kochSpeichern(o); toastWeg('Erledigte entfernt'); return route(); }
+  if (a === 'ekAlle') { const alt = o.liste, altWeg = o.weg; ekWegMerken(o, o.liste); o.liste = []; kochSpeichern(o); route(); toastWeg('Liste geleert', () => { const n = kochLaden(); n.liste = alt; n.weg = altWeg; kochSpeichern(n); route(); }); return; }
   if (a === 'ekTeilen') return einkaufTeilen();
   if (a === 'ekGoogle') return ekGoogle();
 }
@@ -4969,7 +5032,7 @@ function gwAct(a, arg) {
   const g = gwLaden();
   if (a === 'gwCi') { const art = arg[0], v = +arg.slice(1), h = gwTage(1)[0], c = g.ci[h] || { e: 0, s: 0 }; c[art] = c[art] === v ? 0 : v; if (c.e || c.s) g.ci[h] = c; else delete g.ci[h]; gwSpeichern(g); fuehlen(); return route(); }
   if (a === 'gwTog') { const [id, d] = String(arg).split('|'), x = g.liste.find(y => y.id === id); if (!x) return; x.tage = x.tage.includes(d) ? x.tage.filter(t => t !== d) : x.tage.concat(d).sort(); gwSpeichern(g); fuehlen(); return route(); }
-  if (a === 'gwWeg') { const alt = g.liste; g.liste = g.liste.filter(x => x.id !== arg); gwSpeichern(g); route(); toast('Routine entfernt', () => { const n = gwLaden(); n.liste = alt; gwSpeichern(n); route(); }); return; }
+  if (a === 'gwWeg') { const alt = g.liste; g.liste = g.liste.filter(x => x.id !== arg); gwSpeichern(g); route(); toastWeg('Routine entfernt', () => { const n = gwLaden(); n.liste = alt; gwSpeichern(n); route(); }); return; }
 }
 // ---------- Freunde-Beta (Dev-Patch 99s): eigener Bankabruf pro Tester, Feedback direkt an Tom ----------
 // Läuft nur, wenn die Seite window.CP_FREUND setzt (Ordner freund/, gebaut mit tools/build-freund.mjs). Dev und Live kennen das nicht.
@@ -5169,7 +5232,7 @@ function bind(v, sub) {
     if (a === 'labCloudReload') { labCloudLoad(); route(); return; }
     if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
     if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
-    if (a === 'tbAus') { tbSet(''); route(); toast('Titelbild entfernt'); return; }
+    if (a === 'tbAus') { tbSet(''); route(); toastWeg('Titelbild entfernt'); return; }
     if (a === 'einrichten') { einrichten(); return; }
     if (a === 'profilNein') { try { localStorage.setItem(PROFIL_NEIN_KEY, '1'); } catch (e) { } route(); toast('Okay. Du findest es unter Mehr → Profil.'); return; }
     if (a === 'profilErst') { profilErst(); return; }
@@ -5222,6 +5285,7 @@ function bind(v, sub) {
     if (a === 'kiRegen') { const l = kc.msgs[kc.msgs.length - 1], u = kc.msgs[kc.msgs.length - 2]; if (l && l.role === 'assistant' && u && u.role === 'user' && !kc.busy) { kc.msgs.splice(-2, 2); kiSend(u.content); } return; }
     if (a === 'kiEdit') { const i = +arg, m = kc.msgs[i]; if (m && m.role === 'user' && !kc.busy) { kc.msgs = kc.msgs.slice(0, i); kc.entwurf = m.content; kiChatRender(); } return; }
     if (a === 'kiSave') { if (!kc.msgs.length) return; const erst = (kc.msgs.find(m => m.role === 'user') || {}).content || 'KI-Chat'; const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titel: erst.replace(/\s+/g, ' ').slice(0, 40), pin: 0, anw: '', ctx: { tag: true, geld: false, wetter: false }, anh: [], msgs: kc.msgs.map(m => ({ role: m.role, content: m.content })), at: Date.now() }; bkLaden().threads.unshift(t); bkSpeichern(); toast('Im Baukasten gespeichert ✓'); return; }
+    if (a === 'einsortieren') { eiSheet(); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }

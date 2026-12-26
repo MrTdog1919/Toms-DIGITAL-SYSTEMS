@@ -1,5 +1,17 @@
 # Änderungen
 
+## 26.12.2026 – Kalender in die Zukunft, Kategorien aufräumen, kurzer Lösch-Hinweis (v0.40.0, Planen v0.15.0)
+- **Planen, Kalender:** Wischen oder ‹ › gleitet in die nächste Woche, „Monat“ zeigt den ganzen Monat, „Heute“ springt zurück. Bei „weniger Bewegung“ springt es ohne Gleiten.
+- **Ausblick darunter:** Termine, Aufgaben, feste Abgänge, Einnahmen und der geschätzte Kontostand am Ende des Zeitraums, mit Warnung vor Puffer oder Minus. Tippen auf einen Tag zeigt die Zahlungen dieses Tages. Reicht ein Jahr voraus. Alltagsausgaben sind mit dem Schnitt des Vormonats eingerechnet, wie auf „Ausblick“. Fehlen Fixkosten oder regelmäßige Einnahmen, steht dort kein Kontostand, sondern was fehlt.
+- Die Geld-Angaben gehen nur an den Kalender in derselben App und werden dort nicht gespeichert. „Beträge verbergen“ gilt auch hier. Google-Termine werden jetzt 92 statt 30 Tage voraus geladen.
+- **Buchungen ohne Kategorie, Ursache:** Die Kategorie eines Vertrags kam bei seinen Buchungen nicht an, Namen mit Punkt, & oder + wurden nie erkannt (z. B. „McDonald's“, „apple.com/bill“), zusammengesetzte Wörter auch nicht (z. B. „Stadtbäckerei“). Alles behoben. Eigene Regeln und eigene Wahl gehen weiter vor.
+- **Neu „Einsortieren“** (Umsätze → Hinweise): fragt je Empfänger einmal, der mit den meisten Buchungen zuerst. Die Antwort gilt für alle seine Buchungen, bei eindeutigem Namen auch für künftige Ausgaben (Mehr → Regeln). PayPal-Käufe werden nach Laden getrennt. Der letzte Schritt lässt sich zurücknehmen.
+- **„Gelöscht“ verschwindet nach 2 Sekunden**, auch in Planen. Einstellbar auf 10 oder 20 Sekunden (Einstellungen → Hinweise & Rückgängig → „Hinweis nach dem Löschen“). Andere Hinweise bleiben wie bisher.
+- **Ausblick:** Raten enden jetzt, sobald die Schuld bezahlt ist.
+- **Gerätesync:** Regeln aus „Einsortieren“ gehen nicht mehr verloren, wenn beide Geräte gleichzeitig geändert wurden.
+- **Planen:** Eine angefangene Schnell-Eingabe bleibt stehen, wenn neue Termine oder Kontostände eintreffen.
+- Neue Prüfungen: `tests/kalender-test.js`, `tests/kategorien-test.js`.
+
 ## 26.12.2026 – Selbsttest mit echten Daten (v0.39.2)
 - **Mehr → Daten → Selbsttest** (Adresse `selbsttest.html`): öffnet 30 Seiten mit den Daten auf diesem Gerät, rechnet nach (Kontostand = Summe der Konten, Kaufcheck, neue Ausgabe, Abgleich) und fragt Banken, Gerätesync, Google und KI-Chat nach ihrem Zustand. Dauert unter einer Minute.
 - **Ändert nichts:** Alle Proben laufen mit einer Kopie. Der KI-Chat bekommt keine Frage, es fallen keine Kosten an. Beim Öffnen gleicht CentPilot wie immer ab.

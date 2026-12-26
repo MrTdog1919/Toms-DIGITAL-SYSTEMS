@@ -103,7 +103,7 @@
       await pruefe('Rechnen', 'rechnen', 'CentPilot rechnet ohne Fehler', () => { C = MP.compute(kopie(), undefined, bank); const f = [C.rest, C.daily, C.konto && C.konto.stand, C.daysLeft].filter(x => !Number.isFinite(x)).length; return f ? ['fehler', 'Eine Zahl auf „Heute“ ist ungültig.'] : ['ok', '']; });
       if (C) {
         await pruefe(G2, 'frisch', 'Buchungen sind aktuell', () => C.daysSinceTx > 7 ? ['warn', `Die neueste Buchung ist ${C.daysSinceTx > 900 ? 'nicht vorhanden' : C.daysSinceTx + ' Tage alt'}.`] : ['ok', '']);
-        await pruefe(G2, 'kategorien', 'Kategorien sind zugeordnet', () => { const n = C.uncategorized; return n > 15 ? ['warn', `${n} Buchungen haben noch keine Kategorie.`] : ['ok', n ? `${zahl(n, 'Buchung ist', 'Buchungen sind')} noch offen.` : '']; });
+        await pruefe(G2, 'kategorien', 'Kategorien sind zugeordnet', () => { const n = C.uncategorized; return n > 15 ? ['warn', `${n} Buchungen haben noch keine Kategorie. In CentPilot: Umsätze, Hinweise, „Einsortieren“.`] : ['ok', n ? `${zahl(n, 'Buchung ist', 'Buchungen sind')} noch offen.` : '']; });
         await pruefe(G2, 'fixkosten', 'Fixkosten sind eingetragen', () => (S.recurring || []).some(r => r.name && +r.amount) ? ['ok', ''] : ['warn', 'Ohne Fixkosten sind Tagesbudget und Kaufcheck zu großzügig.']);
         await pruefe('Rechnen', 'kontostand', 'Kontostand auf „Heute“ = Summe deiner Konten', () => {
           if (!bank) return ['aus', 'Es gibt gerade keinen vollständigen Stand von der Bank.'];

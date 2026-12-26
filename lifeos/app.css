@@ -222,9 +222,9 @@ html.bgimg .hero{background:transparent}
 html.bgimg .hero .top{background:var(--solid);border-radius:var(--r);padding:12px 14px;box-shadow:var(--sh,0 4px 16px #0003)}
 html.bgimg .week button{background:var(--solid)}
 html.bgimg .week [aria-pressed=true]{background:var(--accent)}
-html.bgimg main h2,html.bgimg main>p.muted,html.bgimg .empty,html.bgimg .qhint:not(:empty),html.bgimg .tl .time{background:var(--solid);border-radius:12px}
+html.bgimg main h2,html.bgimg main>p.muted,html.bgimg #von-aussen>p.muted,html.bgimg .empty,html.bgimg .qhint:not(:empty),html.bgimg .tl .time{background:var(--solid);border-radius:12px}
 html.bgimg main h2{width:fit-content;padding:4px 12px}
-html.bgimg main>p.muted{padding:10px 14px}
+html.bgimg main>p.muted,html.bgimg #von-aussen>p.muted{padding:10px 14px}
 html.bgimg .qhint:not(:empty){width:fit-content;padding:2px 10px}
 html.bgimg .tl .time{padding:0 4px;left:-62px;width:48px}
 html.bgimg .chip{background:var(--solid)}
@@ -254,3 +254,38 @@ html.embed[data-akzent=orange]{--accent:#F08A24;--accInk:#FDBA74}html.embed.lt[d
 html.embed[data-akzent=rosa]{--accent:#EC6AA6;--accInk:#F9A8D4}html.embed.lt[data-akzent=rosa]{--accInk:#B0296A}
 html.embed[data-akzent=salbei]{--accent:#83cbb0;--accInk:#a4e4c9;--bg:#14231f;--bg2:#263b32;--card:#1d3029;--solid:#1d3029;--line:#385448;--text:#e8f4ec;--muted:#aec8ba;--sheet:#1d3029}
 html.embed.lt[data-akzent=salbei]{--accent:#78b9a2;--accInk:#185b49;--bg:#f2f6f3;--bg2:#dfe9e3;--card:#fff;--solid:#fff;--line:#cbdad2;--text:#172e2a;--muted:#49635b;--sheet:#f2f6f3}
+/* Kalender in Woche oder Monat, zum Weiterwischen, mit Ausblick darunter (v0.15.0) */
+.kal{max-width:680px;margin:12px auto 0}
+.kal-kopf{display:flex;align-items:center;margin:0 -8px 6px}
+.kal-titel{flex:1 1 0;min-width:0;font-size:1rem;line-height:1.25;text-align:center}
+@media(max-width:350px){.kal-titel{font-size:.875rem}}
+.kal-pf,.kal-kn{min-height:44px;min-width:44px;border:0;background:none;color:var(--accInk,var(--accent));cursor:pointer;border-radius:12px;font-weight:650}
+.kal-pf{font-size:1.6rem;line-height:1}
+.kal-kn{padding:0 8px;font-size:.95rem}
+.kal-re{display:flex;flex:none}
+.kal-kn.leer{visibility:hidden}
+.nur-lesen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.kal-fenster{overflow:hidden;touch-action:pan-y;margin:0 -4px;user-select:none;-webkit-user-select:none}
+.kal-band{display:flex;transform:translateX(-100%)}
+.kal-band .week{flex:0 0 100%;max-width:none;margin:0;padding:3px 4px}
+.kal-wt{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;color:var(--muted)}
+.kal-wt small{font-size:.8125rem}
+.week .mk,.ausblick .mk{display:flex;gap:3px;justify-content:center;align-items:center;min-height:6px}
+.mk em{width:10px;height:4px;border-radius:2px;background:#E07A2F}
+.mk em.zu{background:#1FA855}
+.week [aria-pressed=true] .mk em{background:#04202d}
+.week.monat{gap:4px}
+.week.monat button{min-height:44px;padding:4px 0;border-radius:12px;justify-content:center}
+.week.monat .fremd{background:none;border-color:transparent}
+.week.monat .fremd b{color:var(--muted);font-weight:400}
+.ausblick{margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+html.embed .ausblick{border-color:transparent}
+.ausblick .ab-t{display:block;margin-bottom:4px}
+.ausblick p{display:flex;gap:8px;align-items:baseline;margin:2px 0}
+.ausblick .mk{flex:0 0 12px;min-height:0;transform:translateY(-3px)}
+.ausblick .mk i{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.ausblick .knapp{font-weight:650}
+.gcal.geld .gcal-i{border-style:solid;justify-content:space-between}
+.gcal.geld .gcal-i span{font-variant-numeric:tabular-nums;white-space:nowrap}
+html.bgimg .kal-kopf,html.bgimg .kal-wt,html.bgimg .ausblick{background:var(--solid);border-radius:14px}
+html.bgimg .week.monat .fremd{background:var(--solid)}

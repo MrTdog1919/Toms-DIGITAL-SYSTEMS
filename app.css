@@ -1506,3 +1506,9 @@ html.testmodus #bankBox,html.testmodus [data-act=bankOff]{display:none!important
 .uz-z small{display:block;font-weight:400;font-size:14px;margin-top:2px}
 .uz-z+.uz-z{border-top:1px solid var(--line)}.uz-z{padding:8px 0}
 .hero .hero-konto .lbl,.hero .hero-konto .hk-m i,.hero .hero-konto .hk-m small{opacity:1;color:var(--zoneMut)}
+/* Einsortieren (v0.40.0): ein Empfänger, eine Frage, große Knöpfe */
+.ei-rest{margin:0 0 6px}
+.ei-zurueck{display:flex;align-items:center;gap:8px;min-height:44px;margin:0}.ei-zurueck span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ei-zurueck .linkbtn{min-height:44px;flex:none}
+#eiForm h2{margin:0;line-height:1.25;min-height:2.5em;overflow-wrap:anywhere}#eiForm h2:focus{outline:none}
+.ei-zweck{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.4;min-height:2.8em;overflow-wrap:anywhere}
+.ei-kat{margin:12px 0 16px}

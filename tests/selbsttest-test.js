@@ -40,7 +40,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
         await p.goto(url + pfad); await p.waitForTimeout(300); const s = await p.evaluate(sync => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; if (sync) s.sync = { token: 'test-passwort' }; return s; }, sync);
         await p.goto(url + 'wartung.html'); await p.evaluate(([k, s]) => { localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); }, [key, s]); await p.goto(url + pfad + '#mehr/daten'); await p.waitForTimeout(500);
         const a = await p.$('#selbstKarte a'); if (!sync) { ok(!a && !!(await p.$('#testKarte, #umzugKarte')), name + ' ohne Sync: keine Karte'); continue; }
-        ok(!!a && await a.evaluate(x => x.href) === soll, name + ': Karte „Selbsttest“ mit richtigem Ziel'); if (a) { await a.click(); await p.waitForSelector('#los'); ok(await p.getAttribute('[data-app=' + (pfad ? 'dev' : 'live') + ']', 'aria-pressed') === 'true', name + ': richtige App vorgewählt'); }
+        ok(!!a && await a.evaluate(x => x.href) === soll, name + ': Karte „Selbsttest“ mit richtigem Ziel'); if (a) { await a.click(); await p.waitForSelector('[data-app][aria-pressed]'); ok(await p.getAttribute('[data-app=' + (pfad ? 'dev' : 'live') + ']', 'aria-pressed') === 'true', name + ': richtige App vorgewählt'); }
       }
       await ctx.close();
     },
