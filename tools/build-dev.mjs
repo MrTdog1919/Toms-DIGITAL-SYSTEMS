@@ -1,7 +1,8 @@
 // Baut die Entwickler-Version nach dev/ aus den Dateien im Hauptordner.
 // Aufruf: node tools/build-dev.mjs
-// Dev = alle Funktionen inkl. Bankabruf, eigene Daten (Speicher-Schlüssel centpilot.dev.v1),
-// liest deine echten Daten per Sync-Passwort, schreibt aber NIE zurück (kein state-put, kein Bank verbinden/trennen).
+// Seit v0.39.0 („eine App“) ist dev/ dieselbe App mit fest eingeschaltetem Testmodus: gleiches Design, gleiche Versionsnummer,
+// eigener Speicher (centpilot.dev.v1), liest deine echten Daten per Sync-Passwort, schreibt aber NIE zurück (Sperren stehen in app.js, Konstante DEV).
+// dev/ bleibt, bis Tom es ausdrücklich abschaltet (docs/projekt/EINE-APP.md).
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -28,24 +29,15 @@ const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
 if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
 // Stempel = Zeitpunkt des letzten Commits der Eingabedateien (JJJJMMTTHHMM, UTC). Gleicher Stand = gleicher Build,
 // und die App-Update-Prüfung (tools/build-native.mjs) kann weiter nach Zeit vergleichen.
-const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/dev-theme.css', 'tools/build-dev.mjs', 'billing/license.js', 'billing/konto.js', 'billing/profil.js', 'billing/feedback.js', 'assistent.js'];
+const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-dev.mjs', 'billing/license.js', 'billing/konto.js', 'billing/profil.js', 'billing/feedback.js', 'assistent.js'];
 let ct = '';
 try { ct = execFileSync('git', ['log', '-1', '--format=%ct', '--', ...eingaben], { cwd: root, stdio: 'pipe' }).toString().trim(); } catch (e) { }
 const zeit = new Date((ct ? +ct : Math.floor(Date.now() / 1000)) * 1000);
-const [major, minor, patch] = ver.split('.').map(Number);
-const devVer = [major, minor, patch + 1].join('.');
-const stamp = devVer + '-dev.' + zeit.toISOString().slice(0, 16).replace(/[-:T]/g, '');
+const stamp = ver + '-dev.' + zeit.toISOString().slice(0, 16).replace(/[-:T]/g, '');
 
 let js = read('app.js');
-// Salbei ist die Vorgabe für neue Installationen. Gespeicherte Farben bleiben erhalten.
-js = rep(js, "const AKZENT_TXT = { blau:", "const AKZENT_TXT = { salbei: 'Salbei', blau:", 'Salbei Auswahl');
-js = rep(js, "akzent: 'blau', dichte:", "akzent: 'salbei', dichte:", 'Salbei Vorgabe');
-js = rep(js, "const KEY = 'moneypilot.v1';", "const KEY = 'centpilot.dev.v1'; const DEV = true; // Entwickler-Version: eigener Speicher", 'Speicher-Schlüssel');
-js = rep(js, "async function api(route, body, raw) {\n",
-  "async function api(route, body, raw) {\n  if (DEV && ['state-put', 'start', 'finish', 'disconnect'].includes(route)) throw new Error('In der Entwickler-Version gesperrt: Bank verbinden/trennen und Zurückschreiben gehen nur in deiner Haupt-App.');\n", 'API-Sperre');
-js = rep(js, "async function pushNow(force) {\n", "async function pushNow(force) {\n  if (DEV) { S.cloudDirty = false; return; } // schreibt nie in deine echten Daten zurück\n", 'Kein Zurückschreiben');
-js = rep(js, '<h2>Bank verbinden</h2>', '<h2>Bank verbinden</h2><p class="note dev-note">In der Entwickler-Version gesperrt. Banken verbindest oder trennst du in deiner Haupt-App. Die Umsätze liest diese Version trotzdem mit.</p>', 'Bank-Hinweis');
-js = rep(js, "CentPilot v" + ver + " · ", "CentPilot Entwickler-Version (Stand v" + devVer + ") · liest deine echten Daten, schreibt nichts zurück · ", 'Versionszeile');
+js = rep(js, 'const DEV_ORDNER = false;', 'const DEV_ORDNER = true;', 'Testmodus fest an');
+js = rep(js, "CentPilot v" + ver + " · ", "CentPilot Entwickler-Version (Stand v" + ver + ") · liest deine echten Daten, schreibt nichts zurück · ", 'Versionszeile');
 
 let html = read('index.html');
 html = rep(html, '<title>CentPilot</title>', '<title>CentPilot Dev</title>', 'Titel');
@@ -70,7 +62,9 @@ fs.copyFileSync(path.join(root, 'billing/konto.js'), path.join(dev, 'konto.js'))
 fs.copyFileSync(path.join(root, 'billing/profil.js'), path.join(dev, 'profil.js')); // Profil-Kern (Name, Ziele, Datenschutz-Entscheidungen), nur auf dem Gerät
 fs.copyFileSync(path.join(root, 'billing/feedback.js'), path.join(dev, 'feedback.js')); // Feedback-Kern (anonym, freiwillig), ohne Server-Eintrag nur „Text kopieren“
 fs.copyFileSync(path.join(root, 'assistent.js'), path.join(dev, 'assistent.js')); // Assistent-Kern (Lernen, Freigabe), nur auf dem Gerät
-fs.writeFileSync(path.join(dev, 'app.css'), read('app.css') + '\n/* Entwickler-Version */\n.tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}\n.tag.dev+.tag{margin-left:8px}\n#bankBox,[data-act=bankOff]{display:none!important}\n' + fs.readFileSync(path.join(root, 'tools/dev-theme.css'), 'utf8'));
+fs.writeFileSync(path.join(dev, 'app.css'), read('app.css')); // Kennzeichen und Sperren stehen in app.css (html.testmodus)
+fs.mkdirSync(path.join(dev, 'fonts'), { recursive: true });
+for (const f of fs.readdirSync(path.join(root, 'fonts'))) fs.copyFileSync(path.join(root, 'fonts', f), path.join(dev, 'fonts', f)); // Schrift B612 (SIL OFL 1.1)
 fs.writeFileSync(path.join(dev, 'index.html'), html);
 fs.writeFileSync(path.join(dev, 'sw.js'), sw);
 fs.writeFileSync(path.join(dev, 'wartung.html'), read('wartung.html').replace('<title>CentPilot – Wartungsarbeiten</title>', '<title>CentPilot Dev – Wartungsarbeiten</title>'));
@@ -89,4 +83,4 @@ if (fs.existsSync(lo)) {
   for (const f of fs.readdirSync(path.join(lo, 'icons'))) fs.copyFileSync(path.join(lo, 'icons', f), path.join(loDev, 'icons', f));
 }
 if (src !== root) fs.rmSync(src, { recursive: true, force: true });
-console.log('Entwickler-Version gebaut: dev/ (Stand v' + devVer + ', ' + stamp + ')' + (patches.length ? ' + Dev-Patches: ' + patches.join(', ') : ''));
+console.log('Entwickler-Version gebaut: dev/ (Stand v' + ver + ', ' + stamp + ')' + (patches.length ? ' + Dev-Patches: ' + patches.join(', ') : ''));

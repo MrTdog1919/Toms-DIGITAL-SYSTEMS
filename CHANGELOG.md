@@ -1,5 +1,13 @@
 # Änderungen
 
+## 26.12.2026 – Eine App, neues Design „Klarer Kurs“ (v0.39.0)
+- **Eine App:** CentPilot und CP Dev sind jetzt derselbe Code mit demselben Design und derselben Versionsnummer. Unter Mehr → Daten gibt es den **Testmodus**: Kopie der Daten, liest echte Umsätze, schreibt nie zurück.
+- **Umzug aus CP Dev** (Mehr → Daten): holt, was nur in CP Dev liegt, z. B. Gewohnheiten, Rezepte, Notizen. Vorgeschlagen wird nur, was fehlt. Rückgängig möglich, in CP Dev wird nichts gelöscht. `/dev/` läuft weiter.
+- **Design „Klarer Kurs“:** oben dunkel „Wo stehe ich?“, darunter hell „Was kann ich tun?“. Titel und Zahlen in B612, Papierflieger zeigt den Tag im Monat, einheitliche Linien-Symbole statt Emojis in Knöpfen und Überschriften. Plätze und Funktionen bleiben.
+- **Salbei** ist jetzt Farbwahl in der ganzen App. Die gewählte Farbe gilt auch in Planen und in den Bildern unter Mehr.
+- **Behoben:** Rückmeldung in der Haupt-App brach mit einem Fehler ab, weil eine Angabe nur in CP Dev bekannt war. Wischen klappt jetzt auch auf Auswahlknöpfen. Planer-Daten sind schon nach dem ersten Besuch offline da.
+- Notizen: `docs/projekt/DESIGN-STUDIE.md`, `docs/projekt/EINE-APP.md`. Neue Prüfung: `tests/eine-app-test.js`.
+
 ## Salbei Gestaltung für Dev (v0.38.2)
 - Neue Farbwahl Salbei mit hellen und dunklen Flächen sowie erhöhtem Kontrast.
 - Neue Installationen der Entwicklerversion starten mit Salbei. Gespeicherte Farbwahl bleibt erhalten.

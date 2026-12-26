@@ -13,5 +13,7 @@ Dauerhaft gepflegter Stand für Mensch und KI. Bei jeder relevanten Änderung ak
 | [MONETIZATION.md](MONETIZATION.md) | Tarife, Status, Voraussetzungen (Details: ../MONETARISIERUNG.md) |
 | [DECISIONS.md](DECISIONS.md) | Getroffene Entscheidungen und offene Freigaben |
 | [NEXT_ACTIONS.md](NEXT_ACTIONS.md) | Die nächsten konkreten Schritte |
+| [EINE-APP.md](EINE-APP.md) | Haupt-App und CP Dev zusammengeführt, Testmodus, Umzug |
+| [DESIGN-STUDIE.md](DESIGN-STUDIE.md) | Vier Designs verglichen, Empfehlung „Klarer Kurs“ |
 
 Änderungen an der App stehen weiter in [../../CHANGELOG.md](../../CHANGELOG.md).
