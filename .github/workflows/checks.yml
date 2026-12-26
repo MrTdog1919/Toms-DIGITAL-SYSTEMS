@@ -29,6 +29,7 @@ jobs:
           node tests/gmail-test.mjs
           node --experimental-strip-types --no-warnings tests/google-server-test.mjs
           node --experimental-strip-types --no-warnings tests/balances-server-test.mjs
+          node --experimental-strip-types --no-warnings tests/ki-erkennung-server-test.mjs
           node tests/assistent-test.js
       - name: Erkennung Abos & Fixkosten (Dev, Rechenkern)
         run: |
