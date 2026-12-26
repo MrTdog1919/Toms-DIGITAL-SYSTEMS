@@ -1,5 +1,12 @@
 # Änderungen
 
+## 26.12.2026 – Kontostand: Bank lehnt ab, letzter Stand gilt weiter (v0.43.1)
+- **Anlass:** Der Selbsttest meldete „Eine Bank hat beim letzten Mal keinen Stand geliefert“. Betroffen war eine Bank um 18:29 Uhr. Sie erlaubt Abrufe ohne Anmeldung nur wenige Male am Tag (laut Enable Banking bei vielen Banken viermal), und CentPilot fragte nach jedem Umsatz-Abruf alle Konten neu.
+- **Selbsttest und „Konten“** nennen jetzt Bank und Grund in Worten. Ist nur das Abruf-Limit erreicht und der letzte Stand höchstens 36 Stunden alt, gilt der Punkt als in Ordnung. Andere Gründe bleiben „ansehen“.
+- **Weniger Abrufe:** Kommen neue Umsätze, werden nur die Konten neu gefragt, zu denen sie gehören.
+- **Server (`mp-balances`, muss neu bereitgestellt werden):** Lehnt die Bank ab, liefert er den letzten bekannten Stand mit seinem echten Alter und fragt 6 Stunden nicht mehr nach (bei anderen Störungen 30 Minuten). Der Grund steht im Server-Protokoll, ohne Konto und Betrag. Die App läuft auch mit dem bisherigen Server.
+- Neue Prüfung: `tests/balances-server-test.mjs`, ergänzt: `tests/konten-test.js`, `tests/selbsttest-test.js`.
+
 ## 26.12.2026 – Verträge: richtig zugeordnet und lernende Regeln (v0.43.0)
 - **Zuordnung repariert:** Miete, Strom, Handy oder Kfz unter eigenem Namen (z. B. „Meine Wohnung“) werden jetzt von selbst zugeordnet. Vorher hielt eine Standard-Regel sie fest, der Vertrag galt als überfällig und wurde doppelt abgezogen.
 - **Neuer Preis fragt nach:** Bucht derselbe Anbieter zur erwarteten Zeit einen anderen Betrag, steht dort „Neuer Preis: 75,00 € statt 60,00 €“ statt eines zweiten Vertrags. Auch der Abstand wird abgeglichen (eingetragen monatlich, gebucht vierteljährlich).

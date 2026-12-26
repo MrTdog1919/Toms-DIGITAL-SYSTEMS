@@ -84,7 +84,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(abrufe.length === 1 && !abrufe[0].force && /^777/.test(glatt(await stand())), 'neue Umsätze, Server hat schon einen frischeren Stand (anderes Gerät): kein erzwungener Bankabruf');
   antwort = { accounts: [konto('Musterbank', 'Girokonto', 900, 2)], errors: [] };
   await heute({ salden: vor2(), sync: { since: new Date(Date.now() - 5 * 3600e3).toISOString() } }, 2500);
-  ok(abrufe.length === 2 && !abrufe[0].force && abrufe[1].force === true, 'neue Umsätze, Server hat nur den alten Stand: genau ein erzwungener Abruf (' + abrufe.length + ')');
+  ok(abrufe.length === 2 && !abrufe[0].force && abrufe[1].force === true && abrufe[1].neu === true, 'neue Umsätze, Server hat nur den alten Stand: genau ein erzwungener Abruf (' + abrufe.length + ')');
   // Ein Konto einer Bank liefert nie einen Stand: bleibt „unvollständig“, friert nicht ein, das gesunde Konto läuft weiter
   umsaetze = []; const halb = (n, vorStd = 0) => ({ accounts: [konto('Musterbank', 'Girokonto', n, vorStd)], errors: ['Musterbank: Die Bank liefert keinen Saldo.'] });
   antwort = halb(400);
@@ -92,6 +92,15 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(/geschätzt/.test(await p.innerText('a.hero-konto .lbl')) && /^400/.test(glatt(await gesamt())) && /unvollständig/.test(await p.innerText('.ko-sum')), 'Konto ohne Saldo: weiter „unvollständig“, anderes Konto aktuell');
   await heute({ salden: { t: Date.now() - 7 * 3600e3, accounts: [konto('Musterbank', 'Girokonto', 700, 7), konto('Musterbank', 'Tagesgeld', 50, 7)], errors: [], ohne: [] } });
   ok(/^450/.test(glatt(await stand())), 'war die Bank schon vollständig: fehlendes Konto mit letztem Stand, das andere frisch');
+  // Abruf-Limit der Bank erreicht (v0.43.1): Grund in Worten, letzter Stand zählt weiter, zwei Stunden kein neuer Versuch
+  for (const [server, a] of [['alter Server', { accounts: [konto('Musterbank', 'Girokonto', 700)], errors: ['Kartenbank: Enable Banking 429: ASPSP_RATE_LIMIT_EXCEEDED'] }], ['neuer Server', { accounts: [konto('Musterbank', 'Girokonto', 700), konto('Kartenbank', 'Karte', 200, 8)], errors: [], hinweise: [{ bank: 'Kartenbank', grund: 'limit' }] }]]) {
+    antwort = a; await heute({ salden: { t: Date.now() - 7 * 3600e3, accounts: [konto('Kartenbank', 'Karte', 200, 8), konto('Musterbank', 'Girokonto', 900, 7)], errors: [] } });
+    ok(/^900/.test(glatt(await stand())) && !/geschätzt/.test(await p.innerText('a.hero-konto .lbl')), 'Limit erreicht, ' + server + ': letzter Stand der Bank zählt weiter mit');
+    await gesamt(); const kt = await p.innerText('.ko-seite');
+    ok(/Kartenbank: Das Abruf-Limit der Bank ist erreicht\. Es gilt der Stand von vor 8 Std\. CentPilot fragt später von selbst noch einmal\./.test(kt) && !/429|RATE_LIMIT/.test(kt), 'Limit erreicht, ' + server + ': Konten nennt Bank und Grund ohne Fachwörter');
+    const s90 = await p.evaluate(k => { const d = JSON.parse(localStorage.getItem(k + '.salden')); d.t -= 90 * 60e3; d.accounts.forEach(a => { a.asOf = new Date(Date.parse(a.asOf) - 7 * 36e5).toISOString(); }); return d; }, KEY);
+    await heute({ salden: s90 }); ok(abrufe.length === 0, 'Limit erreicht, ' + server + ': nach 90 Minuten noch kein neuer Versuch');
+  }
   umsaetze = []; antwort = null;
   await heute({ salden: { ...vor2(), t: Date.now() - 7 * 3600e3, accounts: [konto('Musterbank', 'Girokonto', 900, 7)] } });
   ok(/^900/.test(glatt(await stand())), 'Server nicht erreichbar: letzter Stand bleibt');

@@ -6,7 +6,7 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 (async () => {
   const b = await chromium.launch();
-  const lauf = async (name, { app = 'live', key = 'moneypilot.v1', daten = true, vorher = () => {}, server = {}, patch = '', gross = false } = {}) => {
+  const lauf = async (name, { app = 'live', key = 'moneypilot.v1', daten = true, vorher = () => {}, server = {}, patch = '', gross = false, gespeichert = null } = {}) => {
     const ctx = await b.newContext({ ...(gross ? { viewport: { width: 1200, height: 900 } } : devices['iPhone SE']), serviceWorkers: 'block' });
     const std = n => new Date(Date.now() - n * 3600e3).toISOString(), tag = n => new Date(Date.now() + n * 864e5).toISOString(), auf = [];
     const S = { salden: { accounts: [{ bank: 'Musterbank', name: 'Girokonto', amount: 1234.5, currency: 'EUR', asOf: std(0) }, { bank: 'Musterbank', name: 'Tagesgeld', amount: 800, currency: 'EUR', asOf: std(0) }], errors: [] }, banken: [{ bank: 'Musterbank', last_sync: std(4), valid_until: tag(90) }], google: { connected: true, konto: { kalender: { verbunden: true, bis: tag(6) }, postfach: { verbunden: true, bis: tag(6) } } }, ki: { ready: true, free: true }, ...server };
@@ -22,7 +22,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     await p.goto(url); await p.waitForTimeout(300);
     const seed = daten && await p.evaluate(() => { const s = MP.demoState(), n = MP.localToday(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true; s.settings.testDate = ''; s.settings.startDate = MP.monthStart(n); s.sync = { token: 'test-passwort' }; s.cloudVer = 5; s.tx = (s.tx || []).concat([{ id: 'b_a', bankId: 'a', date: n, payee: 'Geheimer Laden', purpose: '', amount: -20 }]); return s; });
     await p.goto(url + 'wartung.html'); // Seite ohne App, damit nichts dazwischenschreibt
-    await p.evaluate(([k, s]) => { localStorage.clear(); if (s) localStorage.setItem(k, JSON.stringify(s)); }, [key, seed && (vorher(seed) || seed)]);
+    await p.evaluate(([k, s, salden]) => { localStorage.clear(); if (s) localStorage.setItem(k, JSON.stringify(s)); if (salden) localStorage.setItem(k + '.salden', JSON.stringify(salden)); }, [key, seed && (vorher(seed) || seed), gespeichert]);
     if (key !== 'moneypilot.v1' && app === 'live') await p.evaluate(() => localStorage.setItem('centpilot.testmodus', 'an'));
     auf.length = 0; await p.goto(url + 'selbsttest.html' + (app === 'dev' ? '?app=dev' : ''));
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ': Seite passt auf den Bildschirm');
@@ -40,7 +40,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
         await p.goto(url + pfad); await p.waitForTimeout(300); const s = await p.evaluate(sync => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; if (sync) s.sync = { token: 'test-passwort' }; return s; }, sync);
         await p.goto(url + 'wartung.html'); await p.evaluate(([k, s]) => { localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); }, [key, s]); await p.goto(url + pfad + '#mehr/daten'); await p.waitForTimeout(500);
         const a = await p.$('#selbstKarte a'); if (!sync) { ok(!a && !!(await p.$('#testKarte, #umzugKarte')), name + ' ohne Sync: keine Karte'); continue; }
-        ok(!!a && await a.evaluate(x => x.href) === soll, name + ': Karte „Selbsttest“ mit richtigem Ziel'); if (a) { await a.click(); await p.waitForSelector('[data-app][aria-pressed]'); ok(await p.getAttribute('[data-app=' + (pfad ? 'dev' : 'live') + ']', 'aria-pressed') === 'true', name + ': richtige App vorgewählt'); }
+        ok(!!a && await a.evaluate(x => x.href) === soll, name + ': Karte „Selbsttest“ mit richtigem Ziel'); if (a) { await a.click(); await p.waitForSelector('#los'); await p.waitForSelector('[data-app][aria-pressed]'); ok(await p.getAttribute('[data-app=' + (pfad ? 'dev' : 'live') + ']', 'aria-pressed') === 'true', name + ': richtige App vorgewählt'); }
       }
       await ctx.close();
     },
@@ -65,6 +65,23 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
       R = await lauf('Bank abgelaufen', { server: { banken: [{ bank: 'Musterbank', last_sync: new Date(Date.now() - 4 * 864e5).toISOString(), valid_until: new Date(Date.now() - 864e5).toISOString() }, { bank: 'Zweitbank', last_sync: new Date(Date.now() - 3 * 864e5).toISOString(), valid_until: new Date(Date.now() + 9 * 864e5).toISOString() }], google: { connected: false, konto: { kalender: { verbunden: false, abgelaufen: true }, postfach: { verbunden: true, bis: new Date(Date.now() + 864e5).toISOString() } } }, ki: null } });
       ok(R.st('bank-musterbank') === 'fehler' && R.st('bank-zweitbank') === 'warn', 'Bank: abgelaufene Freigabe = Fehler, alter Abruf = ansehen'); ok(R.st('kalender') === 'fehler' && R.st('postfach') === 'warn' && R.st('ki') === 'fehler', 'Google abgelaufen, Postfach läuft bald ab, KI-Server aus: erkannt');
       ok(/Fehler/.test(R.erg), 'Ergebnis nennt die Fehler: ' + R.erg); await R.ctx.close();
+    },
+    async guthaben() { // Bank lehnt den Kontostand ab: Name und Grund nennen, bei erreichtem Limit und frischem Stand kein Alarm
+      const vor = n => new Date(Date.now() - n * 3600e3).toISOString(), kto = (bank, name, n) => ({ bank, name, amount: 100, currency: 'EUR', asOf: vor(n) });
+      const alles = n => ({ t: Date.now() - 36e5, accounts: [kto('Musterbank', 'Girokonto', 0), kto('Zweitbank', 'Karte', n)], errors: [] });
+      const fall = async (name, salden, gespeichert) => { const R = await lauf(name, { server: { salden }, gespeichert }), x = R.punkte.find(y => y.id === 'guthaben'); await R.ctx.close(); return x; };
+      let x = await fall('Limit, alter Server', { accounts: [kto('Musterbank', 'Girokonto', 0)], errors: ['Zweitbank: Enable Banking 429: ASPSP_RATE_LIMIT_EXCEEDED'] }, { ...alles(1), t: Date.now() - 3 * 36e5, accounts: alles(1).accounts.map(a => ({ ...a, asOf: vor(7) })) });
+      ok(x.status === 'ok' && /^Zweitbank: Das Abruf-Limit der Bank ist erreicht\. Es gilt der Stand von vor 7 Std\.$/.test(x.text), 'Limit erreicht (alter Server), Stand 7 Std alt: in Ordnung, mit Name und Grund (' + x.status + ': ' + x.text + ')');
+      x = await fall('Limit, neuer Server', { ...alles(2), hinweise: [{ bank: 'Zweitbank', grund: 'limit' }] });
+      ok(x.status === 'ok' && /^Zweitbank: .*Limit.*vor 2 Std\.$/.test(x.text) && x.text.length <= 160, 'Limit erreicht (neuer Server): in Ordnung, mit Name und Grund (' + x.text + ')');
+      x = await fall('Limit, Stand alt', { ...alles(50), hinweise: [{ bank: 'Zweitbank', grund: 'limit' }] });
+      ok(x.status === 'warn' && /^Zweitbank: .*Limit.*vor 2 Tagen\.$/.test(x.text), 'Limit erreicht, aber Stand über einen Tag alt: ansehen (' + x.text + ')');
+      x = await fall('Bank antwortet nicht', { ...alles(2), hinweise: [{ bank: 'Zweitbank', grund: 'fehler' }] });
+      ok(x.status === 'warn' && /^Zweitbank: Die Bank hat gerade keinen neuen Stand geliefert\./.test(x.text), 'Anderer Fehler: ansehen, mit Name (' + x.text + ')');
+      x = await fall('Nie ein Stand', { accounts: [kto('Musterbank', 'Girokonto', 0)], errors: ['Zweitbank: Enable Banking 429: Limit'] });
+      ok(x.status === 'warn' && /^Zweitbank: Das Abruf-Limit der Bank ist erreicht\.$/.test(x.text), 'Limit erreicht und noch nie ein Stand: ansehen (' + x.text + ')');
+      x = await fall('Freigabe weg', { accounts: [kto('Musterbank', 'Girokonto', 0)], errors: ['Zweitbank: Freigabe abgelaufen'] });
+      ok(x.status === 'warn' && /Freigabe ist abgelaufen/.test(x.text), 'Freigabe abgelaufen: ansehen (' + x.text + ')');
     },
     async kaputt() {
       let R = await lauf('Daten kaputt', { vorher: s => { s.tx.push({ ...s.tx[s.tx.length - 1], id: 'b_b' }, { id: 'x', date: 'kaputt', amount: -5, payee: 'X' }); s.recurring = []; const n = s.settings.startDate; for (let i = 0; i < 1200; i++) s.tx.push({ id: 'o' + i, date: n, amount: -1 - i / 100, payee: ['Zauberbude Muster', 'To Erika Beispiel', 'PayPal Europe', ''][i % 4], purpose: i % 4 === 3 ? 'Danke fuer gestern' : '' }); } });
