@@ -1464,7 +1464,7 @@ html.kein-rot .hero:has(.lamp.red) .meter i{background:#F2A541}
 .setgrp>summary .gi{width:40px;min-width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--soft);color:var(--accInk)}
 .gi .sym .ico,.tg-ic .sym .ico,.dv-ic .sym .ico,.bk-ic .sym .ico{width:22px;height:22px}
 /* Kleine iPhones (SE): schmaleres Symbolfeld, damit Titel wie „Hinweise & Rückgängig“ in eine Zeile passen */
-@media (max-width:360px){.h1row{margin-bottom:8px}.setgrp>summary{gap:10px}.setgrp>summary .gi{width:32px;min-width:32px;height:32px;border-radius:10px}.setgrp>summary .gi .sym .ico{width:20px;height:20px}}
+@media (max-width:360px){.setgrp>summary{gap:10px}.setgrp>summary .gi{width:32px;min-width:32px;height:32px;border-radius:10px}.setgrp>summary .gi .sym .ico{width:20px;height:20px}}
 .btn .sym,.pill .sym,.mk-ctl .sym{color:inherit}
 html.kontrast .card,html.kontrast .list,html.kontrast .tile{box-shadow:0 0 0 1.5px var(--ink)}
 /* Blatt von unten */
@@ -1477,6 +1477,7 @@ html.ecken-eckig{--r:8px;--r2:6px;--r-z:10px}
 /* Kleinigkeiten: Überschrift und Knopf auf einer Höhe, Knöpfe ohne Unterstreichung, keine Linie quer durch Beschriftungen, keine Eckenreste hinter Wisch-Zeilen */
 .h1row{align-items:center;margin-bottom:12px}
 .h1row h1{margin:0}
+@media (max-width:360px){.h1row{margin-bottom:6px}}
 a.btn{text-decoration:none;text-align:center}
 .setrow+fieldset.setrow,.setduo>.setrow+fieldset.setrow{border-top:0;padding-top:0;margin-top:14px}
 .swr{border-top:0}
