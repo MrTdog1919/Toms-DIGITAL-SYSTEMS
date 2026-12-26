@@ -176,7 +176,9 @@ const MP = (() => {
   }
 
   // ---------- Hauptrechnung ----------
-  function compute(state, now = today(state)) {
+  // bank (optional, v0.38.3): { summe, tag } = Summe der Guthaben aller verbundenen Konten und Tag dieses Stands.
+  // Ist sie da, gilt sie als Kontostand. Ohne Bankabruf wird er wie bisher aus Startkontostand und Buchungen gerechnet.
+  function compute(state, now = today(state), bank = null) {
     const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount))
       .map(t => ({ ...t, amount: +t.amount, ...classify(state, t) }))
       .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
@@ -217,6 +219,18 @@ const MP = (() => {
       prevClose = close;
     }
     const M = months[months.length - 1] || { close: 0, planOpen: 0, ratesOpen: 0, variable: 0, inc: 0, exp: 0 };
+    // Kontostand: mit Bankabruf genau die Summe der Konten. „offen“ = Buchungen, die in diesem Stand noch nicht stecken können:
+    // nach dem Tag des Stands gebucht oder in den letzten 3 Tagen von Hand eingetragen und von der Bank noch nicht geliefert (gleicher Betrag, bis 3 Tage daneben).
+    const vonBank = !!bank && Number.isFinite(bank.summe) && !state.settings.testDate;
+    const konto = { stand: round2(M.close), vonBank, offen: 0 };
+    if (vonBank) {
+      konto.stand = round2(bank.summe);
+      const geliefert = t => btx.some(b => b.bankId && b.amount === t.amount && Math.abs(dayNum(b.date) - dayNum(t.date)) <= 3);
+      const offen = t => t.date <= now && (t.bankId ? !!bank.tag && t.date > bank.tag : t.date >= addDays(now, -3) && !geliefert(t));
+      konto.offen = round2(btx.filter(offen).reduce((a, t) => a + t.amount, 0));
+      const d = konto.stand + konto.offen - M.close; // alle Monatsenden um denselben Betrag verschieben, damit Verlauf und heutiger Stand zusammenpassen
+      new Set([...months, M]).forEach(m => { m.close = round2(m.close + d); if ('open' in m) m.open = round2(m.open + d); });
+    }
     const rest = round2(M.close - M.planOpen - M.ratesOpen);
     const daysLeft = dayNum(monthEnd(now)) - dayNum(now) + 1;
     const daily = Math.max(0, rest) / daysLeft;
@@ -321,11 +335,11 @@ const MP = (() => {
     const prevM = months.length > 1 ? months[months.length - 2] : null;
     const [py, pm] = prevM ? parts(prevM.month) : [0, 0];
     const perDay = round2(prevM && prevM.variable > 0 ? prevM.variable / daysInMonth(py, pm) : (M.variable || 0) / Math.max(1, nd));
-    let bal = round2(M.close), low = { bal, date: now };
+    let bal = konto.stand, low = { bal, date: now };
     const curve = [{ date: now, bal, start: true }]; // Startpunkt: Kontostand jetzt, vor den heutigen Posten
     for (let i = 0; i <= H; i++) {
       const d = addDays(now, i);
-      if (i > 0) bal -= perDay;
+      if (i > 0) bal -= perDay; else bal += konto.offen;
       fc.filter(f => f.date === d).forEach(f => { bal += f.amount; });
       bal = round2(bal);
       curve.push({ date: d, bal });
@@ -335,11 +349,11 @@ const MP = (() => {
     const sumIn = round2(fc.filter(f => f.amount > 0).reduce((a, f) => a + f.amount, 0));
     const monthlyFixed = round2(state.recurring.filter(r => r.name && (!r.cancelled || r.cancelled >= now)).reduce((a, r) => a + Math.abs(+r.amount || 0) / (+r.interval || 1), 0));
     const yearlyAbos = round2(state.recurring.filter(r => r.name && r.type === 'Abo' && (!r.cancelled || r.cancelled >= now)).reduce((a, r) => a + Math.abs(+r.amount || 0) * 12 / (+r.interval || 1), 0));
-    const forecast = { days: H, until, list: fc, perDay, sumOut, sumIn, start: round2(M.close), end: curve[curve.length - 1].bal, low, curve, monthlyFixed, yearlyAbos, belowBuffer: low.bal < buffer };
+    const forecast = { days: H, until, list: fc, perDay, sumOut, sumIn, start: konto.stand, end: curve[curve.length - 1].bal, low, curve, monthlyFixed, yearlyAbos, belowBuffer: low.bal < buffer };
 
     const lastTx = tx.length ? tx[0].date : '';
     return {
-      now, cur, months, M, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
+      now, cur, months, M, konto, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
       incoming, incomingSoon: incoming.filter(i => i.date <= addDays(now, 7)), incomeLate: incoming.filter(i => i.late),
       nextIncome: incoming.find(i => i.date >= now) || null,
       expectedOpen: round2(incoming.filter(i => i.openThisMonth).reduce((a, i) => a + i.amount, 0)),
@@ -1178,10 +1192,11 @@ MP.pilot = (() => {
 
     // 3) Kontostand
     if (has(Q, ['kontostand', 'guthaben', 'auf dem konto', 'aufm konto'])) {
-      R.intent = 'kontostand'; R.value = c.M.close; R.big = fm(c.M.close); R.bigLabel = 'Kontostand laut CentPilot';
-      R.title = `Dein Kontostand: ${fm(c.M.close)}.`; R.text = 'Gerechnet aus Startkontostand und allen Buchungen. Stimmt er nicht? Unter Einstellungen kannst du ihn korrigieren.';
-      R.tone = c.M.close < 0 ? 'bad' : 'info';
-      L('Kontostand korrigieren', { href: '#mehr/einstellungen', icon: '⚙️' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      const st = c.konto.stand, vb = c.konto.vonBank;
+      R.intent = 'kontostand'; R.value = st; R.big = fm(st); R.bigLabel = vb ? 'Summe deiner Konten' : 'Kontostand laut CentPilot';
+      R.title = `Dein Kontostand: ${fm(st)}.`; R.text = vb ? 'Das ist die Summe der Guthaben auf deinen verbundenen Konten, direkt von der Bank.' : 'Gerechnet aus Startkontostand und allen Buchungen. Stimmt er nicht? Unter Einstellungen kannst du ihn korrigieren.';
+      R.tone = st < 0 ? 'bad' : 'info';
+      if (vb) L('Konten ansehen', { href: '#konten', icon: '🏦' }); else L('Kontostand korrigieren', { href: '#mehr/einstellungen', icon: '⚙️' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
       return done('kontostand');
     }
 
