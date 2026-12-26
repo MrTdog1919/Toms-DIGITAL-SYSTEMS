@@ -1,5 +1,11 @@
 # Änderungen
 
+## 26.12.2026 – Selbsttest mit echten Daten (v0.39.2)
+- **Mehr → Daten → Selbsttest** (Adresse `selbsttest.html`): öffnet 30 Seiten mit den Daten auf diesem Gerät, rechnet nach (Kontostand = Summe der Konten, Kaufcheck, neue Ausgabe, Abgleich) und fragt Banken, Gerätesync, Google und KI-Chat nach ihrem Zustand. Dauert unter einer Minute.
+- **Ändert nichts:** Alle Proben laufen mit einer Kopie. Der KI-Chat bekommt keine Frage, es fallen keine Kosten an. Beim Öffnen gleicht CentPilot wie immer ab.
+- **Ergebnis zum Kopieren** für die Firmen-App: nur „ok“, „ansehen“ oder „Fehler“ je Punkt, keine Beträge, Buchungen oder Passwörter.
+- Sichtbar nur mit Gerätesync, nicht in der Freunde-Beta und nicht in der App-Hülle. Neue Prüfung: `tests/selbsttest-test.js`.
+
 ## 26.12.2026 – Eine App, neues Design „Klarer Kurs“ (v0.39.0)
 - **Eine App:** CentPilot und CP Dev sind jetzt derselbe Code mit demselben Design und derselben Versionsnummer. Unter Mehr → Daten gibt es den **Testmodus**: Kopie der Daten, liest echte Umsätze, schreibt nie zurück.
 - **Umzug aus CP Dev** (Mehr → Daten): holt, was nur in CP Dev liegt, z. B. Gewohnheiten, Rezepte, Notizen. Vorgeschlagen wird nur, was fehlt. Rückgängig möglich, in CP Dev wird nichts gelöscht. `/dev/` läuft weiter.

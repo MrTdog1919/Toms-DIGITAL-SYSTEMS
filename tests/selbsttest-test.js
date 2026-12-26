@@ -34,6 +34,16 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const zeig = R => R.punkte.filter(x => x.status !== 'ok').map(x => x.id + '=' + x.status + ' (' + x.text + ')').join(', ');
   const nur = process.argv[3];
   const faelle = {
+    async link() { // Mehr → Daten: Karte nur mit Gerätesync, Link stimmt in Haupt-App und dev/
+      const ctx = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' }); await ctx.route('**/*supabase.co/**', r => r.abort()); const p = await ctx.newPage();
+      for (const [name, pfad, key, soll] of [['CentPilot', '', 'moneypilot.v1', url + 'selbsttest.html'], ['CP Dev', 'dev/', 'centpilot.dev.v1', url + 'selbsttest.html?app=dev']]) for (const sync of [true, false]) {
+        await p.goto(url + pfad); await p.waitForTimeout(300); const s = await p.evaluate(sync => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; if (sync) s.sync = { token: 'test-passwort' }; return s; }, sync);
+        await p.goto(url + 'wartung.html'); await p.evaluate(([k, s]) => { localStorage.clear(); localStorage.setItem(k, JSON.stringify(s)); }, [key, s]); await p.goto(url + pfad + '#mehr/daten'); await p.waitForTimeout(500);
+        const a = await p.$('#selbstKarte a'); if (!sync) { ok(!a && !!(await p.$('#testKarte, #umzugKarte')), name + ' ohne Sync: keine Karte'); continue; }
+        ok(!!a && await a.evaluate(x => x.href) === soll, name + ': Karte „Selbsttest“ mit richtigem Ziel'); if (a) { await a.click(); await p.waitForSelector('#los'); ok(await p.getAttribute('[data-app=' + (pfad ? 'dev' : 'live') + ']', 'aria-pressed') === 'true', name + ': richtige App vorgewählt'); }
+      }
+      await ctx.close();
+    },
     async gut() {
       for (const [name, o] of [['CentPilot', {}], ['Testmodus', { key: 'centpilot.dev.v1' }], ['CP Dev', { app: 'dev', key: 'centpilot.dev.v1', gross: true }]]) {
         const R = await lauf(name, o);
