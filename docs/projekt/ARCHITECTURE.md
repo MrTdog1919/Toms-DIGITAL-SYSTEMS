@@ -31,7 +31,7 @@ Eine gemeinsame Codebasis in **Vanilla JavaScript** (kein Framework, kein Build-
 | `stripe-webhook` | Zahlungen (vorbereitet, aus) | Stripe-Signatur |
 
 ## Datenflüsse nach außen
-Sync/Bank (nur mit Sync-Passwort), Firmenlogos über DuckDuckGo (abschaltbar), Kündigen per `mailto`. Beta: keine.
+Vollständige Liste: [SECURITY.md](SECURITY.md), Abschnitt „Datenflüsse der Haupt-App“. Öffentliche Beta: keine.
 
 ## Tests
 `.github/workflows/checks.yml` („Prüfungen“): Rechenkern, Verschlüsselung, Lizenz, Erkennung, Pilot, 20 Browser-Tests (Playwright) für Live, Dev und App-Brücke. Täglich `tools/tagescheck.mjs`.
