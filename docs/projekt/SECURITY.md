@@ -26,7 +26,7 @@ Stand: 7.12.2026, Abschnitt „Datenflüsse“: 26.12.2026 (v0.39.1, aus dem Cod
 | Anthropic: unklare Buchungen | Empfänger, gekürzter Verwendungszweck, Beträge, Daten von bis zu 60 Gruppen, lange Nummern unkenntlich | nur auf Tipp mit Rückfrage | nicht antippen |
 | Anthropic: Vertrag lesen | Foto, PDF oder Text des Vertrags, unverändert | nur auf Tipp | nicht antippen |
 | Anthropic: Termine in Mails | Absendername, Betreff und kurzer Auszug von höchstens 15 Mails | nur auf Tipp mit Haken | Haken entfernen |
-| DuckDuckGo | Webadresse bekannter Firmen für das Logo (z. B. netflix.com) | wenn so eine Buchung zu sehen ist, danach aus dem Gerätespeicher | Einstellungen → Logos |
+| DuckDuckGo | Webadresse bekannter Firmen für das Logo (z. B. netflix.com) | wenn so eine Buchung zu sehen ist, danach aus dem Gerätespeicher | Einstellungen → Firmenlogos |
 | Open-Meteo | Ort auf etwa 1 km gerundet, bei der Ortssuche der Suchtext | wenn ein Ort gewählt ist | Verbindungen → Aus |
 | VBB (`v6.vbb.transport.rest`) | Haltestelle, bei der Suche der Suchtext | wenn eingeschaltet | Verbindungen → Aus |
 | Tankerkönig | Standort auf etwa 1 km gerundet, eigener Schlüssel | nur auf Tipp | nicht antippen |
