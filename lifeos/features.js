@@ -58,9 +58,11 @@ const LifeFeatures = (() => {
       oninput: e => { const r = read(e.target.value); hint.textContent = e.target.value.trim() ? (r.title ? '→ ' + LPQuick.describe(r, { today: today() }) : 'Noch ein Titel fehlt') : 'z. B. „morgen 15 Uhr Zahnarzt“ oder „Müll rausbringen jeden Montag“'; } });
     return h('form', { class: 'quick', onsubmit: e => {
       e.preventDefault(); const r = read(input.value); if (!r.title) return toast('Was soll ich anlegen? Ein Titel fehlt.');
+      const roh = input.value; input.value = ''; // angelegt: das Feld ist beim Neuzeichnen leer
       const made = undoable(`${r.kind === 'event' ? '📅' : '✅'} ${r.title} angelegt`, () => r.kind === 'event'
         ? LP.addEvent(S(), { title: r.title, date: r.date || today(), start: r.time, end: r.end || (r.time && r.dur ? addMin(r.time, r.dur) : null), repeat: r.repeat })
         : LP.addTask(S(), { title: r.title, due: r.date, time: r.date ? r.time : null, dur: r.dur || 30, prio: r.prio, repeat: r.date ? r.repeat : 'none' }));
+      if (!made) input.value = roh;
       if (made && r.date && r.date !== U.day() && location.hash.slice(1) !== 'aufgaben') U.setDay(r.date);
       document.getElementById('quick')?.focus();
     } }, input, hint);

@@ -68,6 +68,13 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.click('#toast .undo'); await p.waitForTimeout(400);
   const st = await p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
   ok(st.tx.length === n0 && !Object.keys(st.deleted || {}).length, 'Rückgängig stellt den Eintrag wieder her (auch für den Sync)');
+  // Hinweis nach dem Löschen geht nach 2 Sekunden von selbst weg (v0.40.0), der Eintrag bleibt gelöscht
+  await p.waitForTimeout(300); await p.click('#view [data-act=tx] >> nth=0').catch(() => p.click('#view .li >> nth=0')); await p.waitForTimeout(300);
+  await p.click('#sheet [data-del]'); await p.click('#sheet [data-del]'); await p.waitForSelector('#toast .undo'); const t0 = Date.now();
+  await p.waitForTimeout(1200); ok(await p.isVisible('#toast .undo'), 'Nach dem Löschen: „Rückgängig“ ist nach gut 1 Sekunde noch da');
+  await p.waitForSelector('#toast .undo', { state: 'hidden', timeout: 4000 }).catch(() => {}); const weg2 = Date.now() - t0;
+  ok(weg2 > 1700 && weg2 < 3500, `Nach dem Löschen: Hinweis ist nach etwa 2 Sekunden weg (${(weg2 / 1000).toFixed(1)} s)`);
+  ok(await p.evaluate(k => JSON.parse(localStorage.getItem(k)).tx.length, KEY) === n0 - 1, 'Danach bleibt der Eintrag gelöscht');
   ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
   await b.close();
   console.log(fails ? `${fails} FEHLER` : 'Schnell-Fixes ok');

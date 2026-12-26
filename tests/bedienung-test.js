@@ -45,7 +45,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // --- Wischen zwischen Bereichen
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
   await swipe(300, 80); ok(await hash() === '#planen', 'Heute: nach links wischen → Planen');
-  await swipe(80, 300, 380); ok(await hash() === '#heute', 'Planen (Rahmen): nach rechts wischen → Heute');
+  await swipe(80, 300, 380); ok(await hash() === '#planen', 'Planen: Wischen auf dem Kalender wechselt nicht den Bereich');
+  await swipe(80, 300, 200); ok(await hash() === '#heute', 'Planen (Rahmen): nach rechts wischen → Heute');
   await tab('umsaetze'); await p.evaluate(() => window.scrollTo(0, 0));
   await swipe(300, 80, 560); ok(await hash() === '#mehr', 'Umsätze: nach links → Mehr');
   await swipe(300, 80, 560); ok(await hash() === '#mehr', 'Mehr ist der letzte Bereich: kein Wechsel');

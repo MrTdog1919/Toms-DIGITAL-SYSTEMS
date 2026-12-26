@@ -22,6 +22,7 @@ jobs:
       - name: Rechenkern und Verschlüsselung
         run: |
           node test.js
+          node tests/kategorien-test.js
           node tests/wissen-db-test.js
           node tests/ki-chat-test.mjs
           node tests/gcal-test.mjs
@@ -76,6 +77,8 @@ jobs:
           node tests/wisch-test.js $U moneypilot.v1
           node tests/tarif-test.js $U moneypilot.v1
           node tests/planen-test.js $U moneypilot.v1
+          node tests/kalender-test.js $U moneypilot.v1
+          node tests/kategorien-test.js $U moneypilot.v1
           node tests/titelbild-test.js $U moneypilot.v1
           node tests/heute-titelbild-test.js $U moneypilot.v1
           node tests/ki-chat-ui-test.js $U moneypilot.v1
@@ -129,6 +132,8 @@ jobs:
           node tests/wisch-test.js $U centpilot.dev.v1
           node tests/tarif-test.js $U centpilot.dev.v1
           node tests/planen-test.js $U centpilot.dev.v1
+          node tests/kalender-test.js $U centpilot.dev.v1
+          node tests/kategorien-test.js $U centpilot.dev.v1
           node tests/titelbild-test.js $U centpilot.dev.v1
           node tests/heute-titelbild-test.js $U centpilot.dev.v1
           node tests/ki-chat-ui-test.js $U centpilot.dev.v1
