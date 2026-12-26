@@ -73,6 +73,10 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
   { const x = MP.emptyState(); x.tx = [tx('To Erika Beispiel'), tx('To Erika Muster'), tx('Überweisung an Erika Beispiel'), tx('To Erika Beispiel')]; const c = MP.compute(x, '2026-12-20'), g = MP.ohneKategorie(c);
     ok(g.map(y => y.n).join() === '3,1', 'Gleicher Vorname, andere Person: getrennte Gruppen'); const r = MP.gruppeEinsortieren(x, g[0].ids, 'Freizeit');
     ok(r.wort === 'erika beispiel' && MP.classify(x, tx('To Erika Muster')).cat === 'Unkategorisiert' && MP.classify(x, tx('To Erika Beispiel')).cat === 'Freizeit', 'Regel gilt nur für diese Person'); }
+  { const x = MP.emptyState(); x.tx = [tx('Geld gesendet an Erika Beispiel'), tx('Geld gesendet an Max Beispiel'), tx('Geld gesendet an max muster')]; const g = MP.ohneKategorie(MP.compute(x, '2026-12-20'));
+    ok(g.length === 3, 'Geld gesendet an …: je Person eine Gruppe (' + g.map(y => y.n + '× ' + y.name).join(' | ') + ')'); g.forEach(y => MP.gruppeEinsortieren(x, y.ids, 'Freizeit')); ok(MP.classify(x, tx('Geld gesendet an Tim Muster')).cat === 'Unkategorisiert', 'Regel gilt nicht für alle künftigen Empfänger'); }
+  for (const [p, z] of [['Währungstausch', ''], ['To EUR Savings', ''], ['Exchanged to AED', '']]) ok(kat(p, z) === 'Umbuchung', `${p} → Umbuchung`);
+  ok(kat('Star 80 Hits Party') === 'Unkategorisiert' && kat('STAR 1234 Musterstadt') === 'Mobilität', 'Kurzer Name mit Filialnummer ja, mit anderer Zahl nein');
   { const x = MP.emptyState(); x.rules.push({ id: 'alt', word: 'to erika beispiel', cat: 'Freizeit', ref: '', laden: true }); ok(MP.classify(x, tx('To Erika Beispiel')).cat === 'Freizeit', 'Regeln aus v0.40.0 gelten weiter');
     x.rules.push({ id: 'alt2', word: 'anna', cat: 'Shopping', ref: '', laden: true }); ok(MP.classify(x, tx('To Anna Muster')).cat === 'Unkategorisiert' && MP.classify(x, tx('Anna')).cat === 'Shopping', 'Regeln aus v0.40.0 treffen nicht mehr als vorher'); }
   { const x = MP.emptyState(); x.tx = [tx('', 'KRIMSKRAMS 12'), tx('', 'KRIMSKRAMS 77')]; const r = MP.gruppeEinsortieren(x, x.tx.map(t => t.id), 'Shopping'); ok(r.wort === 'krimskrams' && MP.classify(x, tx('', 'Krimskrams 5')).cat === 'Shopping', 'Bank nennt keinen Empfänger, aber den Laden im Text: Regel gilt für künftige');
@@ -82,7 +86,7 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     const c = MP.compute(x, '2026-12-20'), w = MP.offenGruende(c), g = MP.kiGruppen(x, c), raus = JSON.stringify(g.map(y => y.senden));
     ok(w.laden === 3 && w.person === 1 && w.dienst === 1 && w.zweck === 2 && w.laden + w.person + w.dienst + w.zweck === c.uncategorized, 'Gründe zählen jede offene Buchung einmal ' + JSON.stringify(w));
     ok(g.length === 3 && !['Erika', 'geheim', 'Danke', 'Privater', 'PayPal', 'DE89', '3704', '12.34', '7.9', '2026'].some(y => raus.includes(y)) && raus.includes('"amounts":[10]'), 'An die KI gehen nur Name und gerundeter Betrag ' + raus);
-    for (const y of ['An erika beispiel', 'An E. Beispiel', 'An: Erika Beispiel', 'An die Eheleute Beispiel', 'Geld gesendet an Erika Beispiel', 'to erika beispiel', 'Überweisung an Erika']) { const q = MP.emptyState(); q.tx = [tx(y), tx('Beispiel', y)]; ok(MP.kiGruppen(q, MP.compute(q, '2026-12-20')).length === 0, `Bleibt auf dem Gerät: ${y}`); }
+    for (const y of ['An erika beispiel', 'An E. Beispiel', 'An: Erika Beispiel', 'An die Eheleute Beispiel', 'Geld gesendet an Erika Beispiel', 'to erika beispiel', 'Überweisung an Erika', 'Dauerauftrag an Erika Beispiel']) { const q = MP.emptyState(); q.tx = [tx(y), tx('Beispiel', y)]; ok(MP.kiGruppen(q, MP.compute(q, '2026-12-20')).length === 0, `Bleibt auf dem Gerät: ${y}`); }
     for (const y of ['NL91 ABNA 0417 1643 00', 'DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000', 'DE89 3704 0044 0532 0130 00', 'de89370400440532013000']) { const q = MP.emptyState(); q.tx = [tx('Zauberbude ' + y + ' Muster')]; const w2 = MP.kiGruppen(q, MP.compute(q, '2026-12-20'))[0].senden.payee; ok(w2 === 'Zauberbude # Muster', `IBAN wird unkenntlich: ${w2}`); }
     const v = MP.kiVorschlaege(g, [{ id: 'g1', cat: 'Shopping', confidence: 90 }, { id: 'g2', cat: 'Erfunden', confidence: 99 }, { id: 'g3', cat: 'Freizeit', confidence: 40 }, { id: 'g9', cat: 'Shopping', confidence: 99 }, null], ['Shopping', 'Freizeit']);
     ok(v.length === 1 && v[0].cat === 'Shopping' && v[0].n === 2 && MP.kiVorschlaege(g, 'kaputt', ['Shopping']).length === 0, 'Unbekannte Kategorien, unsichere und fremde Antworten fallen weg'); }
@@ -121,11 +125,11 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     ok(/2 Buchungen ohne Kategorie/.test(await p.innerText('#eiKarte')), 'Karte zeigt den neuen Stand');
     // Vorschläge der KI (nachgestellte Antwort, es geht nichts nach außen)
     ok(!(await p.$('[data-act=eiKi]')), 'Ohne Gerätesync kein Knopf „Vorschläge holen“');
-    let rufe = [], antwort = 'ok'; const kopf = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, WAHL = ['Shopping', 'Freizeit', 'Essen gehen'];
+    let rufe = [], antwort = 'ok', pause = 0; const kopf = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, WAHL = ['Shopping', 'Freizeit', 'Essen gehen'];
     await ctx.route('**/functions/v1/**', async r => {
       const senden = (status, d) => r.fulfill({ status, contentType: 'application/json', headers: kopf, body: JSON.stringify(d) });
       if (r.request().method() === 'OPTIONS' || !r.request().url().includes('ki-erkennung')) return senden(200, { ok: true, version: 0, data: null, tx: [], banks: [], accounts: [] });
-      const k = JSON.parse(r.request().postData()); rufe.push(k);
+      const k = JSON.parse(r.request().postData()); rufe.push(k); if (pause) await new Promise(f => setTimeout(f, pause));
       return antwort === 'ok' ? senden(200, { ok: true, results: k.groups.map((g, i) => ({ id: g.id, recurring: false, type: 'Keins', name: g.payee, cat: WAHL[i % 3], interval: 0, confidence: /unklar/i.test(g.payee) ? 20 : 85, reason: 'Test' })) }) : senden(503, { ok: false, error: 'Die KI ist noch nicht eingerichtet.' });
     });
     const laeden = [...Array(45).keys()].map(i => 'Wunder' + 'abcdefghijklmnopqrstuvwxyz'[i % 26] + 'q'.repeat(1 + Math.floor(i / 26)) + ' Stube');
@@ -139,6 +143,8 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     await p.click('.ei-ki-namen summary'); await p.click('.ei-ki-namen .ei-ki-z >> nth=0'); await p.waitForTimeout(100);
     ok(/45 Empfänger mit 89 Buchungen/.test(await p.innerText('#eiKi')), 'Einzelne Namen lassen sich vor dem Senden abwählen');
     const nicht = await p.innerText('.ei-ki-namen .ei-ki-z >> nth=0'); await p.waitForTimeout(350);
+    await p.click('#eiKi [data-close]'); await p.waitForTimeout(250); await p.reload(); await p.waitForTimeout(700); await p.click('[data-act=eiKi]'); await p.waitForTimeout(450);
+    ok(/45 Empfänger mit 89 Buchungen/.test(await p.innerText('#eiKi')), 'Abgewählt bleibt abgewählt, auch nach neuem Laden');
     antwort = 'aus'; await p.click('[data-kiholen]'); await p.waitForTimeout(500);
     ok(/noch nicht eingerichtet/.test(await p.innerText('#eiKi')) && await offen() === 92, 'KI nicht bereit: klare Meldung, nichts geändert');
     ok(rufe.length === 1 && !JSON.stringify(rufe).includes(nicht.split('\n')[0]), 'Abgewählter Name wird nicht gesendet'); await p.click('.ei-ki-namen summary'); await p.click('.ei-ki-namen .ei-ki-z >> nth=0');
@@ -163,8 +169,10 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     ok(await offen() === 92 && (await lies()).rules.length === MP.emptyState().rules.length, 'Rückgängig: alles wie vorher');
     await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); await p.click('[data-kiweg]'); await p.waitForTimeout(400);
     ok(/Vorschläge holen/.test(await p.innerText('[data-act=eiKi]')) && await offen() === 92, 'Verwerfen: nichts geändert, neue Vorschläge sind möglich');
-    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); await p.click('[data-kiholen]'); await p.click('#sheet .sheet-bg', { position: { x: 160, y: 6 } }).catch(() => { }); await p.waitForTimeout(900);
-    if (await p.$eval('#sheet', n => n.hidden)) { await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); }
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); pause = 700; await p.click('[data-kiholen]'); await p.waitForTimeout(450); await p.click('#eiKi [data-close]'); await p.waitForTimeout(150);
+    const feld = '#view input[type=search], #view input[placeholder^=Suchen]'; await p.click(feld); await p.keyboard.type('Wund'); await p.waitForTimeout(1500); pause = 0;
+    ok(await p.$eval(feld, n => n.value === 'Wund' && document.activeElement === n) && /Vorschläge ansehen/.test(await p.innerText('[data-act=eiKi]')), 'Antwort kommt beim Tippen an: Text und Eingabe bleiben');
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450);
     ok(/^45 übernehmen/.test(await p.innerText('[data-kinehmen]')), 'Neue Runde liefert wieder 45 Vorschläge');
     await p.click('[data-kinehmen]'); await p.waitForTimeout(450); await p.click('[data-kiselbst]'); await p.waitForTimeout(400);
     ok(/Wohin gehört/.test(await p.innerText('#eiForm')), 'Danach geht es mit dem Rest von Hand weiter');
