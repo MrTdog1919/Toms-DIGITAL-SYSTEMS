@@ -5334,7 +5334,7 @@ function testKarte() {
   if (window.CP_FREUND || DEV_ORDNER) return '';
   return DEV
     ? '<div class="card" id="testKarte"><p><b>🛠️ Testmodus ist an</b></p><p class="small">Du arbeitest mit einer Kopie. Neue Geld-Einträge bleiben hier und kommen nicht in deine echten Daten. <b>Echt sind:</b> Planen, Google-Aufgaben und Google-Termine.</p><div class="acts"><button type="button" class="btn" data-act="testAus">Testmodus beenden</button></div></div>'
-    : '<div class="card" id="testKarte"><p><b>🛠️ Testmodus</b></p><p class="small">Probier Neues mit einer Kopie deiner Daten aus. Deine echten Geld-Daten bleiben, wie sie sind. Ersetzt die frühere App „CP Dev“.</p><div class="acts"><button type="button" class="btn sec" data-act="testAn">Testmodus starten</button></div></div>';
+    : '<div class="card" id="testKarte"><p><b>🛠️ Testmodus</b></p><p class="small">Probier Neues mit einer Kopie deiner Daten aus. Deine echten Geld-Daten bleiben, wie sie sind. Ersetzt „CP Dev“.</p><div class="acts"><button type="button" class="btn sec" data-act="testAn">Testmodus starten</button></div></div>';
 }
 // Umzug: Nur auf dem Gerät gespeicherte Bereiche (sie laufen nicht über den Gerätesync). k = <KEY>+Endung, l = eigener Name (Planen). fest = zählt schon als vorhanden, sobald es den Eintrag gibt.
 // Bewusst nicht dabei: Sync-Passwort, App-Sperre/Face ID, Assistent (lernt neu), Zustimmungen aus dem Profil, Tarif, Zwischenspeicher.
@@ -5396,7 +5396,7 @@ function umzugSheet(p) {
   const zeile = (id, an, t, s) => `<label class="setrow uz-z"><span><b>${t}</b><small class="mut">${s}</small></span><input type="checkbox" class="sw" name="${id}" ${an ? 'checked' : ''}></label>`;
   openSheet(`<h2>Aus CP Dev übernehmen</h2><p class="small">Angehakt ist, was hier noch fehlt. Du kannst es danach rückgängig machen. In CP Dev wird nichts gelöscht.</p>
     <form id="uzForm">${v.teile.map(b => zeile(b.id, b.neu, esc(b.t), b.neu ? esc(b.s) : `${esc(b.s)}. <b>Ersetzt</b>, was hier schon steht.`)).join('')}
-    ${v.n ? zeile('geld', false, `${v.n} Geld-${v.n === 1 ? 'Eintrag' : 'Einträge'}`, `Nur in CP Dev: ${esc(v.namen.slice(0, 4).join(', '))}${v.n > 4 ? ' …' : ''}. Nur anhaken, wenn es echte sind und keine Tests.`) : ''}
+    ${v.n ? zeile('geld', false, `${v.n} Geld-${v.n === 1 ? 'Eintrag' : 'Einträge'}`, `Nur in CP Dev: ${esc(v.namen.slice(0, 4).join(', '))}${v.n > 4 ? ' …' : '.'} Nur anhaken, wenn es echte sind und keine Tests.`) : ''}
     <div class="acts"><button class="btn">Übernehmen</button><button type="button" class="btn sec" data-close>Abbrechen</button></div></form>`, el => {
     el.querySelector('#uzForm').onsubmit = e => {
       e.preventDefault(); const f = new FormData(e.target);
