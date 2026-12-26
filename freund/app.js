@@ -2350,7 +2350,7 @@ const kc = { msgs: [], status: null, busy: false, ctx: (() => { try { return loc
 const kiUsd = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' $';
 const loTarget = () => location.origin === 'null' ? '*' : location.origin; // file:// beim lokalen Test
 const KI_START = ['Was mache ich jetzt?', 'Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Was koche ich heute?']; // Aufgeräumt (v0.37.0): 4 statt 8 Startideen
-const kiMenueOk = a => !(a.art === 'seite' && AUS_MENUE[a.seite]); // der Server kennt den Baukasten noch als Seite, vorgeschlagen wird er nicht mehr
+function kiMenueOk(a) { return !(a.art === 'seite' && AUS_MENUE[a.seite]); } // der Server kennt den Baukasten noch als Seite, vorgeschlagen wird er nicht mehr
 const KI_SEITE = { baukasten: '#baukasten', verbindungen: '#mehr/verbindungen', heute: '#heute', umsaetze: '#umsaetze', ausblick: '#ausblick', planen: '#planen', mehr: '#mehr', fixkosten: '#mehr/recurring', sparziele: '#mehr/goals', statistik: '#mehr/statistik', einstellungen: '#mehr/einstellungen' };
 const KI_SEITE_TXT = { baukasten: 'Baukasten', verbindungen: 'Verbindungen', heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick', planen: 'Planen', mehr: 'Mehr', fixkosten: 'Fixkosten & Abos', sparziele: 'Sparziele', statistik: 'Statistik', einstellungen: 'Einstellungen' };
 function kiActLabel(a) {
