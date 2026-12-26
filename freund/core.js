@@ -68,7 +68,7 @@ const MP = (() => {
     return {
       version: 1,
       // calm/round/confirmDel/undoSec/startTab: Einstellungen (Mehr → Einstellungen). Alte Stände ohne diese Felder bekommen die Standardwerte.
-      settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '', calm: false, round: false, confirmDel: true, undoSec: 10, startTab: 'heute' },
+      settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '', calm: false, round: false, confirmDel: true, undoSec: 10, loeschSec: 2, startTab: 'heute' },
       categories: CATS.map(c => ({ ...c })),
       rules: RULES.map(r => ({ ...r })),
       recurring: [], incomes: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], deleted: {},
@@ -114,15 +114,15 @@ const MP = (() => {
   const MERCHANTS = [
     ['Lebensmittel', /\b(rewe|edeka|e center|lidl|aldi|netto|kaufland|penny|norma|globus|tegut|marktkauf|famila|nahkauf|denns|alnatura|bio company|lpg|flink|getir|knuspr|picnic|supermarkt|baeckerei|backerei|backshop|metzgerei|fleischerei|wochenmarkt|kamps|ditsch|back[ -]?factory|backwerk)\b/],
     ['Drogerie', /\b(dm[ -]?drogerie|dm[ -]?markt|rossmann|mueller drogerie|muller drogerie|budni|douglas|drogerie)\b/],
-    ['Mobilität', /\b(aral|shell|esso|jet tankstelle|totalenergies|total tankstelle|agip|avia|star tankstelle|hem tankstelle|tankstelle|db vertrieb|deutsche bahn|db fernverkehr|bahn\.de|bvg|hvv|mvv|vbb|rmv|vrr|kvb|uestra|flixbus|flixtrain|uber|bolt|free now|freenow|voi|share now|sixt|europcar|parkhaus|apcoa|contipark|easypark|parkster|adac|atu|reifen)\b/],
-    ['Essen gehen', /\b(lieferando|wolt|uber eats|mcdonalds|mc donalds|burger king|kfc|subway|starbucks|vapiano|nordsee|dean david|pizzeria|pizza|restaurant|imbiss|doener|kebab|cafe|caf[eé]|bistro|baeckerei cafe|tim hortons|five guys|domino|call a pizza|l osteria|block house|hans im glueck|sushi|trattoria|gaststaette|kantine|mensa)\b/],
+    ['Mobilität', /\b(aral|shell|esso|jet tankstelle|totalenergies|total tankstelle|agip|avia|star tankstelle|hem tankstelle|tankstelle|db vertrieb|deutsche bahn|db fernverkehr|bahn de|deutschlandticket|d ticket|s bahn|bvg|hvv|mvv|vbb|rmv|vrr|kvb|uestra|flixbus|flixtrain|uber(?! eats)|bolt|free now|freenow|voi|share now|sixt|europcar|parkhaus|apcoa|contipark|easypark|parkster|paybyphone|parknow|miles mobility|tier mobility|nextbike|swapfiets|ionity|adac|atu|reifen)\b/],
+    ['Essen gehen', /\b(lieferando|wolt|uber eats|too good to go|mcdonald s|mcdonalds|mc donalds|mc donald s|espresso house|coffee fellows|burger king|kfc|subway|starbucks|vapiano|nordsee|dean ?&? ?david|pizzeria|pizza|restaurant|imbiss|doener|kebab|cafe|caf[eé]|bistro|baeckerei cafe|tim hortons|five guys|domino|call a pizza|l osteria|block house|hans im glueck|sushi|trattoria|gaststaette|kantine|mensa)\b/],
     ['Shopping', /\b(amazon|amzn|ebay|otto|ikea|mediamarkt|media markt|saturn|cyberport|notebooksbilliger|alternate|conrad|galaxus|kaufhof|karstadt|tchibo|tedi|kik|woolworth|obi|hornbach|bauhaus|toom|hagebau|globus baumarkt|thalia|hugendubel|butlers|nanu nana|temu|shein|aliexpress|etsy|kleinanzeigen|idealo|apple store|smyths|mytoys)\b/],
     ['Kleidung', /\b(zalando|about you|h&m|h & m|primark|c&a|c & a|deichmann|snipes|zara|bershka|pull&bear|new yorker|tk maxx|peek|breuninger|esprit|s oliver|jack&jones|uniqlo|footlocker|foot locker|nike|adidas|puma|decathlon)\b/],
-    ['Freizeit', /\b(cinemaxx|cineplex|uci|kino|steam|valve|playstation store|psn|nintendo eshop|xbox store|epic games|ticketmaster|eventim|thalia theater|museum|zoo|tierpark|freibad|schwimmbad|therme|bowling|kletterhalle|lotto|spielbank|thalia buch|bandcamp|humble)\b/],
-    ['Gesundheit', /\b(apotheke|docmorris|shop apotheke|medpex|arzt|zahnarzt|praxis|klinik|krankenhaus|optiker|fielmann|apollo optik|physio)\b/],
-    ['Streaming & Abos', /\b(netflix|spotify|disney|dazn|sky|wow tv|youtube premium|audible|crunchyroll|paramount|joyn|rtl\+|apple\.com bill|icloud|google one|microsoft 365|office 365|adobe|chatgpt|openai|patreon|twitch)\b/],
+    ['Freizeit', /\b(booking com|airbnb|expedia|hostelworld|cinemaxx|cineplex|uci|kino|steam|valve|playstation store|psn|nintendo eshop|xbox store|epic games|ticketmaster|eventim|thalia theater|museum|zoo|tierpark|freibad|schwimmbad|therme|bowling|kletterhalle|lotto|spielbank|thalia buch|bandcamp|humble)\b/],
+    ['Gesundheit', /\b(apotheke|docmorris|shop apotheke|medpex|arzt|zahnarzt|praxis|klinik|krankenhaus|optiker|fielmann|apollo optik|physio|physiotherapie)\b/],
+    ['Streaming & Abos', /\b(netflix|spotify|disney|dazn|sky|wow tv|youtube premium|audible|crunchyroll|paramount|joyn|rtl\+|rtl plus|apple com bill|itunes|icloud|google one|google storage|google play|microsoft 365|office 365|adobe|dropbox|canva|github|duolingo|chatgpt|openai|anthropic|claude ai|elevenlabs|patreon|twitch)(?![a-z0-9])/],
     ['Kommunikation', /\b(telekom|vodafone|o2|telefonica|1&1|congstar|aldi talk|fraenk|freenet|mobilcom|klarmobil|otelo|winsim|drillisch|pyur|kabel)\b/],
-    ['Energie', /\b(stadtwerke|vattenfall|e\.?on|enbw|gasag|eprimo|yello|tibber|octopus|ostrom|lichtblick|naturstrom|strom|gas abschlag)\b/],
+    ['Energie', /\b(stadtwerke|vattenfall|e on|eon|enbw|gasag|eprimo|yello|tibber|octopus|ostrom|lichtblick|naturstrom|strom|gas abschlag)\b/],
     ['Versicherung', /\b(versicherung|allianz|huk|ergo|axa|devk|r\+v|generali|signal iduna|debeka|cosmos direkt|check24 versicherung|lvm|wgv|provinzial|barmenia|gothaer)\b/],
     ['Wohnen', /\b(miete|hausverwaltung|wohnungsbau|hausgeld|nebenkosten|beitragsservice|rundfunk|vonovia|deutsche wohnen|degewo|gewobag|howoge|saga)\b/],
     ['Fitness', /\b(mcfit|clever fit|fitx|john reed|urban sports|fitness|gym|kieser|ems training)\b/],
@@ -130,17 +130,55 @@ const MP = (() => {
     ['Erstattung', /\b(erstattung|rueckerstattung|gutschrift retoure|refund|ruecklastschrift|steuererstattung|finanzamt)\b/],
     ['Zuschuss', /\b(kindergeld|familienkasse|wohngeld|bafoeg|elterngeld|jobcenter|buergergeld|arbeitsagentur|bundesagentur)\b/],
   ];
+  // Zweiter Durchgang (v0.40.0): typische Wortteile. Deutsche Namen sind oft zusammengesetzt („Löwenapotheke“, „Stadtbäckerei“,
+  // „Zahnarztpraxis“), der Katalog oben sucht nur ganze Wörter. Greift nur, wenn oben nichts passt.
+  // „Bäcker“ und „Burger“ sind auch Nachnamen und zählen deshalb nur am Anfang.
+  const WORTTEILE = [
+    ['Versicherung', /versicherung|krankenkasse|haftpflicht|rechtsschutz/], // zuerst: „Fahrradversicherung“ ist keine Mobilität
+    ['Mobilität', /tankstelle|parkhaus|parkplatz|parkgebuehr|parkraum|tiefgarage|autohaus|autowerkstatt|kfz werkstatt|kfz service|autoservice|autowasch|waschstrasse|waschpark|autovermietung|mietwagen|carsharing|car sharing|\btaxi|verkehrsbetrieb|verkehrsverbund|ladesaeule|fahrrad/],
+    ['Gesundheit', /apotheke|zahnarzt|hausarzt|facharzt|arztpraxis|zahnmedizin|hautarzt|augenarzt|physiotherapie|sanitaetshaus|\boptik/],
+    ['Drogerie', /drogerie|parfuemerie/],
+    ['Lebensmittel', /baeckerei|^ baecker\b|konditorei|metzgerei|fleischerei|getraenke|supermarkt|lebensmittel|feinkost|biomarkt|bioladen|spaetkauf|\bspaeti|wochenmarkt|hofladen|\bkiosk/],
+    ['Essen gehen', /restaurant|ristorante|pizzeria|pizza|doener|\bkebap|^ burger\b|burger(laden|haus|bar|meister|braterei)|sushi|imbiss|gasthaus|gasthof|wirtshaus|brauhaus|biergarten|bistro|\bcafe|coffee|kaffeehaus|kaffeeroesterei|eiscafe|eisdiele|lieferservice|\bramen\b/],
+    ['Shopping', /baumarkt|moebel|elektronikmarkt|buchhandlung|buchladen|schreibwaren|spielwaren|blumenladen|\bblumen\b|gartencenter|onlineshop/],
+    ['Kleidung', /schuhhaus|schuhgeschaeft|\bschuhe\b|modehaus|\bmode\b|bekleidung/],
+    ['Freizeit', /\bkino|lichtspiel|theaterkasse|schwimmhalle|hallenbad|freizeitpark|\bhotel|\bhostel|kletter|\bkneipe|cocktail|nachtclub|diskothek/],
+    ['Energie', /stadtwerk|stromabschlag|fernwaerme/],
+    ['Kommunikation', /mobilfunk|handyvertrag|handyrechnung|prepaid aufladung/],
+    ['Wohnen', /hausverwaltung|wohnungsgenossenschaft|wohnungsbau|kaltmiete|warmmiete|nebenkostenabrechnung|betriebskostenabrechnung/],
+    ['Kredit & Raten', /\bdarlehen|ratenzahlung|ratenkauf|\bkreditrate|consors finanz|santander consumer|easycredit|auxmoney/],
+    ['Freizeit', /\bfitness/], // „Fitness“ ist ab Werk ausgeblendet, dann zählt es zur Freizeit
+    ['Sonstige Ausgaben', /geldautomat|bargeldauszahlung|bargeldabhebung|barabhebung|cash withdrawal|\bcash at\b|kontofuehrung|kontogebuehr|entgeltabschluss|\bspende\b|bussgeld|verwarngeld|buergeramt|bezirksamt|landeshauptkasse|steuerberat|rechtsanwalt|rechtsanwaelt/],
+  ];
   const foldM = s => s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[*_\/.,;:'"()-]+/g, ' ').replace(/\s+/g, ' ');
+  // Treffer je Text merken: Bei jeder Änderung wird alles neu gerechnet, die Muster müssen nur einmal laufen.
+  const trefferCache = new Map();
+  function trefferFuer(hay) {
+    let l = trefferCache.get(hay);
+    if (!l) {
+      const h = ' ' + foldM(hay) + ' ';
+      l = [...MERCHANTS, ...WORTTEILE].filter(([, re]) => re.test(h)).map(x => x[0]);
+      if (trefferCache.size > 8000) trefferCache.clear();
+      trefferCache.set(hay, l);
+    }
+    return l;
+  }
   function merchantCat(state, hay, amount) {
-    const h = ' ' + foldM(hay) + ' ';
     const cats = state.categories || [];
-    for (const [cat, re] of MERCHANTS) {
+    for (const cat of trefferFuer(hay)) {
       const c = cats.find(x => x.name === cat);
       if (!c || c.active === false && c.type !== 'in') continue; // ausgeblendete Kategorie (z. B. Fitness aus) → weiter suchen
       if ((amount > 0) !== (c.type === 'in')) continue;
-      if (re.test(h)) return cat;
+      return cat;
     }
     return '';
+  }
+  // Kategorie des Vertrags oder der Rate, der die Buchung zugeordnet ist (Bezug). Vorher blieb sie „Unkategorisiert“.
+  function bezugCat(state, ref, amount) {
+    if (!ref || !(amount < 0)) return '';
+    const r = (state.recurring || []).find(x => x.name === ref);
+    const name = r ? r.cat : (state.debts || []).some(d => d.name === ref) ? 'Kredit & Raten' : '';
+    return name && (state.categories || []).some(c => c.name === name && c.type !== 'in') ? name : '';
   }
 
   // ---------- Einsortieren ----------
@@ -148,10 +186,11 @@ const MP = (() => {
     const hay = ((t.payee || '') + ' ' + (t.purpose || '')).toLowerCase();
     // Einnahme-Regeln (z. B. „BONUS“ → Prämie) gelten nur für Geldeingänge, nie für Ausgaben
     const inSet = new Set((state.categories || []).filter(c => c.type === 'in').map(c => c.name));
-    const rule = state.rules.find(r => r.word && hay.includes(r.word.toLowerCase()) && !(t.amount < 0 && inSet.has(r.cat)));
-    const auto = !t.ownCat && !rule ? merchantCat(state, hay, t.amount) : '';
-    const cat = t.ownCat || (rule ? rule.cat : auto || (t.amount > 0 ? 'Sonstige Einnahmen' : 'Unkategorisiert'));
+    let laden = null; // nur einmal je Buchung bestimmen
+    const rule = state.rules.find(r => r.word && (r.laden ? ladenPasst(r.word, t, laden = laden ?? ladenRoh(t).toLowerCase()) : hay.includes(r.word.toLowerCase())) && !(t.amount < 0 && inSet.has(r.cat)));
     const ref = t.ownRef || (rule && rule.ref) || '';
+    const auto = !t.ownCat && !rule ? bezugCat(state, ref, t.amount) || merchantCat(state, hay, t.amount) : '';
+    const cat = t.ownCat || (rule ? rule.cat : auto || (t.amount > 0 ? 'Sonstige Einnahmen' : 'Unkategorisiert'));
     return { cat, ref };
   }
 
@@ -182,7 +221,8 @@ const MP = (() => {
   // bank (optional, v0.38.3): { summe, tag, vor } = Summe der Guthaben aller verbundenen Konten, Tag dieses Stands
   // und bankBasis der Stände der letzten Tage.
   // Ist sie da, gilt sie als Kontostand. Ohne Bankabruf wird er wie bisher aus Startkontostand und Buchungen gerechnet.
-  function compute(state, now = today(state), bank = null) {
+  // weit: wie viele Tage der Ausblick reicht (Standard 30, der Kalender in Planen nimmt ein Jahr).
+  function compute(state, now = today(state), bank = null, weit = 30) {
     const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount))
       .map(t => ({ ...t, amount: +t.amount, ...classify(state, t) }))
       .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
@@ -341,9 +381,10 @@ const MP = (() => {
     // ---------- Ausblick: was kommt in den nächsten 30 Tagen? ----------
     // Alle geplanten Abbuchungen (Fixkosten, Abos, Raten) und erwarteten Einnahmen bis now+H.
     // Diesen Monat schon gebuchte Posten zählen nicht noch einmal. Überfälliges steht auf "heute".
-    const H = 30, until = addDays(now, H), fc = [];
+    const H = weit, until = addDays(now, H), fc = [];
     const occ = (name, type, amount, start, iv, end, sign, isBooked) => {
-      if (!name || !start || !(+amount)) return;
+      const naechster = typeof amount === 'function' ? amount : () => amount; // Raten: Betrag je Termin, 0 = Schuld bezahlt
+      if (!name || !start) return;
       for (let k = 0; k < 600; k += iv) {
         const d = addMonths(start, k);
         if (d > until) break;
@@ -351,12 +392,13 @@ const MP = (() => {
         const ms = monthStart(d);
         if (ms < cur) continue;
         if (ms === cur && isBooked(cur)) continue;
-        const late = d < now;
-        fc.push({ name, type, amount: round2(sign * Math.abs(+amount)), date: late ? now : d, late });
+        const late = d < now, betrag = Math.abs(+naechster()) || 0;
+        if (!betrag) break;
+        fc.push({ name, type, amount: round2(sign * betrag), date: late ? now : d, late });
       }
     };
     state.recurring.forEach(r => occ(r.name, r.type || 'Fixkosten', r.amount, r.first, +r.interval || 1, r.cancelled, -1, m => refBooked(r.name, m, monthEnd(m))));
-    state.debts.forEach(d => { const rest = debtRest(d); if (rest > 0) occ(d.name, 'Rate', Math.min(+d.rate || 0, rest), d.firstRate, 1, '', -1, m => refBooked(d.name, m, monthEnd(m))); });
+    state.debts.forEach(d => { let rest = debtRest(d); if (rest > 0) occ(d.name, 'Rate', () => { const r = Math.min(+d.rate || 0, rest); rest = round2(rest - r); return r; }, d.firstRate, 1, '', -1, m => refBooked(d.name, m, monthEnd(m))); });
     (state.incomes || []).forEach(i => occ(i.name, 'Einnahme', i.amount, i.first, +i.interval || 1, i.end, 1, m => incomeIn(i, m, monthEnd(m))));
     fc.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount);
     // Alltagsausgaben pro Tag: Schnitt des Vormonats (sonst bisheriger Monat)
@@ -550,6 +592,64 @@ const MP = (() => {
       });
     });
     return n;
+  }
+
+  // ---------- Einsortieren in einem Rutsch (v0.40.0) ----------
+  // Bei Zahlungsdiensten steht der Laden im Zweck („… Ihr Einkauf bei Muster GmbH“) oder nach dem Stern („PAYPAL *MUSTER“).
+  const DIENST = /^(paypal|pp\b|klarna|sumup|stripe|adyen|zettle|izettle|payone|nexi|mollie)/;
+  // Allgemeine Wörter der Bank, die nichts über den Laden sagen: daraus wird nie eine Regel.
+  const ALLGEMEIN = /^(paypal|pp|klarna|sumup|stripe|adyen|zettle|izettle|payone|nexi|mollie|google pay|apple pay|girocard|visa|mastercard|maestro|kartenzahlung|kreditkarte|lastschrift|ueberweisung|dauerauftrag|gutschrift|sepa|sofort|giropay|zahlung|payment|transfer|basislastschrift)\b/;
+  // laden = Name des Ladens. '' = steht nicht in der Buchung.
+  function ladenRoh(t) {
+    const p = (t.payee || '').trim(), z = (t.purpose || '').trim();
+    if (!DIENST.test(fold(p || z))) return p || z;
+    const m = `${p} ${z}`.match(/(?:einkauf|bestellung|kauf) bei\s+([^,;\/]{3,40})/i);
+    return (m ? m[1] : (p || z).split('*')[1] || '').trim();
+  }
+  // Regeln aus „Einsortieren“ (laden: true) sind enger als Suchwörter: nur Ausgaben, nur am Anfang des Ladennamens, nur ganze Wörter.
+  // So nimmt „Anna“ nicht „Johanna“ mit, und Geld, das von derselben Person kommt, bleibt Einnahme.
+  function ladenPasst(wort, t, l = ladenRoh(t).toLowerCase()) {
+    if (!(t.amount < 0) || !(t.payee || '').trim()) return false;
+    const w = wort.toLowerCase();
+    return l.startsWith(w) && !(/[\p{L}\d]$/u.test(w) && /[\p{L}\d]/u.test(l[w.length] || ''));
+  }
+  // Fasst alle Ausgaben ohne Kategorie nach Laden zusammen, größte Gruppe zuerst. Eine Antwort gilt für alle in der Gruppe.
+  // namen: verschiedene Schreibweisen in der Gruppe. getrennt: Gruppen, die nach genauem Namen aufgeteilt werden sollen.
+  function ohneKategorie(c, getrennt = new Set()) {
+    const g = new Map();
+    c.tx.filter(t => !t.transfer && t.cat === 'Unkategorisiert').forEach(t => {
+      const roh = ladenRoh(t), genau = fold(roh).replace(/[^a-z&+]+/g, ' ').trim();
+      let k = roh ? payeeKey({ payee: roh }) || roh.toLowerCase() : 'einzeln ' + t.id; // Laden unbekannt: einzeln fragen
+      if (getrennt.has(k)) k += '|' + genau;
+      const x = g.get(k) || { key: k, name: '', n: 0, summe: 0, letzte: '', zweck: '', ids: [], namen: new Map() };
+      if (!x.namen.has(genau)) x.namen.set(genau, roh);
+      x.n++; x.summe = round2(x.summe - t.amount); x.ids.push(t.id);
+      if (t.date > x.letzte) { x.letzte = t.date; x.name = roh || t.payee || t.purpose || 'Ohne Namen'; x.zweck = t.purpose && t.purpose !== x.name ? t.purpose : ''; }
+      g.set(k, x);
+    });
+    return [...g.values()].map(x => ({ ...x, namen: [...x.namen.values()] })).sort((a, b) => b.n - a.n || b.summe - a.summe || (a.key < b.key ? -1 : 1));
+  }
+  // Suchwort für eine Regel, die genau diese Gruppe trifft (gemeinsamer Anfang der Namen). '' = keine sichere Regel möglich.
+  function gruppenWort(state, ids) {
+    const set = new Set(ids), drin = state.tx.filter(t => set.has(t.id)), namen = drin.map(t => ladenRoh(t).toLowerCase());
+    if (!namen.length || namen.some(n => !n)) return '';
+    let w = namen[0]; for (const n of namen) { let i = 0; while (i < w.length && i < n.length && w[i] === n[i]) i++; w = w.slice(0, i); }
+    if (namen.some(n => n.length > w.length && /[\p{L}\d]/u.test(n[w.length]))) w = w.replace(/[\p{L}\d]+$/u, ''); // nicht mitten im Wort enden
+    w = w.replace(/[\s\d#*.,:;\/&+()-]+$/u, '').slice(0, 60).trim();
+    if (w.replace(/[^\p{L}]/gu, '').length < 4 || ALLGEMEIN.test(fold(w)) || !drin.every(t => ladenPasst(w, t))) return ''; // auch ohne Empfänger: keine Regel
+    return state.tx.some(t => !set.has(t.id) && !t.ownCat && ladenPasst(w, t)) ? '' : w; // trifft auch andere Buchungen: lieber keine Regel
+  }
+  // Ganze Gruppe einsortieren. Legt wenn möglich eine Regel an (gilt auch für neue Buchungen, sichtbar unter Mehr → Regeln).
+  // Gibt zurück, was sich geändert hat, damit „Rückgängig“ genau das zurücknimmt.
+  function gruppeEinsortieren(state, ids, cat, jetzt = Date.now()) {
+    const wort = gruppenWort(state, ids), set = new Set(ids), einzeln = [], regel = wort ? uid() : '';
+    if (wort) state.rules.push({ id: regel, word: wort, cat, ref: '', laden: true, mt: jetzt });
+    state.tx.forEach(t => { if (set.has(t.id) && !t.ownCat && classify(state, t).cat !== cat) { t.ownCat = cat; t.mt = jetzt; einzeln.push(t.id); } });
+    return { wort, regel, cat, einzeln, n: ids.length };
+  }
+  function gruppeZurueck(state, m, jetzt = Date.now()) {
+    if (m.regel) { const i = state.rules.findIndex(r => r.id === m.regel); if (i >= 0) state.rules.splice(i, 1); (state.deleted = state.deleted || {})[m.regel] = jetzt; } // auch auf dem anderen Gerät weg
+    const set = new Set(m.einzeln); state.tx.forEach(t => { if (set.has(t.id) && t.ownCat === m.cat) { t.ownCat = ''; t.mt = jetzt; } });
   }
 
   // ---------- KI-Hilfe (optional, nur auf Knopfdruck): unklare Gruppen für die KI vorbereiten ----------
@@ -770,6 +870,9 @@ const MP = (() => {
       }
       out[name] = arr;
     });
+    // Regeln: Die Reihenfolge zählt, deshalb gilt die Liste des neueren Stands. Aus „Einsortieren“ (mit id) kommt dazu, was nur im älteren steht.
+    const rules = newer.rules || [], da = new Set(rules.map(r => r.id).filter(Boolean)), alt = newer === local ? remote : local;
+    out.rules = [...rules, ...(alt.rules || []).filter(r => r.id && !da.has(r.id))].filter(r => !(r.id && deleted[r.id]));
     out.mt = Math.max(local.mt || 0, remote.mt || 0);
     return out;
   }
@@ -945,7 +1048,7 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, ohneKategorie, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
