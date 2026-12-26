@@ -35,16 +35,18 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.goto(url + '#heute'); await p.waitForTimeout(500);
   ok(await p.isVisible('a.hero-konto[href="#konten"]') || !(await p.$('a.hero-konto')), 'Heute: Kontostand verlinkt auf Konten (sofern Umsätze da sind)');
   // Kontostand auf „Heute“ = Summe der Konten (v0.38.3)
-  const heute = async (vorher, warte = 1500) => { // frischer Start auf „Heute“ mit Umsätzen und absichtlich falschem Startkontostand
-    await p.goto('about:blank'); await p.goto(url + 'index.html?x=' + Math.random()); await p.waitForTimeout(200);
-    await p.evaluate(([k, v]) => {
-      const s = MP.demoState(), n = MP.localToday(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true;
-      s.settings.testDate = ''; s.settings.startDate = MP.monthStart(n); s.settings.startBalance = 5000; s.sync = { token: 'test-passwort', ...(v.sync || {}) }; s.syncStatus = [{ bank: 'Musterbank' }];
-      s.tx = [{ id: 'b_a', bankId: 'a', date: n, payee: 'Laden', purpose: '', amount: -20 }];
-      if (v.salden) localStorage.setItem(k + '.salden', JSON.stringify(v.salden)); else localStorage.removeItem(k + '.salden');
+  const basis = await p.evaluate(() => { // Umsätze und absichtlich falscher Startkontostand
+    const s = MP.demoState(), n = MP.localToday(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true;
+    s.settings.testDate = ''; s.settings.startDate = MP.monthStart(n); s.settings.startBalance = 5000; s.syncStatus = [{ bank: 'Musterbank' }];
+    s.tx = [{ id: 'b_a', bankId: 'a', date: n, payee: 'Laden', purpose: '', amount: -20 }]; return s;
+  });
+  const heute = async (vorher = {}, warte = 1500) => { // genau ein frischer Start auf „Heute“. Vorbereitet auf einer Seite ohne App, damit nichts dazwischenschreibt.
+    await p.goto(url + 'wartung.html');
+    await p.evaluate(([k, s, salden]) => {
+      if (salden) localStorage.setItem(k + '.salden', JSON.stringify(salden)); else localStorage.removeItem(k + '.salden');
       localStorage.setItem(k, JSON.stringify(s));
-    }, [KEY, vorher || {}]);
-    abrufe = []; await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(warte);
+    }, [KEY, { ...basis, sync: { token: 'test-passwort', ...(vorher.sync || {}) } }, vorher.salden || null]);
+    abrufe = []; await p.goto(url + '#heute'); await p.waitForTimeout(warte);
   };
   const stand = () => p.innerText('a.hero-konto b'), glatt = x => x.replace(/\s/g, '');
   const gesamt = async () => { await p.evaluate(() => { location.hash = '#konten'; }); await p.waitForTimeout(300); return p.innerText('.ko-sum .big'); };
