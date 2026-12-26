@@ -1512,3 +1512,11 @@ html.testmodus #bankBox,html.testmodus [data-act=bankOff]{display:none!important
 #eiForm h2{margin:0;line-height:1.25;min-height:2.5em;overflow-wrap:anywhere}#eiForm h2:focus{outline:none}
 .ei-zweck{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.4;min-height:2.8em;overflow-wrap:anywhere}
 .ei-kat{margin:12px 0 16px}
+/* Vorschläge der KI (v0.41.0): Zeilen mit Häkchen, der Knopf bleibt unten sichtbar */
+#eiKi h2{margin:0 0 8px;line-height:1.25}#eiKi h2:focus{outline:none}
+.ei-ki-kat{margin:16px 0 2px;font-size:15px}
+.ei-ki-z{display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--line);font-size:16px}
+.ei-ki-z input{width:22px;height:22px;flex:none;margin:0}.ei-ki-z span{flex:1;min-width:0;overflow-wrap:anywhere}.ei-ki-z small{font-size:14px;color:var(--mut)}
+.ei-ki-namen summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accInk);text-decoration:underline}.ei-ki-namen p{max-height:40vh;overflow:auto;overflow-wrap:anywhere}
+.ei-ki-acts{position:sticky;bottom:0;background:var(--bg);padding:10px 0;margin-bottom:0}
+.ei-ki-fehler{color:var(--red)}

@@ -2117,7 +2117,7 @@ const HELP = [
   ['Wie kündige ich ein Abo?', 'Mehr → Fixkosten & Abos → Abo antippen → „Kündigen …“. CentPilot schreibt den Text, dein Mail-Programm verschickt ihn.', '#mehr/recurring'],
   ['Was wird demnächst abgebucht?', 'Tab „Ausblick“: alle Abbuchungen und Einnahmen der nächsten 30 Tage und der tiefste Kontostand.', '#ausblick'],
   ['Wie schaue ich im Kalender voraus?', 'Planen: Kalender nach links wischen oder auf › tippen. „Monat“ zeigt den ganzen Monat. Darunter steht der Ausblick mit Terminen, festen Zahlungen und geschätztem Kontostand.', '#planen'],
-  ['Wie sortiere ich viele Buchungen auf einmal ein?', 'Umsätze → Hinweise → „Einsortieren“. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen. Ist der Name eindeutig, auch für künftige.', '#umsaetze/hinweis'],
+  ['Wie sortiere ich viele Buchungen auf einmal ein?', 'Umsätze → Hinweise → „Einsortieren“. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen. Ist der Name eindeutig, auch für künftige. Schneller: „Vorschläge holen“, dann schlägt die KI Kategorien vor und du bestätigst sie auf einmal.', '#umsaetze/hinweis'],
   ['Wie importiere ich Umsätze?', 'Mehr → Kontoauszug importieren. CSV aus dem Online-Banking wählen. Doppelte werden übersprungen.', '#import'],
   ['Warum zählt eine Buchung nicht?', 'Buchungen vor deinem Stichtag zählen nicht. Umbuchungen zwischen eigenen Konten zählen auch nicht.', '#mehr/einstellungen'],
   ['Wie stelle ich CentPilot für mich ein?', 'Mehr → Einstellungen → Einrichtungsassistent. In wenigen Schritten wählst du Profil, Ziele, Startseite, Bereiche und Design. Jeder Schritt ist überspringbar, danach gibt es „Rückgängig“.', '#mehr/einstellungen'],
@@ -4365,7 +4365,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.40.0) · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.41.0) · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4728,7 +4728,81 @@ function eiKarte() {
   const l = C.uncategorized ? MP.ohneKategorie(C) : []; if (!l.length) return '';
   return `<div class="card" id="eiKarte"><b>${C.uncategorized} ${C.uncategorized === 1 ? 'Buchung' : 'Buchungen'} ohne Kategorie</b>
     <p class="small">Von ${l.length === 1 ? 'einem' : l.length} Empfänger${l.length === 1 ? '' : 'n'}. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen.</p>
-    <div class="acts"><button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div></div>`;
+    <div class="acts">${S.sync && S.sync.token && !window.CP_FREUND && eiKiOffen().length > 2 ? '<button type="button" class="btn sec" data-act="eiKi">Vorschläge holen</button>' : ''}<button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div></div>`;
+}
+// Vorschläge von der KI (v0.41.0, nur auf Knopfdruck): erst sagen, was gesendet wird, dann eine Liste mit Häkchen, dann ein Tipp für alle.
+const EI_KI_MAX = 160, EI_KI_TEIL = 40; // höchstens 160 Empfänger je Durchgang, in Paketen (Grenze des Servers: 60)
+const eiKi = { phase: '', gruppen: [], liste: [], aus: new Set(), marken: [], n: 0, fehler: '', gefragt: new Set() };
+const eiKiOffen = () => MP.kiGruppen(S, C, 1e4).filter(g => !eiKi.gefragt.has(g.name)).slice(0, EI_KI_MAX); // schon gefragte Namen nicht noch einmal senden
+const zahlB = n => `${n} ${n === 1 ? 'Buchung' : 'Buchungen'}`;
+function eiKiSheet() {
+  if (eiKi.phase !== 'laedt' && eiKi.phase !== 'liste') { eiKi.phase = 'frage'; eiKi.fehler = ''; eiKi.gruppen = eiKiOffen(); }
+  if (eiKi.phase === 'liste') { const offen = new Set(MP.ohneKategorie(C).flatMap(g => g.ids)); eiKi.liste = eiKi.liste.filter(g => g.ids.some(id => offen.has(id))); }
+  openSheet('<div id="eiKi"></div>', () => {
+    $('#eiKi').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || 'close' in b.dataset) return;
+      if ('kiholen' in b.dataset) eiKiHolen();
+      else if ('kinehmen' in b.dataset) eiKiNehmen();
+      else if ('kiweg' in b.dataset) { eiKi.phase = ''; closeSheet(); }
+      else if ('kizurueck' in b.dataset) { [...eiKi.marken].reverse().forEach(m => MP.gruppeZurueck(S, m)); eiKi.marken = []; eiKi.phase = 'liste'; refresh(); eiKiZeichnen(true); }
+      else if ('kiselbst' in b.dataset) { eiKi.phase = ''; eiSheet(); }
+    });
+    $('#eiKi').addEventListener('change', e => {
+      const id = e.target.dataset.kig; if (!id) return;
+      if (e.target.checked) eiKi.aus.delete(id); else eiKi.aus.add(id);
+      const k = $('#eiKi [data-kinehmen]'), l = eiKiAn(); k.disabled = !l.length; k.textContent = eiKiKnopf(l);
+    });
+    eiKiZeichnen(true);
+  });
+}
+const eiKiAn = () => eiKi.liste.filter(g => !eiKi.aus.has(g.id));
+const eiKiKnopf = l => `${l.length} übernehmen`;
+function eiKiZeichnen(neu) {
+  const el = $('#eiKi'); if (!el) return;
+  const g = eiKi.gruppen, n = g.reduce((a, x) => a + x.n, 0), ohneName = g.some(x => x.zweck);
+  if (eiKi.phase === 'frage') el.innerHTML = `<h2 tabindex="-1">Soll die KI Kategorien vorschlagen?</h2>
+    <p>Für ${g.length} Empfänger mit ${zahlB(n)}. Danach siehst du alle Vorschläge und entscheidest selbst.</p>
+    ${eiKi.fehler ? `<p class="small ei-ki-fehler" role="alert">${esc(eiKi.fehler)}</p>` : ''}
+    <p class="small">Gesendet werden je Empfänger nur der Name und ein gerundeter Betrag. Kein Datum, kein Kontostand, keine IBAN.${ohneName ? ' Nennt die Bank keinen Empfänger, geht der kurze Text der Buchung mit.' : ''} Überweisungen „An …“ bleiben hier. Es können aber Namen von Personen dabei sein: Sieh kurz in die Liste.</p>
+    <details class="ei-ki-namen"><summary>▸ ${g.length} Namen ansehen</summary><p class="small">${g.map(x => esc(x.senden.payee)).join(' · ')}</p></details>
+    <p class="small mut">Die KI (Claude von Anthropic) läuft über deine eigene Supabase-Funktion. Kosten: etwa 1 Cent.</p>
+    <div class="acts"><button type="button" class="btn sec" data-close>Abbrechen</button><button type="button" class="btn" data-kiholen>Ja, vorschlagen</button></div>`;
+  else if (eiKi.phase === 'laedt') el.innerHTML = `<h2 tabindex="-1">Die KI schaut nach …</h2><p role="status">Das dauert bis zu einer Minute. Du kannst das Fenster schließen, die Vorschläge warten hier.</p><div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`;
+  else if (eiKi.phase === 'liste') {
+    const kat = [...new Set(eiKi.liste.map(x => x.cat))].sort((a, b) => eiKi.liste.filter(x => x.cat === b).length - eiKi.liste.filter(x => x.cat === a).length || (a < b ? -1 : 1)), l = eiKiAn();
+    el.innerHTML = eiKi.liste.length ? `<h2 tabindex="-1">Passen diese Vorschläge?</h2><p class="small">Nimm das Häkchen weg, wo etwas nicht stimmt. Diese Buchungen bleiben offen.${eiKi.fehler ? ' ' + esc(eiKi.fehler) : ''}</p>
+      ${kat.map(c => `<h3 class="ei-ki-kat">${(CAT_ICON[c] || ['🏷️'])[0]} ${esc(c)}</h3>${eiKi.liste.filter(x => x.cat === c).map(x => `<label class="ei-ki-z"><input type="checkbox" data-kig="${x.id}"${eiKi.aus.has(x.id) ? '' : ' checked'}><span>${esc(eiName(x))}</span><small>${x.n}×</small></label>`).join('')}`).join('')}
+      <div class="acts ei-ki-acts"><button type="button" class="btn sec" data-kiweg>Verwerfen</button><button type="button" class="btn" data-kinehmen${l.length ? '' : ' disabled'}>${eiKiKnopf(l)}</button></div>`
+      : `<h2 tabindex="-1">Keine sicheren Vorschläge</h2><p>Die KI kennt diese Namen nicht. Mit „Einsortieren“ gehst du sie einzeln durch.</p><div class="acts"><button type="button" class="btn sec" data-kiweg>Schließen</button><button type="button" class="btn" data-kiselbst>Einsortieren</button></div>`;
+  } else if (eiKi.phase === 'fertig') el.innerHTML = `<h2 tabindex="-1">✓ ${zahlB(eiKi.n)} einsortiert</h2><p>${C.uncategorized ? `Noch ${zahlB(C.uncategorized)} ohne Kategorie.` : 'Jede Buchung hat jetzt eine Kategorie.'}</p>
+    <p><button type="button" class="linkbtn" data-kizurueck>Rückgängig</button></p>
+    <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button>${C.uncategorized ? '<button type="button" class="btn" data-kiselbst>Rest einsortieren</button>' : ''}</div>`;
+  symbole(el);
+  if (neu) { const c = $('#sheet .sheet-card'); if (c) c.scrollTop = 0; const h = el.querySelector('h2'); if (h) h.focus({ preventScroll: true }); }
+}
+async function eiKiHolen() {
+  if (eiKi.phase === 'laedt') return;
+  const g = eiKi.gruppen, kat = outCats().filter(c => !trCats().includes(c)), antwort = [];
+  Object.assign(eiKi, { phase: 'laedt', fehler: '', liste: [], marken: [], n: 0 }); eiKi.aus.clear(); eiKiZeichnen(true);
+  try {
+    profilPruefen('ki');
+    for (let i = 0; i < g.length; i += EI_KI_TEIL) {
+      let r;
+      try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ groups: g.slice(i, i + EI_KI_TEIL).map(x => x.senden), categories: kat }) }); }
+      catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'Die KI ist gerade nicht erreichbar.'); }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
+      antwort.push(...(d.results || [])); g.slice(i, i + EI_KI_TEIL).forEach(x => eiKi.gefragt.add(x.name));
+    }
+  } catch (e) { eiKi.fehler = antwort.length ? `Nicht alle Namen wurden geprüft: ${e.message}` : e.message; }
+  eiKi.liste = MP.kiVorschlaege(g, antwort, kat);
+  eiKi.phase = eiKi.fehler && !antwort.length ? 'frage' : 'liste';
+  if ($('#eiKi') && !$('#sheet').hidden) eiKiZeichnen(true); else toast(eiKi.fehler && !antwort.length ? eiKi.fehler : 'Vorschläge sind da: Umsätze → Hinweise');
+}
+function eiKiNehmen() {
+  const offen = new Set(MP.ohneKategorie(C).flatMap(g => g.ids)); eiKi.marken = []; eiKi.n = 0;
+  eiKiAn().forEach(g => { const ids = g.ids.filter(id => offen.has(id)); if (ids.length) { eiKi.marken.push(MP.gruppeEinsortieren(S, ids, g.cat)); eiKi.n += ids.length; } }); // was inzwischen eine Kategorie hat, bleibt
+  eiKi.phase = 'fertig'; fuehlen(); refresh(); eiKiZeichnen(true);
 }
 function eiSheet() {
   ei.weg.clear(); ei.getrennt.clear(); ei.zurueck = null; ei.ab = 0;
@@ -5289,6 +5363,7 @@ function bind(v, sub) {
     if (a === 'kiEdit') { const i = +arg, m = kc.msgs[i]; if (m && m.role === 'user' && !kc.busy) { kc.msgs = kc.msgs.slice(0, i); kc.entwurf = m.content; kiChatRender(); } return; }
     if (a === 'kiSave') { if (!kc.msgs.length) return; const erst = (kc.msgs.find(m => m.role === 'user') || {}).content || 'KI-Chat'; const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titel: erst.replace(/\s+/g, ' ').slice(0, 40), pin: 0, anw: '', ctx: { tag: true, geld: false, wetter: false }, anh: [], msgs: kc.msgs.map(m => ({ role: m.role, content: m.content })), at: Date.now() }; bkLaden().threads.unshift(t); bkSpeichern(); toast('Im Baukasten gespeichert ✓'); return; }
     if (a === 'einsortieren') { eiSheet(); return; }
+    if (a === 'eiKi') { eiKiSheet(); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
