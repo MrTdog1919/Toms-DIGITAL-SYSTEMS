@@ -714,7 +714,7 @@ function tbSection() {
 // Endet von selbst mit dem ersten Fixkosten-Posten oder dem ersten Umsatz, oder über „Ohne Fixkosten rechnen“ (nur dieses Gerät).
 const START_KEY = KEY + '.startweg';
 function startPhase() {
-  if (C.tx.length || (S.recurring || []).some(r => r.active !== false && !r.cancelled)) return false;
+  if (C.tx.length || C.nFix) return false;
   try { return localStorage.getItem(START_KEY) !== '1'; } catch (e) { return true; }
 }
 function startHtml() {
@@ -726,7 +726,7 @@ function startHtml() {
 }
 function viewToday() {
   if (S.settings.calm && !ui.showAll && !ui.homeEdit) return viewCalm();
-  const nFix = (S.recurring || []).filter(r => r.active !== false && !r.cancelled).length, noFix = !nFix, start = startPhase();
+  const nFix = C.nFix, noFix = !nFix, start = startPhase();
   const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
   const say = noFix ? 'Noch ohne Fixkosten gerechnet. Trag Miete, Handy und Abos ein, sonst ist der Betrag pro Tag zu hoch. <a href="#mehr/recurring">Fixkosten eintragen</a>' : {
     green: 'Du liegst im Plan. Mehr musst du heute nicht tun.',
@@ -1709,10 +1709,13 @@ function goalsHtml() {
 }
 function verdictHtml() {
   const v = MP.buyCheck(C, num(ui.price));
-  if (!v) return '<p class="note">Du bekommst sofort eine klare Antwort: Ja, Knapp oder Nein.</p>';
-  if (v.verdict === 'nein') return `<div class="verdict nein"><b>Nein</b>Dann fehlen dir bis Monatsende ${fm0(v.missing)}.</div>`;
-  if (v.verdict === 'knapp') return `<div class="verdict knapp"><b>Knapp</b>Schlaf eine Nacht drüber (24-Stunden-Regel). Danach blieben ${fm0(v.dailyAfter)} pro Tag.</div>
-    <div class="acts"><button type="button" class="btn sec" data-act="wish">Auf Merkliste (24 h)</button></div>`;
+  if (!v) return `<p class="note">${C.nFix ? 'Du bekommst sofort eine klare Antwort: Ja, Knapp oder Nein.' : 'Für ein klares Ja fehlen noch deine Fixkosten.'}</p>`;
+  const fix = cls => `<button type="button" class="btn${cls}" data-act="entNew" data-arg="recurring">Fixkosten eintragen</button>`;
+  if (v.verdict === 'nein') return `<div class="verdict nein"><b>Nein</b>Dann fehlen dir bis Monatsende ${v.noFix ? 'mindestens ' : ''}${fm0(v.missing)}.</div>`;
+  if (v.verdict === 'knapp') return `<div class="verdict knapp"><b>Knapp</b>Schlaf eine Nacht drüber (24-Stunden-Regel). ${v.noFix ? 'Miete, Handy und Abos sind noch nicht eingerechnet.' : `Danach blieben ${fm0(v.dailyAfter)} pro Tag.`}</div>
+    <div class="acts"><button type="button" class="btn sec" data-act="wish">Auf Merkliste (24 h)</button>${v.noFix ? fix(' sec') : ''}</div>`;
+  if (v.verdict === 'offen') return `<div class="verdict offen"><b>Noch unklar</b>Das Geld ist gerade da. Miete, Handy und Abos sind aber noch nicht eingerechnet.</div>
+    <div class="acts">${fix('')}<button type="button" class="btn sec" data-act="bought">Gekauft – eintragen</button></div>`;
   return `<div class="verdict ja"><b>Ja</b>Danach bleiben dir ${fm0(v.dailyAfter)} pro Tag.</div>
     <div class="acts"><button type="button" class="btn" data-act="bought">Gekauft – eintragen</button></div>`;
 }
@@ -2112,7 +2115,7 @@ const HELP = [
   ['Wie stelle ich CentPilot für mich ein?', 'Mehr → Einstellungen → Einrichtungsassistent. In wenigen Schritten wählst du Profil, Ziele, Startseite, Bereiche und Design. Jeder Schritt ist überspringbar, danach gibt es „Rückgängig“.', '#mehr/einstellungen'],
   ['Was ist der Ruhig-Modus?', 'Heute zeigt dann nur einen Satz statt Zahlen und Listen. An/aus oben rechts auf Heute oder unter Einstellungen.', '#mehr/einstellungen'],
   ['Wie lege ich mein Gehalt an?', 'Mehr → Regelmäßige Einnahmen → + Neu. Es zählt fürs Budget erst, wenn das Geld da ist.', '#mehr/incomes'],
-  ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen.', '#heute'],
+  ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen. „Noch unklar“ heißt: Trag erst deine Fixkosten ein.', '#heute'],
   ['Mein Kontostand stimmt nicht', 'Mit Bankabruf ist er die Summe deiner Konten: Heute → Kontostand antippen → „Aktualisieren“. Ohne Bankabruf: Mehr → Einstellungen → „Kontostand stimmt nicht?“. Echten Kontostand eintragen, CentPilot bucht die Differenz.', '#mehr/einstellungen'],
   ['Sind meine Daten sicher?', 'Deine Daten liegen auf deinem Gerät. Nur wenn du Gerätesync einrichtest, zusätzlich in deinem eigenen, geschützten Speicher. Nichts wird verkauft.', ''],
   ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat. Mit Google Drive auch verschlüsselt in deinem Drive.', '#mehr/daten'],
@@ -4338,7 +4341,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.39.0) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.39.1) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4748,7 +4751,7 @@ function wishSheet(id) {
   const ready = Date.now() - w.ts >= 864e5;
   const v = MP.buyCheck(C, w.price);
   openSheet(`<h2>${esc(w.what || 'Merkliste')}</h2><p>${fm(w.price)} · gemerkt am ${new Date(w.ts).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</p>
-    <p class="mut">${ready ? 'Die 24 Stunden sind um.' : 'Noch nicht 24 Stunden vergangen.'} Stand heute: <b>${v ? { ja: 'Ja', knapp: 'Knapp', nein: 'Nein' }[v.verdict] : ''}</b>.</p>
+    <p class="mut">${ready ? 'Die 24 Stunden sind um.' : 'Noch nicht 24 Stunden vergangen.'} Stand heute: <b>${v ? { ja: 'Ja', knapp: 'Knapp', nein: 'Nein', offen: 'Noch unklar, Fixkosten fehlen' }[v.verdict] : ''}</b>.</p>
     <div class="acts"><button class="btn sec" data-w="drop">Brauch ich nicht</button><button class="btn" data-w="buy">Gekauft – eintragen</button></div>`, root => {
     root.querySelector('[data-w=drop]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); S.stats = { ...(S.stats || {}), wishSaved: MP.round2(((S.stats && S.stats.wishSaved) || 0) + (+w.price || 0)) }; closeSheet(); refresh(); toast(`${fm0(w.price)} gespart 💪`); };
     root.querySelector('[data-w=buy]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); save(); closeSheet(); txSheet({ id: '', date: C.now, payee: w.what || '', purpose: '', amount: -w.price, ownCat: '', ownRef: '', note: '' }); };
