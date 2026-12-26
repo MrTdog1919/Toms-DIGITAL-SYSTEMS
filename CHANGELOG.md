@@ -1,5 +1,11 @@
 # Änderungen
 
+## Kaufcheck ohne Fixkosten: „Noch unklar“ statt „Ja“ (v0.39.1)
+- **Heute:** Sind keine Fixkosten eingetragen, sagt „Kann ich mir das leisten?“ nicht mehr „Ja“ mit einem zu hohen Betrag pro Tag. Dort steht jetzt „Noch unklar“, der Grund und der Knopf „Fixkosten eintragen“. „Gekauft – eintragen“ bleibt möglich.
+- „Knapp“ und „Nein“ bleiben, nennen ohne Fixkosten aber keinen zu hohen Betrag pro Tag mehr. Mit Fixkosten ändert sich nichts.
+- Dieselbe Antwort geben Pilot („Kann ich mir 50 € leisten?“) und die Merkliste.
+- Gekündigte Verträge zählen bis zum Vertragsende als Fixkosten, so wie schon in der Rechnung. Vorher stand oben „Noch ohne Fixkosten gerechnet“, wenn alle Verträge gekündigt waren, aber noch liefen.
+
 ## 26.12.2026 – Eine App, neues Design „Klarer Kurs“ (v0.39.0)
 - **Eine App:** CentPilot und CP Dev sind jetzt derselbe Code mit demselben Design und derselben Versionsnummer. Unter Mehr → Daten gibt es den **Testmodus**: Kopie der Daten, liest echte Umsätze, schreibt nie zurück.
 - **Umzug aus CP Dev** (Mehr → Daten): holt, was nur in CP Dev liegt, z. B. Gewohnheiten, Rezepte, Notizen. Vorgeschlagen wird nur, was fehlt. Rückgängig möglich, in CP Dev wird nichts gelöscht. `/dev/` läuft weiter.
