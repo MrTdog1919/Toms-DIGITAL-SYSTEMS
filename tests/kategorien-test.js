@@ -93,7 +93,9 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
 
   // 9) v0.42.0: jede Gruppe kennt ihren Grund
   { const x = MP.emptyState(); x.tx = [tx('Zauberbude'), tx('To Erika Beispiel'), tx('PayPal Europe S.a.r.l.', '55 PP'), tx('', 'Danke für gestern')]; const g = MP.ohneKategorie(MP.compute(x, '2026-12-20'));
-    ok(g.map(y => y.grund).sort().join() === 'dienst,laden,person,zweck', 'Gruppen nennen den Grund: ' + g.map(y => y.grund).join()); }
+    ok(g.map(y => y.grund).sort().join() === 'dienst,laden,person,zweck', 'Gruppen nennen den Grund: ' + g.map(y => y.grund).join());
+    const z = MP.emptyState(); z.tx = [tx('Kim Muster'), tx('To Kim Muster')]; ok(MP.ohneKategorie(MP.compute(z, '2026-12-20')).every(y => y.grund === 'person'), 'Eine Überweisung an jemanden zählt für die ganze Gruppe');
+    const m = MP.gruppeEinsortieren(z, z.tx.map(t => t.id), 'Freizeit', 1, true); ok(!m.regel && z.rules.length === MP.emptyState().rules.length && m.einzeln.length === 2, 'Auf Wunsch ohne Regel'); }
 
   const url = process.argv[2], KEY = process.argv[3] || 'moneypilot.v1';
   if (url) {
@@ -212,7 +214,24 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     await p.click('#emForm [data-emkat="Shopping"]'); await p.waitForTimeout(500);
     ok(await offen() === 0 && /Alles zugeordnet/.test(await form()), 'Alle auf einmal: nichts mehr offen');
     const w = (await lies()).rules.map(r => r.word);
-    ok(w.includes('zauberbude') && !w.some(x => /paypal/i.test(x)), 'Für PayPal entsteht keine Regel: ' + w.filter(x => /paypal|zauber/i.test(x)).join());
+    ok(w.includes('zauberbude') && !w.some(x => /paypal|muster/i.test(x)), 'Regel nur für den Laden, nicht für Personen oder PayPal: ' + w.filter(x => /paypal|zauber|muster/i.test(x)).join());
+    // Zwei Schreibweisen derselben Gruppe, zwei Durchgänge, zweimal Rückgängig
+    await p.goto(url + 'wartung.html');
+    st.tx = [tx('To Lisa M.', '', -10, { date: heute }), tx('To Lisa K.', '', -12, { date: heute }), tx('PayPal Europe S.a.r.l.', 'Kauf 55 PP', -3, { date: heute })];
+    await p.evaluate(([k, s]) => { localStorage.setItem(k, JSON.stringify(s)); }, [KEY, st]); await p.goto(url + '#umsaetze/hinweis'); await p.waitForTimeout(700);
+    await p.click('[data-act=mehrfach]'); await p.waitForTimeout(500);
+    ok((await p.$$('#emForm [data-emg]')).length === 3 && /Lisa M/.test(await form()) && /Lisa K/.test(await form()), 'Jede Schreibweise hat ihre eigene Zeile');
+    ok(/Kauf 55 PP/.test(await form()), 'Bei PayPal steht der Zweck dabei');
+    for (const [wahl, kat] of [['person', 'Freizeit'], ['dienst', 'Shopping']]) {
+      await p.click(`#emForm [data-emwahl=${wahl}]`); await p.click('#emForm [data-emweiter]'); await p.waitForTimeout(500);
+      ok(await p.$eval('#emForm [data-emliste]', n => n.getBoundingClientRect().bottom <= innerHeight && n.getBoundingClientRect().height >= 44), 'Zurück steht oben');
+      await p.click(`#emForm [data-emkat="${kat}"]`); await p.waitForTimeout(500);
+    }
+    ok(await offen() === 0, 'Beide Durchgänge zugeordnet');
+    await p.click('#emForm [data-emundo]'); await p.waitForTimeout(500);
+    ok(await offen() === 1 && /2 Buchungen → Freizeit/.test(await form()), 'Rückgängig nimmt den letzten, der frühere bleibt wählbar');
+    await p.click('#emForm [data-emundo]'); await p.waitForTimeout(500);
+    ok(await offen() === 3 && !(await p.$('#emForm [data-emundo]')), 'Zweites Rückgängig: alles wie vorher');
     ok(!errs.length, 'Keine Skriptfehler ' + errs.join(' | ')); await b.close();
   }
   console.log(fails ? `${fails} FEHLER` : 'Kategorien ok'); process.exit(fails ? 1 : 0);
