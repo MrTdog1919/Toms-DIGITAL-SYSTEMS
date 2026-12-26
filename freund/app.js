@@ -4563,6 +4563,7 @@ function viewTarif() {
 }
 
 // ---------- Sheets (Formulare) ----------
+let sheetRuhe = 0; // bis dahin zählen Tipps im Fenster nicht (Schutz vor Doppeltipp nach einem Wechsel der Ansicht)
 function openSheet(html, onBind) {
   $('#sheetBody').innerHTML = html; symbole($('#sheetBody')); $('#sheet').hidden = false;
   document.body.style.overflow = 'hidden';
@@ -4570,7 +4571,7 @@ function openSheet(html, onBind) {
   const first = $('#sheetBody').querySelector('input:not([type=hidden]),select'); if (first && !('ontouchstart' in window)) first.focus();
 }
 function closeSheet() { $('#sheet').hidden = true; document.body.style.overflow = ''; }
-$('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
+$('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]') && Date.now() >= sheetRuhe) closeSheet(); });
 
 function field([k, label, type, opts], val) {
   const v = val ?? '';
@@ -4725,53 +4726,61 @@ function txSheet(t) {
 // ---------- Einsortieren (v0.40.0): ein Empfänger nach dem anderen. Ein Tipp gilt für alle seine Buchungen, bei eindeutigem Namen auch für künftige (Regel). ----------
 const ei = { weg: new Set(), getrennt: new Set(), zurueck: null, ab: 0 };
 function eiKarte() {
-  const l = C.uncategorized ? MP.ohneKategorie(C) : []; if (!l.length) return '';
+  const l = C.uncategorized ? MP.ohneKategorie(C) : [], zurueck = eiKi.marken.length ? `<p class="small ei-zurueck"><span>✓ ${zahlB(eiKi.n)} einsortiert</span><button type="button" class="linkbtn" data-act="eiKiZurueck">Rückgängig</button></p>` : '';
+  if (!l.length) return zurueck && `<div class="card" id="eiKarte">${zurueck}</div>`;
+  const wartet = eiKi.phase === 'laedt' || eiKi.phase === 'liste'; // Vorschläge sind unterwegs oder da: der Knopf führt dorthin zurück
   return `<div class="card" id="eiKarte"><b>${C.uncategorized} ${C.uncategorized === 1 ? 'Buchung' : 'Buchungen'} ohne Kategorie</b>
-    <p class="small">Von ${l.length === 1 ? 'einem' : l.length} Empfänger${l.length === 1 ? '' : 'n'}. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen.</p>
-    <div class="acts">${S.sync && S.sync.token && !window.CP_FREUND && eiKiOffen().length > 2 ? '<button type="button" class="btn sec" data-act="eiKi">Vorschläge holen</button>' : ''}<button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div></div>`;
+    <p class="small">Von ${l.length === 1 ? 'einem' : l.length} Empfänger${l.length === 1 ? '' : 'n'}. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen.</p>${zurueck}
+    <div class="acts">${S.sync && S.sync.token && !window.CP_FREUND && (wartet || eiKiOffen().length > 2) ? `<button type="button" class="btn sec" data-act="eiKi">Vorschläge ${wartet ? 'ansehen' : 'holen'}</button>` : ''}<button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div></div>`;
 }
 // Vorschläge von der KI (v0.41.0, nur auf Knopfdruck): erst sagen, was gesendet wird, dann eine Liste mit Häkchen, dann ein Tipp für alle.
 const EI_KI_MAX = 160, EI_KI_TEIL = 40; // höchstens 160 Empfänger je Durchgang, in Paketen (Grenze des Servers: 60)
-const eiKi = { phase: '', gruppen: [], liste: [], aus: new Set(), marken: [], n: 0, fehler: '', gefragt: new Set() };
+const eiKi = { phase: '', gruppen: [], liste: [], aus: new Set(), marken: [], n: 0, fehler: '', gefragt: new Set(), nicht: new Set() };
 const eiKiOffen = () => MP.kiGruppen(S, C, 1e4).filter(g => !eiKi.gefragt.has(g.name)).slice(0, EI_KI_MAX); // schon gefragte Namen nicht noch einmal senden
 const zahlB = n => `${n} ${n === 1 ? 'Buchung' : 'Buchungen'}`;
 function eiKiSheet() {
-  if (eiKi.phase !== 'laedt' && eiKi.phase !== 'liste') { eiKi.phase = 'frage'; eiKi.fehler = ''; eiKi.gruppen = eiKiOffen(); }
+  if (eiKi.phase !== 'laedt' && eiKi.phase !== 'liste') { eiKi.phase = 'frage'; eiKi.fehler = ''; eiKi.nicht.clear(); eiKi.gruppen = eiKiOffen(); }
   if (eiKi.phase === 'liste') { const offen = new Set(MP.ohneKategorie(C).flatMap(g => g.ids)); eiKi.liste = eiKi.liste.filter(g => g.ids.some(id => offen.has(id))); }
   openSheet('<div id="eiKi"></div>', () => {
     $('#eiKi').addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b || 'close' in b.dataset) return;
+      const b = e.target.closest('button'); if (!b || 'close' in b.dataset || Date.now() < sheetRuhe) return;
       if ('kiholen' in b.dataset) eiKiHolen();
       else if ('kinehmen' in b.dataset) eiKiNehmen();
-      else if ('kiweg' in b.dataset) { eiKi.phase = ''; closeSheet(); }
-      else if ('kizurueck' in b.dataset) { [...eiKi.marken].reverse().forEach(m => MP.gruppeZurueck(S, m)); eiKi.marken = []; eiKi.phase = 'liste'; refresh(); eiKiZeichnen(true); }
+      else if ('kiweg' in b.dataset) { eiKi.liste.forEach(g => eiKi.gefragt.delete(g.name)); eiKi.liste = []; eiKi.phase = ''; closeSheet(); refresh(); }
+      else if ('kizurueck' in b.dataset) { eiKiZurueck(); eiKiZeichnen(true); }
       else if ('kiselbst' in b.dataset) { eiKi.phase = ''; eiSheet(); }
     });
     $('#eiKi').addEventListener('change', e => {
-      const id = e.target.dataset.kig; if (!id) return;
-      if (e.target.checked) eiKi.aus.delete(id); else eiKi.aus.add(id);
-      const k = $('#eiKi [data-kinehmen]'), l = eiKiAn(); k.disabled = !l.length; k.textContent = eiKiKnopf(l);
+      const id = e.target.dataset.kig, set = eiKi.phase === 'frage' ? eiKi.nicht : eiKi.aus; if (!id) return;
+      if (e.target.checked) set.delete(id); else set.add(id);
+      const k = $('#eiKi [data-kinehmen],#eiKi [data-kiholen]'), l = eiKi.phase === 'frage' ? eiKiSenden() : eiKiAn(); k.disabled = !l.length;
+      if (eiKi.phase === 'frage') $('#eiKiZahl').textContent = eiKiZahl(l); else k.textContent = eiKiKnopf(l);
     });
     eiKiZeichnen(true);
   });
 }
+const eiKiSenden = () => eiKi.gruppen.filter(g => !eiKi.nicht.has(g.id));
+const eiKiZahl = l => `${l.length} Empfänger mit ${zahlB(l.reduce((a, x) => a + x.n, 0))}`;
+const eiKiZeile = (x, an) => `<label class="ei-ki-z"><input type="checkbox" data-kig="${x.id}"${an ? ' checked' : ''}><span>${esc(eiKi.phase === 'frage' ? x.senden.payee : eiName(x))}</span><small>${x.n}×</small></label>`;
+function eiKiZurueck() { [...eiKi.marken].reverse().forEach(m => MP.gruppeZurueck(S, m)); eiKi.marken = []; eiKi.phase = eiKi.liste.length ? 'liste' : ''; refresh(); }
 const eiKiAn = () => eiKi.liste.filter(g => !eiKi.aus.has(g.id));
 const eiKiKnopf = l => `${l.length} übernehmen`;
 function eiKiZeichnen(neu) {
   const el = $('#eiKi'); if (!el) return;
-  const g = eiKi.gruppen, n = g.reduce((a, x) => a + x.n, 0), ohneName = g.some(x => x.zweck);
+  if (neu) sheetRuhe = Date.now() + 400; // Doppeltipp: der zweite Tipp gilt nicht für die neue Ansicht
+  const g = eiKi.gruppen, ohneName = g.some(x => x.zweck);
   if (eiKi.phase === 'frage') el.innerHTML = `<h2 tabindex="-1">Soll die KI Kategorien vorschlagen?</h2>
-    <p>Für ${g.length} Empfänger mit ${zahlB(n)}. Danach siehst du alle Vorschläge und entscheidest selbst.</p>
+    <p>Für <span id="eiKiZahl">${eiKiZahl(eiKiSenden())}</span>. Danach siehst du alle Vorschläge und entscheidest selbst.</p>
     ${eiKi.fehler ? `<p class="small ei-ki-fehler" role="alert">${esc(eiKi.fehler)}</p>` : ''}
-    <p class="small">Gesendet werden je Empfänger nur der Name und ein gerundeter Betrag. Kein Datum, kein Kontostand, keine IBAN.${ohneName ? ' Nennt die Bank keinen Empfänger, geht der kurze Text der Buchung mit.' : ''} Überweisungen „An …“ bleiben hier. Es können aber Namen von Personen dabei sein: Sieh kurz in die Liste.</p>
-    <details class="ei-ki-namen"><summary>▸ ${g.length} Namen ansehen</summary><p class="small">${g.map(x => esc(x.senden.payee)).join(' · ')}</p></details>
+    <p class="small">Gesendet werden je Empfänger der Name und ein gerundeter Betrag, dazu die Namen deiner Kategorien. Kein Datum, kein Kontostand, lange Nummern werden unkenntlich.${ohneName ? ' Nennt die Bank keinen Empfänger, geht stattdessen der kurze Text der Buchung mit.' : ''} Überweisungen „An …“ bleiben hier. Andere Namen von Personen können dabei sein: Nimm in der Liste das Häkchen weg, was nicht mitgehen soll.</p>
+    <details class="ei-ki-namen"><summary>▸ ${g.length} Namen ansehen</summary><div class="ei-ki-liste">${g.map(x => eiKiZeile(x, !eiKi.nicht.has(x.id))).join('')}</div></details>
     <p class="small mut">Die KI (Claude von Anthropic) läuft über deine eigene Supabase-Funktion. Kosten: etwa 1 Cent.</p>
-    <div class="acts"><button type="button" class="btn sec" data-close>Abbrechen</button><button type="button" class="btn" data-kiholen>Ja, vorschlagen</button></div>`;
+    <div class="acts"><button type="button" class="btn sec" data-close>Abbrechen</button><button type="button" class="btn" data-kiholen${eiKiSenden().length ? '' : ' disabled'}>Ja, vorschlagen</button></div>`;
   else if (eiKi.phase === 'laedt') el.innerHTML = `<h2 tabindex="-1">Die KI schaut nach …</h2><p role="status">Das dauert bis zu einer Minute. Du kannst das Fenster schließen, die Vorschläge warten hier.</p><div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`;
   else if (eiKi.phase === 'liste') {
     const kat = [...new Set(eiKi.liste.map(x => x.cat))].sort((a, b) => eiKi.liste.filter(x => x.cat === b).length - eiKi.liste.filter(x => x.cat === a).length || (a < b ? -1 : 1)), l = eiKiAn();
-    el.innerHTML = eiKi.liste.length ? `<h2 tabindex="-1">Passen diese Vorschläge?</h2><p class="small">Nimm das Häkchen weg, wo etwas nicht stimmt. Diese Buchungen bleiben offen.${eiKi.fehler ? ' ' + esc(eiKi.fehler) : ''}</p>
-      ${kat.map(c => `<h3 class="ei-ki-kat">${(CAT_ICON[c] || ['🏷️'])[0]} ${esc(c)}</h3>${eiKi.liste.filter(x => x.cat === c).map(x => `<label class="ei-ki-z"><input type="checkbox" data-kig="${x.id}"${eiKi.aus.has(x.id) ? '' : ' checked'}><span>${esc(eiName(x))}</span><small>${x.n}×</small></label>`).join('')}`).join('')}
+    el.innerHTML = eiKi.liste.length ? `<h2 tabindex="-1">Passen diese Vorschläge?</h2><p class="small">Nimm das Häkchen weg, wo etwas nicht stimmt. Diese Buchungen bleiben offen. Eindeutige Namen gelten auch für künftige Buchungen.${eiKi.fehler ? ' ' + esc(eiKi.fehler) : ''}</p>
+      ${kat.map(c => `<h3 class="ei-ki-kat">${(CAT_ICON[c] || ['🏷️'])[0]} ${esc(c)}</h3>${eiKi.liste.filter(x => x.cat === c).map(x => eiKiZeile(x, !eiKi.aus.has(x.id))).join('')}`).join('')}
       <div class="acts ei-ki-acts"><button type="button" class="btn sec" data-kiweg>Verwerfen</button><button type="button" class="btn" data-kinehmen${l.length ? '' : ' disabled'}>${eiKiKnopf(l)}</button></div>`
       : `<h2 tabindex="-1">Keine sicheren Vorschläge</h2><p>Die KI kennt diese Namen nicht. Mit „Einsortieren“ gehst du sie einzeln durch.</p><div class="acts"><button type="button" class="btn sec" data-kiweg>Schließen</button><button type="button" class="btn" data-kiselbst>Einsortieren</button></div>`;
   } else if (eiKi.phase === 'fertig') el.innerHTML = `<h2 tabindex="-1">✓ ${zahlB(eiKi.n)} einsortiert</h2><p>${C.uncategorized ? `Noch ${zahlB(C.uncategorized)} ohne Kategorie.` : 'Jede Buchung hat jetzt eine Kategorie.'}</p>
@@ -4782,7 +4791,8 @@ function eiKiZeichnen(neu) {
 }
 async function eiKiHolen() {
   if (eiKi.phase === 'laedt') return;
-  const g = eiKi.gruppen, kat = outCats().filter(c => !trCats().includes(c)), antwort = [];
+  const g = eiKiSenden(), kat = outCats().filter(c => !trCats().includes(c)), antwort = [];
+  if (!g.length) return;
   Object.assign(eiKi, { phase: 'laedt', fehler: '', liste: [], marken: [], n: 0 }); eiKi.aus.clear(); eiKiZeichnen(true);
   try {
     profilPruefen('ki');
@@ -4797,7 +4807,7 @@ async function eiKiHolen() {
   } catch (e) { eiKi.fehler = antwort.length ? `Nicht alle Namen wurden geprüft: ${e.message}` : e.message; }
   eiKi.liste = MP.kiVorschlaege(g, antwort, kat);
   eiKi.phase = eiKi.fehler && !antwort.length ? 'frage' : 'liste';
-  if ($('#eiKi') && !$('#sheet').hidden) eiKiZeichnen(true); else toast(eiKi.fehler && !antwort.length ? eiKi.fehler : 'Vorschläge sind da: Umsätze → Hinweise');
+  if ($('#eiKi') && !$('#sheet').hidden) eiKiZeichnen(true); else { refresh(); toast(eiKi.fehler && !antwort.length ? eiKi.fehler : 'Vorschläge sind da: Umsätze → Hinweise'); }
 }
 function eiKiNehmen() {
   const offen = new Set(MP.ohneKategorie(C).flatMap(g => g.ids)); eiKi.marken = []; eiKi.n = 0;
@@ -5364,6 +5374,7 @@ function bind(v, sub) {
     if (a === 'kiSave') { if (!kc.msgs.length) return; const erst = (kc.msgs.find(m => m.role === 'user') || {}).content || 'KI-Chat'; const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titel: erst.replace(/\s+/g, ' ').slice(0, 40), pin: 0, anw: '', ctx: { tag: true, geld: false, wetter: false }, anh: [], msgs: kc.msgs.map(m => ({ role: m.role, content: m.content })), at: Date.now() }; bkLaden().threads.unshift(t); bkSpeichern(); toast('Im Baukasten gespeichert ✓'); return; }
     if (a === 'einsortieren') { eiSheet(); return; }
     if (a === 'eiKi') { eiKiSheet(); return; }
+    if (a === 'eiKiZurueck') { eiKiZurueck(); toast('Rückgängig gemacht ✓'); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }

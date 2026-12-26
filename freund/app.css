@@ -1517,7 +1517,7 @@ html.testmodus #bankBox,html.testmodus [data-act=bankOff]{display:none!important
 .ei-ki-kat{margin:16px 0 2px;font-size:15px}
 .ei-ki-z{display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--line);font-size:16px}
 .ei-ki-z input{width:22px;height:22px;flex:none;margin:0}.ei-ki-z span{flex:1;min-width:0;overflow-wrap:anywhere}.ei-ki-z small{font-size:14px;color:var(--mut)}
-.ei-ki-namen summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accInk);text-decoration:underline}.ei-ki-namen p{max-height:40vh;overflow:auto;overflow-wrap:anywhere}
+.ei-ki-namen summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accInk);text-decoration:underline}.ei-ki-liste{max-height:40vh;overflow:auto}
 .ei-ki-acts{position:sticky;bottom:0;background:var(--bg);padding:10px 0;margin-bottom:0}
 .ei-ki-fehler{color:var(--red)}
 
