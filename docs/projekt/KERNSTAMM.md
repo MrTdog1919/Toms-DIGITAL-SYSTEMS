@@ -30,4 +30,4 @@ Die Reihenfolge steht nur in `HOME_ORDER` (app.js): Tagesbudget, Mein Tag, Wette
 2. Neue Heute-Kachel: eine Zeile in `HB` und in `HOME_ORDER`.
 3. Keine neuen Plätze in der Leiste unten. Der Kern bleibt bei fünf.
 4. Kachelname = Seitenname (Kochen, Einstellungen usw. heißen überall gleich).
-5. Nichts nach Nutzung sortieren oder automatisch ein- und ausblenden. Einzige Ausnahme: der einmalige Umstieg auf v0.37.0. Dabei bleiben Schulden und Gewohnheiten groß, wenn schon Einträge da sind, und ein Hinweis bietet „Alles wie vorher“ an. Danach ändert sich nichts mehr von allein.
+5. Nichts nach Nutzung sortieren oder automatisch ein- und ausblenden. Einzige Ausnahme: der einmalige Umstieg auf v0.37.0. Dabei bleiben Schulden groß, wenn schon Einträge da sind, und ein Hinweis bietet „Alles wie vorher“ an. Danach ändert sich nichts mehr von allein.

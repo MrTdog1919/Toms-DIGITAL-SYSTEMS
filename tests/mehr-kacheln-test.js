@@ -74,13 +74,14 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(!(await linksWeg()).length, 'Auch mit alten Einträgen und alter Anordnung nicht im Menü');
   await p.goto(url + '#mehr/daten'); await p.waitForTimeout(400); await p.click('#ausMenue > summary');
   const am = await p.$$eval('#ausMenue a.li', a => a.map(n => n.getAttribute('href') + ' ' + n.querySelector('.s').textContent));
-  ok(am.join('|') === '#baukasten 1 Thread gespeichert|#mehr/fokus 1 Block gespeichert|#mehr/gewohnheiten 2 Routinen · 1 Check-in|#mehr/unterwegs 1 Ort', 'Daten nennt alle vier Seiten mit ihren Einträgen: ' + am.join(' | '));
+  ok(am.join('|') === '#baukasten 1 Thread gespeichert|#mehr/fokus 1 Block gespeichert|#mehr/gewohnheiten 2 Routinen · 1 Check-in|#mehr/unterwegs 1 Ort · Tankpreise eingerichtet', 'Daten nennt alle vier Seiten mit ihren Einträgen: ' + am.join(' | '));
   for (const [h, t] of [['#baukasten', 'Musterplan'], ['#mehr/fokus', 'Fokus'], ['#mehr/gewohnheiten', 'Dehnen'], ['#mehr/unterwegs', 'Zuhause']]) {
     await p.goto(url + '#mehr/daten'); await p.waitForTimeout(250); if (!(await p.$('#ausMenue[open]'))) await p.click('#ausMenue > summary');
     await p.click(`#ausMenue a[href="${h}"]`); await p.waitForTimeout(300); ok((await p.innerText('#view')).includes(t), `${h} öffnet sich und zeigt „${t}“`);
   }
   ok(await p.evaluate(([k, o]) => ['.gewohnheiten', '.fokus', '.baukasten', '.dienste'].every(n => localStorage.getItem(k + n) === o[n]), [KEY, alt]), 'Einträge unverändert');
   ok(/nicht mehr im Menü/.test(await p.evaluate(() => { try { kiAnpassen({ aenderung: 'kachel_einblenden', ziel: 'fokus' }); return ''; } catch (e) { return e.message; } })), 'KI kann sie nicht einblenden und sagt, wo sie sind');
+  ok(await p.evaluate(() => !kiMenueOk({ art: 'seite', seite: 'baukasten' }) && kiMenueOk({ art: 'seite', seite: 'planen' })), 'KI-Vorschlag „Baukasten öffnen“ wird weggelassen, andere Seiten bleiben');
   await p.goto(url + '#mehr'); await p.waitForTimeout(300);
   await p.click('#view a.mkt[href="#mehr/einstellungen"]'); await p.waitForTimeout(300);
   ok((await p.innerText('#view h1')).includes('Einstellungen'), 'Kachel öffnet die Seite');
