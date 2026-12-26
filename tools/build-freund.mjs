@@ -37,7 +37,7 @@ const BETA_VERSION = `Beta v${ver} (${zeit.toISOString().replace(/^(\d+)-(\d+)-(
 if (BETA_VERSION.length > 40) throw new Error('Versionstext zu lang für das Feedback: ' + BETA_VERSION);
 
 let js = read('app.js');
-js = rep(js, "const KEY = 'moneypilot.v1';", "const KEY = 'centpilot.freund.v1'; // Freunde-Beta: eigener Speicher", 'Speicher-Schlüssel');
+js = rep(js, 'const KEY = DEV ? DEV_KEY : HAUPT_KEY;', "const KEY = 'centpilot.freund.v1'; // Freunde-Beta: eigener Speicher, kein Testmodus", 'Speicher-Schlüssel');
 js = rep(js, "CentPilot v" + ver + " · ", "CentPilot Beta (Stand v" + ver + ") · ", 'Versionszeile');
 // Feedback nennt die zuletzt geöffnete Seite statt immer „#mehr/feedback“. Nur der Seitenname, nie Suchtext, Fragen oder Kennungen aus der Adresse.
 js = rep(js, "function fbGeraet() {", `const fbSeite = () => ui.fbSeite || 'unbekannt'; // z. B. direkt nach dem Neuladen
@@ -77,6 +77,8 @@ fs.copyFileSync(path.join(root, 'billing/license.js'), path.join(out, 'license.j
 fs.copyFileSync(path.join(root, 'billing/profil.js'), path.join(out, 'profil.js')); // Profil (Name, Ziele, Datenschutz-Entscheidungen), nur auf dem Gerät
 fs.copyFileSync(path.join(root, 'assistent.js'), path.join(out, 'assistent.js')); // Assistent-Kern (Lernen, Freigabe), nur auf dem Gerät
 fs.writeFileSync(path.join(out, 'app.css'), read('app.css') + '\n/* Freunde-Beta */\n.tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}\n');
+fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
+for (const f of fs.readdirSync(path.join(root, 'fonts'))) fs.copyFileSync(path.join(root, 'fonts', f), path.join(out, 'fonts', f)); // Schrift B612 (SIL OFL 1.1)
 // Konto und Rückmeldung gibt es in der Freunde-Beta nicht. Fehlende Dateien in der Liste würden den Offline-Speicher verhindern.
 for (const f of ['konto.js', 'feedback.js']) { html = html.replace(new RegExp(`<script src="${f}[^"]*"></script>\\n?`), ''); sw = sw.replace(`'${f}', `, ''); }
 fs.writeFileSync(path.join(out, 'index.html'), html);

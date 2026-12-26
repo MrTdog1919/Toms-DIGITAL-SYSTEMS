@@ -49,13 +49,13 @@ Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 �
 
 Nur fiktive Beispieldaten.
 
-## Entwickler-Version (`/dev/`)
-Zum Testen neuer Funktionen mit deinen echten Daten, bevor sie in die Haupt-App kommen.
+## Eine App mit Testmodus (seit v0.39.0)
+Haupt-App und Entwickler-Version sind derselbe Code. Testen: Mehr → Daten → **Testmodus**. `/dev/` ist dieselbe App mit fest eingeschaltetem Testmodus und bleibt vorerst. Einzelheiten: [docs/projekt/EINE-APP.md](docs/projekt/EINE-APP.md).
 - Adresse: https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/dev/ (eigenes Symbol mit „DEV“)
 - Eigener Speicher (`centpilot.dev.v1`), die Haupt-App (`moneypilot.v1`) bleibt unberührt
 - Liest deine Daten und Bankumsätze per Sync-Passwort, **schreibt nie zurück** (kein `state-put`, Bank verbinden/trennen gesperrt)
 - Bauen: `node tools/build-dev.mjs` (aus dem Hauptordner), prüfen: `node tests/dev-test.js http://localhost:8000/dev/`
-- Ablauf: neue Funktion → zuerst nur `dev/` aktualisieren → Tom testet → bei Okay in den Hauptordner (Live) und die Beta
+- Ablauf: neue Funktion mit `if (DEV) …` einbauen → Tom testet im Testmodus → bei Okay die Bedingung entfernen, danach die Beta
 
 ### Erkennung Abos & Fixkosten (seit v0.16.0 auch live)
 - Erkennt wiederkehrende Abbuchungen auf dem Gerät, ohne KI-Dienst und ohne Kosten: gleicher Empfänger (bereinigt, auch PayPal), ähnlicher Betrag (±15 %), regelmäßiger Abstand (monatlich, vierteljährlich, halbjährlich, jährlich)

@@ -9,7 +9,7 @@ Projektstand, Roadmap, Sicherheit und Entscheidungen: [`docs/projekt/`](projekt/
 | Version | Adresse | Daten | Zweck |
 |---|---|---|---|
 | **Live (Haupt-App)** | https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/ | echte Daten, Sync + Bankabruf, Speicher `moneypilot.v1` | Toms tägliche App |
-| **Dev** | …/Toms-DIGITAL-SYSTEMS/dev/ | liest echte Daten + Bank, **schreibt nie zurück**, Speicher `centpilot.dev.v1` | neue Funktionen zuerst hier testen |
+| **Dev** | …/Toms-DIGITAL-SYSTEMS/dev/ | liest echte Daten + Bank, **schreibt nie zurück**, Speicher `centpilot.dev.v1` | dieselbe App mit fest eingeschaltetem Testmodus (seit v0.39.0, siehe `docs/projekt/EINE-APP.md`) |
 | **Beta** | https://centpilot-beta.github.io/Centpilot-beta/ (App unter `/app/`) | **nur Beispieldaten**, kein Server, keine Bank, keine KI, keine Firmenlogos | öffentliche Testversion für Tester |
 
 Repos:
@@ -42,7 +42,7 @@ Repos:
 ## 4. Versionen erhöhen (bei jeder Änderung)
 
 1. Live: `CentPilot vX.Y.Z` in `app.js`, `?v=` in `index.html`, `V` in `sw.js`.
-2. Dev: wird von `build-dev.mjs` mit Zeitstempel gesetzt (`X.Y.Z-dev.JJJJMMTTHHMM`).
+2. `/dev/`: dieselbe Nummer wie Live, `build-dev.mjs` hängt einen Zeitstempel an (`X.Y.Z-dev.JJJJMMTTHHMM`).
 3. Eintrag in `CHANGELOG.md` (Live- und Dev-Einträge getrennt kennzeichnen).
 
 ## 5. Testen
@@ -67,9 +67,9 @@ Tägliche Gesamtprüfung: `node tools/tagescheck.mjs dev` bzw. `node tools/tages
 
 ## 6. Freigabe-Ablauf
 
-1. Neue Funktion → als Dev-Patch bzw. in `dev/` → Entwurf-PR.
+1. Neue Funktion → mit `if (DEV) …` einbauen (nur im Testmodus und in `/dev/` sichtbar) → Entwurf-PR. Dev-Patches gehen weiter, sind aber nur noch in `/dev/` sichtbar.
 2. Dev-Updates (nur `dev/`, `tools/`, `tests/`) dürfen nach grünen Prüfungen gemergt werden.
-3. Tom testet in `/dev/`.
+3. Tom testet im Testmodus (Mehr → Daten) oder in `/dev/`.
 4. Erst mit Toms Okay: in den Hauptordner (Live) übernehmen, danach Beta neu bauen (`build-app.mjs`).
 5. Nach dem Merge Live-Adresse prüfen (lädt, Version stimmt, keine Konsolenfehler).
 

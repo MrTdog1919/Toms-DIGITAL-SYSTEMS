@@ -108,6 +108,7 @@ jobs:
           node tests/design-planen-test.js $U moneypilot.v1
           node tests/assistent-test.js $U moneypilot.v1
           node tests/gespraech-test.js $U moneypilot.v1
+          node tests/eine-app-test.js $U
       - name: Entwickler-Version im Browser
         run: |
           python3 -m http.server 8000 >/dev/null 2>&1 &
