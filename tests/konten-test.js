@@ -96,6 +96,15 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await heute({ salden: { ...vor2(), t: Date.now() - 7 * 3600e3, accounts: [konto('Musterbank', 'Girokonto', 900, 7)] } });
   ok(/^900/.test(glatt(await stand())), 'Server nicht erreichbar: letzter Stand bleibt');
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Heute: keine waagerechte Verschiebung');
+  // Klarer Kurs (v0.39.0): Kommt der Bankstand erst nach dem Laden, sieht die Seite trotzdem fertig aus
+  antwort = { accounts: [konto('Musterbank', 'Girokonto', 1234.5)], errors: [] };
+  await p.goto(url + 'wartung.html');
+  await p.evaluate(k => { localStorage.removeItem(k + '.salden'); const g = JSON.parse(localStorage.getItem(k + '.geraet') || '{}'); localStorage.setItem(k + '.geraet', JSON.stringify({ ...g, verbergen: true })); }, KEY);
+  await p.goto(url + '#konten'); await p.waitForTimeout(1500);
+  ok(await p.isVisible('.ko-sum') && await p.evaluate(() => document.documentElement.classList.contains('cockpit')), 'Konten: dunkle Fläche oben auch nach dem Nachladen');
+  ok(await p.evaluate(() => [...document.querySelectorAll('#view .ko-seite *')].filter(e => !e.children.length && /\d\s?€/.test(e.textContent)).every(e => e.closest('.eur'))), 'Beträge verbergen gilt auch nach dem Nachladen');
+  await p.evaluate(() => { location.hash = '#heute'; }); await p.waitForTimeout(400); await p.evaluate(() => hbNeu('tag')); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => { const w = document.querySelector('.tg-wetter'); return !w || !!w.querySelector('.sym svg'); }), 'Mein Tag neu gezeichnet: Linien-Symbol bleibt');
   ok(errs.length === 0, 'keine Skriptfehler ' + errs.join('|'));
   await b.close(); process.exit(fails ? 1 : 0);
 })();

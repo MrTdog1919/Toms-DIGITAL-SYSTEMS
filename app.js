@@ -247,6 +247,10 @@ function route() {
   catch (e) { console.error(e); errMerken(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
   symbole($('#view')); cockpit(v); kopfTitel(); kopfGross(); betraegeMaskieren($('#view'));
 }
+// Wird nur ein Teil neu gezeichnet (Wetter da, Bankstand da, KI-Antwort), braucht er denselben Feinschliff wie die ganze Seite. Ohne el: die Seite selbst.
+function nachzeichnen(el) {
+  symbole(el || $('#view')); cockpit(location.hash.slice(1).split(/[/?]/)[0] || 'heute'); if (!el) kopfGross(); betraegeMaskieren(el || $('#view'));
+}
 // Klarer Kurs (v0.39.0): Seiten, die mit einer Geldzahl anfangen (Heute, Konten, Verträge), haben oben eine dunkle Fläche „Wo stehe ich?“
 // bis unter den Kopf. Darunter ist alles hell: „Was kann ich tun?“. Mit Titelbild, beim Anpassen und im Ruhig-Modus bleibt die Karte einzeln.
 function cockpit(v) {
@@ -815,7 +819,7 @@ function saldenPruefen() {
   saldenHolen(false).then(() => { if (neuer && !ko.err && veraltet(saldenLesen())) return saldenHolen(true); }); // erst den Zwischenspeicher fragen: Vielleicht hat ihn ein anderes Gerät schon aufgefrischt
 }
 function vorZeit(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 2 ? 'gerade eben' : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : m < 2160 ? 'vor 1 Tag' : `vor ${Math.round(m / 1440)} Tagen`; }
-function kontenNeu() { if (/^#konten/.test(location.hash) && document.querySelector('#view .ko-seite')) { $('#view').innerHTML = viewKonten(); bind('konten'); } }
+function kontenNeu() { if (/^#konten/.test(location.hash) && document.querySelector('#view .ko-seite')) { $('#view').innerHTML = viewKonten(); bind('konten'); nachzeichnen(); } }
 async function saldenHolen(force) {
   if (!S.sync || !S.sync.token || ko.load) return;
   const zeigt = () => JSON.stringify(C.konto) + saldenAlt(), vorher = zeigt();
@@ -933,7 +937,7 @@ function tagTitel() { const d = new Date(C.now + 'T12:00:00'); return `${WT_LANG
 function hbNeu(id) { // nur diese Kachel neu zeichnen (Eingaben woanders bleiben erhalten)
   const el = document.querySelector(`#view .hb[data-hb="${id}"]:not(.edit)`); if (!el) return;
   const sz = el.classList.contains('s') ? 's' : el.classList.contains('m') ? 'm' : 'l';
-  el.innerHTML = homeBlock(id, sz, {});
+  el.innerHTML = homeBlock(id, sz, {}); nachzeichnen(el);
 }
 function planenLesen() {
   if (typeof LP === 'undefined') return null;
@@ -1024,7 +1028,7 @@ function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der
 // Google-Termine einmal nachladen, dann „Mein Tag“ und Woche neu zeichnen (egal, welche Kachel zuerst gefragt hat)
 function googleLaden() { if (!gc.ev && !dn.gLoad && S.sync && S.sync.token && gkDarf()) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => { hbNeu('tag'); wocheNeu(); }); } }
 function wocheLaden() { googleLaden(); wetterHolen(); }
-function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) $('#view').innerHTML = viewWoche(); }
+function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) { $('#view').innerHTML = viewWoche(); nachzeichnen(); } }
 function wocheHtml(size) {
   wocheLaden();
   const { tage, rueck } = wocheDaten();
@@ -2183,7 +2187,7 @@ function searchSheet() {
     <p class="note">🔒 Sucht nur auf diesem Gerät, auch offline. Nichts wird verschickt.</p>
     <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`, root => {
     const q = root.querySelector('#gQ'), list = root.querySelector('#gList');
-    const upd = () => { ui.gq = q.value; list.innerHTML = gResults(q.value); };
+    const upd = () => { ui.gq = q.value; list.innerHTML = gResults(q.value); symbole(list); };
     q.oninput = upd;
     root.querySelector('#gForm').onsubmit = e => { e.preventDefault(); q.blur(); };
     root.onclick = e => {
@@ -3039,7 +3043,7 @@ function viewKiChat() {
     <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Überblick mitschicken (Termine, Aufgaben, Ausgaben je Kategorie, Nutzung) – damit die KI dich kennt und ändern/löschen kann</label>
   </form>`;
 }
-function kiChatRender() { kiMerken(); if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); } }
+function kiChatRender() { kiMerken(); if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); nachzeichnen(); } }
 // Unsichtbarer Planen-Rahmen nur, solange die KI-Zentrale offen ist (außerhalb von #view, damit er beim Neuzeichnen nicht neu lädt)
 function kiBridgeSet(on) {
   const fr = $('#kiBridge');
@@ -3290,7 +3294,7 @@ async function bkSend(t, q) {
   } catch (er) { t.msgs.pop(); bk.err = er.message; }
   bk.busy = false; bkSpeichern(); bkRender(); const f = $('#bkQ'); if (f && !bk.err) f.focus();
 }
-function bkRender() { if (location.hash.startsWith('#baukasten')) { $('#view').innerHTML = viewBaukasten(location.hash.split('/')[1]); bindBaukasten(); } }
+function bkRender() { if (location.hash.startsWith('#baukasten')) { $('#view').innerHTML = viewBaukasten(location.hash.split('/')[1]); bindBaukasten(); nachzeichnen(); } }
 async function bkDo(t, arg, ja) {
   const [mi, ai] = String(arg).split('.').map(Number); const a = ((t.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
   if (!ja) { a.st = 'nein'; bkSpeichern(); return bkRender(); }
@@ -3789,7 +3793,7 @@ function pilotArt(id) {
     <p class="note">Allgemeine Info, keine Rechts-, Steuer- oder Anlageberatung. Hilfe gibt es z. B. bei der Verbraucherzentrale oder einer Schuldnerberatung.</p>
     <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`);
 }
-function pilotRender() { const o = $('#pilotOut'); if (o) { o.innerHTML = pilotOut(); wFileBind(); } const ch = $('#view > .pchips'); if (ch) ch.hidden = !!(ui.pq || '').trim(); } // Beispielfragen weg, sobald gefragt wird: Antwort bleibt oben sichtbar
+function pilotRender() { const o = $('#pilotOut'); if (o) { o.innerHTML = pilotOut(); wFileBind(); nachzeichnen(o); } const ch = $('#view > .pchips'); if (ch) ch.hidden = !!(ui.pq || '').trim(); } // Beispielfragen weg, sobald gefragt wird: Antwort bleibt oben sichtbar
 function wSheet(id, preset) {
   const n = W.notes.find(x => x.id === id) || { id: '', title: '', text: '', tags: '', ...(preset || {}) };
   const isNew = !n.id;
