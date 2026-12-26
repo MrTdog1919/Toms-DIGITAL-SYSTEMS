@@ -167,14 +167,14 @@ const MP = (() => {
   ];
   // Kurznamen, die auch etwas anderes heißen können: nur ganz am Anfang und nur, wenn danach nichts Eigenes mehr kommt
   // („DM Fil.1234“, „JET 0815“, aber nicht „Jet Reisen Muster“). Bei sehr mehrdeutigen („Star“, „Müller“) muss etwas Typisches folgen.
-  const KURZ_DANACH = '\\d|fil |filiale |station |tankstelle |sagt danke|handels|drogerie';
+  const KURZ_DANACH = '\\d{3}|fil |filiale |station |tankstelle |sagt danke|handels|drogerie';
   const KURZNAMEN = [['Drogerie', 'dm', 1], ['Drogerie', 'mueller', 0], ['Mobilität', 'jet|hem|q1|lime|dott', 1], ['Mobilität', 'star|total|tier', 0], ['Shopping', 'action', 1], ['Shopping', 'expert', 0], ['Lebensmittel', 'hit', 0]]
-    .map(([cat, w, allein]) => [cat, new RegExp(`^ (?:${w}) (?=${KURZ_DANACH}${allein ? '|\\s*$|gmbh |se |kg |deutschland ' : ''})`)]);
+    .map(([cat, w, allein]) => [cat, new RegExp(`^ (?:${w}) (?=${KURZ_DANACH}${allein ? '|\\d|\\s*$|gmbh |se |kg |deutschland ' : ''})`)]);
   // Eigene Texte der Bank, vor allem Revolut: Geld wandert nur zwischen eigenen Töpfen (Tagesgeld, Währungstausch). Zählt in beide Richtungen als Umbuchung.
   // Eng gefasst, weil eine Umbuchung nicht als Ausgabe zählt: nur ganze Texte, nur echte Währungen, keine Zinsen.
-  const WAEHRUNG = '(?:eur|usd|gbp|chf|pln|czk|sek|nok|dkk|huf|ron|try|jpy|cad|aud|thb)';
-  const EIGENES = new RegExp(`^ (?:(?:exchanged (?:to|from)|umgetauscht in|umtausch in|gewechselt in|getauscht in) ${WAEHRUNG}`
-    + '|(?:to|from|an|auf|von|vom|nach) (?:my |mein \\w+ |dein \\w+ )?(?:tagesgeld(?:konto)?|sofortsparen|sparkonto|instant access savings|savings account|savings vault|flexible cash(?: funds)?|flexibles? geld)'
+  const WAEHRUNG = '(?:eur|usd|gbp|chf|pln|czk|sek|nok|dkk|huf|ron|bgn|try|jpy|cad|aud|nzd|thb|aed|ars|brl|cny|egp|hkd|idr|ils|inr|isk|krw|mad|mxn|myr|php|qar|rsd|sar|sgd|zar)';
+  const EIGENES = new RegExp(`^ (?:(?:exchanged (?:to|from)|umgetauscht in|umtausch in|gewechselt in|getauscht in) ${WAEHRUNG}|waehrungstausch`
+    + '|(?:to|from|an|auf|von|vom|nach) (?:my |mein \\w+ |dein \\w+ |(?:eur|usd|gbp|chf) )?(?:tagesgeld(?:konto)?|sofortsparen|sparkonto|instant access savings|savings(?: account| vault)?|flexible cash(?: funds)?|flexibles? geld)'
     + '|balance migration to another region.*|(?:deposit to )?flexible cash funds) *$');
   const BANKGEBUEHR = /^ (?:(?:premium|metal|plus|ultra|standard) (?:plan|abo|tarif) (?:fee|gebuehr)|gebuehr fuer (?:das |dein |den )?(?:premium|metal|plus|ultra)(?: abo| tarif)?|(?:atm|weekend|card delivery|fair usage) fee|(?:kartenliefer|wochenend|abhebe)gebuehr) *$/;
   // Text der Bank steht im Empfänger. Im Verwendungszweck nur, wenn es keinen Empfänger gibt oder die Bank selbst (Revolut) dort steht.
@@ -637,9 +637,9 @@ const MP = (() => {
   // Bei Zahlungsdiensten steht der Laden im Zweck („… Ihr Einkauf bei Muster GmbH“) oder nach dem Stern („PAYPAL *MUSTER“).
   const DIENST = /^(paypal|pp\b|klarna|sumup|stripe|adyen|zettle|izettle|payone|nexi|mollie)/;
   // Allgemeine Wörter der Bank, die nichts über den Laden sagen: daraus wird nie eine Regel.
-  const ALLGEMEIN = /^(paypal|pp|klarna|sumup|stripe|adyen|zettle|izettle|payone|nexi|mollie|google pay|apple pay|girocard|visa|mastercard|maestro|kartenzahlung|kreditkarte|lastschrift|ueberweisung|dauerauftrag|gutschrift|sepa|sofort|giropay|zahlung|payment|transfer|basislastschrift)\b/;
-  // „To Erika Beispiel“, „Überweisung an …“: Der Vorsatz gehört nicht zum Namen. Sonst landen alle mit gleichem Vornamen in einer Gruppe.
-  const VORSATZ = /^(?:to|an|(?:transfer|payment|sent) to|(?:überweisung|zahlung|gesendet) an)\s+(?!(?:go|der|die|das|den|dem)\b)(?=\p{Lu}\p{L}+)/iu;
+  const ALLGEMEIN = /^(paypal|pp|klarna|sumup|stripe|adyen|zettle|izettle|payone|nexi|mollie|google pay|apple pay|girocard|visa|mastercard|maestro|kartenzahlung|kreditkarte|lastschrift|ueberweisung|dauerauftrag|gutschrift|sepa|sofort|giropay|zahlung|payment|transfer|basislastschrift|gesendet|geschickt|ueberwiesen|geld (gesendet|geschickt|an)|sent|money)\b/;
+  // „To Erika Beispiel“, „Überweisung an …“, „Geld gesendet an …“: Der Vorsatz gehört nicht zum Namen. Sonst landen alle mit gleichem Vornamen in einer Gruppe.
+  const VORSATZ = /^(?:to|an|(?:transfer|payment|sent)(?: money)? to|money sent to|(?:geld )?(?:überweisung|überwiesen|zahlung|gesendet|geschickt|dauerauftrag)(?: geld)? an|geld an)[:\s]+(?!(?:go|der|die|das|den|dem)\b)(?=\p{Lu})/iu;
   const ohneVorsatz = s => { const m = s.match(VORSATZ); return m && /^\p{Lu}/u.test(s.slice(m[0].length)) ? s.slice(m[0].length).trim() : s; };
   // laden = Name des Ladens. '' = steht nicht in der Buchung.
   const ladenRoh = t => ohneVorsatz(ladenGanz(t));
@@ -679,7 +679,7 @@ const MP = (() => {
     return [...g.values()].map(x => ({ ...x, namen: [...x.namen.values()] })).sort((a, b) => b.n - a.n || b.summe - a.summe || (a.key < b.key ? -1 : 1));
   }
   // Überweisung an jemanden: „To …“, „An …“ am Anfang oder „gesendet an“, „Überweisung an“ irgendwo. Solche Namen gehen nie an die KI.
-  const UEBERWEISUNG = /^\s*(to|an)\b(?!\s+go\b)|\b(gesendet|geschickt|ueberweisung|ueberwiesen|zahlung|transfer|payment|sent|geld)( geld)? (an|to)\b/;
+  const UEBERWEISUNG = /^\s*(to|an)\b(?!\s+go\b)|\b(gesendet|geschickt|ueberweisung|ueberwiesen|dauerauftrag|zahlung|transfer|payment|sent|geld|money)( geld| money)? (an|to)\b/;
   // Warum ist eine Buchung offen? Grundlage für die Aufteilung im Selbsttest (nur Anzahlen, keine Namen oder Beträge).
   //   person = Überweisung an jemanden · dienst = Zahlungsdienst (PayPal …) ohne Ladenname · zweck = Bank nennt keinen Empfänger · laden = Name da, aber unbekannt
   function offenGrund(t) {
