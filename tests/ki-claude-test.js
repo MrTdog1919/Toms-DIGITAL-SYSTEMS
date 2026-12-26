@@ -1,6 +1,6 @@
 // KI wie Claude/ChatGPT (Dev-Patch 99g): node tests/ki-claude-test.js http://localhost:8000/dev/ [localStorage-Key]
 // Server nachgebildet (Live-Antwort als NDJSON, älterer Server als JSON). Spracherkennung und Sprachausgabe nachgebildet.
-// Prüft: Live-Antwort + Formatierung, Stopp, Kopieren/Vorlesen/Neu/Bearbeiten, Verlauf bleibt nur auf dem Gerät, im Baukasten speichern,
+// Prüft: Live-Antwort + Formatierung, Stopp, Kopieren/Vorlesen/Neu/Bearbeiten, Verlauf bleibt nur auf dem Gerät, kein Weg mehr in den Baukasten,
 // Aktivierungswort „Hey CentPilot“, Vorlesen, „Ja“ übernimmt Vorschläge (nie Löschen), keine fremden Aufrufe. Nur fiktive Beispieldaten.
 const { chromium, devices } = require('playwright');
 const url = process.argv[2] || 'http://localhost:8000/dev/';
@@ -66,9 +66,8 @@ const seed = k => {
   const vorher = gesendet.filter(x => x.messages).length;
   await p.click('[data-act=kiRegen]'); await p.waitForTimeout(700);
   ok(gesendet.filter(x => x.messages).length === vorher + 1 && await p.locator('.kc-msg').count() === 2, 'Neu erzeugen ersetzt die Antwort');
-  // Im Baukasten speichern
-  await p.click('[data-act=kiSave]'); await p.waitForTimeout(200);
-  ok(await p.evaluate(k => { const d = JSON.parse(localStorage.getItem(k + '.baukasten') || '{}'); return (d.threads || []).some(t => t.titel === 'Was steht heute an?' && t.msgs.length === 2); }, KEY), 'Chat im Baukasten als Thread gespeichert');
+  // Baukasten ist seit v0.44.0 nicht mehr im Menü, der Knopf dorthin auch nicht
+  ok(!(await p.$('[data-act=kiSave]')) && await p.isVisible('[data-act=kiClear]'), 'KI: ohne „Im Baukasten speichern“, „Neu anfangen“ bleibt');
   // Bearbeiten
   await p.click('[data-act=kiEdit]'); await p.waitForTimeout(300);
   ok(await p.inputValue('#kcQ') === 'Was steht heute an?' && await p.locator('.kc-msg').count() === 0, 'Bearbeiten holt die Frage zurück ins Eingabefeld');
