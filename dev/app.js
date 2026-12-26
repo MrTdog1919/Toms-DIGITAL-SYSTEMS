@@ -787,6 +787,18 @@ function saldenLesen() { try { const o = JSON.parse(localStorage.getItem(SALDO_K
 function saldenZeit(d, neuester) { const t = d.accounts.map(a => Date.parse(a.asOf)).filter(Number.isFinite); return t.length ? Math[neuester ? 'max' : 'min'](...t) : +d.t || 0; } // ältester (Anzeige) oder neuester Stand (Rechnen, Auffrischen), wie ihn die Bank gemeldet hat
 function saldenSumme(d) { return MP.round2(d.accounts.filter(a => a.currency === 'EUR').reduce((x, a) => x + (+a.amount || 0), 0)); }
 function saldenOhne(d) { return d.ohne || [...new Set((d.errors || []).map(e => String(e).split(':')[0]))]; } // Banken, von denen (noch) nicht jedes Konto einen Stand hat
+// Warum eine Bank gerade keinen neuen Stand geliefert hat: eine Zeile je Bank und Grund. „limit“ = zu viele Abrufe, geht von selbst vorbei.
+// Ältere Server melden das nur als Fehlertext, deshalb wird auch der gelesen.
+function saldenHinweise(d) {
+  const L = [...((d && d.errors) || []).map(e => {
+    const [bank, ...rest] = String(e).split(':'), text = rest.join(':').trim();
+    return { bank, grund: /\b429\b|RATE_LIMIT/i.test(text) ? 'limit' : /abgelaufen/i.test(text) ? 'freigabe' : 'fehler', text };
+  }), ...((d && d.hinweise) || [])];
+  return L.filter((h, i) => L.findIndex(x => x.bank === h.bank && x.grund === h.grund) === i).map(h => {
+    const t = saldenOhne(d).includes(h.bank) ? [] : (d.accounts || []).filter(a => a.bank === h.bank).map(a => Date.parse(a.asOf)).filter(Number.isFinite), alt = t.length ? ` Es gilt der Stand von ${vorZeit(Math.min(...t))}.` : '';
+    return { bank: h.bank, grund: h.grund, text: h.grund === 'limit' ? `Das Abruf-Limit der Bank ist erreicht.${alt}` : h.grund === 'freigabe' ? 'Die Freigabe ist abgelaufen. Verbinde die Bank neu.' : `Die Bank hat gerade keinen neuen Stand geliefert.${alt}` };
+  });
+}
 function saldenStand() {
   if (!S.sync || !S.sync.token || S.demo) return null;
   const d = saldenLesen();
@@ -822,23 +834,23 @@ function saldenPruefen() {
   const veraltet = x => !!x && Date.parse(S.sync.since || '') > saldenZeit(x, true); // Umsätze neuer als der Stand
   const d = saldenLesen(), t = d ? saldenZeit(d, true) : 0, neuer = veraltet(d);
   if (d && d.accounts.length && !neuer && Date.now() - t < 6 * 3600e3) return;
-  if (Date.now() - Math.max(ko.at, d ? +d.t || 0 : 0) < (d && (d.errors || []).length ? 120 : 30) * 60e3) return;
+  if (Date.now() - Math.max(ko.at, d ? +d.t || 0 : 0) < (d && ((d.errors || []).length || (d.hinweise || []).length) ? 120 : 30) * 60e3) return;
   ko.at = Date.now();
-  saldenHolen(false).then(() => { if (neuer && !ko.err && veraltet(saldenLesen())) return saldenHolen(true); }); // erst den Zwischenspeicher fragen: Vielleicht hat ihn ein anderes Gerät schon aufgefrischt
+  saldenHolen(false).then(() => { if (neuer && !ko.err && veraltet(saldenLesen())) return saldenHolen(true, true); }); // erst den Zwischenspeicher fragen: Vielleicht hat ihn ein anderes Gerät schon aufgefrischt
 }
 function vorZeit(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 2 ? 'gerade eben' : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : m < 2160 ? 'vor 1 Tag' : `vor ${Math.round(m / 1440)} Tagen`; }
 function kontenNeu() { if (/^#konten/.test(location.hash) && document.querySelector('#view .ko-seite')) { $('#view').innerHTML = viewKonten(); bind('konten'); nachzeichnen(); } }
-async function saldenHolen(force) {
+async function saldenHolen(force, neu) { // neu: nur Konten, zu denen Umsätze dazugekommen sind (schont das Abruf-Limit der Banken)
   if (!S.sync || !S.sync.token || ko.load) return;
   const zeigt = () => JSON.stringify(C.konto) + saldenAlt(), vorher = zeigt();
   if (!profilOk('bank')) { ko.err = profilFehlt('bank'); kontenNeu(); return; }
   ko.load = true; ko.err = ''; kontenNeu();
   try {
-    const r = await fetch(BAL_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ force: !!force }) });
+    const r = await fetch(BAL_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ force: !!force, ...(neu ? { neu: true } : {}) }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
-    const errors = d.errors || [], alt = saldenLesen(), neu = saldenMischen(d.accounts || [], errors, alt);
-    try { localStorage.setItem(SALDO_KEY, JSON.stringify({ t: Date.now(), ...neu, errors, vor: saldenVor(neu, alt) })); } catch (e) { }
+    const errors = d.errors || [], hinweise = d.hinweise || [], alt = saldenLesen(), stand = saldenMischen(d.accounts || [], errors, alt);
+    try { localStorage.setItem(SALDO_KEY, JSON.stringify({ t: Date.now(), ...stand, errors, hinweise, vor: saldenVor(stand, alt) })); } catch (e) { }
   } catch (e) { ko.err = navigator.onLine === false ? 'Du bist offline. Gezeigt wird der letzte Stand.' : 'Die Salden sind gerade nicht erreichbar. Gezeigt wird der letzte Stand.'; }
   ko.load = false;
   C = MP.compute(S, undefined, saldenStand());
@@ -857,7 +869,7 @@ function viewKonten() {
   ${d && d.accounts.length ? `<section class="hero ko-sum"><div><div class="lbl">Gesamt${ohne.length ? ' (unvollständig)' : ''}</div><div class="big">${fm0(sum)}</div></div><div class="sub"><span>${d.accounts.length} ${d.accounts.length === 1 ? 'Konto' : 'Konten'}${fremd ? `, ${fremd} in anderer Währung nicht mitgezählt` : ''}</span><span>Stand ${vorZeit(saldenZeit(d))}</span></div></section>` : ''}
   ${ko.load ? '<p class="small mut">Salden werden geholt …</p>' : ''}${grund ? `<p class="small" role="alert">${esc(grund)}</p>` : ''}
   <div class="list">${d && d.accounts.length ? d.accounts.map(zeile).join('') : (ko.load ? '' : '<div class="empty">Noch keine Salden. Tippe auf „Aktualisieren“.</div>')}</div>
-  ${d && d.errors && d.errors.length ? `<p class="small mut">${d.errors.map(esc).join('<br>')}</p>` : ''}
+  ${saldenHinweise(d).map(h => `<p class="small mut">${esc(h.bank)}: ${esc(h.text)}${h.grund === 'limit' ? ' CentPilot fragt später von selbst noch einmal.' : ''}</p>`).join('')}
   <div class="acts"><button class="btn sec" data-act="saldenHolen"${ko.load ? ' disabled' : ''}>Aktualisieren</button></div>
   <p class="note">Die Salden kommen direkt von der Bank. Damit das Abruf-Limit der Banken reicht, fragt CentPilot höchstens alle 6 Stunden neu an, „Aktualisieren“ frühestens nach 30 Minuten.</p>
   <p class="note">${ohne.length ? `Von ${esc(ohne.join(', '))} fehlt noch ein Stand. Bis dahin steht auf „Heute“ eine Schätzung.` : C.konto.vonBank ? `„Kontostand“ auf Heute ist genau diese Summe. Das Tagesbudget rechnet damit.${C.konto.offen ? ` Noch nicht in der Summe, im Tagesbudget aber schon berücksichtigt: <b>${fm(C.konto.offen)}</b> an neuen Buchungen.` : ''}${C.konto.schon.length ? ` Laut Guthaben schon gebucht, der Umsatz kommt noch: <b>${C.konto.schon.map(esc).join(', ')}</b>.` : ''}` : 'Sobald ein Stand in Euro da ist, zeigt „Heute“ genau diese Summe als Kontostand.'}</p></div>`;
@@ -4393,7 +4405,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.43.0) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.43.1) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
