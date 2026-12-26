@@ -1,5 +1,9 @@
 # Änderungen
 
+## 26.12.2026 – Smart Home (Testmodus, v0.43.3)
+- JARVIS-Gerätesteuerung mit Demo und optionaler direkter HTTPS-Verbindung zu Home Assistant. Zugangstoken bleiben im Arbeitsspeicher; echte Steuerung erfordert eine getrennte Freigabe pro Sitzung.
+- Kein Finanzdaten-Sync und kein Kamerastream; öffentliche Beta und Haupt-App zeigen das Modul nicht.
+
 ## 26.12.2026 – Kontostand: ehrlicher bei neuen Umsätzen (v0.43.2)
 - Lehnt eine Bank ab und sind seit ihrem letzten Stand Umsätze dazugekommen, steht das auf „Konten“, und der Selbsttest meldet „ansehen“ statt „in Ordnung“. Dann kann der Kontostand auf „Heute“ abweichen.
 - Server: Auch ein zweites Gerät erfährt, dass die Bank gerade ablehnt.

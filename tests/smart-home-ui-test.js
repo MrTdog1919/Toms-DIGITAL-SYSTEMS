@@ -1,0 +1,58 @@
+// Browser test: fake entities only, no external accounts or real device actions.
+const { chromium, devices } = require('playwright');
+const assert = require('node:assert/strict');
+const URL = process.argv[2] || 'http://localhost:8000/';
+(async () => {
+  const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  try {
+    const ctx = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+    await ctx.route('**/*supabase.co/**', r => r.abort());
+    const p = await ctx.newPage(), errors = [], calls = [];
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('dialog', d => d.accept());
+    let state = 'off';
+    await ctx.route('https://home.example.invalid/**', async r => {
+      const q = r.request(), path = new global.URL(q.url()).pathname;
+      const headers = { 'access-control-allow-origin': new global.URL(URL).origin, 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+      if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+      calls.push({ method: q.method(), path, token: q.headers().authorization, body: q.postData() });
+      if (q.method() === 'POST') { state = path.endsWith('turn_on') ? 'on' : 'off'; return r.fulfill({ json: [], headers }); }
+      return r.fulfill({ json: { entity_id: 'light.test', state, attributes: { friendly_name: 'Testlicht' } }, headers });
+    });
+    await p.goto(URL);
+    await p.evaluate(() => {
+      const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true;
+      localStorage.setItem('moneypilot.v1', JSON.stringify(s));
+      localStorage.setItem('centpilot.dev.v1', JSON.stringify(s));
+    });
+    await p.goto(URL + '#mehr/smarthome'); await p.reload();
+    await p.waitForSelector('#view h1');
+    assert.equal(await p.locator('#shConnect').count(), 0, 'not in ordinary version');
+    await p.evaluate(() => localStorage.setItem('centpilot.testmodus', 'an'));
+    await p.reload();
+    await p.locator('#view h1', { hasText: 'Smart Home' }).waitFor();
+    await p.locator('[data-sh-id="light.beispiel_wohnzimmer"][data-sh-state="off"]').click();
+    assert.equal(calls.length, 0, 'demo does not contact HA');
+    await p.locator('details:has(#shConnect) summary').click();
+    await p.locator('#shConnect [name=url]').fill('https://home.example.invalid');
+    await p.locator('#shConnect [name=token]').fill('fake-token');
+    await p.locator('#shConnect [name=entities]').fill('light.test');
+    await p.locator('#shConnect button').click();
+    await p.locator('#shEnable').waitFor();
+    assert.equal(await p.locator('[data-sh-id="light.test"][data-sh-state=on]').isDisabled(), true);
+    assert.deepEqual(calls.map(x => x.method), ['GET']);
+    await p.locator('#shEnable').click();
+    await p.locator('[data-sh-id="light.test"][data-sh-state=on]').click();
+    await p.locator('[role=status]', { hasText: 'Gerätestatus bestätigt' }).waitFor();
+    assert.deepEqual(calls.map(x => x.method), ['GET','GET','POST','GET']);
+    assert.equal(calls[2].path, '/api/services/light/turn_on');
+    assert.deepEqual(JSON.parse(calls[2].body), { entity_id: 'light.test' });
+    assert.ok(calls.every(x => x.token === 'Bearer fake-token'));
+    assert.equal(await p.evaluate(() => JSON.stringify(localStorage).includes('fake-token') || JSON.stringify(sessionStorage).includes('fake-token')), false);
+    await p.locator('#shDisconnect').click();
+    await p.locator('details:has(#shConnect)').waitFor();
+    assert.equal(await p.locator('[name=token]').inputValue(), '');
+    assert.deepEqual(errors, [], 'no JS errors');
+    console.log('PASS Smart Home UI: DEV-only, demo, read-only, explicit writes, confirmed state, disconnect, no stored token');
+  } finally { await b.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

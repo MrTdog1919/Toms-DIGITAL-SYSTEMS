@@ -23,7 +23,7 @@ const read = f => fs.readFileSync(path.join(src, f), 'utf8');
 const rep = (s, a, b, name) => { if (!s.includes(a)) throw new Error('Patch passt nicht mehr: ' + name); return s.split(a).join(b); };
 const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
 if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
-const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-freund.mjs', 'billing/license.js', 'billing/profil.js', 'assistent.js', 'lifeos'];
+const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-freund.mjs', 'billing/license.js', 'billing/profil.js', 'assistent.js', 'smart-home.js', 'lifeos'];
 let ct = '';
 // Noch nicht eingecheckte Änderungen: aktuelle Zeit nehmen, sonst trägt der neue Bau den Stempel des vorigen Stands
 try {
@@ -76,6 +76,7 @@ fs.writeFileSync(path.join(out, 'wissen-db.js'), read('wissen-db.js'));
 fs.copyFileSync(path.join(root, 'billing/license.js'), path.join(out, 'license.js'));
 fs.copyFileSync(path.join(root, 'billing/profil.js'), path.join(out, 'profil.js')); // Profil (Name, Ziele, Datenschutz-Entscheidungen), nur auf dem Gerät
 fs.copyFileSync(path.join(root, 'assistent.js'), path.join(out, 'assistent.js')); // Assistent-Kern (Lernen, Freigabe), nur auf dem Gerät
+fs.copyFileSync(path.join(root, 'smart-home.js'), path.join(out, 'smart-home.js'));
 fs.writeFileSync(path.join(out, 'app.css'), read('app.css') + '\n/* Freunde-Beta */\n.tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}\n');
 fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
 for (const f of fs.readdirSync(path.join(root, 'fonts'))) fs.copyFileSync(path.join(root, 'fonts', f), path.join(out, 'fonts', f)); // Schrift B612 (SIL OFL 1.1)
