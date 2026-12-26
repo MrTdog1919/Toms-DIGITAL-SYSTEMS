@@ -1,5 +1,9 @@
 # Änderungen
 
+## 26.12.2026 – Smart Home (Testmodus, v0.45.1)
+- JARVIS-Gerätesteuerung mit Demo und optionaler direkter HTTPS-Verbindung zu Home Assistant. Zugangstoken bleiben im Arbeitsspeicher; echte Steuerung erfordert eine getrennte Freigabe pro Sitzung.
+- Kein Finanzdaten-Sync und kein Kamerastream; öffentliche Beta und Haupt-App zeigen das Modul nicht.
+
 ## 26.12.2026 – Mehr Vorschläge für Buchungen ohne Kategorie (v0.45.0)
 - **Anlass:** Der Selbsttest meldete auch nach „Vorschläge holen“ noch viele Buchungen ohne Kategorie, die meisten mit unbekanntem Namen.
 - **Ursache im Code:** „Vorschläge holen“ fragte den Server mit der Frage der Vertragsprüfung. Die Sicherheit in der Antwort meint dort vor allem „Ist das ein Vertrag?“. CentPilot ließ alles unter 60 % weg, ohne es zu sagen. Das erklärt vermutlich, warum so viele Namen offen blieben. Mit echten Buchungen ist es nicht gemessen.

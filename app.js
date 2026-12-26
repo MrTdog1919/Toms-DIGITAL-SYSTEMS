@@ -2739,7 +2739,7 @@ function kiNutzKontext() {
   const cfg = mkCfg(), klein = cfg.hidden.filter(id => !AUS_MENUE[id]); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
   return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${klein.length ? ' Klein unter „Auch hier“: ' + klein.join(', ') + '.' : ''}` : '';
 }
-const MK_NAME = { recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', assistent: 'Assistent', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', unterwegs: 'Unterwegs', feedback: 'Feedback' };
+const MK_NAME = { smarthome: 'Smart Home', recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', assistent: 'Assistent', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', unterwegs: 'Unterwegs', feedback: 'Feedback' };
 const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'bank', 'daten', 'kochen', 'feedback', 'profil'];
 const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
 function kiAnpassen(a) {
@@ -4284,7 +4284,50 @@ function bindLab() {
     go('/api/research', { vorlage: lab.f.vorlage, qubits: lab.f.qubits, shots: lab.f.shots, rauschen: !!lab.f.rauschen });
   };
 }
+// ---------- Smart Home (nur Testmodus): keine Finanzdaten, keine automatische Geräteaktion ----------
+const shAvailable = () => DEV && !window.CP_FREUND && !!window.CPSmartHome;
+const sh = { client: window.CPSmartHome?.create({ appOrigin: location.origin }), devices: [], mode: 'demo', busy: false, note: '' };
+function shRender() {
+  if (!shAvailable()) return viewMore();
+  if (!sh.devices.length && sh.mode === 'demo') sh.devices = CPSmartHome.demo();
+  const reell = sh.mode === 'live', canWrite = !reell || sh.client.writesEnabled();
+  return `<h1>Smart Home</h1><div class="card sh-command"><b>JARVIS · Command Center</b><p class="small">${reell ? 'Mit Home Assistant verbunden · echte Geräte' : 'Demo · keine echten Geräteaktionen'}</p><p class="small">Licht, Luftreiniger und gezielt freigegebene Schalter. Keine Kamera-Bilder, Anwesenheits- oder Finanzdaten im Sync.</p></div>
+  <div role="status" aria-live="polite" class="small">${esc(sh.note)}</div>
+  ${sh.devices.map(d => `<div class="card sh-device"><b>${esc(d.name)}</b><p class="small mut">${esc(d.id)} · ${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''}>Ausschalten</button></div></div>`).join('')}
+  ${reell ? `<div class="card"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : `<details class="card" ${sh.busy ? 'open' : ''}><summary><b>Eigenes Home Assistant verbinden</b></summary><p class="small">Nur eine vertrauenswürdige HTTPS-Verbindung verwenden. Die Adresse und der Token werden nicht gespeichert oder synchronisiert. Die Verbindung endet beim Neuladen oder Trennen.</p><form id="shConnect"><label class="f"><span>Home-Assistant-Adresse (HTTPS)</span><input name="url" type="url" required placeholder="https://home.example.invalid" autocomplete="off"></label><label class="f"><span>Home-Assistant-Zugangstoken</span><input name="token" type="password" required autocomplete="off" spellcheck="false"></label><label class="f"><span>Ausgewählte Entitäten (max. 20)</span><textarea name="entities" required rows="3" placeholder="light.wohnzimmer, fan.luftreiniger" spellcheck="false"></textarea></label><p class="small mut">Entitäts-IDs findest du in Home Assistant unter Einstellungen → Geräte & Dienste → Entitäten. Nutze ein separates Benutzerkonto ohne Administratorrechte. Keine Kamera- oder Sicherheitsfunktionen ohne Prüfung.</p><button class="btn full"${sh.busy ? ' disabled' : ''}>${sh.busy ? 'Verbindung wird geprüft …' : 'Nur lesend verbinden'}</button></form></details>`}
+  <p class="note">Testfunktion · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
+}
+function shUpdate() { if (location.hash === '#mehr/smarthome') route(); }
+function shDisconnect() { sh.client.disconnect(); sh.mode = 'demo'; sh.devices = CPSmartHome.demo(); sh.busy = false; sh.note = 'Getrennt. Es werden nur Beispieldaten angezeigt.'; shUpdate(); }
+function shBind() {
+  if (!shAvailable()) return;
+  const form = $('#shConnect');
+  if (form) form.onsubmit = async e => {
+    e.preventDefault(); if (sh.busy) return;
+    const f = new FormData(form), token = String(f.get('token') || ''); form.elements.token.value = '';
+    sh.busy = true; sh.note = 'Verbindung wird geprüft …'; shUpdate();
+    try { sh.devices = await sh.client.connect({ url: String(f.get('url')), token, entities: String(f.get('entities')) }); sh.mode = 'live'; sh.note = 'Verbunden · noch keine Echtsteuerung.'; }
+    catch (e) { sh.note = e.message; }
+    finally { sh.busy = false; shUpdate(); }
+  };
+  const enable = $('#shEnable'); if (enable) enable.onclick = () => { if (confirm('Echte Geräteänderungen für diese Sitzung zulassen? Die Finanzdaten bleiben unverändert.')) { sh.client.enableWrites(); sh.note = 'Echtsteuerung freigegeben.'; shUpdate(); } };
+  const refresh = $('#shRefresh'); if (refresh) refresh.onclick = async () => { if (sh.busy) return; sh.busy = true; shUpdate(); try { sh.devices = await sh.client.refresh(); sh.note = 'Status aktualisiert.'; } catch (e) { if (sh.mode === 'live') sh.note = e.message; } finally { sh.busy = false; shUpdate(); } };
+  const disconnect = $('#shDisconnect'); if (disconnect) disconnect.onclick = shDisconnect;
+  $('#view').querySelectorAll('[data-sh-id]').forEach(button => { button.onclick = async () => {
+    if (sh.busy) return; const { shId: id, shState: target } = button.dataset;
+    const device = sh.devices.find(d => d.id === id); if (!device) return;
+    if (sh.mode === 'demo') { device.state = target; sh.note = 'Demo geändert · kein echtes Gerät.'; shUpdate(); return; }
+    if (!sh.client.writesEnabled()) return;
+    if (id.startsWith('switch.') && !confirm('Diesen echten Schalter wirklich ' + (target === 'on' ? 'einschalten' : 'ausschalten') + '?')) return;
+    sh.busy = true; sh.note = 'Befehl wird geprüft …'; shUpdate();
+    try { const actual = await sh.client.set(id, target); if (sh.mode === 'live') { sh.devices = sh.devices.map(d => d.id === id ? actual : d); sh.note = actual.state === target ? 'Gerätestatus bestätigt.' : 'Befehl gesendet, Zustand noch nicht bestätigt. Bitte aktualisieren.'; } }
+    catch (e) { if (sh.mode === 'live') { sh.devices = sh.devices.map(d => d.id === id ? {...d, state:'unknown'} : d); sh.note = e.message + ' Bitte Status prüfen.'; } }
+    finally { sh.busy = false; shUpdate(); }
+  }; });
+}
+
 function viewMore(sub) {
+  if (sub === 'smarthome') return shAvailable() ? shRender() : viewMore();
   if (sub && ENT[sub]) {
     const E = ENT[sub], arr = S[sub];
     return `<div class="h1row"><h1>${E.title}</h1><button class="btn ent-neu" data-act="entNew" data-arg="${sub}">+ Neu</button></div><p class="mut small">${E.hint}</p>
@@ -4360,6 +4403,7 @@ function viewMore(sub) {
     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['profil', 'Profil', profilSub()], ['konto', 'Konto', kontoAn() ? (KONTO.current() ? 'Angemeldet: ' + KONTO.current().email : 'Anmelden für Plus auf allen Geräten') : 'Vorbereitet, noch aus'], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['rueckmeldung', 'Rückmeldung', 'Idee, Fehler oder Lob an Tom'], ['daten', 'Daten', 'Backup, neu starten']];
   const F = C.forecast;
   const tiles = [
+    ...(shAvailable() ? [['#mehr/smarthome', '🏠', 'Smart Home', 'JARVIS · Geräte steuern']] : []),
     ...(window.CP_FREUND ? [['#mehr/feedback', '💬', 'Feedback an Tom', 'Fehler, Ideen, Lob']] : []),
     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
     ['#mehr/incomes', '💶', 'Einnahmen', (S.incomes || []).length ? `${S.incomes.length} geplant` : 'Gehalt planen'],
@@ -4403,11 +4447,12 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.45.0 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.45.1 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
 const MK_BILD = {
+  smarthome: '<path class="d" d="M6 22 32 4l26 18v18H6z"/><rect class="l" x="12" y="22" width="40" height="18" rx="4"/><g class="mk-f"><circle class="a" cx="32" cy="22" r="10"/><path class="ws" d="M32 15v7m-5-4a7 7 0 1 0 10 0"/></g>',
   fokus: '<circle class="d" cx="28" cy="30" r="16"/><circle class="w" cx="28" cy="30" r="12"/><rect class="a" x="24" y="9" width="8" height="5" rx="2"/><g class="mk-f"><path class="as" d="M28 30V21M28 30l6 4"/></g>',
   feedback: '<path class="d" d="M10 14h36a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H30l-9 8v-8h-11a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z"/><g class="mk-f"><circle class="a" cx="20" cy="26" r="3"/><circle class="a" cx="30" cy="26" r="3"/><circle class="a" cx="40" cy="26" r="3"/></g>',
   gewohnheiten: '<path class="ds" d="M28 46V26"/><path class="a" d="M28 28c0-9-7-13-15-12 0 9 6 13 15 12z"/><g class="mk-f"><path class="t" d="M28 32c0-8 6-12 14-11 0 8-5 12-14 11z"/></g><rect class="d" x="18" y="44" width="20" height="6" rx="3"/>',
@@ -4446,7 +4491,7 @@ function mkKleinStart() { // nur beim einmaligen Umstieg: was schon eigene Eintr
 // NEUE FUNKTION = eine Zeile in der Liste des passenden Bereichs. Nichts anderes rutscht dadurch, nichts wird nach Nutzung sortiert.
 const MEHR_BEREICHE = [
   ['Geld', ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'ausblick', 'import', 'categories', 'rules']],
-  ['Alltag', ['kochen']],
+  ['Alltag', ['kochen', 'smarthome']],
   ['Wissen & Hilfe', ['pilot', 'assistent', 'feedback', 'rueckmeldung']],
   ['Konto & Einstellungen', ['profil', 'konto', 'tarif', 'bank', 'verbindungen', 'daten', 'einstellungen']],
 ];
@@ -5454,6 +5499,7 @@ function bindFeedback() {
 function bind(v, sub) {
   const view = $('#view');
   tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99m)
+  if (v === 'mehr' && sub === 'smarthome') shBind();
   if (v === 'mehr' && sub === 'verbindungen') bindDienste();
   if (v === 'mehr' && sub === 'kochen') bindKochen();
   if (v === 'mehr' && sub === 'unterwegs') bindUnterwegs();

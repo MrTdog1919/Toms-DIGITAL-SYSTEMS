@@ -1526,3 +1526,6 @@ html.testmodus #bankBox,html.testmodus [data-act=bankOff]{display:none!important
 #emForm .ei-ki-acts,#eiKi .ei-ki-acts{box-shadow:0 70px 0 var(--bg)} /* nichts scheint unter den Knöpfen durch */
 .em-z span em{display:block;font-style:normal;font-size:13px;color:var(--mut)}.em-z span{min-width:0;overflow-wrap:anywhere}
 #emForm h2{margin:0 0 8px;line-height:1.25}#emForm h2:focus{outline:none}
+
+/* Smart Home – in the existing CentPilot card system, with a specific JARVIS accent. */
+.sh-command{background:#20252b;color:#e6f3f6;border:1px solid #00b5d8;border-radius:16px}.sh-command b{color:#00d5ff}.sh-device button{min-height:44px}.sh-device button:disabled{opacity:.55}.sh-device p{overflow-wrap:anywhere}
