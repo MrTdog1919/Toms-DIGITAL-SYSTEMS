@@ -1,4 +1,4 @@
-// Kategorien (v0.40.0, v0.41.0): node tests/kategorien-test.js [http://localhost:8000/ moneypilot.v1]
+// Kategorien (v0.40.0 bis v0.42.0): node tests/kategorien-test.js [http://localhost:8000/ moneypilot.v1]
 // Ohne Adresse nur der Rechenkern, mit Adresse zusätzlich „Einsortieren“ im Browser. Nur erfundene Buchungen.
 const fs = require('fs'), path = require('path');
 const kern = f => new Function(fs.readFileSync(f, 'utf8') + ';return MP')();
@@ -91,6 +91,10 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     const v = MP.kiVorschlaege(g, [{ id: 'g1', cat: 'Shopping', confidence: 90 }, { id: 'g2', cat: 'Erfunden', confidence: 99 }, { id: 'g3', cat: 'Freizeit', confidence: 40 }, { id: 'g9', cat: 'Shopping', confidence: 99 }, null], ['Shopping', 'Freizeit']);
     ok(v.length === 1 && v[0].cat === 'Shopping' && v[0].n === 2 && MP.kiVorschlaege(g, 'kaputt', ['Shopping']).length === 0, 'Unbekannte Kategorien, unsichere und fremde Antworten fallen weg'); }
 
+  // 9) v0.42.0: jede Gruppe kennt ihren Grund
+  { const x = MP.emptyState(); x.tx = [tx('Zauberbude'), tx('To Erika Beispiel'), tx('PayPal Europe S.a.r.l.', '55 PP'), tx('', 'Danke für gestern')]; const g = MP.ohneKategorie(MP.compute(x, '2026-12-20'));
+    ok(g.map(y => y.grund).sort().join() === 'dienst,laden,person,zweck', 'Gruppen nennen den Grund: ' + g.map(y => y.grund).join()); }
+
   const url = process.argv[2], KEY = process.argv[3] || 'moneypilot.v1';
   if (url) {
     const { chromium, devices } = require('playwright'), b = await chromium.launch();
@@ -174,10 +178,41 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     ok(await p.$eval(feld, n => n.value === 'Wund' && document.activeElement === n) && /Vorschläge ansehen/.test(await p.innerText('[data-act=eiKi]')), 'Antwort kommt beim Tippen an: Text und Eingabe bleiben');
     await p.click('[data-act=eiKi]'); await p.waitForTimeout(450);
     ok(/^45 übernehmen/.test(await p.innerText('[data-kinehmen]')), 'Neue Runde liefert wieder 45 Vorschläge');
-    await p.click('[data-kinehmen]'); await p.waitForTimeout(450); await p.click('[data-kiselbst]'); await p.waitForTimeout(400);
-    ok(/Wohin gehört/.test(await p.innerText('#eiForm')), 'Danach geht es mit dem Rest von Hand weiter');
-    await p.click('#eiForm [data-close]'); await p.waitForTimeout(300);
+    await p.click('[data-kinehmen]'); await p.waitForTimeout(450); await p.click('[data-kiselbst]'); await p.waitForTimeout(500);
+    ok(/Mehrere auf einmal/.test(await p.innerText('#emForm')) && /2 Buchungen ohne Kategorie/.test(await p.innerText('#emForm')), 'Nach den Vorschlägen: „Rest auf einmal“ öffnet die Liste');
+    await p.click('#emForm [data-close]'); await p.waitForTimeout(300);
     ok(!(await p.$('[data-act=eiKi]')), 'Schon gefragte Namen werden nicht noch einmal gesendet');
+    // Mehrere auf einmal: ankreuzen, eine Kategorie, Rückgängig
+    await p.goto(url + 'wartung.html');
+    st.tx = [...Array(5).keys()].flatMap(i => [tx('To Erika ' + 'ABCDE'[i] + 'muster', '', -10, { date: heute }), tx('To Erika ' + 'ABCDE'[i] + 'muster', '', -5, { date: heute })]).concat(tx('Zauberbude', '', -7, { date: heute }), tx('PayPal Europe S.a.r.l.', '55 PP', -3, { date: heute }));
+    st.rules = MP.emptyState().rules; delete st.sync; delete st.cloudVer;
+    await p.evaluate(([k, s]) => { localStorage.setItem(k, JSON.stringify(s)); localStorage.removeItem(k + '.erkennung'); }, [KEY, st]); await p.goto(url + '#umsaetze/hinweis'); await p.waitForTimeout(700);
+    await p.click('[data-act=mehrfach]'); await p.waitForTimeout(500);
+    const form = () => p.innerText('#emForm');
+    ok(/12 Buchungen ohne Kategorie/.test(await form()) && (await p.$$('#emForm [data-emg]')).length === 7 && await p.$eval('#emForm [data-emweiter]', n => n.disabled), 'Liste mit allen Empfängern, ohne Häkchen kein Weiter');
+    ok(await p.$$eval('#emForm .em-z, #emForm button', l => l.every(x => x.getBoundingClientRect().height >= 44)) && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Zeilen und Knöpfe groß genug, nichts ragt hinaus');
+    ok(await p.$eval('#emForm [data-emweiter]', n => n.getBoundingClientRect().bottom <= innerHeight), 'Der Knopf zum Weitermachen ist ohne Scrollen da');
+    await p.click('#emForm [data-emwahl=person]'); await p.waitForTimeout(150);
+    ok(/Weiter \(5\)/.test(await form()), 'Schnellwahl „Personen“ kreuzt genau die Personen an');
+    await p.click('#emForm [data-emweiter]'); await p.waitForTimeout(500);
+    ok(/Wohin mit 10 Buchungen/.test(await form()) && await offen() === 12, 'Vor der Kategorie ist noch nichts geändert');
+    await p.click('#emForm [data-emkat="Freizeit"]'); await p.waitForTimeout(500);
+    ok(await offen() === 2 && /10 Buchungen → Freizeit/.test(await form()), 'Ein Tipp ordnet alle angekreuzten zu');
+    await p.click('#emForm [data-emundo]'); await p.waitForTimeout(500);
+    ok(await offen() === 12 && (await lies()).rules.length === MP.emptyState().rules.length, 'Rückgängig: alles wie vorher');
+    await p.click('#emForm [data-emwahl=alle]'); await p.click('#emForm .em-z >> nth=0'); await p.waitForTimeout(150);
+    ok(/Weiter \(6\)/.test(await form()), 'Häkchen weg: der Knopf zählt mit');
+    await p.click('#emForm [data-emweiter]'); await p.waitForTimeout(500); await p.click('#emForm [data-emliste]'); await p.waitForTimeout(500);
+    ok(/Weiter \(6\)/.test(await form()), 'Zurück zur Liste behält die Häkchen');
+    await p.click('#emForm [data-emweiter]'); await p.waitForTimeout(500); await p.click('#emForm [data-emkat="Sonstige Ausgaben"]'); await p.waitForTimeout(500);
+    await p.click('#emForm [data-close]'); await p.waitForTimeout(300);
+    ok(/→ Sonstige Ausgaben/.test(await p.innerText('#eiKarte')), 'Nach dem Schließen steht „Rückgängig“ auf der Karte');
+    await p.click('[data-act=mehrZurueck]'); await p.waitForTimeout(400); ok(await offen() === 12, 'Rückgängig von der Karte');
+    await p.click('[data-act=mehrfach]'); await p.waitForTimeout(500); await p.click('#emForm [data-emwahl=alle]'); await p.click('#emForm [data-emweiter]'); await p.waitForTimeout(500);
+    await p.click('#emForm [data-emkat="Shopping"]'); await p.waitForTimeout(500);
+    ok(await offen() === 0 && /Alles zugeordnet/.test(await form()), 'Alle auf einmal: nichts mehr offen');
+    const w = (await lies()).rules.map(r => r.word);
+    ok(w.includes('zauberbude') && !w.some(x => /paypal/i.test(x)), 'Für PayPal entsteht keine Regel: ' + w.filter(x => /paypal|zauber/i.test(x)).join());
     ok(!errs.length, 'Keine Skriptfehler ' + errs.join(' | ')); await b.close();
   }
   console.log(fails ? `${fails} FEHLER` : 'Kategorien ok'); process.exit(fails ? 1 : 0);

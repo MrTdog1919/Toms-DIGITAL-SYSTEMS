@@ -1,5 +1,9 @@
 # Änderungen
 
+## 26.12.2026 – Den Rest auf einmal zuordnen (v0.42.0)
+- **Umsätze → Hinweise → „Mehrere auf einmal zuordnen“:** Alle Empfänger ohne Kategorie als Liste mit Häkchen. Ankreuzen, eine Kategorie wählen, fertig. Schnellwahl „Alle“, „Personen“, „PayPal & Co.“. Rückgängig möglich. Alles bleibt auf dem Gerät.
+- Nach „Vorschläge holen“ führt „Rest auf einmal“ direkt dorthin.
+
 ## 26.12.2026 – Weniger Buchungen ohne Kategorie, Vorschläge auf einen Tipp (v0.41.0)
 - **Ursache im Code:** CentPilot erkennt Buchungen nur am Namen, und viele Namen fehlten: kurze Namen („dm“, „Jet“, „Action“), viele Ketten, Texte der Bank selbst (Währungstausch, Tagesgeld, Gebühren). Überweisungen „An …“ oder „To …“ landeten nach Vornamen in einer Gruppe. Nannte die Bank keinen Empfänger, merkte sich „Einsortieren“ nichts für künftige Buchungen. Das ist behoben. Welcher Grund wie oft vorkommt, zeigt erst der Selbsttest mit den eigenen Daten.
 - **Neu „Vorschläge holen“** (Umsätze → Hinweise, nur mit Gerätesync): Die KI schlägt für alle offenen Empfänger auf einmal Kategorien vor. Erst steht dort, was gesendet wird: je Empfänger der Name und ein gerundeter Betrag, dazu die Namen der Kategorien. Kein Datum, kein Kontostand. Nennt die Bank keinen Empfänger, geht stattdessen der kurze Buchungstext mit. Überweisungen „An …“ bleiben auf dem Gerät, einzelne Namen lassen sich vorher abwählen, das bleibt auf dem Gerät gemerkt. Danach eine Liste mit Häkchen und ein Knopf für alle. Rückgängig möglich, bis die App neu geladen wird. Nutzt die vorhandene Funktion `ki-erkennung`, am Server ändert sich nichts.
