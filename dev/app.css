@@ -1376,49 +1376,133 @@ html.cp-bg #view .tg-h2 .tg-wetter{padding:0 4px;background:none;box-shadow:none
 /* Fokus nicht verdeckt (WCAG 2.2, 2.4.11): beim Hinscrollen bleibt Platz für Kopf und Leiste unten */
 html{scroll-padding-top:84px;scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 
-/* Entwickler-Version */
-.tag.dev{background:#E5684F;color:#fff;font-weight:700;margin-left:8px}
+/* ==========================================================================
+   Klarer Kurs (v0.39.0, Tom 25.12.2026: „mache das Design modern … passende Designs“)
+   Zwei Zonen: oben dunkel „Wo stehe ich?“ (Datum, Kontostand, Tagesbudget), darunter hell „Was kann ich tun?“.
+   Eine Schrift für Zahlen und Titel: B612, von Airbus für Cockpit-Anzeigen entwickelt (SIL Open Font License, fonts/B612-LICENSE.txt).
+   Ecken nach Rang: Zone 28 · Karte 20 · Knopf/Feld 14 · Pille rund. Flächen ohne Rahmen und Schatten, Linien nur innerhalb von Listen.
+   Plätze, Funktionen und Texte bleiben (KERNSTAMM.md). Studie dazu: docs/projekt/DESIGN-STUDIE.md.
+   ========================================================================== */
+@font-face{font-family:'B612';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/b612-700.woff2) format('woff2')}
+:root{--zahl:'B612',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--zone:#151A22;--zoneInk:#F1F4F7;--zoneMut:#B4C0CD;--zoneLine:#ffffff24;--flieger:#9FDCF5;--card2:#F6F8FA;--fill:#E3E9EF;--r:20px;--r2:14px;--r-z:28px;--sh:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--zone:#22303F;--card:#1E2733;--card2:#263140;--fill:#2C3847}}
+:root[data-theme=dark]{--zone:#22303F;--card:#1E2733;--card2:#263140;--fill:#2C3847}
+/* Kopf auf hellen Seiten: gleiche Fläche wie die Seite, Linie erst beim Scrollen */
+.top{background:var(--bg)}
+@media (display-mode:standalone){.top{background:linear-gradient(#151A22 0 env(safe-area-inset-top,0px),var(--bg) env(safe-area-inset-top,0px))}}
+html.kontrast{--zoneMut:#F1F4F7;--zoneLine:#ffffff66}
+/* Schrift: Titel und die großen Zahlen in B612, alles andere in der Schrift des Geräts */
+h1,.hero .big,.hero-konto b,.top-in>b:not(.seite),.sumrow b,.pbig,.money-in{font-family:var(--zahl);font-weight:700}
+h1{font-size:26px;letter-spacing:-.02em;line-height:1.2}
+.h1row h1.h1-tag{font-size:clamp(20px,5.9vw,26px);letter-spacing:-.025em}
+.hero .big{letter-spacing:-.04em;font-size:clamp(44px,14vw,60px)}
+.hero-konto b{letter-spacing:-.02em}
+.sumrow b{font-size:16px;letter-spacing:-.02em}
+.top-in>b:not(.seite){font-size:18px;letter-spacing:-.02em;color:inherit}
+h2,.mk-bereich{font-size:18px;font-weight:700;margin:28px 0 10px}
+/* Flächen: weiß auf grau reicht, kein Rahmen, kein Schatten */
+.card,.list,.tile,.sumrow div,.incnext,details.more,.pcard,.hero{box-shadow:none}
+.card,.list,.tile{border-radius:var(--r)}
+.list .li{border-top:0;position:relative}
+.list .li+.li::before,.list .swr+.swr .li::before{content:'';position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--line)}
+/* Zone oben */
+.hero{background:var(--zone)!important;color:var(--zoneInk);border-radius:var(--r-z)}
+.hero .lbl,.hero .sub{opacity:1;color:var(--zoneMut)}
+.hero .sub b,.hero .hero-aus{color:var(--zoneInk)}
+.hero .hero-konto{border-color:var(--zoneLine)}
+html.cockpit .top{background:var(--zone);color:var(--zoneInk);box-shadow:none}
+html.cockpit .hsearch,html.cockpit .hset{background-color:#ffffff1f;color:var(--zoneInk)}
+html.cockpit .back{color:var(--zoneInk)}
+html.cockpit .greet-row,html.cockpit .h1row,html.cockpit #view .hero{background:var(--zone);color:var(--zoneInk);margin-left:calc(-1*max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1*max(16px,env(safe-area-inset-right,0px)));padding-left:20px;padding-right:20px}
+html.cockpit .greet-row{margin-top:-14px;margin-bottom:0;padding-top:8px}
+html.cockpit .h1row{margin-top:0;margin-bottom:0;padding-top:2px;padding-bottom:10px}
+html.cockpit .h1row h1{margin:0;color:var(--zoneInk)}
+html.cockpit .greet{color:var(--zoneMut);margin:0}
+html.cockpit .greet-row .pill{background:#ffffff1f;color:var(--zoneInk)}
+html.cockpit #view .hero{border-radius:0 0 var(--r-z) var(--r-z);padding-top:4px;padding-bottom:20px}
+html.cockpit .ko-seite>h1{background:var(--zone);color:var(--zoneInk);margin:-14px calc(-1*max(16px,env(safe-area-inset-left,0px))) 0;padding:8px 20px 10px}
+html.cockpit .hgrid>.hb:first-child{margin-bottom:8px}
+@media (display-mode:standalone){html.cockpit .top{background:var(--zone)}}
+@media (min-width:700px){html.cockpit #view .hero{margin-bottom:8px}html.cockpit .top-in{max-width:720px}}
+/* Monatsstrecke: Balken = ausgegeben, Flieger = heute. Liegt der Flieger vorn, bist du im Plan. */
+.hero .meter{overflow:visible;height:6px;margin:20px 0 8px;background:#ffffff26}
+.meter i{border-radius:99px}
+.hero .meter b{width:auto;top:-21px;bottom:auto;height:24px;background:none;transform:translateX(-50%)}
+.hero .meter b svg{display:block;width:24px;height:24px;fill:#fff}
+.hero .meter b svg .h{fill:var(--flieger)}
+.hero .meter b::after{content:'';position:absolute;left:50%;top:21px;width:2px;height:6px;margin-left:-1px;background:var(--zoneInk)}
+.hero:has(.lamp.yellow) .meter i{background:#F2B705}.hero:has(.lamp.red) .meter i{background:#E5684F}
+html.kein-rot .hero:has(.lamp.red) .meter i{background:#F2A541}
+/* Status-Pille: gut lesbar, Farbe nie allein (Wort bleibt) */
+.lamp{min-height:32px;padding:6px 12px 6px 10px}
+/* Leiste: gewählt = Fläche hinter dem Symbol. KI bleibt Mitte und getönt, aber nicht mehr so laut wie der Hauptknopf */
+.tabs{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none;border-top:1px solid var(--line)}
+.tabs a.on:not(.ki)::before{content:none}
+.tabs a svg{width:56px;height:30px;padding:3px 16px}
+.tabs a.on:not(.ki) svg{background:var(--soft);stroke-width:2.2}
+.tabs a.ki .kib,:root[data-akzent] .tabs a.ki .kib{width:56px;height:30px;border-radius:99px;background:none;color:var(--accInk);box-shadow:inset 0 0 0 1.5px var(--accInk)}
+.tabs a.ki svg{width:22px;height:22px;padding:0}
+.tabs a.ki.on .kib,:root[data-akzent] .tabs a.ki.on .kib{background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--accInk)}
+/* Knöpfe und Felder */
+.btn{border-radius:var(--r2)}
+.f input:not(.money-in):not([type=checkbox]):not([type=radio]),.f select,.f textarea,.money-in{border-radius:var(--r2)}
+.add.fab{box-shadow:0 6px 16px #151A2233;border-radius:20px}
+/* Umsätze: drei Summen als eine Fläche mit Trennlinien statt drei Karten */
+.sumrow{gap:0;background:var(--card);border-radius:var(--r);overflow:hidden;margin-bottom:16px}
+.sumrow div{background:none;border:0;border-radius:0;padding:14px 12px 14px 16px;position:relative}
+.sumrow div+div::before{content:'';position:absolute;left:0;top:14px;bottom:14px;width:1px;background:var(--line)}
+/* Mehr: Kachel = Bildfläche mit Namen, kein Rahmen im Rahmen */
+.tiles.mk:not(.sp2) .tile.mkt,.tiles.mk.sp2 .tile.mkt{padding:0 0 10px;background:var(--card);border:0;border-radius:var(--r);overflow:hidden}
+.mk-bild{border-radius:0}
+.mk-txt{padding:8px 8px 0;text-align:center}
+.tiles.mk:not(.sp2) .tile.mkt b,.tiles.mk .tile.mkt b{font-size:14px;font-weight:600;letter-spacing:-.1px}
+.mk-auch a{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--ink)}
+/* Einheitliche Linien-Symbole statt Emojis (symbole() in app.js) */
+.sym{display:inline-grid;place-items:center;vertical-align:-.22em;margin-right:.4em;color:var(--accInk)}
+.sym .ico{width:1.25em;height:1.25em;display:block}
+.gi .sym,.tg-ic .sym,.ti .sym,.dv-ic .sym,.bk-ic .sym,.si .sym,.kc-rund .sym,.mk-ctl .sym,.mic .sym{margin:0;vertical-align:middle}
+.setgrp>summary .gi{width:40px;min-width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--soft);color:var(--accInk)}
+.gi .sym .ico,.tg-ic .sym .ico,.dv-ic .sym .ico,.bk-ic .sym .ico{width:22px;height:22px}
+/* Kleine iPhones (SE): schmaleres Symbolfeld, damit Titel wie „Hinweise & Rückgängig“ in eine Zeile passen */
+@media (max-width:360px){.setgrp>summary{gap:10px}.setgrp>summary .gi{width:32px;min-width:32px;height:32px;border-radius:10px}.setgrp>summary .gi .sym .ico{width:20px;height:20px}}
+.btn .sym,.pill .sym,.mk-ctl .sym{color:inherit}
+html.kontrast .card,html.kontrast .list,html.kontrast .tile{box-shadow:0 0 0 1.5px var(--ink)}
+/* Blatt von unten */
+.sheet-card{border-radius:var(--r-z) var(--r-z) 0 0}
+/* Einstellung „Ecken: eckig“ gilt weiter */
+html.ecken-eckig{--r:8px;--r2:6px;--r-z:10px}
+/* Einstiegskarte: „+“ verdeckt keine Knöpfe */
+.hb-einstieg .acts{padding-right:60px}
+
+/* Kleinigkeiten: Überschrift und Knopf auf einer Höhe, Knöpfe ohne Unterstreichung, keine Linie quer durch Beschriftungen, keine Eckenreste hinter Wisch-Zeilen */
+.h1row{align-items:center;margin-bottom:12px}
+.h1row h1{margin:0}
+@media (max-width:360px){.h1row{margin-bottom:6px}}
+a.btn{text-decoration:none;text-align:center}
+.setrow+fieldset.setrow,.setduo>.setrow+fieldset.setrow{border-top:0;padding-top:0;margin-top:14px}
+.swr{border-top:0}
+.swr:not(.zieht):not(.bereit) .swr-bg{visibility:hidden}
+/* Farbwahl „Salbei“ (aus der Designstudie v0.38.2, docs/projekt/DESIGN_STUDIE_SALBEI.md), jetzt in der gemeinsamen App statt nur in Dev.
+   Ampelfarben behalten ihre Bedeutung. */
+.akz-salbei i{background:#78b9a2}
+:root[data-akzent=salbei]{--bg:#f2f6f3;--card:#fff;--card2:#eaf1ed;--ink:#172e2a;--mut:#49635b;--line:#cbdad2;--acc:#78b9a2;--accInk:#185b49;--soft:#dceee5;--fill:#dfe9e3;--hero:#205b4d;--heroInk:#fff;--zone:#205b4d;--zoneInk:#f4fbf7;--zoneMut:#cfe3da;--flieger:#a4e4c9}
+@media (prefers-color-scheme:dark){:root[data-akzent=salbei]:not([data-theme=light]){--bg:#14231f;--card:#1d3029;--card2:#263b32;--ink:#e8f4ec;--mut:#aec8ba;--line:#385448;--acc:#83cbb0;--accInk:#a4e4c9;--soft:#254637;--fill:#2c463b;--hero:#244e40;--zone:#244e40;--heroInk:#f1fff5}}
+:root[data-theme=dark][data-akzent=salbei]{--bg:#14231f;--card:#1d3029;--card2:#263b32;--ink:#e8f4ec;--mut:#aec8ba;--line:#385448;--acc:#83cbb0;--accInk:#a4e4c9;--soft:#254637;--fill:#2c463b;--hero:#244e40;--zone:#244e40;--heroInk:#f1fff5}
+:root.kontrast[data-akzent=salbei]{--line:#526b60;--mut:var(--ink);--accInk:#124a38;--zoneMut:#fff}
+@media (prefers-color-scheme:dark){:root.kontrast[data-akzent=salbei]:not([data-theme=light]){--line:#92ae9e;--accInk:#b7f4da}}
+:root.kontrast[data-theme=dark][data-akzent=salbei]{--line:#92ae9e;--accInk:#b7f4da}
+/* Mehr-Bilder in jeder Farbwahl passend tönen */
+:root{--mkMix:#fff}:root[data-theme=dark]{--mkMix:#16202a}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--mkMix:#16202a}}
+:root[data-akzent] .mk-bild .l{fill:color-mix(in srgb,var(--acc) 32%,var(--mkMix))}:root[data-akzent] .mk-bild .t{fill:color-mix(in srgb,var(--acc) 60%,var(--mkMix))}
+:root[data-akzent] .mk-bild .ls{stroke:color-mix(in srgb,var(--acc) 45%,var(--mkMix))}:root[data-akzent] .mk-bild .ts{stroke:color-mix(in srgb,var(--acc) 60%,var(--mkMix))}
+/* Ampel auf der dunklen Fläche: heller Text auf ruhigem Grund, Punkt in Ampelfarbe. So bleibt „Alles gut“ auch auf der grünen Salbei-Fläche klar. */
+.hero .lamp{background:#ffffff1f;color:#fff}:root[data-akzent=salbei] .hero .lamp{background:#0E131A66}
+.hero .lamp.green::before{background:#4ADE80;opacity:1}.hero .lamp.yellow::before{background:#FFCE3A;opacity:1}.hero .lamp.red::before{background:#FF8A73;opacity:1}
+html.kein-rot .hero .lamp.red::before{background:#FFB066}
+/* Testmodus (früher CP Dev): Kennzeichen im Kopf, Bank verbinden/trennen gesperrt */
+.tag.dev{background:#E5684F;color:#151A22;font-weight:700;margin-left:8px;text-decoration:none}
 .tag.dev+.tag{margin-left:8px}
-#bankBox,[data-act=bankOff]{display:none!important}
-/* CentPilot Dev · Salbei
-   Farbwahl und ruhige Flächen für die gemeinsame App Oberfläche.
-   Ampelfarben behalten ihre bestehende Bedeutung. */
-:root[data-akzent=salbei] {
-  --bg: #f2f6f3;
-  --card: #ffffff;
-  --card2: #eaf1ed;
-  --ink: #172e2a;
-  --mut: #49635b;
-  --line: #cbdad2;
-  --acc: #78b9a2;
-  --accInk: #185b49;
-  --soft: #dceee5;
-  --hero: #205b4d;
-  --heroInk: #ffffff;
-  --sh: 0 2px 8px #183e3010;
-  --sh2: 0 10px 28px #183e3020;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-akzent=salbei]:not([data-theme=light]) {
-    --bg: #14231f; --card: #1d3029; --card2: #263b32;
-    --ink: #e8f4ec; --mut: #aec8ba; --line: #385448;
-    --acc: #83cbb0; --accInk: #a4e4c9; --soft: #254637;
-    --hero: #244e40; --heroInk: #f1fff5;
-  }
-}
-:root[data-theme=dark][data-akzent=salbei] {
-  --bg: #14231f; --card: #1d3029; --card2: #263b32;
-  --ink: #e8f4ec; --mut: #aec8ba; --line: #385448;
-  --acc: #83cbb0; --accInk: #a4e4c9; --soft: #254637;
-  --hero: #244e40; --heroInk: #f1fff5;
-}
-:root.kontrast[data-akzent=salbei] { --line: #526b60; --mut: var(--ink); --accInk: #124a38; }
-@media (prefers-color-scheme: dark) {
-  :root.kontrast[data-akzent=salbei]:not([data-theme=light]) { --line: #92ae9e; --accInk: #b7f4da; }
-}
-:root.kontrast[data-theme=dark][data-akzent=salbei] { --line: #92ae9e; --accInk: #b7f4da; }
-.akz-salbei i { background: #78b9a2; }
-:root[data-akzent=salbei] .top { background: var(--hero); color: var(--heroInk); }
-:root[data-akzent=salbei] .hero { border: 1px solid #ffffff24; box-shadow: var(--sh2); }
-:root[data-akzent=salbei] .tabs { box-shadow: 0 -3px 14px #183e3010; }
-:root[data-akzent=salbei] .tabs a.on { background: var(--soft); border-radius: 12px; }
+html.testmodus #bankBox,html.testmodus [data-act=bankOff]{display:none!important}
+.uz-z small{display:block;font-weight:400;font-size:14px;margin-top:2px}
+.uz-z+.uz-z{border-top:1px solid var(--line)}.uz-z{padding:8px 0}
+.hero .hero-konto .lbl,.hero .hero-konto .hk-m i,.hero .hero-konto .hk-m small{opacity:1;color:var(--zoneMut)}

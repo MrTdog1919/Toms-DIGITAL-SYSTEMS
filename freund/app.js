@@ -1,6 +1,12 @@
 /* CentPilot – Oberfläche. Daten liegen auf dem Gerät (localStorage) und, mit Sync-Passwort, in deinem eigenen Supabase-Projekt (Gerätesync). */
 {
-const KEY = 'centpilot.freund.v1'; // Freunde-Beta: eigener Speicher
+// Eine App (v0.39.0): CentPilot und die frühere Entwickler-Version „CP Dev“ sind derselbe Code. „Testmodus“ (Mehr → Daten) nimmt den Platz von CP Dev ein:
+// eigener Speicher (DEV_KEY), liest echte Umsätze, schreibt nie zurück. Neues zuerst nur im Testmodus zeigen: if (DEV) …
+const HAUPT_KEY = 'moneypilot.v1', DEV_KEY = 'centpilot.dev.v1', TESTMODUS_KEY = 'centpilot.testmodus';
+const DEV_ORDNER = false; // true nur im Ordner dev/ (tools/build-dev.mjs), bis Tom CP Dev abschaltet
+const DEV = DEV_ORDNER || (() => { try { return !window.CP_FREUND && localStorage.getItem(TESTMODUS_KEY) === 'an'; } catch (e) { return false; } })();
+const KEY = 'centpilot.freund.v1'; // Freunde-Beta: eigener Speicher, kein Testmodus
+const TEST_WO = DEV_ORDNER ? ['In der Entwickler-Version gesperrt', 'in deiner Haupt-App'] : ['Im Testmodus gesperrt', 'ohne Testmodus'];
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -134,7 +140,7 @@ const GER_STD = { fs: 'normal', theme: 'auto', kontrast: false, bewegung: false,
   verbergen: false, tabPlanen: true, tabKi: true, tasten: true, dunkelVon: 20, dunkelBis: 7,
   // Dev-Patch 99r
   mehrSpalten: '3' };
-const AKZENT_TXT = { blau: 'Blau', tuerkis: 'Türkis', violett: 'Violett', orange: 'Orange', rosa: 'Rosa' };
+const AKZENT_TXT = { blau: 'Blau', salbei: 'Salbei', tuerkis: 'Türkis', violett: 'Violett', orange: 'Orange', rosa: 'Rosa' };
 const DICHTE_TXT = { kompakt: 'Kompakt', normal: 'Normal', luftig: 'Luftig' };
 const ECKEN_TXT = { eckig: 'Eckig', rund: 'Rund', sehrrund: 'Sehr rund' };
 const ANIM_TXT = { voll: 'Voll', dezent: 'Dezent', aus: 'Aus' };
@@ -144,7 +150,7 @@ function gerLoad() {
   let x = {}; try { x = JSON.parse(localStorage.getItem(GER_KEY) || '{}') || {}; } catch (e) { }
   const g = { ...GER_STD, ...(typeof x === 'object' ? x : {}) };
   if (!FS_TXT[g.fs]) g.fs = 'normal'; if (!THEME_TXT[g.theme]) g.theme = 'auto';
-  if (!AKZENT_TXT[g.akzent]) g.akzent = 'blau'; if (!DICHTE_TXT[g.dichte]) g.dichte = 'normal'; if (!ECKEN_TXT[g.ecken]) g.ecken = 'rund';
+  if (!AKZENT_TXT[g.akzent]) g.akzent = GER_STD.akzent; if (!DICHTE_TXT[g.dichte]) g.dichte = 'normal'; if (!ECKEN_TXT[g.ecken]) g.ecken = 'rund';
   if (!ANIM_TXT[g.anim]) g.anim = 'voll';
   g.mehrSpalten = String(g.mehrSpalten) === '2' ? '2' : '3';
   if (window.CP_FREUND && x.tabKi === undefined) g.tabKi = false; // Freunde-Beta: KI-Tab erst, wenn ein eigener KI-Server da ist
@@ -185,6 +191,8 @@ function gerApply() {
   h.classList.toggle('anim-dezent', GER.anim === 'dezent'); h.classList.toggle('tab-ohne-text', GER.tabText === false);
   const sb = document.getElementById('setBtn'); if (sb) sb.hidden = GER.einstellKnopf === false;
 }
+document.documentElement.classList.toggle('testmodus', DEV);
+{ const b = document.querySelector('.top-in>b'); if (DEV && b && !document.querySelector('.tag.dev')) b.insertAdjacentHTML('afterend', '<a class="tag dev" href="#mehr/daten" aria-label="Testmodus ist an. Zum Beenden">TEST</a>'); }
 gerApply();
 // Weiches Scrollen nur, wenn Bewegung erwünscht ist (Einstellung oder Systemeinstellung „Bewegung reduzieren“)
 const scrollArt = () => GER.bewegung || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth';
@@ -238,7 +246,18 @@ function route() {
   updateBack();
   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
   catch (e) { console.error(e); errMerken(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
-  kopfTitel(); kopfGross(); betraegeMaskieren($('#view'));
+  symbole($('#view')); cockpit(v); kopfTitel(); kopfGross(); betraegeMaskieren($('#view'));
+}
+// Wird nur ein Teil neu gezeichnet (Wetter da, Bankstand da, KI-Antwort), braucht er denselben Feinschliff wie die ganze Seite. Ohne el: die Seite selbst.
+function nachzeichnen(el) {
+  symbole(el || $('#view')); cockpit(location.hash.slice(1).split(/[/?]/)[0] || 'heute'); if (!el) kopfGross(); betraegeMaskieren(el || $('#view'));
+}
+// Klarer Kurs (v0.39.0): Seiten, die mit einer Geldzahl anfangen (Heute, Konten, Verträge), haben oben eine dunkle Fläche „Wo stehe ich?“
+// bis unter den Kopf. Darunter ist alles hell: „Was kann ich tun?“. Mit Titelbild, beim Anpassen und im Ruhig-Modus bleibt die Karte einzeln.
+function cockpit(v) {
+  const d = document.documentElement, w = $('#view');
+  const zahl = v === 'heute' ? w.querySelector(':scope>.h1row+.hgrid>.hb:first-child>.hero') : v === 'konten' || v === 'vertraege' ? w.querySelector('h1+.hero,.h1row+.hero') : null;
+  d.classList.toggle('cockpit', !!zahl && !ui.homeEdit && !d.classList.contains('cp-bg'));
 }
 
 // ---------- Navigation: Zurück-Taste, Zurückwischen, Zurück-Geste (Android), Browser-Zurück ----------
@@ -376,7 +395,7 @@ const fuehlen = () => { if (GER.vibration !== false && navigator.vibrate) try { 
 // Hauptbereiche (Heute · Planen · KI · Umsätze · Mehr): nach links = nächster Bereich, nach rechts = voriger.
 // Unterseiten (z. B. Einstellungen): nach rechts wischen = eine Seite zurück.
 // Nicht auf Karten-Stapeln, wegwischbaren Zeilen, Eingaben, waagerecht scrollbaren Leisten oder im Fenster.
-const WISCH_NICHT = 'input,textarea,select,label.f,.deck,.swr,.filters,.gchips,.hb.edit,.mk-grid.edit,[data-noswipe],pre,code,.ochart,.wk-days,.wbdays';
+const WISCH_NICHT = 'input:not([type=radio]):not([type=checkbox]),textarea,select,label.f,.deck,.swr,.filters,.gchips,.hb.edit,.mk-grid.edit,[data-noswipe],pre,code,.ochart,.wk-days,.wbdays';
 const wischHint = document.createElement('div'); wischHint.className = 'wisch-hint'; wischHint.setAttribute('aria-hidden', 'true'); document.body.appendChild(wischHint);
 function wischZiel(dx) {
   const h = hashOf(location.hash), i = tabIdx(h);
@@ -492,8 +511,83 @@ const ICO = {
   '✅': '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
   '📊': '<path d="M4 20h16M7 16v-4M12 16V7M17 16v-7"/>',
   '🍯': '<path d="M6 9h12l-1 10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM7 9V7a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2M10 13h4"/>',
+  // Klarer Kurs (v0.39): restliche Symbole der Oberfläche, gleiche Strichstärke wie oben
+  '🌙': '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/>',
+  '✏️': '<path d="M4.5 19.5l1-4.2L16 4.8a1.8 1.8 0 0 1 2.5 0l.7.7a1.8 1.8 0 0 1 0 2.5L8.7 18.5z"/><path d="M14 6.8l3.2 3.2"/>',
+  '🛒': '<path d="M3.5 4.5h2.3l2.4 10.5h9.6l2-7.5H7"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="16.5" cy="19" r="1.3"/>',
+  '🔠': '<path d="M3.5 18L8 6l4.5 12M5 14h6M14.5 18l3-8 3 8M15.6 15.5h3.8"/>',
+  '🧾': '<path d="M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5zM9 8h6M9 12h6"/>',
+  '🎤': '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
+  '🎙️': '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
+  '🍳': '<path d="M5 10.5h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM2.5 12.5H5M19 12.5h2.5M9 4.5c-1 1.2 1 1.8 0 3M13 4.5c-1 1.2 1 1.8 0 3"/>',
+  '🤖': '<path d="M12 4l1.8 4.7 4.7 1.8-4.7 1.8L12 17l-1.8-4.7-4.7-1.8 4.7-1.8zM18.5 16v4M16.5 18h4"/>',
+  '✨': '<path d="M12 4l1.8 4.7 4.7 1.8-4.7 1.8L12 17l-1.8-4.7-4.7-1.8 4.7-1.8zM18.5 16v4M16.5 18h4"/>',
+  '🧠': '<path d="M9.5 4.5a3 3 0 0 0-3 3 3.2 3.2 0 0 0-1.5 5.7 3.3 3.3 0 0 0 3 5A2.5 2.5 0 0 0 12 17V6.5a2.2 2.2 0 0 0-2.5-2zM14.5 4.5a3 3 0 0 1 3 3 3.2 3.2 0 0 1 1.5 5.7 3.3 3.3 0 0 1-3 5A2.5 2.5 0 0 1 12 17"/>',
+  '📬': '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
+  '✉️': '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
+  '📁': '<path d="M3.5 18V6.5a1 1 0 0 1 1-1h4.7l2 2.5h8.3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/>',
+  '👂': '<path d="M7 9.5a5 5 0 0 1 10 0c0 3-2.7 3.6-3.2 6-.3 1.8-1.3 4-3.3 4-1.6 0-2.5-1.2-2.5-2.5M9.8 9.8a2.2 2.2 0 0 1 4.4 0c0 1.5-2.2 1.7-2.2 3.2"/>',
+  '👁️': '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  '🙈': '<path d="M4 4l16 16M9.5 5.9A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6 7.6A16.5 16.5 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 3.5-.7"/>',
+  '🌤️': '<circle cx="9" cy="8.5" r="3"/><path d="M9 2.7v1.2M3.2 8.5h1.2M4.9 4.4l.9.9M13.1 4.4l-.9.9M8.5 19.5h9a3.3 3.3 0 0 0 .4-6.6 4.8 4.8 0 0 0-9-.6 3.7 3.7 0 0 0-.4 7.2z"/>',
+  '🛡️': '<path d="M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2.2 2.2L15.2 10"/>',
+  '🔒': '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/>',
+  '🎵': '<path d="M9 17.5V5.5l10-2v12"/><circle cx="6.8" cy="17.5" r="2.2"/><circle cx="16.8" cy="15.5" r="2.2"/>',
+  '🔊': '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  '🎨': '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.5 0 2-1 1.7-2.2-.4-1.5.5-2.8 2-2.8h2.3a2.5 2.5 0 0 0 2.5-2.7C20.2 7.5 16.5 3.5 12 3.5z"/><path d="M8 9v.01M12 7.5v.01M16 9v.01M7.5 13.5v.01"/>',
+  '👆': '<path d="M9.5 13V5.5a1.5 1.5 0 0 1 3 0V11l4.7 1a2 2 0 0 1 1.6 2.3l-.6 3.7a3 3 0 0 1-3 2.5h-3a3.5 3.5 0 0 1-2.9-1.5L5.5 14.5a1.5 1.5 0 0 1 2.3-1.9z"/>',
+  '🔔': '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4"/>',
+  '💵': '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+  '🖼️': '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M4 17l5-4 3.5 2.5L16 12l4.5 4"/>',
+  '🔌': '<path d="M9 3.5V8M15 3.5V8M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5v4"/>',
+  '🗺️': '<path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2zM9 4.5v13M15 6.5v13"/>',
+  '📍': '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  '🚗': '<path d="M4 16.5v-4l2-5.5h12l2 5.5v4zM4 12.5h16M6 16.5v2M18 16.5v2M7.5 14.5v.01M16.5 14.5v.01"/>',
+  '🚆': '<rect x="6" y="3.5" width="12" height="13" rx="3"/><path d="M6 10.5h12M9 13.5v.01M15 13.5v.01M8.5 16.5l-2 4M15.5 16.5l2 4"/>',
+  '⛽': '<path d="M5 20V5.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V20zM3.5 20h12M7.5 7.5h4v3h-4zM14 11h2a1.5 1.5 0 0 1 1.5 1.5v3.5a1.5 1.5 0 0 0 3 0V9L18 6.5"/>',
+  '💳': '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M6.5 15h3"/>',
+  '📤': '<path d="M12 15V4M7.5 8L12 3.5 16.5 8M5 13v6.5h14V13"/>',
+  '📝': '<path d="M5 4h10l4 4v12H5zM8.5 10h4M8.5 13.5h7M8.5 17h5"/>',
+  '📄': '<path d="M6 3.5h8.5L18.5 8v12.5H6zM14 3.5V8.5h4.5"/>',
+  '📷': '<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.2"/>',
+  '💱': '<path d="M4 8.5h15M15.5 5L19 8.5 15.5 12M20 15.5H5M8.5 12L5 15.5 8.5 19"/>',
+  '👥': '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c0-3.3 2.3-5.5 5.5-5.5s5.5 2.2 5.5 5.5M15.5 5.7a3 3 0 0 1 0 5.6M17 13.8c2.2.6 3.5 2.5 3.5 5.2"/>',
+  '👤': '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.8 2.9-6.5 7-6.5s7 2.7 7 6.5"/>',
+  '🙋': '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.8 2.9-6.5 7-6.5s7 2.7 7 6.5"/>',
+  '📈': '<path d="M4 18l5.5-6 3.5 3L20 7M15.5 7H20v4.5"/>',
+  '❓': '<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.5a2.4 2.4 0 1 1 3.5 2.3c-.8.4-1.2 1-1.2 1.9M12 16.7v.01"/>',
+  '💡': '<path d="M9 17h6M10 20h4M12 3.5a6 6 0 0 0-3.5 10.9c.4.3.5.7.5 1.1V17h6v-1.5c0-.4.2-.8.5-1.1A6 6 0 0 0 12 3.5z"/>',
+  '🛠️': '<path d="M14.5 6.5a4 4 0 0 1 5-2.5l-2.5 2.5.5 2 2 .5L22 6.5a4 4 0 0 1-5.5 5L8.5 19.5a2 2 0 0 1-3-3l8-8a4 4 0 0 1 1-2z" transform="translate(-1.5 0)"/>',
+  '🗑️': '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 10.5v6M13.5 10.5v6"/>',
+  '📎': '<path d="M18.5 11l-7 7a4.2 4.2 0 0 1-6-6L13 4.5a2.8 2.8 0 0 1 4 4l-7.3 7.3a1.4 1.4 0 0 1-2-2l6.5-6.5"/>',
+  '⚠️': '<path d="M12 4L2.8 19.5h18.4zM12 10v4.5M12 17v.01"/>',
+  '🌱': '<path d="M12 20.5v-8M12 14.5C12 10 8.5 7.5 4 7.8 4 12 7 14.5 12 14.5zM12 11.5c0-4 3-7 8-7 0 4.5-3 7.3-8 7z"/>',
+  '🏠': '<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/>',
+  '💼': '<rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M9 8V5.5h6V8M3.5 13h17"/>',
+  '🔍': '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
+  '📆': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>',
+  '🥗': '<path d="M3.5 12h17a8.5 8.5 0 0 1-17 0zM8 12c0-3 1.5-5 4-5s4 2 4 5M12 7c0-2 1.5-3.5 3.5-3.5"/>',
+  '⚡': '<path d="M13 3.5L5.5 13.5H11l-1 7 8-10.5h-5.5z"/>',
+  '⚖️': '<path d="M12 4v16M7.5 20h9M5 7h14M5 7l-2.5 6a2.8 2.8 0 0 0 5 0zM19 7l-2.5 6a2.8 2.8 0 0 0 5 0z"/>',
+  '🏁': '<path d="M6 21V4M6 4.5c4-2 7 2 12 0v9c-5 2-8-2-12 0"/>',
+  '🧴': '<path d="M9 9h6a2 2 0 0 1 2 2v9H7v-9a2 2 0 0 1 2-2zM10 9V5.5h4V9M12 5.5V3.5h3.5M7 13.5h10"/>',
 };
 const ico = e => ICO[e] ? `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[e]}</svg>` : e;
+// Klarer Kurs (v0.39.0): Emojis der Oberfläche einheitlich als Linien-Symbol zeigen. Nur Bedienelemente und Überschriften der App,
+// nie Texte, die du oder die KI geschrieben habt (Notizen, Chat, Buchungen).
+const SYM_ORT = '.gi,.gt,.setcard b,.setrow b,.tg-ic,.ti,.dv-ic,.bk-ic,.si,.hb-name,button,summary,legend,h1,h2,h3,label.btn,a.btn,.tg-wetter,.card>b,.tb-set>b,.set-t,.kc-info>summary,a.linkplain,#testKarte b,#umzugKarte b,#umzugVor b';
+const SYM_NIE = '.li .t,.kc-msg,.bk-msg,.kc-log,.bk-log,input,textarea,.calm,[contenteditable]';
+const SYM_RE = new RegExp('^\\s*(' + Object.keys(ICO).sort((a, b) => b.length - a.length).map(k => k.replace(/\uFE0F/g, '') + '\\uFE0F?').join('|') + ')\\s*');
+const SYM_KEY = {}; Object.keys(ICO).forEach(k => { SYM_KEY[k.replace(/\uFE0F/g, '')] = k; });
+function symbole(root) {
+  if (!root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), l = [];
+  for (let n; (n = w.nextNode());) { const m = SYM_RE.exec(n.nodeValue); if (m && n.parentElement.closest(SYM_ORT) && !n.parentElement.closest(SYM_NIE)) l.push([n, m]); }
+  l.forEach(([n, m]) => {
+    const s = document.createElement('span'); s.className = 'sym'; s.setAttribute('aria-hidden', 'true'); s.innerHTML = ico(SYM_KEY[m[1].replace(/\uFE0F/g, '')]);
+    n.nodeValue = n.nodeValue.slice(m[0].length); n.parentNode.insertBefore(s, n);
+  });
+}
 // Händlernamen aus der Bank oft in GROSSBUCHSTABEN („KAUFLAND“) – ruhiger lesbar als „Kaufland“. Kurze Kürzel (REWE, ARAL, DM) bleiben.
 const nice = v => String(v ?? '').replace(/\p{Lu}{5,}[\p{Lu}.\-]*/gu, w => w[0] + w.slice(1).toLowerCase());
 const searchBar = () => `<button type="button" class="gsearch" data-act="search" aria-label="Suchen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg><span>${ui.gq ? esc(ui.gq) : 'Suchen: Buchung, Abo, Notiz, Frage …'}</span></button>`;
@@ -621,7 +715,7 @@ function tbSection() {
 // Endet von selbst mit dem ersten Fixkosten-Posten oder dem ersten Umsatz, oder über „Ohne Fixkosten rechnen“ (nur dieses Gerät).
 const START_KEY = KEY + '.startweg';
 function startPhase() {
-  if (C.tx.length || C.nFix) return false;
+  if (C.tx.length || (S.recurring || []).some(r => r.active !== false && !r.cancelled)) return false;
   try { return localStorage.getItem(START_KEY) !== '1'; } catch (e) { return true; }
 }
 function startHtml() {
@@ -633,7 +727,7 @@ function startHtml() {
 }
 function viewToday() {
   if (S.settings.calm && !ui.showAll && !ui.homeEdit) return viewCalm();
-  const nFix = C.nFix, noFix = !nFix, start = startPhase();
+  const nFix = (S.recurring || []).filter(r => r.active !== false && !r.cancelled).length, noFix = !nFix, start = startPhase();
   const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
   const say = noFix ? 'Noch ohne Fixkosten gerechnet. Trag Miete, Handy und Abos ein, sonst ist der Betrag pro Tag zu hoch. <a href="#mehr/recurring">Fixkosten eintragen</a>' : {
     green: 'Du liegst im Plan. Mehr musst du heute nicht tun.',
@@ -650,7 +744,7 @@ function viewToday() {
   const hero = start ? startHtml() : `<section class="hero" aria-label="Tagesbudget">${konto}
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
-    <div class="meter" title="Anteil ausgegeben vs. Monat vergangen"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${(C.monthGone * 100).toFixed(1)}%"></b></div>
+    <div class="meter" title="Balken = ausgegeben, Flieger = heute im Monat"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${Math.min(97, Math.max(3, C.monthGone * 100)).toFixed(1)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 11.5l7 2.5z"/><path class="h" d="M21 3L10 14l3.5 7z"/></svg></b></div>
     <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span><a class="hero-aus" href="#ausblick">Ausblick ›</a></div>
   </section>
   ${C.light === 'green' && !noFix && !(nFix < 3 && !C.tx.length) ? '' : `<p class="say">${say}</p>`}`; // Heute kürzer (v0.38.0): bei „Alles gut“ reicht die Pille, der Satz kommt nur, wenn es etwas zu tun gibt
@@ -726,7 +820,7 @@ function saldenPruefen() {
   saldenHolen(false).then(() => { if (neuer && !ko.err && veraltet(saldenLesen())) return saldenHolen(true); }); // erst den Zwischenspeicher fragen: Vielleicht hat ihn ein anderes Gerät schon aufgefrischt
 }
 function vorZeit(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 2 ? 'gerade eben' : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : m < 2160 ? 'vor 1 Tag' : `vor ${Math.round(m / 1440)} Tagen`; }
-function kontenNeu() { if (/^#konten/.test(location.hash) && document.querySelector('#view .ko-seite')) { $('#view').innerHTML = viewKonten(); bind('konten'); } }
+function kontenNeu() { if (/^#konten/.test(location.hash) && document.querySelector('#view .ko-seite')) { $('#view').innerHTML = viewKonten(); bind('konten'); nachzeichnen(); } }
 async function saldenHolen(force) {
   if (!S.sync || !S.sync.token || ko.load) return;
   const zeigt = () => JSON.stringify(C.konto) + saldenAlt(), vorher = zeigt();
@@ -844,7 +938,7 @@ function tagTitel() { const d = new Date(C.now + 'T12:00:00'); return `${WT_LANG
 function hbNeu(id) { // nur diese Kachel neu zeichnen (Eingaben woanders bleiben erhalten)
   const el = document.querySelector(`#view .hb[data-hb="${id}"]:not(.edit)`); if (!el) return;
   const sz = el.classList.contains('s') ? 's' : el.classList.contains('m') ? 'm' : 'l';
-  el.innerHTML = homeBlock(id, sz, {});
+  el.innerHTML = homeBlock(id, sz, {}); nachzeichnen(el);
 }
 function planenLesen() {
   if (typeof LP === 'undefined') return null;
@@ -935,7 +1029,7 @@ function wocheSatz(r) { // ein ruhiger Satz zum Kennenlernen, ohne Bewertung der
 // Google-Termine einmal nachladen, dann „Mein Tag“ und Woche neu zeichnen (egal, welche Kachel zuerst gefragt hat)
 function googleLaden() { if (!gc.ev && !dn.gLoad && S.sync && S.sync.token && gkDarf()) { dn.gLoad = true; gcalEvents().catch(() => []).then(() => { hbNeu('tag'); wocheNeu(); }); } }
 function wocheLaden() { googleLaden(); wetterHolen(); }
-function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) $('#view').innerHTML = viewWoche(); }
+function wocheNeu() { hbNeu('woche'); if (/^#woche/.test(location.hash) && document.querySelector('#view .wo-seite')) { $('#view').innerHTML = viewWoche(); nachzeichnen(); } }
 function wocheHtml(size) {
   wocheLaden();
   const { tage, rueck } = wocheDaten();
@@ -1616,13 +1710,10 @@ function goalsHtml() {
 }
 function verdictHtml() {
   const v = MP.buyCheck(C, num(ui.price));
-  if (!v) return `<p class="note">${C.nFix ? 'Du bekommst sofort eine klare Antwort: Ja, Knapp oder Nein.' : 'Für ein klares Ja fehlen noch deine Fixkosten.'}</p>`;
-  const fix = cls => `<button type="button" class="btn${cls}" data-act="entNew" data-arg="recurring">Fixkosten eintragen</button>`;
-  if (v.verdict === 'nein') return `<div class="verdict nein"><b>Nein</b>Dann fehlen dir bis Monatsende ${v.noFix ? 'mindestens ' : ''}${fm0(v.missing)}.</div>`;
-  if (v.verdict === 'knapp') return `<div class="verdict knapp"><b>Knapp</b>Schlaf eine Nacht drüber (24-Stunden-Regel). ${v.noFix ? 'Miete, Handy und Abos sind noch nicht eingerechnet.' : `Danach blieben ${fm0(v.dailyAfter)} pro Tag.`}</div>
-    <div class="acts"><button type="button" class="btn sec" data-act="wish">Auf Merkliste (24 h)</button>${v.noFix ? fix(' sec') : ''}</div>`;
-  if (v.verdict === 'offen') return `<div class="verdict offen"><b>Noch unklar</b>Das Geld ist gerade da. Miete, Handy und Abos sind aber noch nicht eingerechnet.</div>
-    <div class="acts">${fix('')}<button type="button" class="btn sec" data-act="bought">Gekauft – eintragen</button></div>`;
+  if (!v) return '<p class="note">Du bekommst sofort eine klare Antwort: Ja, Knapp oder Nein.</p>';
+  if (v.verdict === 'nein') return `<div class="verdict nein"><b>Nein</b>Dann fehlen dir bis Monatsende ${fm0(v.missing)}.</div>`;
+  if (v.verdict === 'knapp') return `<div class="verdict knapp"><b>Knapp</b>Schlaf eine Nacht drüber (24-Stunden-Regel). Danach blieben ${fm0(v.dailyAfter)} pro Tag.</div>
+    <div class="acts"><button type="button" class="btn sec" data-act="wish">Auf Merkliste (24 h)</button></div>`;
   return `<div class="verdict ja"><b>Ja</b>Danach bleiben dir ${fm0(v.dailyAfter)} pro Tag.</div>
     <div class="acts"><button type="button" class="btn" data-act="bought">Gekauft – eintragen</button></div>`;
 }
@@ -2022,7 +2113,7 @@ const HELP = [
   ['Wie stelle ich CentPilot für mich ein?', 'Mehr → Einstellungen → Einrichtungsassistent. In wenigen Schritten wählst du Profil, Ziele, Startseite, Bereiche und Design. Jeder Schritt ist überspringbar, danach gibt es „Rückgängig“.', '#mehr/einstellungen'],
   ['Was ist der Ruhig-Modus?', 'Heute zeigt dann nur einen Satz statt Zahlen und Listen. An/aus oben rechts auf Heute oder unter Einstellungen.', '#mehr/einstellungen'],
   ['Wie lege ich mein Gehalt an?', 'Mehr → Regelmäßige Einnahmen → + Neu. Es zählt fürs Budget erst, wenn das Geld da ist.', '#mehr/incomes'],
-  ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen. „Noch unklar“ heißt: Trag erst deine Fixkosten ein.', '#heute'],
+  ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen.', '#heute'],
   ['Mein Kontostand stimmt nicht', 'Mit Bankabruf ist er die Summe deiner Konten: Heute → Kontostand antippen → „Aktualisieren“. Ohne Bankabruf: Mehr → Einstellungen → „Kontostand stimmt nicht?“. Echten Kontostand eintragen, CentPilot bucht die Differenz.', '#mehr/einstellungen'],
   ['Sind meine Daten sicher?', 'Deine Daten liegen auf deinem Gerät. Nur wenn du Gerätesync einrichtest, zusätzlich in deinem eigenen, geschützten Speicher. Nichts wird verkauft.', ''],
   ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat. Mit Google Drive auch verschlüsselt in deinem Drive.', '#mehr/daten'],
@@ -2097,7 +2188,7 @@ function searchSheet() {
     <p class="note">🔒 Sucht nur auf diesem Gerät, auch offline. Nichts wird verschickt.</p>
     <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`, root => {
     const q = root.querySelector('#gQ'), list = root.querySelector('#gList');
-    const upd = () => { ui.gq = q.value; list.innerHTML = gResults(q.value); };
+    const upd = () => { ui.gq = q.value; list.innerHTML = gResults(q.value); symbole(list); };
     q.oninput = upd;
     root.querySelector('#gForm').onsubmit = e => { e.preventDefault(); q.blur(); };
     root.onclick = e => {
@@ -2953,7 +3044,7 @@ function viewKiChat() {
     <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Überblick mitschicken (Termine, Aufgaben, Ausgaben je Kategorie, Nutzung) – damit die KI dich kennt und ändern/löschen kann</label>
   </form>`;
 }
-function kiChatRender() { kiMerken(); if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); } }
+function kiChatRender() { kiMerken(); if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); nachzeichnen(); } }
 // Unsichtbarer Planen-Rahmen nur, solange die KI-Zentrale offen ist (außerhalb von #view, damit er beim Neuzeichnen nicht neu lädt)
 function kiBridgeSet(on) {
   const fr = $('#kiBridge');
@@ -3204,7 +3295,7 @@ async function bkSend(t, q) {
   } catch (er) { t.msgs.pop(); bk.err = er.message; }
   bk.busy = false; bkSpeichern(); bkRender(); const f = $('#bkQ'); if (f && !bk.err) f.focus();
 }
-function bkRender() { if (location.hash.startsWith('#baukasten')) { $('#view').innerHTML = viewBaukasten(location.hash.split('/')[1]); bindBaukasten(); } }
+function bkRender() { if (location.hash.startsWith('#baukasten')) { $('#view').innerHTML = viewBaukasten(location.hash.split('/')[1]); bindBaukasten(); nachzeichnen(); } }
 async function bkDo(t, arg, ja) {
   const [mi, ai] = String(arg).split('.').map(Number); const a = ((t.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
   if (!ja) { a.st = 'nein'; bkSpeichern(); return bkRender(); }
@@ -3691,6 +3782,7 @@ function viewPlanen() {
   const q = new URLSearchParams({ embed: '1' });
   { const th = themaJetzt(); if (th !== 'auto') q.set('theme', th === 'hell' ? 'light' : 'dark'); }
   if (GER.bewegung) q.set('motion', 'reduce');
+  if (GER.akzent !== 'blau') q.set('akzent', GER.akzent); // gleiche Farbwahl auch in Planen
   return `<iframe class="lo-frame" src="lifeos/index.html?${q}#heute" title="Planen: Aufgaben, Termine, Ziele"></iframe>`;
 }
 function pilotArt(id) {
@@ -3702,7 +3794,7 @@ function pilotArt(id) {
     <p class="note">Allgemeine Info, keine Rechts-, Steuer- oder Anlageberatung. Hilfe gibt es z. B. bei der Verbraucherzentrale oder einer Schuldnerberatung.</p>
     <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`);
 }
-function pilotRender() { const o = $('#pilotOut'); if (o) { o.innerHTML = pilotOut(); wFileBind(); } const ch = $('#view > .pchips'); if (ch) ch.hidden = !!(ui.pq || '').trim(); } // Beispielfragen weg, sobald gefragt wird: Antwort bleibt oben sichtbar
+function pilotRender() { const o = $('#pilotOut'); if (o) { o.innerHTML = pilotOut(); wFileBind(); nachzeichnen(o); } const ch = $('#view > .pchips'); if (ch) ch.hidden = !!(ui.pq || '').trim(); } // Beispielfragen weg, sobald gefragt wird: Antwort bleibt oben sichtbar
 function wSheet(id, preset) {
   const n = W.notes.find(x => x.id === id) || { id: '', title: '', text: '', tags: '', ...(preset || {}) };
   const isNew = !n.id;
@@ -3928,7 +4020,7 @@ function viewSettings() {
   ${setGroup('anzeige', '🎨', 'Aussehen & Titelbild', `${THEME_TXT[g.theme]} · ${AKZENT_TXT[g.akzent]} · ${DICHTE_TXT[g.dichte]}${g.kontrast ? ' · Kontrast hoch' : ''} · Titelbild ${tbGet() ? 'an' : 'aus'}`, 'anzeige farben aussehen design titelbild hintergrund bild foto',
     tbSection() + setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben uhrzeit nacht abends')
     + (g.theme === 'zeit' ? `<div class="setrow zeitrow" data-k="dunkel uhrzeit nacht von bis abends"><span class="st"><b>Dunkel von … bis</b><small>Danach automatisch hell.</small></span><span class="zeitsel"><select data-set="dunkelVon" aria-label="Dunkel ab">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelVon === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select><select data-set="dunkelBis" aria-label="Dunkel bis">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelBis === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select></span></div>` : '')
-    + `<fieldset class="setrow segrow akzrow" data-k="akzentfarbe farbe akzent blau türkis violett orange rosa design"><legend>Akzentfarbe</legend><div class="akzseg">${Object.entries(AKZENT_TXT).map(([k, t]) => `<label class="akz akz-${k}"><input type="radio" name="akzent" value="${k}" data-set="akzent" ${g.akzent === k ? 'checked' : ''}><span><i aria-hidden="true"></i>${t}</span></label>`).join('')}</div></fieldset>`
+    + `<fieldset class="setrow segrow akzrow" data-k="akzentfarbe farbe akzent blau salbei grün türkis violett orange rosa design"><legend>Akzentfarbe</legend><div class="akzseg">${Object.entries(AKZENT_TXT).map(([k, t]) => `<label class="akz akz-${k}"><input type="radio" name="akzent" value="${k}" data-set="akzent" ${g.akzent === k ? 'checked' : ''}><span><i aria-hidden="true"></i>${t}</span></label>`).join('')}</div></fieldset>`
     + setSeg('dichte', g.dichte, DICHTE_TXT, 'Abstände', 'dichte abstände kompakt luftig platz übersicht mehr auf einen blick')
     + setSeg('ecken', g.ecken, ECKEN_TXT, 'Ecken', 'ecken rund eckig form karten')
     + setSeg('mehrSpalten', g.mehrSpalten, { 3: '3 pro Reihe', 2: '2 pro Reihe' }, 'Kacheln unter „Mehr“', 'mehr kacheln spalten reihe größe übersicht kompakt')
@@ -4168,7 +4260,7 @@ function viewMore(sub) {
     <h2>Verbundene Banken</h2>
     <div class="list">${st.length ? st.map(b => `<div class="li"><span class="dot ${b.last_error ? 'bad' : 'ok'}"></span><span class="main"><span class="t">${esc(b.bank)}</span><span class="s">${b.last_error ? esc(b.last_error) : `Zuletzt: ${b.last_sync ? new Date(b.last_sync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'noch nie'} · gültig bis ${b.valid_until ? dDE(b.valid_until.slice(0, 10)) : '?'}`}</span></span>${b.last_error ? `<button class="btn" data-act="bankGo" data-arg="${esc(b.bank)}">Neu verbinden</button>` : ''}<button class="btn sec" data-act="bankOff" data-arg="${esc(b.bank)}">Trennen</button></div>`).join('') : '<div class="empty">Noch keine Bank verbunden.</div>'}</div>
     <div class="acts"><button class="btn sec" data-act="syncNow">Jetzt abrufen</button></div>
-    <h2>Bank verbinden</h2>
+    <h2>Bank verbinden</h2>${DEV ? `<p class="note dev-note">${TEST_WO[0]}. Banken verbindest oder trennst du ${TEST_WO[1]}. Die Umsätze werden trotzdem mitgelesen.</p>` : ''}
     ${S.welcome ? '<div class="card small">Bitte zuerst einrichten (Willkommen-Fenster) oder Daten vom anderen Gerät holen.</div>' : `<div class="card" id="bankBox">
       <label class="f"><span>Bank suchen</span><input id="bankQ" placeholder="z. B. Sparda, Revolut" autocomplete="off"></label>
       <div id="bankList" class="small mut">Tippe einen Namen ein.</div>
@@ -4180,6 +4272,7 @@ function viewMore(sub) {
     ${dsHtml()}
     <div class="card"><p><b>${S.sync && S.sync.token ? 'Deine Daten liegen auf diesem Gerät und auf deinem Sync-Server in Frankfurt.' : 'Deine Daten liegen nur auf diesem Gerät.'}</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
       <div class="acts"><button class="btn" data-act="export">Backup speichern</button><button class="btn sec" data-act="csvExport">Umsätze als CSV (Excel)</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
+    ${testKarte()}${umzugKarte()}
     ${driveKarte()}
     <details class="card how"><summary><b>🔒 Datenschutz auf einen Blick</b></summary><ul class="small">
       <li><b>Auf dem Gerät:</b> alle Einträge, Einstellungen und dein Sync-Passwort (im Browser-Speicher).</li>
@@ -4243,10 +4336,10 @@ function viewMore(sub) {
   const hinweis = !mk.edit && cfg.hinweis ? `<div class="card mk-hinweis" role="status"><b>Aufgeräumt ✓</b><p class="small">Jeder Bereich zeigt jetzt nur noch das Wichtigste groß. Selteneres steht klein darunter bei „Auch hier“. Nichts wurde gelöscht.</p>
     <div class="acts"><button type="button" class="btn" data-act="mkHinweisWeg">Gut so</button><button type="button" class="btn sec" data-act="mkVorher">Alles wie vorher</button></div></div>` : '';
   return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
-  ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : hinweis}
+  ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.38.4) · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.39.0) · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4419,7 +4512,7 @@ async function feedbackTun() {
 function viewTarif() {
   if (!window.CPL) return '<h1>Mein Tarif</h1><div class="card">Beta: alle Funktionen frei.</div>';
   const L = CPL.label(LIC), F = CPL.getFlags();
-  const vorschau = typeof DEV !== 'undefined' && localStorage.getItem(KEY + '.tarifvorschau') === 'an';
+  const vorschau = DEV && localStorage.getItem(KEY + '.tarifvorschau') === 'an';
   const zeigen = F.MONETIZATION_ENABLED || vorschau;
   const p = id => CPL.fmt(CPL.product(id).price_cents);
   const spar = Math.round((1 - CPL.product('cp_plus_yearly').price_cents / (12 * CPL.product('cp_plus_monthly').price_cents)) * 100);
@@ -4432,7 +4525,7 @@ function viewTarif() {
   return `<h1>Mein Tarif</h1>
   <div class="card tarif-jetzt"><small class="mut">Dein Tarif</small><b>${esc(L.title)}</b><p class="small" style="margin:4px 0 0">${esc(L.text)}</p></div>
   ${zeigen ? '' : '<p class="note">CentPilot ist in der Beta. Es gibt noch nichts zu kaufen und nichts wird gesperrt.</p>'}
-  ${typeof DEV !== 'undefined' ? `<label class="setrow tarif-vorschau"><input type="checkbox" data-act="tarifVorschau" ${vorschau ? 'checked' : ''}> <span>Preis-Seite als Vorschau zeigen (nur Entwickler-Version)</span></label>` : ''}
+  ${DEV ? `<label class="setrow tarif-vorschau"><input type="checkbox" data-act="tarifVorschau" ${vorschau ? 'checked' : ''}> <span>Preis-Seite als Vorschau zeigen (nur im Test)</span></label>` : ''}
   ${zeigen ? `${F.MONETIZATION_ENABLED ? '' : '<p class="note warn">Vorschau: Kaufen ist bis zum offiziellen Start abgeschaltet.</p>'}
   <div class="tarife">
     ${karte('free', 'CentPilot Free', p('cp_free'), 'dauerhaft kostenlos', ['Einnahmen und Ausgaben', 'Kategorien und Monatsübersicht', 'Budget pro Tag mit Ampel', 'CSV-Import', 'Deine Daten bleiben immer deine'], '', aktiv === 'FREE' || aktiv === 'EXPIRED' || aktiv === 'REFUNDED')}
@@ -4445,7 +4538,7 @@ function viewTarif() {
 
 // ---------- Sheets (Formulare) ----------
 function openSheet(html, onBind) {
-  $('#sheetBody').innerHTML = html; $('#sheet').hidden = false;
+  $('#sheetBody').innerHTML = html; symbole($('#sheetBody')); $('#sheet').hidden = false;
   document.body.style.overflow = 'hidden';
   onBind && onBind($('#sheetBody'));
   const first = $('#sheetBody').querySelector('input:not([type=hidden]),select'); if (first && !('ontouchstart' in window)) first.focus();
@@ -4656,7 +4749,7 @@ function wishSheet(id) {
   const ready = Date.now() - w.ts >= 864e5;
   const v = MP.buyCheck(C, w.price);
   openSheet(`<h2>${esc(w.what || 'Merkliste')}</h2><p>${fm(w.price)} · gemerkt am ${new Date(w.ts).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</p>
-    <p class="mut">${ready ? 'Die 24 Stunden sind um.' : 'Noch nicht 24 Stunden vergangen.'} Stand heute: <b>${v ? { ja: 'Ja', knapp: 'Knapp', nein: 'Nein', offen: 'Noch unklar, Fixkosten fehlen' }[v.verdict] : ''}</b>.</p>
+    <p class="mut">${ready ? 'Die 24 Stunden sind um.' : 'Noch nicht 24 Stunden vergangen.'} Stand heute: <b>${v ? { ja: 'Ja', knapp: 'Knapp', nein: 'Nein' }[v.verdict] : ''}</b>.</p>
     <div class="acts"><button class="btn sec" data-w="drop">Brauch ich nicht</button><button class="btn" data-w="buy">Gekauft – eintragen</button></div>`, root => {
     root.querySelector('[data-w=drop]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); S.stats = { ...(S.stats || {}), wishSaved: MP.round2(((S.stats && S.stats.wishSaved) || 0) + (+w.price || 0)) }; closeSheet(); refresh(); toast(`${fm0(w.price)} gespart 💪`); };
     root.querySelector('[data-w=buy]').onclick = () => { S.wishlist = S.wishlist.filter(x => x.id !== id); tomb(id); save(); closeSheet(); txSheet({ id: '', date: C.now, payee: w.what || '', purpose: '', amount: -w.price, ownCat: '', ownRef: '', note: '' }); };
@@ -5268,12 +5361,160 @@ function bind(v, sub) {
   }
   if (v === 'vertraege' || v === 'mehr' && sub === 'daten') gkSpaeter();
   if (v === 'mehr' && sub === 'daten') {
+    umzugBind();
     $('#jsonFile').onchange = async e => {
       try { const d = JSON.parse(await e.target.files[0].text()); if (!d.tx || !d.settings) throw 0; const local = { sync: S.sync, syncStatus: S.syncStatus, cloudVer: S.cloudVer }; S = { ...MP.emptyState(), ...MP.sharedPart(d), ...local, resetAt: Date.now() }; S.demo = false; refresh(); pushNow(true); toast('Backup geladen ✓'); }
       catch (err) { toast('Das ist kein CentPilot-Backup.'); }
     };
   }
 }
+// ---------- Eine App (v0.39.0, Tom 25.12.2026: „verschmelze sie zu einer App“): Testmodus und Umzug aus CP Dev ----------
+// Testmodus: beim ersten Einschalten eine Kopie der Haupt-Daten unter DEV_KEY. Vorhandene Testdaten werden nie überschrieben.
+const TESTKOPIE_KEY = 'centpilot.testkopie';
+function testAn() {
+  const neu = [];
+  try {
+    if (!localStorage.getItem(DEV_KEY)) {
+      saveLocal();
+      Object.keys(localStorage).filter(k => k === HAUPT_KEY || k.startsWith(HAUPT_KEY + '.')).filter(k => !/\.(titelbild|fehler|nutzung)$/.test(k)).forEach(k => {
+        const z = DEV_KEY + k.slice(HAUPT_KEY.length); if (localStorage.getItem(z) !== null) return;
+        neu.push(z); localStorage.setItem(z, localStorage.getItem(k));
+      });
+      localStorage.setItem(TESTKOPIE_KEY, '1');
+    }
+    localStorage.setItem(TESTMODUS_KEY, 'an');
+  } catch (e) { neu.forEach(k => localStorage.removeItem(k)); toast('Zu wenig Speicher für eine Test-Kopie. Es wurde nichts geändert.'); return; }
+  location.hash = '#heute'; location.reload();
+}
+function testAus() { try { localStorage.removeItem(TESTMODUS_KEY); } catch (e) { } location.hash = '#mehr/daten'; location.reload(); }
+function testKarte() {
+  if (window.CP_FREUND || DEV_ORDNER) return '';
+  return DEV
+    ? '<div class="card" id="testKarte"><p><b>🛠️ Testmodus ist an</b></p><p class="small">Du arbeitest mit einer Kopie. Neue Geld-Einträge bleiben hier und kommen nicht in deine echten Daten. <b>Echt sind:</b> Planen, Google-Aufgaben und Google-Termine.</p><div class="acts"><button type="button" class="btn" data-act="testAus">Testmodus beenden</button></div></div>'
+    : '<div class="card" id="testKarte"><p><b>🛠️ Testmodus</b></p><p class="small">Probier Neues mit einer Kopie deiner Daten aus. Deine echten Geld-Daten bleiben, wie sie sind. Ersetzt „CP Dev“.</p><div class="acts"><button type="button" class="btn sec" data-act="testAn">Testmodus starten</button></div></div>';
+}
+// Umzug: Nur auf dem Gerät gespeicherte Bereiche (sie laufen nicht über den Gerätesync). k = <KEY>+Endung, l = eigener Name (Planen). fest = zählt schon als vorhanden, sobald es den Eintrag gibt.
+// Bewusst nicht dabei: Sync-Passwort, App-Sperre/Face ID, Assistent (lernt neu), Zustimmungen aus dem Profil, Tarif, Zwischenspeicher.
+const UMZUG = [
+  { id: 'planen', t: 'Planen', s: 'Aufgaben, Termine, Ziele', l: ['lifeos.v1', 'lifeos.plan', 'lifeos.remind'] },
+  { id: 'alltag', t: 'Gewohnheiten & Fokus', s: 'Check-ins, Fokuszeiten', k: ['.gewohnheiten', '.fokus'] },
+  { id: 'kochen', t: 'Kochen & Einkauf', s: 'Rezepte, Einkaufsliste', k: ['.kochen'] },
+  { id: 'wissen', t: 'Notizen', s: 'Pilot-Notizen', k: ['.wissen'] },
+  { id: 'ki', t: 'KI', s: 'Chat, Gemerktes, Stimme', k: ['.kichat', '.kigemerkt', '.kiprofil', '.kiwort', '.kiwort.vorlesen', '.stimme'] },
+  { id: 'baukasten', t: 'Baukasten', s: 'Threads und Anhänge', k: ['.baukasten'] },
+  { id: 'orte', t: 'Verbindungen & Orte', s: 'gewählte Dienste, Wetter-Ort', k: ['.dienste'], fest: true },
+  { id: 'aussehen', t: 'Aussehen & Startseite', s: 'Farben, Schrift, Kacheln, Titelbild', k: ['.geraet', '.home', '.mehr', '.titelbild'], fest: true },
+];
+const UMZUG_GELD = { tx: 'Buchungen', recurring: 'Fixkosten', incomes: 'Einnahmen', debts: 'Schulden', wishlist: 'Wünsche', goals: 'Sparziele' };
+const UMZUG_VOR = 'centpilot.umzugVorher'; // sessionStorage: Stand vor der Übernahme, für „Rückgängig“
+function umzugLeer(raw, fest) {
+  if (raw === null || raw === undefined || raw === '') return true;
+  if (fest) return false;
+  let d; try { d = JSON.parse(raw); } catch (e) { return raw === 'aus'; }
+  if (Array.isArray(d)) return !d.length;
+  if (!d || typeof d !== 'object') return !d;
+  return !Object.values(d).some(x => typeof x === 'string' ? !!x : x && typeof x === 'object' && (Array.isArray(x) ? x.length : Object.keys(x).length));
+}
+function umzugPaket() {
+  const lies = n => { try { return localStorage.getItem(n); } catch (e) { return null; } }, k = {}, l = {}, g = {};
+  UMZUG.forEach(b => { (b.k || []).forEach(n => { const r = lies(DEV_KEY + n); if (r !== null) k[n] = r; }); (b.l || []).forEach(n => { const r = lies(n); if (r !== null) l[n] = r; }); });
+  let s = {}; try { s = JSON.parse(lies(DEV_KEY) || '{}') || {}; } catch (e) { }
+  Object.keys(UMZUG_GELD).forEach(n => { g[n] = (Array.isArray(s[n]) ? s[n] : []).filter(x => x && !x.bankId); }); // Bankumsätze holt die Haupt-App selbst
+  return { app: 'centpilot', art: 'umzug', v: 1, at: new Date().toISOString(), k, l, g };
+}
+async function umzugSpeichern() {
+  const p = umzugPaket(), tok = S.sync && S.sync.token; // mit Sync-Passwort verschlüsselt, das Passwort selbst steht nie in der Datei
+  const name = `CentPilot-Umzug-${MP.localToday()}.json`, text = JSON.stringify(tok ? await MP.seal(p, tok) : p);
+  const datei = new File([text], name, { type: 'application/json' });
+  try { localStorage.setItem(DEV_KEY + '.umzug', 'gespeichert'); } catch (e) { }
+  if (navigator.canShare && navigator.canShare({ files: [datei] }) && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ files: [datei], title: 'CentPilot Umzug' }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const url = URL.createObjectURL(datei), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('Umzugsdatei gespeichert ✓');
+}
+// Was bringt das Paket Neues? Bereiche, die in der Haupt-App noch leer sind, werden vorgeschlagen. Geld-Einträge nie (könnten Test-Einträge sein).
+function umzugVergleich(p) {
+  const lies = n => { try { return localStorage.getItem(n); } catch (e) { return null; } };
+  const teile = UMZUG.map(b => {
+    const paare = [...(b.k || []).map(n => [HAUPT_KEY + n, (p.k || {})[n]]), ...(b.l || []).map(n => [n, (p.l || {})[n]])].filter(([, r]) => typeof r === 'string' && !umzugLeer(r, b.fest));
+    if (!paare.length || paare.every(([n, r]) => lies(n) === r)) return null;
+    return { ...b, paare, neu: paare.every(([n]) => umzugLeer(lies(n), b.fest)) };
+  }).filter(Boolean);
+  const geld = {}; let n = 0; const namen = [];
+  Object.keys(UMZUG_GELD).forEach(l => {
+    const da = new Set((S[l] || []).map(x => x.id)), dup = l === 'tx' ? new Set(S.tx.map(MP.dupKey)) : null;
+    geld[l] = ((p.g || {})[l] || []).filter(x => x && typeof x === 'object' && x.id && !da.has(x.id) && !(S.deleted || {})[x.id] && !(dup && dup.has(MP.dupKey(x))));
+    n += geld[l].length; geld[l].slice(0, 3).forEach(x => namen.push(String(x.payee || x.name || UMZUG_GELD[l])));
+  });
+  return { teile, geld, n, namen };
+}
+function umzugSheet(p) {
+  const v = umzugVergleich(p);
+  if (!v.teile.length && !v.n) { toast('Alles schon da ✓ In CP Dev gibt es nichts, was hier fehlt.'); return; }
+  const zeile = (id, an, t, s) => `<label class="setrow uz-z"><span><b>${t}</b><small class="mut">${s}</small></span><input type="checkbox" class="sw" name="${id}" ${an ? 'checked' : ''}></label>`;
+  openSheet(`<h2>Aus CP Dev übernehmen</h2><p class="small">Angehakt ist, was hier noch fehlt. Du kannst es danach rückgängig machen. In CP Dev wird nichts gelöscht.</p>
+    <form id="uzForm">${v.teile.map(b => zeile(b.id, b.neu, esc(b.t), b.neu ? esc(b.s) : `${esc(b.s)}. <b>Ersetzt</b>, was hier schon steht.`)).join('')}
+    ${v.n ? zeile('geld', false, `${v.n} Geld-${v.n === 1 ? 'Eintrag' : 'Einträge'}`, `Nur in CP Dev: ${esc(v.namen.slice(0, 4).join(', '))}${v.n > 4 ? ' …' : '.'} Nur anhaken, wenn es echte sind und keine Tests.`) : ''}
+    <div class="acts"><button class="btn">Übernehmen</button><button type="button" class="btn sec" data-close>Abbrechen</button></div></form>`, el => {
+    el.querySelector('#uzForm').onsubmit = e => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const teile = v.teile.filter(b => f.has(b.id)), geld = f.has('geld') ? v.geld : null;
+      if (!teile.length && !geld) { toast('Nichts ausgewählt.'); return; }
+      umzugTun(teile, geld);
+    };
+  });
+}
+function umzugTun(teile, geld) {
+  const paare = teile.flatMap(b => b.paare), vor = {}, ids = [];
+  paare.forEach(([n]) => { vor[n] = localStorage.getItem(n); });
+  if (geld) Object.keys(geld).forEach(l => geld[l].forEach(x => ids.push([l, x.id])));
+  // Erst sichern, dann schreiben. Klappt das Sichern nicht, bleibt alles, wie es ist.
+  try { sessionStorage.setItem(UMZUG_VOR, JSON.stringify({ vor, ids })); } catch (e) { toast('Zu wenig Speicher. Bitte „Aussehen & Startseite“ (Titelbild) abwählen und noch einmal versuchen.'); return; }
+  document.querySelectorAll('iframe').forEach(f => f.remove()); // Planen darf den neuen Stand nicht mit dem alten überschreiben
+  try { paare.forEach(([n, r]) => localStorage.setItem(n, r)); }
+  catch (e) { Object.entries(vor).forEach(([n, r]) => { try { r === null ? localStorage.removeItem(n) : localStorage.setItem(n, r); } catch (x) { } }); sessionStorage.removeItem(UMZUG_VOR); toast('Zu wenig Speicher. Es wurde nichts geändert.'); return; }
+  if (geld) { Object.keys(geld).forEach(l => { S[l] = [...(S[l] || []), ...geld[l].map(x => ({ ...x, mt: Date.now() }))]; }); save(); }
+  sessionStorage.setItem('centpilot.umzugFertig', '1'); location.hash = '#mehr/daten'; location.reload();
+}
+function umzugZurueck() {
+  let d; try { d = JSON.parse(sessionStorage.getItem(UMZUG_VOR) || 'null'); } catch (e) { } if (!d) return;
+  document.querySelectorAll('iframe').forEach(f => f.remove());
+  Object.entries(d.vor || {}).forEach(([n, r]) => { r === null ? localStorage.removeItem(n) : localStorage.setItem(n, r); });
+  if ((d.ids || []).length) { d.ids.forEach(([l, id]) => { S[l] = (S[l] || []).filter(x => x.id !== id); S.deleted[id] = Date.now(); }); save(); }
+  sessionStorage.removeItem(UMZUG_VOR); location.reload();
+}
+const umzugDevDa = () => { try { return !DEV && !!localStorage.getItem(DEV_KEY) && !localStorage.getItem(TESTKOPIE_KEY); } catch (e) { return false; } }; // Safari/PC: CP Dev liegt im selben Speicher
+function umzugKarte() {
+  if (window.CP_FREUND) return '';
+  if (DEV_ORDNER) return '<div class="card" id="umzugKarte"><p><b>📤 Umzug in die Haupt-App</b></p><p class="small">CentPilot und CP Dev sind jetzt eine App. So nimmst du mit, was nur hier liegt:</p><ol class="small"><li>Datei speichern (Knopf unten).</li><li>CentPilot öffnen: Mehr → Daten → „Aus CP Dev übernehmen“.</li><li>Datei auswählen.</li></ol><p class="small mut">Mit Sync-Passwort ist die Datei verschlüsselt. Hier wird nichts gelöscht.</p><div class="acts"><button type="button" class="btn" data-act="umzugSpeichern">Umzugsdatei speichern</button></div></div>';
+  if (DEV) return '';
+  let vor = false; try { vor = !!sessionStorage.getItem(UMZUG_VOR); } catch (e) { }
+  return `${vor ? '<div class="card" id="umzugVor"><p><b>✅ Aus CP Dev übernommen</b></p><p class="small">Schau kurz nach, ob alles passt.</p><div class="acts"><button type="button" class="btn sec" data-act="umzugZurueck">Rückgängig machen</button></div></div>' : ''}
+    <details class="card how" id="umzugKarte"><summary><b>📤 Aus CP Dev übernehmen</b></summary>${umzugDevDa() ? '<p class="small">In diesem Browser liegen Daten aus CP Dev. Du siehst zuerst, was fehlt, und wählst dann aus.</p><div class="acts"><button type="button" class="btn sec" data-act="umzugHier">Ansehen</button></div>' : ''}
+    <p class="small">Vom iPhone: In CP Dev unter Mehr → Daten die „Umzugsdatei“ speichern und hier auswählen.</p><div class="acts"><label class="btn sec" style="text-align:center">Umzugsdatei wählen<input type="file" id="umzugFile" accept=".json,application/json" hidden></label></div></details>`;
+}
+// Nur in CP Dev: ein ruhiger Hinweis oben auf „Mehr“, bis die Datei gespeichert oder der Hinweis geschlossen ist
+function umzugHinweis() {
+  if (!DEV_ORDNER || window.Capacitor) return ''; try { if (localStorage.getItem(DEV_KEY + '.umzug')) return ''; } catch (e) { return ''; }
+  return '<div class="card" id="umzugHinweis" role="status"><b>CP Dev zieht um</b><p class="small">Alles, was CP Dev konnte, steckt jetzt in CentPilot. Hier läuft vorerst alles weiter.</p><div class="acts"><a class="btn" href="#mehr/daten">Zum Umzug</a><button type="button" class="btn sec" data-act="umzugSpaeter">Später</button></div></div>';
+}
+function umzugBind() {
+  const f = $('#umzugFile'); if (f) f.onchange = async e => {
+    let d; try { d = JSON.parse(await e.target.files[0].text()); } catch (x) { toast('Das ist keine CentPilot-Umzugsdatei.'); return; }
+    if (MP.isSealed(d)) {
+      const tok = S.sync && S.sync.token; if (!tok) { toast('Die Datei ist mit deinem Sync-Passwort geschützt. Trag es zuerst unter Sync & Bank ein.'); return; }
+      try { d = await MP.unseal(d, tok); } catch (x) { toast('Das Sync-Passwort hier passt nicht zur Datei.'); return; }
+    }
+    if (!d || d.app !== 'centpilot' || d.art !== 'umzug') { toast('Das ist keine CentPilot-Umzugsdatei.'); return; }
+    umzugSheet(d);
+  };
+  try { if (sessionStorage.getItem('centpilot.umzugFertig')) { sessionStorage.removeItem('centpilot.umzugFertig'); toast('Übernommen ✓', umzugZurueck); } } catch (e) { }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act;
+  if (a === 'testAn') testAn(); else if (a === 'testAus') testAus(); else if (a === 'umzugSpeichern') umzugSpeichern(); else if (a === 'umzugZurueck') umzugZurueck();
+  else if (a === 'umzugHier') { const p = umzugPaket(); p.l = {}; umzugSheet(p); } // Planen teilen sich beide Apps hier schon
+  else if (a === 'umzugSpaeter') { try { localStorage.setItem(DEV_KEY + '.umzug', 'weg'); } catch (x) { } route(); }
+});
 // „+“ unten: im Bereich Planen legt es eine Aufgabe bzw. ein Ziel an (Nachricht an Life OS, gleicher Ursprung), sonst eine Ausgabe
 $('#addBtn').onclick = () => {
   if (ui.plusLang && Date.now() - ui.plusLang < 600) { ui.plusLang = 0; return; } // war langes Drücken
@@ -5375,6 +5616,7 @@ const KI_URL = SYNC_URL.replace('/mp-sync', '/ki-erkennung'); // optionale KI-Er
 let legacyAuth = false;
 async function authHeaders(tok) { return legacyAuth ? { 'x-mp-token': tok } : { 'x-mp-auth': await MP.authCode(tok) }; }
 async function api(route, body, raw) {
+  if (DEV && ['state-put', 'start', 'finish', 'disconnect'].includes(route)) throw new Error(`${TEST_WO[0]}: Bank verbinden/trennen und Zurückschreiben gehen nur ${TEST_WO[1]}.`);
   if (window.CP_FREUND && !freundServer()) throw new Error('Erst den eigenen Bankabruf einrichten (Mehr → Sync & Bank).');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Bitte zuerst das Sync-Passwort eintragen.');
   profilPruefen(/^state/.test(route) ? 'sync' : 'bank'); // Zustimmung aus dem Profil (ohne Profil unverändert)
@@ -5443,6 +5685,7 @@ function applyRemote(data, version, merge) {
 }
 let sealBad = ''; // Sync-Passwort, mit dem der Server-Stand NICHT zu entschlüsseln war: damit nie überschreiben
 async function pushNow(force) {
+  if (DEV) { S.cloudDirty = false; return; } // Testmodus: schreibt nie in die echten Daten zurück
   if (!profilOk('sync')) return; // ohne Zustimmung im Profil geht nichts an den Server
   if (!S.sync || !S.sync.token || S.demo || S.welcome) return;
   if (sealBad && sealBad === S.sync.token) return; // falsches Passwort: nichts zum Server schicken, sonst wären die echten Daten weg

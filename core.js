@@ -644,7 +644,7 @@ const MP = (() => {
     if (price <= 0) return null;
     const after = c.rest - price;
     const dailyAfter = Math.max(0, after) / c.daysLeft;
-    // Ohne eingetragene Fixkosten ist der Rest zu hoch: „Nein“ stimmt trotzdem, ein „Ja“ wäre geraten → „offen“ (v0.38.4)
+    // Ohne eingetragene Fixkosten ist der Rest zu hoch: „Nein“ stimmt trotzdem, ein „Ja“ wäre geraten → „offen“ (v0.39.1)
     const noFix = c.nFix === 0;
     if (after < 0) return { verdict: 'nein', after, dailyAfter, noFix, missing: -after };
     if (after < c.buffer || price > c.daily * 3) return { verdict: 'knapp', after, dailyAfter, noFix };
