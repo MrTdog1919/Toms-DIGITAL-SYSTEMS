@@ -241,3 +241,16 @@ h2 .n,.tl .time,.week small,.bar-col small{font-size:.8125rem}
 .now span{font-size:.8125rem}
 input[type=password]{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
 label.row{min-height:44px}
+/* Klarer Kurs (CentPilot v0.39.0): eingebettet dieselbe Titelschrift, dieselben Ecken, keine Schatten und kein Verlauf. Farbwahl kommt aus CentPilot (?akzent=…). */
+@font-face{font-family:'B612';font-style:normal;font-weight:700;font-display:swap;src:url(../fonts/b612-700.woff2) format('woff2')}
+html.embed h1{font-family:'B612',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:-.02em}
+html.embed{--r:20px;--sh:none;--card:#1E2733;--bg2:#263140}
+html.embed.lt{--sh:none;--card:#fff;--bg2:#E3E9EF}
+html.embed .hero{background:var(--bg)}
+html.embed .tabs{border-color:transparent}
+html.embed[data-akzent=tuerkis]{--accent:#14B8A6;--accInk:#5EEAD4}html.embed.lt[data-akzent=tuerkis]{--accInk:#0F766E}
+html.embed[data-akzent=violett]{--accent:#8B7CF6;--accInk:#B9AEFF}html.embed.lt[data-akzent=violett]{--accInk:#5B47D6}
+html.embed[data-akzent=orange]{--accent:#F08A24;--accInk:#FDBA74}html.embed.lt[data-akzent=orange]{--accInk:#A8530A}
+html.embed[data-akzent=rosa]{--accent:#EC6AA6;--accInk:#F9A8D4}html.embed.lt[data-akzent=rosa]{--accInk:#B0296A}
+html.embed[data-akzent=salbei]{--accent:#83cbb0;--accInk:#a4e4c9;--bg:#14231f;--bg2:#263b32;--card:#1d3029;--solid:#1d3029;--line:#385448;--text:#e8f4ec;--muted:#aec8ba;--sheet:#1d3029}
+html.embed.lt[data-akzent=salbei]{--accent:#78b9a2;--accInk:#185b49;--bg:#f2f6f3;--bg2:#dfe9e3;--card:#fff;--solid:#fff;--line:#cbdad2;--text:#172e2a;--muted:#49635b;--sheet:#f2f6f3}
