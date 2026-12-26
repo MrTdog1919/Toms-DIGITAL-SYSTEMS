@@ -1,5 +1,11 @@
 # Änderungen
 
+## 26.12.2026 – Selbsttest mit echten Daten (v0.39.2)
+- **Mehr → Daten → Selbsttest** (Adresse `selbsttest.html`): öffnet 30 Seiten mit den Daten auf diesem Gerät, rechnet nach (Kontostand = Summe der Konten, Kaufcheck, neue Ausgabe, Abgleich) und fragt Banken, Gerätesync, Google und KI-Chat nach ihrem Zustand. Dauert unter einer Minute.
+- **Ändert nichts:** Alle Proben laufen mit einer Kopie. Der KI-Chat bekommt keine Frage, es fallen keine Kosten an. Beim Öffnen gleicht CentPilot wie immer ab.
+- **Ergebnis zum Kopieren** für die Firmen-App: nur „ok“, „ansehen“ oder „Fehler“ je Punkt, keine Beträge, Buchungen oder Passwörter.
+- Sichtbar nur mit Gerätesync, nicht in der Freunde-Beta und nicht in der App-Hülle. Neue Prüfung: `tests/selbsttest-test.js`.
+
 ## Kaufcheck ohne Fixkosten: „Noch unklar“ statt „Ja“ (v0.39.1)
 - **Heute:** Sind keine Fixkosten eingetragen, sagt „Kann ich mir das leisten?“ nicht mehr „Ja“ mit einem zu hohen Betrag pro Tag. Dort steht jetzt „Noch unklar“, der Grund und der Knopf „Fixkosten eintragen“. „Gekauft – eintragen“ bleibt möglich.
 - „Knapp“ und „Nein“ bleiben, nennen ohne Fixkosten aber keinen zu hohen Betrag pro Tag mehr. Mit Fixkosten ändert sich nichts.

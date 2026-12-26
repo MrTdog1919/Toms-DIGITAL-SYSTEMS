@@ -4274,7 +4274,7 @@ function viewMore(sub) {
     ${dsHtml()}
     <div class="card"><p><b>${S.sync && S.sync.token ? 'Deine Daten liegen auf diesem Gerät und auf deinem Sync-Server in Frankfurt.' : 'Deine Daten liegen nur auf diesem Gerät.'}</b> Sichere sie regelmäßig, z. B. einmal im Monat in iCloud Drive.</p>
       <div class="acts"><button class="btn" data-act="export">Backup speichern</button><button class="btn sec" data-act="csvExport">Umsätze als CSV (Excel)</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
-    ${testKarte()}${umzugKarte()}
+    ${testKarte()}${selbsttestKarte()}${umzugKarte()}
     ${driveKarte()}
     <details class="card how"><summary><b>🔒 Datenschutz auf einen Blick</b></summary><ul class="small">
       <li><b>Auf dem Gerät:</b> alle Einträge, Einstellungen und dein Sync-Passwort (im Browser-Speicher).</li>
@@ -4341,7 +4341,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.39.1) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.39.2) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5483,6 +5483,11 @@ function umzugZurueck() {
   sessionStorage.removeItem(UMZUG_VOR); location.reload();
 }
 const umzugDevDa = () => { try { return !DEV && !!localStorage.getItem(DEV_KEY) && !localStorage.getItem(TESTKOPIE_KEY); } catch (e) { return false; } }; // Safari/PC: CP Dev liegt im selben Speicher
+// Selbsttest (v0.39.2, Tom 26.12.2026: CentPilot regelmäßig „mit meinen echten Daten und Verbindungen“ testen): eigene Seite, liest nur. Nicht in Freunde-Beta und App-Hülle.
+function selbsttestKarte() {
+  if (window.CP_FREUND || window.Capacitor || !(S.sync && S.sync.token)) return '';
+  return `<div class="card" id="selbstKarte"><p><b>✅ Selbsttest</b></p><p class="small">Öffnet alle Seiten mit deinen echten Daten, rechnet nach und fragt deine Verbindungen ab. Ändert nichts, dauert unter einer Minute.</p><div class="acts"><a class="btn sec" href="${DEV_ORDNER ? '../selbsttest.html?app=dev' : 'selbsttest.html'}">Selbsttest öffnen</a></div></div>`;
+}
 function umzugKarte() {
   if (window.CP_FREUND) return '';
   if (DEV_ORDNER) return '<div class="card" id="umzugKarte"><p><b>📤 Umzug in die Haupt-App</b></p><p class="small">CentPilot und CP Dev sind jetzt eine App. So nimmst du mit, was nur hier liegt:</p><ol class="small"><li>Datei speichern (Knopf unten).</li><li>CentPilot öffnen: Mehr → Daten → „Aus CP Dev übernehmen“.</li><li>Datei auswählen.</li></ol><p class="small mut">Mit Sync-Passwort ist die Datei verschlüsselt. Hier wird nichts gelöscht.</p><div class="acts"><button type="button" class="btn" data-act="umzugSpeichern">Umzugsdatei speichern</button></div></div>';

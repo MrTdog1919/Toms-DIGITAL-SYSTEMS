@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CentPilot – Selbsttest</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#151A22">
+<link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F1F4F7,#151A22);--card:light-dark(#fff,#1C2430);--ink:light-dark(#151A22,#F1F4F7);--mut:light-dark(#4A5767,#AEBAC8);--line:light-dark(#CFD8E1,#34435A);--ok:light-dark(#13753A,#4FD18B);--warn:light-dark(#8A5700,#EBB94A);--bad:light-dark(#B4372A,#FF8B7C)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{background:#151A22;color:#F1F4F7;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 12px}
+header div{max-width:1040px;margin:auto;display:flex;align-items:center;gap:10px}
+header img{width:28px;height:28px;border-radius:7px}
+header a{margin-left:auto;color:#9FDCF5;min-height:44px;display:flex;align-items:center}
+main{max-width:1040px;margin:auto;padding:18px 16px 60px;display:grid;gap:20px}
+h1{font-size:28px;line-height:1.15;margin:0}h2{font-size:18px;margin:0 0 8px}p{margin:0}
+.mut{color:var(--mut)}.s{font-size:14px}
+.karte{background:var(--card);border-radius:18px;padding:16px;display:grid;gap:12px}
+button{font:inherit}
+.btn{border:0;border-radius:12px;min-height:50px;padding:10px 20px;font-weight:700;background:#00A6E8;color:#081018;cursor:pointer}
+.btn.z{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.btn[disabled]{opacity:.5;cursor:default}
+.wahl{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:light-dark(#DDE5EC,#263445);border-radius:12px;padding:4px}
+.wahl button{border:0;background:transparent;color:inherit;border-radius:9px;min-height:44px;font-weight:600;cursor:pointer}
+.wahl [aria-pressed=true]{background:var(--card)}
+.bal{height:10px;border-radius:5px;background:light-dark(#D9E1E9,#2C384A);overflow:hidden}.bal i{display:block;height:100%;width:0;background:#00A6E8;transition:width .2s}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:26px 1fr;gap:2px 10px;padding:10px 0;border-top:1px solid var(--line)}li:first-child{border-top:0}
+li b{font-weight:600}li span{grid-column:2;font-size:14px;color:var(--mut)}
+li svg{width:22px;height:22px;margin-top:1px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ok svg{color:var(--ok)}.warn svg{color:var(--warn)}.fehler svg{color:var(--bad)}.aus svg{color:var(--mut)}
+.erg{font-size:22px;font-weight:700;line-height:1.25}
+.handy{justify-self:center;width:min(100%,300px);display:grid;gap:8px;justify-items:center}
+.rahmen{width:278px;height:560px;border-radius:32px;background:#0B0F15;padding:9px;overflow:hidden;position:relative}
+.rahmen iframe{border:0;border-radius:24px;width:390px;height:813px;transform:scale(.6667);transform-origin:0 0;background:#fff}
+[hidden]{display:none!important}
+@media(min-width:860px){main{grid-template-columns:1fr 300px;align-items:start}.handy{grid-column:2;grid-row:1/4;position:sticky;top:18px}main>section{grid-column:1}}
+</style>
+</head>
+<body>
+<header><div><img src="icons/logo.svg" alt=""><b>CentPilot Selbsttest</b><a href="./">Zur App</a></div></header>
+<main>
+  <section class="karte">
+    <h1>Mit deinen echten Daten prüfen</h1>
+    <p>Der Test öffnet jede Seite, rechnet nach und fragt deine Verbindungen ab. Er ändert nichts. Beträge und Buchungen bleiben auf diesem Gerät.</p>
+    <div class="wahl" role="group" aria-label="Welche App?"><button type="button" data-app="live">CentPilot</button><button type="button" data-app="dev">CP Dev</button></div>
+    <button class="btn" type="button" id="los">Test starten</button>
+    <div id="lauf" hidden><div class="bal" aria-hidden="true"><i id="bal"></i></div><p class="s" id="schritt" role="status" style="margin-top:8px"></p></div>
+  </section>
+  <section class="karte" id="fertig" hidden>
+    <p class="erg" id="erg" role="status"></p>
+    <button class="btn" type="button" id="kopie">Ergebnis für die Firmen-App kopieren</button>
+    <p class="s mut" id="kopst">Kopiert wird nur „geht“ oder „geht nicht“ je Punkt, keine Beträge.</p>
+  </section>
+  <section id="liste" style="display:grid;gap:14px"></section>
+  <div class="handy" id="handy" hidden><div class="rahmen"><iframe id="app" title="CentPilot während des Tests"></iframe></div><p class="s mut">So sieht CentPilot gerade aus.</p></div>
+</main>
+<script src="selbsttest.js"></script>
+</body>
+</html>
