@@ -795,8 +795,9 @@ function saldenHinweise(d) {
     return { bank, grund: /\b429\b|RATE_LIMIT/i.test(text) ? 'limit' : /abgelaufen/i.test(text) ? 'freigabe' : 'fehler', text };
   }), ...((d && d.hinweise) || [])];
   return L.filter((h, i) => L.findIndex(x => x.bank === h.bank && x.grund === h.grund) === i).map(h => {
-    const t = saldenOhne(d).includes(h.bank) ? [] : (d.accounts || []).filter(a => a.bank === h.bank).map(a => Date.parse(a.asOf)).filter(Number.isFinite), alt = t.length ? ` Es gilt der Stand von ${vorZeit(Math.min(...t))}.` : '';
-    return { bank: h.bank, grund: h.grund, text: h.grund === 'limit' ? `Das Abruf-Limit der Bank ist erreicht.${alt}` : h.grund === 'freigabe' ? 'Die Freigabe ist abgelaufen. Verbinde die Bank neu.' : `Die Bank hat gerade keinen neuen Stand geliefert.${alt}` };
+    const t = saldenOhne(d).includes(h.bank) ? [] : (d.accounts || []).filter(a => a.bank === h.bank).map(a => Date.parse(a.asOf)).filter(Number.isFinite), aelt = t.length ? Math.min(...t) : 0;
+    const offen = !!aelt && (h.offen ?? Date.parse((S.sync && S.sync.since) || '') > aelt), alt = aelt ? ` Es gilt der Stand von ${vorZeit(aelt)}.${offen ? ' Seitdem kamen neue Umsätze dazu.' : ''}` : ''; // ältere Server sagen nicht, zu welcher Bank die Umsätze gehören
+    return { bank: h.bank, grund: h.grund, offen, text: h.grund === 'limit' ? `Das Abruf-Limit der Bank ist erreicht.${alt}` : h.grund === 'freigabe' ? 'Die Freigabe ist abgelaufen. Verbinde die Bank neu.' : `Die Bank hat gerade keinen neuen Stand geliefert.${alt}` };
   });
 }
 function saldenStand() {
@@ -871,7 +872,7 @@ function viewKonten() {
   <div class="list">${d && d.accounts.length ? d.accounts.map(zeile).join('') : (ko.load ? '' : '<div class="empty">Noch keine Salden. Tippe auf „Aktualisieren“.</div>')}</div>
   ${saldenHinweise(d).map(h => `<p class="small mut">${esc(h.bank)}: ${esc(h.text)}${h.grund === 'limit' ? ' CentPilot fragt später von selbst noch einmal.' : ''}</p>`).join('')}
   <div class="acts"><button class="btn sec" data-act="saldenHolen"${ko.load ? ' disabled' : ''}>Aktualisieren</button></div>
-  <p class="note">Die Salden kommen direkt von der Bank. Damit das Abruf-Limit der Banken reicht, fragt CentPilot höchstens alle 6 Stunden neu an, „Aktualisieren“ frühestens nach 30 Minuten.</p>
+  <p class="note">Die Salden kommen direkt von der Bank. Damit das Abruf-Limit der Banken reicht, fragt CentPilot höchstens alle 6 Stunden neu an, „Aktualisieren“ frühestens nach 30 Minuten. Lehnt eine Bank ab, wartet CentPilot länger.</p>
   <p class="note">${ohne.length ? `Von ${esc(ohne.join(', '))} fehlt noch ein Stand. Bis dahin steht auf „Heute“ eine Schätzung.` : C.konto.vonBank ? `„Kontostand“ auf Heute ist genau diese Summe. Das Tagesbudget rechnet damit.${C.konto.offen ? ` Noch nicht in der Summe, im Tagesbudget aber schon berücksichtigt: <b>${fm(C.konto.offen)}</b> an neuen Buchungen.` : ''}${C.konto.schon.length ? ` Laut Guthaben schon gebucht, der Umsatz kommt noch: <b>${C.konto.schon.map(esc).join(', ')}</b>.` : ''}` : 'Sobald ein Stand in Euro da ist, zeigt „Heute“ genau diese Summe als Kontostand.'}</p></div>`;
 }
 // ---------- Verträge & Versicherungen (Dev-Patch 99x): alle Verträge an einem Ort, mit Kündigungsfristen. Eingaben von Hand, keine Anbindung an Check24 ----------
@@ -4405,7 +4406,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.43.1) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.43.2) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
