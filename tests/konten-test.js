@@ -79,7 +79,17 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(abrufe.length === 0 && /^900/.test(glatt(await stand())), 'Stand 2 Std alt, nichts Neues: kein Abruf');
   umsaetze = [{ id: 'neu1', booking_date: await p.evaluate(() => MP.localToday()), amount: -123, payee: 'Vermieter', purpose: '', account_uid: 'x', created_at: new Date(Date.now() - 3600e3).toISOString() }];
   await heute({ salden: vor2(), sync: { since: new Date(Date.now() - 5 * 3600e3).toISOString() } }, 2500);
-  ok(abrufe.length === 1 && abrufe[0].force === true && /^777/.test(glatt(await stand())), 'neue Umsätze nach dem Stand: genau ein frischer Abruf (' + abrufe.length + ')');
+  ok(abrufe.length === 1 && !abrufe[0].force && /^777/.test(glatt(await stand())), 'neue Umsätze, Server hat schon einen frischeren Stand (anderes Gerät): kein erzwungener Bankabruf');
+  antwort = { accounts: [konto('Musterbank', 'Girokonto', 900, 2)], errors: [] };
+  await heute({ salden: vor2(), sync: { since: new Date(Date.now() - 5 * 3600e3).toISOString() } }, 2500);
+  ok(abrufe.length === 2 && !abrufe[0].force && abrufe[1].force === true, 'neue Umsätze, Server hat nur den alten Stand: genau ein erzwungener Abruf (' + abrufe.length + ')');
+  // Ein Konto einer Bank liefert nie einen Stand: bleibt „unvollständig“, friert nicht ein, das gesunde Konto läuft weiter
+  umsaetze = []; const halb = (n, vorStd = 0) => ({ accounts: [konto('Musterbank', 'Girokonto', n, vorStd)], errors: ['Musterbank: Die Bank liefert keinen Saldo.'] });
+  antwort = halb(400);
+  await heute({ salden: { t: Date.now() - 7 * 3600e3, ...halb(700, 7), ohne: ['Musterbank'] } });
+  ok(/geschätzt/.test(await p.innerText('a.hero-konto .lbl')) && /^400/.test(glatt(await gesamt())) && /unvollständig/.test(await p.innerText('.ko-sum')), 'Konto ohne Saldo: weiter „unvollständig“, anderes Konto aktuell');
+  await heute({ salden: { t: Date.now() - 7 * 3600e3, accounts: [konto('Musterbank', 'Girokonto', 700, 7), konto('Musterbank', 'Tagesgeld', 50, 7)], errors: [], ohne: [] } });
+  ok(/^450/.test(glatt(await stand())), 'war die Bank schon vollständig: fehlendes Konto mit letztem Stand, das andere frisch');
   umsaetze = []; antwort = null;
   await heute({ salden: { ...vor2(), t: Date.now() - 7 * 3600e3, accounts: [konto('Musterbank', 'Girokonto', 900, 7)] } });
   ok(/^900/.test(glatt(await stand())), 'Server nicht erreichbar: letzter Stand bleibt');
