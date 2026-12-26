@@ -55,13 +55,14 @@ r = await frage({ force: true }); ok(bank.abrufe.join() === 'm1', 'von Hand: jed
 std(1); tx('m1'); bank.antwort.m1 = 429; const vorher = r.accounts.find(a => a.bank === 'Musterbank').asOf;
 r = await frage({ force: true, neu: true }); let m = r.accounts.find(a => a.bank === 'Musterbank');
 ok(m && m.amount === 100 && m.asOf === vorher && !r.errors.length, 'Limit erreicht: letzter Stand gilt weiter, mit seinem echten Alter');
-ok(JSON.stringify(r.hinweise) === '[{"bank":"Musterbank","grund":"limit"}]' && !/429|RATE/.test(JSON.stringify(r)), 'Limit erreicht: Hinweis mit Bank und Grund');
+ok(JSON.stringify(r.hinweise) === '[{"bank":"Musterbank","grund":"limit","offen":true}]' && !/429|RATE/.test(JSON.stringify(r)), 'Limit erreicht: Hinweis mit Bank und Grund');
 ok(log.length === 1 && /Musterbank: zu viele Abrufe \(HTTP 429\)/.test(log[0]) && !/m1|100/.test(log[0]), 'Server-Protokoll nennt den Grund, ohne Konto und Betrag: ' + log[0]);
+r = await frage(); ok(!bank.abrufe.length && r.hinweise.length === 1, 'zweites Gerät gleich danach: bekommt denselben Hinweis');
 std(1); r = await frage({ force: true }); ok(!bank.abrufe.includes('m1') && r.hinweise.length === 1, 'eine Stunde später von Hand: die Bank wird in Ruhe gelassen');
 std(5.1); bank.antwort.m1 = 90; r = await frage(); ok(bank.abrufe.includes('m1') && betrag(r, 'Musterbank') === 90 && !r.hinweise.length && !('balpause:m1' in db.config), 'nach 6 Stunden: neuer Stand, Pause aufgehoben');
 
 // Andere Fehler
-std(7); bank.antwort.m1 = 503; r = await frage(); ok(betrag(r, 'Musterbank') === 90 && r.hinweise[0].grund === 'fehler' && !r.errors.length, 'Bank gestört: letzter Stand gilt weiter, Hinweis „fehler“');
+std(7); bank.antwort.m1 = 503; r = await frage(); ok(betrag(r, 'Musterbank') === 90 && r.hinweise[0].grund === 'fehler' && r.hinweise[0].offen === false && !r.errors.length, 'Bank gestört: letzter Stand gilt weiter, Hinweis „fehler“');
 r = await frage(); ok(!bank.abrufe.includes('m1'), 'gleich danach: kein zweiter Versuch');
 std(.6); bank.antwort.m1 = 95; r = await frage(); ok(betrag(r, 'Musterbank') === 95 && !r.hinweise.length, 'nach 30 Minuten: neuer Versuch klappt');
 

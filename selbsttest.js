@@ -90,8 +90,8 @@
         const hinweise = w.saldenHinweise ? w.saldenHinweise(salden) : (salden.errors || []).map(e => ({ bank: String(e).split(':')[0], grund: 'fehler', text: 'Die Bank hat keinen neuen Stand geliefert.' })); // ältere App noch im Zwischenspeicher
         const ernst = hinweise.find(h => h.grund !== 'limit'), limit = hinweise.find(h => h.grund === 'limit'), nenne = h => `${h.bank.slice(0, 40)}: ${h.text}`;
         if (ernst) return ['warn', nenne(ernst)];
-        if (w.saldenOhne(salden).length || alt > 36) return ['warn', limit ? nenne(limit) : 'Der älteste Stand ist über einen Tag alt.'];
-        return ['ok', limit ? nenne(limit) : `${zahl(salden.accounts.length, 'Konto', 'Konten')} mit frischem Stand.`]; // Limit erreicht, letzter Stand noch frisch: geht von selbst vorbei
+        if (w.saldenOhne(salden).length || alt > 36 || (limit && limit.offen)) return ['warn', limit ? nenne(limit) : 'Der älteste Stand ist über einen Tag alt.'];
+        return ['ok', limit ? nenne(limit) : `${zahl(salden.accounts.length, 'Konto', 'Konten')} mit frischem Stand.`]; // Limit erreicht, letzter Stand noch frisch und keine neuen Umsätze: geht von selbst vorbei
       });
       let google = null, gFehler = false; if (token) try { google = await frage(MP, token, 'gcal', { op: 'status' }); } catch (e) { gFehler = true; }
       const teil = (id, name, x) => pruefe(G1, id, name, () => { if (!token) return ['aus', 'Braucht den Abgleich.']; if (gFehler) return ['fehler', 'Der Server antwortet nicht.']; if (!x || !x.verbunden) return x && x.abgelaufen ? ['fehler', 'Die Anmeldung ist abgelaufen. Melde Google neu an.'] : ['aus', 'Nicht verbunden.']; const t = x.bis ? inTagen(x.bis) : null; return t === null ? ['ok', 'Verbunden.'] : t < 2 ? ['warn', t < 0 ? 'Die Anmeldung ist abgelaufen.' : 'Die Anmeldung endet in weniger als 2 Tagen.'] : ['ok', `Verbunden, Anmeldung noch ${zahl(t, 'Tag', 'Tage')}.`]; });

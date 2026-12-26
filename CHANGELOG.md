@@ -1,9 +1,13 @@
 # Änderungen
 
+## 26.12.2026 – Kontostand: ehrlicher bei neuen Umsätzen (v0.43.2)
+- Lehnt eine Bank ab und sind seit ihrem letzten Stand Umsätze dazugekommen, steht das auf „Konten“, und der Selbsttest meldet „ansehen“ statt „in Ordnung“. Dann kann der Kontostand auf „Heute“ abweichen.
+- Server: Auch ein zweites Gerät erfährt, dass die Bank gerade ablehnt.
+
 ## 26.12.2026 – Kontostand: Bank lehnt ab, letzter Stand gilt weiter (v0.43.1)
-- **Anlass:** Der Selbsttest meldete „Eine Bank hat beim letzten Mal keinen Stand geliefert“. Betroffen war eine Bank um 18:29 Uhr. Sie erlaubt Abrufe ohne Anmeldung nur wenige Male am Tag (laut Enable Banking bei vielen Banken viermal), und CentPilot fragte nach jedem Umsatz-Abruf alle Konten neu.
+- **Anlass:** Der Selbsttest meldete „Eine Bank hat beim letzten Mal keinen Stand geliefert“. Betroffen war eine Bank um 18:29 Uhr. Sehr wahrscheinlich war ihr Abruf-Limit erreicht (laut Enable Banking bei vielen Banken vier Abrufe am Tag, der genaue Fehlertext wurde nicht gespeichert). CentPilot fragte nach jedem Umsatz-Abruf alle Konten neu.
 - **Selbsttest und „Konten“** nennen jetzt Bank und Grund in Worten. Ist nur das Abruf-Limit erreicht und der letzte Stand höchstens 36 Stunden alt, gilt der Punkt als in Ordnung. Andere Gründe bleiben „ansehen“.
-- **Weniger Abrufe:** Kommen neue Umsätze, werden nur die Konten neu gefragt, zu denen sie gehören.
+- **Weniger Abrufe (erst mit dem neuen Server):** Kommen neue Umsätze, werden nur die Konten neu gefragt, zu denen sie gehören.
 - **Server (`mp-balances`, muss neu bereitgestellt werden):** Lehnt die Bank ab, liefert er den letzten bekannten Stand mit seinem echten Alter und fragt 6 Stunden nicht mehr nach (bei anderen Störungen 30 Minuten). Der Grund steht im Server-Protokoll, ohne Konto und Betrag. Die App läuft auch mit dem bisherigen Server.
 - Neue Prüfung: `tests/balances-server-test.mjs`, ergänzt: `tests/konten-test.js`, `tests/selbsttest-test.js`.
 

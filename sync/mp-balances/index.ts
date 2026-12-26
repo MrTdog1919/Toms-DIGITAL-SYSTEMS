@@ -12,7 +12,7 @@
 // Route (POST, JSON, Header x-mp-token oder x-mp-auth): {force?: boolean, neu?: boolean}
 //   → {ok, accounts: [{bank, name, amount, currency, type, asOf, cached}],
 //      errors: ["Bank: Grund"]                      – Konten ganz ohne Stand oder mit abgelaufener Freigabe
-//      hinweise: [{bank, grund: "limit"|"fehler"}]} – Konten, für die der letzte bekannte Stand gilt
+//      hinweise: [{bank, grund: "limit"|"fehler", offen}]} – Konten, für die der letzte bekannte Stand gilt (offen: seitdem kamen Umsätze dazu)
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const EB = "https://api.enablebanking.com";
@@ -73,19 +73,19 @@ async function saldoHolen(uid: string) {
   return { amount: Math.round(parseFloat(pick.balance_amount?.amount || "0") * 100) / 100, currency: pick.balance_amount?.currency || "EUR", type: pick.balance_type || "" };
 }
 // Liefert den Stand eines Kontos. `grund` steht dabei, wenn die Bank gerade nicht geantwortet hat und der letzte Stand weiter gilt.
-async function balanceOf(bank: string, uid: string, { force, neu }: Wunsch): Promise<{ stand: Record<string, unknown>; grund?: string }> {
+async function balanceOf(bank: string, uid: string, { force, neu }: Wunsch): Promise<{ stand: Record<string, unknown>; grund?: string; offen?: boolean }> {
   const key = `bal:${uid}`, pauseKey = `balpause:${uid}`;
   const { data } = await db.from("mp_config").select("key,value").in("key", [key, pauseKey]);
   const lies = (k: string) => { try { return JSON.parse((data || []).find((x: any) => x.key === k)?.value || "null"); } catch { return null; /* kaputter Eintrag: neu holen */ } };
   const c = lies(key), pause = lies(pauseKey);
   const age = c ? Date.now() - Date.parse(c.t) : Infinity;
   const letzter = c && { ...c.v, asOf: c.t, cached: true };
+  if (pause && Date.parse(pause.bis) > Date.now()) { // zuerst: Auch ein zweites Gerät soll den Grund erfahren
+    if (!c) throw new Error(pause.text);
+    return { stand: letzter, grund: pause.grund, offen: await neueUmsaetze(uid, c.t) };
+  }
   if (c && age < (force ? FORCE_MIN_MS : CACHE_MS)) return { stand: letzter };
   if (c && neu && age < CACHE_MS && !(await neueUmsaetze(uid, c.t))) return { stand: letzter };
-  if (pause && Date.parse(pause.bis) > Date.now()) {
-    if (!c) throw new Error(pause.text);
-    return { stand: letzter, grund: pause.grund };
-  }
   try {
     const v = await saldoHolen(uid), t = new Date().toISOString();
     await db.from("mp_config").upsert({ key, value: JSON.stringify({ t, v }) });
@@ -97,7 +97,7 @@ async function balanceOf(bank: string, uid: string, { force, neu }: Wunsch): Pro
     await db.from("mp_config").upsert({ key: pauseKey, value: JSON.stringify({ bis: new Date(Date.now() + (limit ? PAUSE_LIMIT_MS : PAUSE_FEHLER_MS)).toISOString(), grund, text }) });
     console.warn(`Kontostand ${bank}: ${limit ? "zu viele Abrufe" : "keine Antwort"} (HTTP ${status || "-"})`); // fürs Server-Protokoll, ohne Konto und Betrag
     if (!c) throw e;
-    return { stand: letzter, grund };
+    return { stand: letzter, grund, offen: await neueUmsaetze(uid, c.t) };
   }
 }
 
@@ -110,16 +110,17 @@ Deno.serve(async req => {
   try {
     const { data: sess, error } = await db.from("mp_session").select("bank,accounts,account_names,valid_until").order("bank");
     if (error) throw error;
-    const accounts: unknown[] = [], errors: string[] = [], hinweise: { bank: string; grund: string }[] = [];
+    const accounts: unknown[] = [], errors: string[] = [], hinweise: { bank: string; grund: string; offen: boolean }[] = [];
     const wunsch = { force: !!body.force, neu: !!body.neu };
     for (const s of sess || []) {
       if (s.valid_until && new Date(s.valid_until) < new Date()) { errors.push(`${s.bank}: Freigabe abgelaufen`); continue; }
       const uids: string[] = s.accounts || [];
       for (let i = 0; i < uids.length; i++) {
         try {
-          const { stand, grund } = await balanceOf(s.bank, uids[i], wunsch);
+          const { stand, grund, offen } = await balanceOf(s.bank, uids[i], wunsch);
           accounts.push({ bank: s.bank, name: (s.account_names || [])[i] || "Konto", ...stand });
-          if (grund && !hinweise.some(h => h.bank === s.bank && h.grund === grund)) hinweise.push({ bank: s.bank, grund });
+          const schon = hinweise.find(h => h.bank === s.bank && h.grund === grund);
+          if (schon) schon.offen ||= !!offen; else if (grund) hinweise.push({ bank: s.bank, grund, offen: !!offen });
         }
         catch (e) { errors.push(`${s.bank}: ${String((e as Error).message || e).slice(0, 160)}`); }
       }

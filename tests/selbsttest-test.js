@@ -69,11 +69,15 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     async guthaben() { // Bank lehnt den Kontostand ab: Name und Grund nennen, bei erreichtem Limit und frischem Stand kein Alarm
       const vor = n => new Date(Date.now() - n * 3600e3).toISOString(), kto = (bank, name, n) => ({ bank, name, amount: 100, currency: 'EUR', asOf: vor(n) });
       const alles = n => ({ t: Date.now() - 36e5, accounts: [kto('Musterbank', 'Girokonto', 0), kto('Zweitbank', 'Karte', n)], errors: [] });
-      const fall = async (name, salden, gespeichert) => { const R = await lauf(name, { server: { salden }, gespeichert }), x = R.punkte.find(y => y.id === 'guthaben'); await R.ctx.close(); return x; };
+      const fall = async (name, salden, gespeichert, since) => { const R = await lauf(name, { server: { salden }, gespeichert, vorher: s => { if (since) s.sync.since = since; } }), x = R.punkte.find(y => y.id === 'guthaben'); await R.ctx.close(); return x; };
       let x = await fall('Limit, alter Server', { accounts: [kto('Musterbank', 'Girokonto', 0)], errors: ['Zweitbank: Enable Banking 429: ASPSP_RATE_LIMIT_EXCEEDED'] }, { ...alles(1), t: Date.now() - 3 * 36e5, accounts: alles(1).accounts.map(a => ({ ...a, asOf: vor(7) })) });
       ok(x.status === 'ok' && /^Zweitbank: Das Abruf-Limit der Bank ist erreicht\. Es gilt der Stand von vor 7 Std\.$/.test(x.text), 'Limit erreicht (alter Server), Stand 7 Std alt: in Ordnung, mit Name und Grund (' + x.status + ': ' + x.text + ')');
       x = await fall('Limit, neuer Server', { ...alles(2), hinweise: [{ bank: 'Zweitbank', grund: 'limit' }] });
       ok(x.status === 'ok' && /^Zweitbank: .*Limit.*vor 2 Std\.$/.test(x.text) && x.text.length <= 160, 'Limit erreicht (neuer Server): in Ordnung, mit Name und Grund (' + x.text + ')');
+      x = await fall('Limit, neue Umsätze', { ...alles(2), hinweise: [{ bank: 'Zweitbank', grund: 'limit', offen: true }] });
+      ok(x.status === 'warn' && /Seitdem kamen neue Umsätze dazu\.$/.test(x.text) && x.text.length <= 160, 'Limit erreicht und seitdem neue Umsätze: ansehen (' + x.text + ')');
+      x = await fall('Limit, neue Umsätze, alter Server', { accounts: [kto('Musterbank', 'Girokonto', 0)], errors: ['Zweitbank: Enable Banking 429: Limit'] }, { ...alles(7), t: Date.now() - 3 * 36e5, accounts: alles(7).accounts.map(a => ({ ...a, asOf: vor(7) })) }, vor(2));
+      ok(x.status === 'warn' && /Seitdem kamen neue Umsätze dazu\.$/.test(x.text), 'dasselbe mit altem Server: ansehen (' + x.text + ')');
       x = await fall('Limit, Stand alt', { ...alles(50), hinweise: [{ bank: 'Zweitbank', grund: 'limit' }] });
       ok(x.status === 'warn' && /^Zweitbank: .*Limit.*vor 2 Tagen\.$/.test(x.text), 'Limit erreicht, aber Stand über einen Tag alt: ansehen (' + x.text + ')');
       x = await fall('Bank antwortet nicht', { ...alles(2), hinweise: [{ bank: 'Zweitbank', grund: 'fehler' }] });
