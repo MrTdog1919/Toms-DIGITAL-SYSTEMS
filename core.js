@@ -670,8 +670,9 @@ const MP = (() => {
       const roh = ladenRoh(t), genau = fold(roh).replace(/[^a-z&+]+/g, ' ').trim();
       let k = roh ? payeeKey({ payee: roh }) || roh.toLowerCase() : 'einzeln ' + t.id; // Laden unbekannt: einzeln fragen
       if (getrennt.has(k)) k += '|' + genau;
-      const x = g.get(k) || { key: k, name: '', n: 0, summe: 0, letzte: '', zweck: '', ids: [], namen: new Map() };
+      const x = g.get(k) || { key: k, name: '', n: 0, summe: 0, letzte: '', zweck: '', ids: [], namen: new Map(), grund: offenGrund(t) };
       if (!x.namen.has(genau)) x.namen.set(genau, roh);
+      const gr = offenGrund(t); if (gr === 'person' || x.grund === 'laden') x.grund = gr; // eine Überweisung an jemanden zählt für die ganze Gruppe
       x.n++; x.summe = round2(x.summe - t.amount); x.ids.push(t.id);
       if (t.date > x.letzte) { x.letzte = t.date; x.name = roh || t.payee || t.purpose || 'Ohne Namen'; x.zweck = t.purpose && t.purpose !== x.name ? t.purpose : ''; }
       g.set(k, x);
@@ -701,8 +702,8 @@ const MP = (() => {
   }
   // Ganze Gruppe einsortieren. Legt wenn möglich eine Regel an (gilt auch für neue Buchungen, sichtbar unter Mehr → Regeln).
   // Gibt zurück, was sich geändert hat, damit „Rückgängig“ genau das zurücknimmt.
-  function gruppeEinsortieren(state, ids, cat, jetzt = Date.now()) {
-    const wort = gruppenWort(state, ids), set = new Set(ids), einzeln = [], regel = wort ? uid() : '';
+  function gruppeEinsortieren(state, ids, cat, jetzt = Date.now(), ohneRegel = false) {
+    const wort = ohneRegel ? '' : gruppenWort(state, ids), set = new Set(ids), einzeln = [], regel = wort ? uid() : '';
     if (wort) state.rules.push({ id: regel, word: wort, cat, ref: '', laden: true, kern: true, mt: jetzt });
     state.tx.forEach(t => { if (set.has(t.id) && !t.ownCat && classify(state, t).cat !== cat) { t.ownCat = cat; t.mt = jetzt; einzeln.push(t.id); } });
     return { wort, regel, cat, einzeln, n: ids.length };

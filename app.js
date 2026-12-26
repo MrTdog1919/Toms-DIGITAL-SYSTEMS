@@ -2116,7 +2116,7 @@ const HELP = [
   ['Wie kündige ich ein Abo?', 'Mehr → Fixkosten & Abos → Abo antippen → „Kündigen …“. CentPilot schreibt den Text, dein Mail-Programm verschickt ihn.', '#mehr/recurring'],
   ['Was wird demnächst abgebucht?', 'Tab „Ausblick“: alle Abbuchungen und Einnahmen der nächsten 30 Tage und der tiefste Kontostand.', '#ausblick'],
   ['Wie schaue ich im Kalender voraus?', 'Planen: Kalender nach links wischen oder auf › tippen. „Monat“ zeigt den ganzen Monat. Darunter steht der Ausblick mit Terminen, festen Zahlungen und geschätztem Kontostand.', '#planen'],
-  ['Wie sortiere ich viele Buchungen auf einmal ein?', 'Umsätze → Hinweise → „Einsortieren“. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen. Ist der Name eindeutig, auch für künftige. Schneller: „Vorschläge holen“, dann schlägt die KI Kategorien vor und du bestätigst sie auf einmal.', '#umsaetze/hinweis'],
+  ['Wie sortiere ich viele Buchungen auf einmal ein?', 'Umsätze → Hinweise → „Einsortieren“. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen. Ist der Name eindeutig, auch für künftige. Schneller: „Vorschläge holen“, dann schlägt die KI Kategorien vor und du bestätigst sie auf einmal. Für den Rest: „Mehrere auf einmal zuordnen“, ankreuzen und eine Kategorie wählen. Das gilt nur für die vorhandenen Buchungen.', '#umsaetze/hinweis'],
   ['Wie importiere ich Umsätze?', 'Mehr → Kontoauszug importieren. CSV aus dem Online-Banking wählen. Doppelte werden übersprungen.', '#import'],
   ['Warum zählt eine Buchung nicht?', 'Buchungen vor deinem Stichtag zählen nicht. Umbuchungen zwischen eigenen Konten zählen auch nicht.', '#mehr/einstellungen'],
   ['Wie stelle ich CentPilot für mich ein?', 'Mehr → Einstellungen → Einrichtungsassistent. In wenigen Schritten wählst du Profil, Ziele, Startseite, Bereiche und Design. Jeder Schritt ist überspringbar, danach gibt es „Rückgängig“.', '#mehr/einstellungen'],
@@ -4364,7 +4364,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.41.0 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.42.0 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4725,12 +4725,12 @@ function txSheet(t) {
 // ---------- Einsortieren (v0.40.0): ein Empfänger nach dem anderen. Ein Tipp gilt für alle seine Buchungen, bei eindeutigem Namen auch für künftige (Regel). ----------
 const ei = { weg: new Set(), getrennt: new Set(), zurueck: null, ab: 0 };
 function eiKarte() {
-  const l = C.uncategorized ? MP.ohneKategorie(C) : [], zurueck = eiKi.marken.length ? `<p class="small ei-zurueck"><span>✓ ${zahlB(eiKi.n)} einsortiert</span><button type="button" class="linkbtn" data-act="eiKiZurueck">Rückgängig</button></p>` : '';
+  const l = C.uncategorized ? MP.ohneKategorie(C) : [], zurueck = (eiKi.marken.length ? `<p class="small ei-zurueck"><span>✓ ${zahlB(eiKi.n)} einsortiert</span><button type="button" class="linkbtn" data-act="eiKiZurueck">Rückgängig</button></p>` : '') + emZurueckZeile('data-act="mehrZurueck"');
   if (!l.length) return zurueck && `<div class="card" id="eiKarte">${zurueck}</div>`;
   const wartet = eiKi.phase === 'laedt' || eiKi.phase === 'liste'; // Vorschläge sind unterwegs oder da: der Knopf führt dorthin zurück
   return `<div class="card" id="eiKarte"><b>${C.uncategorized} ${C.uncategorized === 1 ? 'Buchung' : 'Buchungen'} ohne Kategorie</b>
     <p class="small">Von ${l.length === 1 ? 'einem' : l.length} Empfänger${l.length === 1 ? '' : 'n'}. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen.</p>${zurueck}
-    <div class="acts">${S.sync && S.sync.token && !window.CP_FREUND && (wartet || eiKiOffen().filter(g => !eiKiNicht(g)).length > 2) ? `<button type="button" class="btn sec" data-act="eiKi">Vorschläge ${wartet ? 'ansehen' : 'holen'}</button>` : ''}<button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div></div>`;
+    <div class="acts">${S.sync && S.sync.token && !window.CP_FREUND && (wartet || eiKiOffen().filter(g => !eiKiNicht(g)).length > 2) ? `<button type="button" class="btn sec" data-act="eiKi">Vorschläge ${wartet ? 'ansehen' : 'holen'}</button>` : ''}<button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div>${emGruppen().length > 1 ? '<button type="button" class="linkbtn em-link" data-act="mehrfach">Mehrere auf einmal zuordnen</button>' : ''}</div>`;
 }
 // Vorschläge von der KI (v0.41.0, nur auf Knopfdruck): erst sagen, was gesendet wird, dann eine Liste mit Häkchen, dann ein Tipp für alle.
 const EI_KI_MAX = 160, EI_KI_TEIL = 40; // höchstens 160 Empfänger je Durchgang, in Paketen (Grenze des Servers: 60)
@@ -4749,7 +4749,7 @@ function eiKiSheet() {
       else if ('kinehmen' in b.dataset) eiKiNehmen();
       else if ('kiweg' in b.dataset) { eiKi.liste.forEach(g => eiKi.gefragt.delete(g.name)); eiKi.liste = []; eiKi.phase = ''; closeSheet(); refresh(); }
       else if ('kizurueck' in b.dataset) { eiKiZurueck(); eiKiZeichnen(true); }
-      else if ('kiselbst' in b.dataset) { eiKi.phase = ''; eiSheet(); }
+      else if ('kiselbst' in b.dataset) { eiKi.phase = ''; emSheet(); }
     });
     $('#eiKi').addEventListener('change', e => {
       const id = e.target.dataset.kig, frage = eiKi.phase === 'frage'; if (!id) return;
@@ -4784,10 +4784,10 @@ function eiKiZeichnen(neu) {
     el.innerHTML = eiKi.liste.length ? `<h2 tabindex="-1">Passen diese Vorschläge?</h2><p class="small">Nimm das Häkchen weg, wo etwas nicht stimmt. Diese Buchungen bleiben offen. Eindeutige Namen gelten auch für künftige Buchungen.${eiKi.fehler ? ' ' + esc(eiKi.fehler) : ''}</p>
       ${kat.map(c => `<h3 class="ei-ki-kat">${(CAT_ICON[c] || ['🏷️'])[0]} ${esc(c)}</h3>${eiKi.liste.filter(x => x.cat === c).map(x => eiKiZeile(x, !eiKi.aus.has(x.id))).join('')}`).join('')}
       <div class="acts ei-ki-acts"><button type="button" class="btn sec" data-kiweg>Verwerfen</button><button type="button" class="btn" data-kinehmen${l.length ? '' : ' disabled'}>${eiKiKnopf(l)}</button></div>`
-      : `<h2 tabindex="-1">Keine sicheren Vorschläge</h2><p>Die KI kennt diese Namen nicht. Mit „Einsortieren“ gehst du sie einzeln durch.</p><div class="acts"><button type="button" class="btn sec" data-kiweg>Schließen</button><button type="button" class="btn" data-kiselbst>Einsortieren</button></div>`;
+      : `<h2 tabindex="-1">Keine sicheren Vorschläge</h2><p>Die KI kennt diese Namen nicht. Du kannst mehrere auf einmal selbst zuordnen.</p><div class="acts"><button type="button" class="btn sec" data-kiweg>Schließen</button><button type="button" class="btn" data-kiselbst>Rest auf einmal</button></div>`;
   } else if (eiKi.phase === 'fertig') el.innerHTML = `<h2 tabindex="-1">✓ ${zahlB(eiKi.n)} einsortiert</h2><p>${C.uncategorized ? `Noch ${zahlB(C.uncategorized)} ohne Kategorie.` : 'Jede Buchung hat jetzt eine Kategorie.'}</p>
     <p><button type="button" class="linkbtn" data-kizurueck>Rückgängig</button></p>
-    <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button>${C.uncategorized ? '<button type="button" class="btn" data-kiselbst>Rest einsortieren</button>' : ''}</div>`;
+    <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button>${C.uncategorized ? '<button type="button" class="btn" data-kiselbst>Rest auf einmal</button>' : ''}</div>`;
   symbole(el);
   if (neu) { const c = $('#sheet .sheet-card'); if (c) c.scrollTop = 0; const h = el.querySelector('h2'); if (h) h.focus({ preventScroll: true }); }
 }
@@ -4817,6 +4817,68 @@ function eiKiNehmen() {
   const offen = new Set(MP.ohneKategorie(C).flatMap(g => g.ids)); eiKi.marken = []; eiKi.n = 0;
   eiKiAn().forEach(g => { const ids = g.ids.filter(id => offen.has(id)); if (ids.length) { eiKi.marken.push(MP.gruppeEinsortieren(S, ids, g.cat)); eiKi.n += ids.length; } }); // was inzwischen eine Kategorie hat, bleibt
   eiKi.phase = 'fertig'; fuehlen(); refresh(); eiKiZeichnen(true);
+}
+// Mehrere Empfänger auf einmal (v0.42.0): ankreuzen, eine Kategorie, fertig. Für alles, was übrig bleibt. Alles bleibt auf dem Gerät.
+const em = { an: new Set(), schritt: 'liste', stapel: [] }; // stapel: je Durchgang ein Eintrag, „Rückgängig“ nimmt den letzten zurück
+// Hier steht jede Schreibweise in einer eigenen Zeile: Sonst würde unter „Lisa M.“ auch „Lisa K.“ mit zugeordnet.
+function emGruppen() {
+  if (!C.uncategorized) return [];
+  const g = MP.ohneKategorie(C), viele = new Set(g.filter(x => x.namen.length > 1).map(x => x.key));
+  return viele.size ? MP.ohneKategorie(C, viele) : g;
+}
+const emZurueckZeile = data => { const r = em.stapel[em.stapel.length - 1]; return r ? `<p class="small ei-zurueck"><span>✓ ${zahlB(r.n)} → ${esc(r.cat)}</span><button type="button" class="linkbtn" ${data}>Rückgängig</button></p>` : ''; };
+function emUndo() { const r = em.stapel.pop(); if (!r) return; [...r.marken].reverse().forEach(m => MP.gruppeZurueck(S, m)); refresh(); }
+function emSheet() {
+  em.an.clear(); em.schritt = 'liste';
+  openSheet('<div id="emForm"></div>', () => {
+    $('#emForm').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || 'close' in b.dataset || Date.now() < sheetRuhe) return;
+      const w = b.dataset.emwahl;
+      if (w) { em.an = new Set(emGruppen().filter(g => w === 'alle' || g.grund === w).map(g => g.key)); emZeichnen(); }
+      else if ('emweiter' in b.dataset && em.an.size) { em.schritt = 'kat'; emZeichnen(true); }
+      else if ('emliste' in b.dataset) { em.schritt = 'liste'; emZeichnen(true); }
+      else if (b.dataset.emkat) emNehmen(b.dataset.emkat);
+      else if ('emundo' in b.dataset) { emUndo(); emZeichnen(true); }
+    });
+    $('#emForm').addEventListener('change', e => {
+      const k = e.target.dataset.emg; if (k === undefined) return;
+      if (e.target.checked) em.an.add(k); else em.an.delete(k);
+      emKnopf();
+    });
+    emZeichnen(true);
+  });
+}
+function emKnopf() {
+  const k = $('#emForm [data-emweiter]'); if (!k) return;
+  k.disabled = !em.an.size; k.textContent = em.an.size ? `Weiter (${em.an.size})` : 'Erst ankreuzen';
+}
+function emZeichnen(neu) {
+  const el = $('#emForm'); if (!el) return;
+  if (neu) sheetRuhe = Date.now() + 400;
+  const l = emGruppen(), da = new Set(l.map(g => g.key)); em.an.forEach(k => { if (!da.has(k)) em.an.delete(k); });
+  const wahl = l.filter(g => em.an.has(g.key)), n = wahl.reduce((a, g) => a + g.n, 0);
+  if (!wahl.length) em.schritt = 'liste';
+  const chip = (w, text) => { const z = l.filter(g => w === 'alle' || g.grund === w).length; return z ? `<button type="button" class="btn sec" data-emwahl="${w}">${text} (${z})</button>` : ''; };
+  if (!l.length) el.innerHTML = `<h2 tabindex="-1">Alles zugeordnet</h2><p>Jede Buchung hat jetzt eine Kategorie.</p>${emZurueckZeile('data-emundo')}<div class="acts"><button type="button" class="btn" data-close>Schließen</button></div>`;
+  else if (em.schritt === 'kat') el.innerHTML = `<button type="button" class="linkbtn em-link" data-emliste>‹ Zurück zur Liste</button><h2 tabindex="-1">Wohin mit ${zahlB(n)}?</h2>
+    <p class="small ei-zweck">${esc(wahl.slice(0, 4).map(g => eiName(g).slice(0, 34)).join(' · '))}${wahl.length > 4 ? ` und ${wahl.length - 4} weitere` : ''}</p>
+    <p class="small mut">Ein Tipp ordnet zu. Das gilt nur für diese Buchungen. Soll die App sich etwas für später merken, nimm „Einsortieren“.</p>
+    <div class="incseg ei-kat">${outCats().map(c => `<button type="button" data-emkat="${esc(c)}">${(CAT_ICON[c] || ['🏷️'])[0]} ${esc(c)}${trCats().includes(c) ? ' (zählt nicht)' : ''}</button>`).join('')}</div>`;
+  else el.innerHTML = `<h2 tabindex="-1">Mehrere auf einmal</h2>
+    <p class="small">${zahlB(C.uncategorized)} ohne Kategorie. Kreuze an, was zusammengehört, dann wählst du eine Kategorie.</p>${emZurueckZeile('data-emundo')}
+    <div class="em-wahl">${chip('alle', 'Alle')}${chip('person', 'Personen')}${chip('dienst', 'PayPal & Co.')}${em.an.size ? '<button type="button" class="btn sec" data-emwahl="keine">Auswahl leeren</button>' : ''}</div>
+    ${l.map(g => `<label class="ei-ki-z em-z"><input type="checkbox" data-emg="${esc(g.key)}"${em.an.has(g.key) ? ' checked' : ''}><span>${esc(eiName(g))}<em>${fm(g.summe)} · zuletzt ${dDE(g.letzte)}</em>${g.zweck && (g.grund === 'dienst' || g.grund === 'person') ? `<em class="em-zw">${esc(g.zweck.slice(0, 60))}</em>` : ''}</span><small>${g.n}×</small></label>`).join('')}
+    <div class="acts ei-ki-acts"><button type="button" class="btn sec" data-close>Schließen</button><button type="button" class="btn" data-emweiter></button></div>`;
+  emKnopf(); symbole(el); betraegeMaskieren(el);
+  if (neu) { const c = $('#sheet .sheet-card'); if (c) c.scrollTop = 0; const h = el.querySelector('h2'); if (h) h.focus({ preventScroll: true }); }
+}
+function emNehmen(cat) {
+  const wahl = emGruppen().filter(g => em.an.has(g.key)); if (!wahl.length) return;
+  const r = { marken: [], n: 0, cat };
+  const ids = wahl.flatMap(g => g.ids); r.n = ids.length;
+  r.marken.push(MP.gruppeEinsortieren(S, ids, cat, Date.now(), true)); // ohne Regeln: Die Bank sagt nicht sicher, ob ein Name ein Laden oder ein Mensch ist
+  em.stapel.push(r);
+  em.an.clear(); em.schritt = 'liste'; fuehlen(); refresh(); emZeichnen(true);
 }
 function eiSheet() {
   ei.weg.clear(); ei.getrennt.clear(); ei.zurueck = null; ei.ab = 0;
@@ -5376,6 +5438,8 @@ function bind(v, sub) {
     if (a === 'kiSave') { if (!kc.msgs.length) return; const erst = (kc.msgs.find(m => m.role === 'user') || {}).content || 'KI-Chat'; const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titel: erst.replace(/\s+/g, ' ').slice(0, 40), pin: 0, anw: '', ctx: { tag: true, geld: false, wetter: false }, anh: [], msgs: kc.msgs.map(m => ({ role: m.role, content: m.content })), at: Date.now() }; bkLaden().threads.unshift(t); bkSpeichern(); toast('Im Baukasten gespeichert ✓'); return; }
     if (a === 'einsortieren') { eiSheet(); return; }
     if (a === 'eiKi') { eiKiSheet(); return; }
+    if (a === 'mehrfach') { emSheet(); return; }
+    if (a === 'mehrZurueck') { emUndo(); toast('Rückgängig gemacht ✓'); return; }
     if (a === 'eiKiZurueck') { eiKiZurueck(); toast('Rückgängig gemacht ✓'); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
