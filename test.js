@@ -87,3 +87,30 @@ console.log('Alle Tests ok');
 (async () => { const x = await MP.seal({ tx: [{ payee: 'Geheim' }] }, 'pw'); assert.ok(x.enc === 'cp1' && !JSON.stringify(x).includes('Geheim')); assert.deepStrictEqual(await MP.unseal(x, 'pw'), { tx: [{ payee: 'Geheim' }] }); await assert.rejects(MP.unseal(x, 'falsch')); assert.deepStrictEqual(await MP.unseal({ a: 1 }, 'pw'), { a: 1 }); console.log('Verschlüsselung ok'); })();
 // Stufe 2b: Anmelde-Code getrennt vom Schlüssel
 (async () => { const a = await MP.authCode('pw'), a2 = await MP.authCode('pw'), b = await MP.authCode('anderes'); assert.strictEqual(a, a2); assert.notStrictEqual(a, b); assert.ok(/^[A-Za-z0-9_-]{43}$/.test(a), 'Code 256 Bit, URL-sicher'); assert.ok(!a.includes('pw')); const s = await MP.seal({ x: 1 }, 'pw'); assert.ok(!JSON.stringify(s).includes(a)); await assert.rejects(MP.authCode('')); console.log('Anmelde-Code ok'); })();
+
+// Kontostand mit Bankabruf (v0.38.3): genau die Summe der Konten, Rest und Ausblick rechnen damit
+{
+  const s = MP.demoState(); s.settings.testDate = ''; const now = '2026-11-15';
+  const alt = MP.compute(s, now), bank = { summe: 2034.5, tag: now }, neu = MP.compute(s, now, bank);
+  assert.strictEqual(alt.konto.vonBank, false); assert.strictEqual(alt.konto.stand, alt.M.close); assert.strictEqual(alt.forecast.start, alt.M.close);
+  assert.strictEqual(neu.konto.stand, 2034.5); assert.strictEqual(neu.forecast.start, 2034.5); assert.strictEqual(neu.konto.vonBank, true);
+  // Demo-Umsätze ohne Bankkennung: KAUFLAND −85 (14.11.) und Buchladen −24,99 (13.11.) liegen in den letzten 3 Tagen und fehlen der Bank noch
+  assert.strictEqual(neu.konto.offen, -109.99);
+  assert.strictEqual(neu.rest, MP.round2(2034.5 - 109.99 - neu.M.planOpen - neu.M.ratesOpen));
+  assert.strictEqual(MP.round2(neu.months[0].close - alt.months[0].close), MP.round2(neu.M.close - alt.M.close)); // Verlauf wandert mit
+  assert.strictEqual(neu.M.inc, alt.M.inc); assert.strictEqual(neu.M.exp, alt.M.exp);
+  // Bank hat dieselben Beträge geliefert (anderer Name, einen Tag später) → nicht noch einmal abziehen
+  s.tx.push({ id: 'b_1', bankId: '1', date: '2026-11-15', payee: 'Kaufland Berlin', purpose: '', amount: -85 }, { id: 'b_2', bankId: '2', date: '2026-11-14', payee: 'BUCHLADEN', purpose: '', amount: -24.99 });
+  assert.strictEqual(MP.compute(s, now, bank).konto.offen, 0);
+  // Stand von gestern: heutige Bankbuchung steckt noch nicht darin, zählt aber schon im Rest. Angezeigt wird weiter die Summe der Bank.
+  const gestern = MP.compute(s, now, { summe: 2034.5, tag: '2026-11-14' });
+  assert.strictEqual(gestern.konto.offen, -85); assert.strictEqual(gestern.konto.stand, 2034.5);
+  // Startkontostand und Korrekturen ändern mit Bankabruf nichts mehr
+  s.settings.startBalance = 99999; s.corrections.push({ id: 'k', month: '2026-11-15', amount: 500 });
+  assert.strictEqual(MP.compute(s, now, bank).rest, MP.round2(2034.5 - neu.M.planOpen - neu.M.ratesOpen));
+  // Null und Minus sind gültige Summen
+  assert.strictEqual(MP.compute(s, now, { summe: 0, tag: now }).konto.stand, 0);
+  assert.strictEqual(MP.compute(s, now, { summe: -50, tag: now }).light, 'red');
+  assert.strictEqual(MP.compute(MP.emptyState(), now, bank).rest, 2034.5);
+  console.log('Kontostand von der Bank ok');
+}

@@ -8,9 +8,14 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' });
+  const konto = (bank, name, amount, vorStd = 0, currency = 'EUR') => ({ bank, name, amount, currency, type: 'CLBD', asOf: new Date(Date.now() - vorStd * 3600e3).toISOString(), cached: false });
+  let antwort = { accounts: [konto('Musterbank', 'Girokonto', 1234.5), konto('Musterbank', 'Tagesgeld', 800)], errors: [] }, umsaetze = [], abrufe = [];
   await ctx.route('**/*supabase.co/**', r => {
-    const u = r.request().url();
-    if (u.includes('/mp-balances')) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, accounts: [{ bank: 'Musterbank', name: 'Girokonto', amount: 1234.5, currency: 'EUR', type: 'CLBD', asOf: new Date().toISOString(), cached: false }, { bank: 'Musterbank', name: 'Tagesgeld', amount: 800, currency: 'EUR', type: 'CLBD', asOf: new Date().toISOString(), cached: true }], errors: [] }) });
+    const u = r.request().url(), json = o => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, ...o }) });
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+    if (u.includes('/mp-balances')) { abrufe.push(JSON.parse(r.request().postData() || '{}')); return antwort ? json(antwort) : r.abort(); }
+    if (/\/mp-sync\/tx$/.test(u)) return json({ tx: umsaetze });
+    if (/\/mp-sync\/status$/.test(u)) return json({ banks: [{ bank: 'Musterbank', last_sync: new Date().toISOString() }] });
     return r.abort();
   });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -29,6 +34,56 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(await p.evaluate(k => !!localStorage.getItem(k + '.salden'), KEY), 'Salden liegen nur auf diesem Gerät');
   await p.goto(url + '#heute'); await p.waitForTimeout(500);
   ok(await p.isVisible('a.hero-konto[href="#konten"]') || !(await p.$('a.hero-konto')), 'Heute: Kontostand verlinkt auf Konten (sofern Umsätze da sind)');
+  // Kontostand auf „Heute“ = Summe der Konten (v0.38.3)
+  const heute = async (vorher, warte = 1500) => { // frischer Start auf „Heute“ mit Umsätzen und absichtlich falschem Startkontostand
+    await p.goto('about:blank'); await p.goto(url + 'index.html?x=' + Math.random()); await p.waitForTimeout(200);
+    await p.evaluate(([k, v]) => {
+      const s = MP.demoState(), n = MP.localToday(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true;
+      s.settings.testDate = ''; s.settings.startDate = MP.monthStart(n); s.settings.startBalance = 5000; s.sync = { token: 'test-passwort', ...(v.sync || {}) }; s.syncStatus = [{ bank: 'Musterbank' }];
+      s.tx = [{ id: 'b_a', bankId: 'a', date: n, payee: 'Laden', purpose: '', amount: -20 }];
+      if (v.salden) localStorage.setItem(k + '.salden', JSON.stringify(v.salden)); else localStorage.removeItem(k + '.salden');
+      localStorage.setItem(k, JSON.stringify(s));
+    }, [KEY, vorher || {}]);
+    abrufe = []; await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(warte);
+  };
+  const stand = () => p.innerText('a.hero-konto b'), glatt = x => x.replace(/\s/g, '');
+  const gesamt = async () => { await p.evaluate(() => { location.hash = '#konten'; }); await p.waitForTimeout(300); return p.innerText('.ko-sum .big'); };
+  await heute();
+  const h1 = await stand(), rest = await p.evaluate(k => { const c = MP.compute(JSON.parse(localStorage.getItem(k)), undefined, { summe: 2034.5, tag: MP.localToday() }); return Math.round(c.rest); }, KEY), uebrig = await p.innerText('.hero .sub b');
+  ok(/2\.03[45]/.test(h1), 'Heute zeigt die Summe der Konten, nicht die gerechneten 4.980 € (' + h1 + ')');
+  ok(Math.abs(rest - parseFloat(glatt(uebrig).replace(/\./g, '').replace(',', '.'))) <= 1, 'Tagesbudget rechnet mit derselben Summe (' + uebrig + ' übrig)');
+  ok(!/geschätzt|Stand/.test(await p.innerText('a.hero-konto .lbl')), 'frischer Stand: kein Zusatz');
+  await p.evaluate(() => { location.hash = '#ausblick'; }); await p.waitForTimeout(300);
+  ok(glatt(await p.innerText('.sumrow b')) === glatt(h1), 'Ausblick „Heute“ = Kontostand');
+  ok(glatt(await gesamt()) === glatt(h1), 'Konten „Gesamt“ = Heute');
+  await p.evaluate(() => { location.hash = '#mehr/einstellungen'; }); await p.waitForTimeout(300);
+  ok(!(await p.$('#corrForm')) && /direkt von der Bank/.test(await p.evaluate(() => document.querySelector('#view').textContent)), 'Einstellungen: keine Korrektur von Hand, Verweis auf die Bank');
+  // Minus, Fremdwährung
+  antwort = { accounts: [konto('Musterbank', 'Girokonto', 1000), konto('Kartenbank', 'Kreditkarte', -300.25), konto('Musterbank', 'Reise', 50, 0, 'USD')], errors: [] };
+  await heute(); const h2 = await stand();
+  ok(/^(699,75|700)/.test(glatt(h2)), 'Konto im Minus wird abgezogen, Fremdwährung nicht mitgezählt (' + h2 + ')');
+  ok(glatt(await gesamt()) === glatt(h2) && /1 in anderer Währung/.test(await p.innerText('.ko-sum')), 'Konten nennt das Konto in anderer Währung');
+  // Eine Bank antwortet nicht: letzter Stand bleibt in der Summe
+  const alt = { t: Date.now() - 7 * 3600e3, accounts: [konto('Kartenbank', 'Karte', 200, 72), konto('Musterbank', 'Girokonto', 900, 7)], errors: [] };
+  antwort = { accounts: [konto('Musterbank', 'Girokonto', 1000)], errors: ['Kartenbank: Freigabe abgelaufen'] };
+  await heute({ salden: alt }); const h3 = await stand();
+  ok(/^1\.200/.test(glatt(h3)) && /Stand vor 3 Tagen/.test(await p.innerText('a.hero-konto .lbl')), 'Bank mit Fehler: letzter Stand zählt weiter und das Alter steht dabei (' + h3 + ')');
+  ok(glatt(await gesamt()) === glatt(h3), 'auch dann Heute = Konten');
+  // Erster Abruf unvollständig: keine halbe Summe als Kontostand ausgeben
+  await heute();
+  ok(/geschätzt/.test(await p.innerText('a.hero-konto .lbl')) && /unvollständig/.test(await gesamt().then(() => p.innerText('.ko-sum'))), 'unvollständige Summe: Heute „geschätzt“, Konten „unvollständig“');
+  // Abruf-Limit: frischer Stand löst keinen Abruf aus, neue Umsätze nach dem Stand genau einen
+  antwort = { accounts: [konto('Musterbank', 'Girokonto', 777)], errors: [] };
+  const vor2 = () => ({ t: Date.now() - 2 * 3600e3, accounts: [konto('Musterbank', 'Girokonto', 900, 2)], errors: [] });
+  await heute({ salden: vor2(), sync: { since: new Date(Date.now() - 5 * 3600e3).toISOString() } });
+  ok(abrufe.length === 0 && /^900/.test(glatt(await stand())), 'Stand 2 Std alt, nichts Neues: kein Abruf');
+  umsaetze = [{ id: 'neu1', booking_date: await p.evaluate(() => MP.localToday()), amount: -123, payee: 'Vermieter', purpose: '', account_uid: 'x', created_at: new Date(Date.now() - 3600e3).toISOString() }];
+  await heute({ salden: vor2(), sync: { since: new Date(Date.now() - 5 * 3600e3).toISOString() } }, 2500);
+  ok(abrufe.length === 1 && abrufe[0].force === true && /^777/.test(glatt(await stand())), 'neue Umsätze nach dem Stand: genau ein frischer Abruf (' + abrufe.length + ')');
+  umsaetze = []; antwort = null;
+  await heute({ salden: { ...vor2(), t: Date.now() - 7 * 3600e3, accounts: [konto('Musterbank', 'Girokonto', 900, 7)] } });
+  ok(/^900/.test(glatt(await stand())), 'Server nicht erreichbar: letzter Stand bleibt');
+  ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Heute: keine waagerechte Verschiebung');
   ok(errs.length === 0, 'keine Skriptfehler ' + errs.join('|'));
   await b.close(); process.exit(fails ? 1 : 0);
 })();
