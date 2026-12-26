@@ -36,8 +36,8 @@ const seed = k => {
   await p.goto(url); await p.waitForTimeout(300);
   await p.evaluate(seed, KEY); await p.reload(); await p.waitForTimeout(400);
   await p.goto(url + '#mehr'); await p.waitForTimeout(400);
-  ok(await p.locator(':is(a.mkt, .mk-auch a)[href="#baukasten"]').count() === 1, 'Mehr: „Baukasten“ (Kachel oder klein bei „Auch hier“, v0.37.0)');
-  await p.click(':is(a.mkt, .mk-auch a)[href="#baukasten"]'); await p.waitForTimeout(500);
+  ok(await p.locator('#view a[href="#baukasten"]').count() === 0, 'Mehr: „Baukasten“ steht nicht mehr im Menü (v0.44.0)');
+  await p.goto(url + '#mehr/daten'); await p.waitForTimeout(400); await p.click('#ausMenue > summary'); await p.click('#ausMenue a[href="#baukasten"]'); await p.waitForTimeout(500);
   ok(await p.locator('h1:has-text("Baukasten")').count() === 1 && await p.locator('.bk-tpl').count() === 4, 'Baukasten: leere Liste mit 4 Startideen');
   ok(await p.isHidden('#addBtn') && await p.locator('.tabs a.on[data-v=mehr]').count() === 1, 'Kein „+“, Leiste zeigt Mehr');
   await p.click('[data-act=bkNeu] >> nth=0'); await p.waitForTimeout(400);

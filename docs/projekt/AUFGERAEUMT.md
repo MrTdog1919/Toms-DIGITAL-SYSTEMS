@@ -3,7 +3,7 @@
 Auftrag von Tom: „Die App ist zu überladen mit Funktionen … erstelle ein ganzes Team an Assistenten für die Überarbeitung … mit anschließender Veröffentlichung“ und „3 Assistenten für das Design, so dass es schön aussieht“.
 
 ## Regel für alles Neue
-1. **Groß oder klein, nie weg.** Jeder Bereich unter „Mehr“ zeigt 3 große Kacheln, also eine volle Reihe (Ausnahme: Bereiche, in die jemand schon etwas eingetragen hat). Alles andere steht klein im selben Bereich bei „Auch hier“. Gelöscht wird nichts.
+1. **Groß oder klein, nie weg.** (Ausnahme seit v0.44.0: vier Seiten, die Tom am 26.12.2026 aus dem Menü genommen hat, siehe KERNSTAMM.md.) Jeder Bereich unter „Mehr“ zeigt 3 große Kacheln, also eine volle Reihe (Ausnahme: Bereiche, in die jemand schon etwas eingetragen hat). Alles andere steht klein im selben Bereich bei „Auch hier“. Gelöscht wird nichts.
 2. **Feste Plätze bleiben** (KERNSTAMM.md): Reihenfolge und Bereich stehen in `MEHR_BEREICHE`. Nichts wird nach Nutzung sortiert. Welche Kacheln ab Werk klein sind, steht in `MK_KLEIN` (app.js).
 3. **Eine Funktion, ein Ort.** Neue Knöpfe nur dort, wo die Funktion wohnt. Andere Seiten verlinken höchstens.
 4. **Eine Hauptaktion oben.** „+ Neu“ steht neben dem Titel, nicht unter einer langen Liste.

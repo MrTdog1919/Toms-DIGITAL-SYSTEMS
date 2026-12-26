@@ -1169,8 +1169,8 @@ function viewDienste() {
   ${such('wetter', 'z. B. Bernau bei Berlin')}
   ${reihe('🚆', 'Abfahrten (VBB, optional)', d.vbb ? esc(d.vbb.name) : 'aus · nur für Bus & Bahn in Berlin/Brandenburg', !!d.vbb, d.vbb ? '<button class="btn sec" data-act="dvAus" data-arg="vbb">Aus</button><button class="btn sec" data-act="dvSuch" data-arg="vbb">Ändern</button>' : '<button class="btn sec" data-act="dvSuch" data-arg="vbb">Einschalten</button>')}
   ${such('vbb', 'z. B. S Bernau')}
-  <details class="card how dv-mehr" id="dvMehr"><summary><b>Teilen, Wege, Musik</b> <span class="small mut">WhatsApp, Karten, Tanken, Kurse, Musik</span></summary>
-  <div class="list">${[['dzTeilen', '💬', 'WhatsApp und Teilen', 'bereit · Einkaufsliste, KI-Antwort, Nachricht'], ['dzGeld', '💳', 'Geld anfordern mit PayPal.Me', d.paypal ? 'paypal.me/' + esc(d.paypal) : 'bereit · PayPal-Name optional'], ['#mehr/unterwegs', '🗺️', KARTEN[karteWahl()], 'bereit · Route und Parkplatz'], ['#mehr/unterwegs', '⛽', 'Tankpreise', d.tank && d.tank.key ? 'an · ' + (TANK_ART[d.tank.art] || '') + ', ' + d.tank.km + ' km' : 'aus · kostenloser Schlüssel nötig'], ['dzMusik', '🎵', 'Fokus-Musik', musik() ? musik().name + '-Link gespeichert' : 'aus · Spotify, Apple Music, YouTube …'], ['#mehr/unterwegs', '💱', 'Wechselkurse', 'bereit · Frankfurter, nur auf Tipp'], ['dzIcs', '📅', 'Abbuchungen in den Kalender', 'bereit · Datei für Apple oder Google Kalender']]
+  <details class="card how dv-mehr" id="dvMehr"><summary><b>Teilen und Kalender</b> <span class="small mut">WhatsApp, PayPal.Me, Kalender-Datei</span></summary>
+  <div class="list">${[['dzTeilen', '💬', 'WhatsApp und Teilen', 'bereit · Einkaufsliste, KI-Antwort, Nachricht'], ['dzGeld', '💳', 'Geld anfordern mit PayPal.Me', d.paypal ? 'paypal.me/' + esc(d.paypal) : 'bereit · PayPal-Name optional'], ...(d.tank && d.tank.key ? [['#mehr/unterwegs', '⛽', 'Tankpreise', 'an · ' + (TANK_ART[d.tank.art] || '') + ', ' + d.tank.km + ' km']] : []), ['dzIcs', '📅', 'Abbuchungen in den Kalender', 'bereit · Datei für Apple oder Google Kalender']]
     .map(([z, ic, t, u]) => { const i = `<span class="tg-ic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${t}</span><span class="s">${u}</span></span><span aria-hidden="true">›</span>`; return z[0] === '#' ? `<a class="li" href="${z}">${i}</a>` : `<button type="button" class="li" data-act="${z}">${i}</button>`; }).join('')}</div></details>
   <details class="card how"><summary><b>Was nicht geht, und warum</b></summary>
     <p class="small"><b>WhatsApp-Chats lesen:</b> Dafür gibt es keine offizielle Schnittstelle für private Konten. Inoffizielle Wege können dein Konto kosten.</p>
@@ -1283,7 +1283,6 @@ const uwOrte = () => (Array.isArray(dienste().orte) ? dienste().orte : []).filte
 const uwPark = () => { const p = dienste().park; return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.at ? p : null; };
 const vorDauer = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 2 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.floor(m / 60)} Std. ${m % 60 ? m % 60 + ' Min.' : ''}`.trim() : `vor ${Math.floor(m / 1440)} ${m < 2880 ? 'Tag' : 'Tagen'}`; };
 const uwPos = (genau, alt) => new Promise((ok, nein) => { if (!navigator.geolocation) return nein(new Error('Standort geht auf diesem Gerät nicht.')); navigator.geolocation.getCurrentPosition(p => ok(p.coords), e => nein(new Error(e.code === 1 ? 'Standort ist nicht erlaubt. Auf dem iPhone: Einstellungen → Datenschutz & Sicherheit → Ortungsdienste → Safari-Websites.' : 'Standort nicht gefunden. Versuch es draußen noch einmal.')), { enableHighAccuracy: genau, maximumAge: alt, timeout: 15000 }); });
-function uwKachel() { const p = uwPark(); return p ? `Auto geparkt ${vorDauer(p.at)}` : 'Route, Parken, Tanken, Kurse'; }
 const uwNeu = () => { if (location.hash === '#mehr/unterwegs') route(); };
 function viewUnterwegs() {
   const orte = uwOrte(), p = uwPark(), k = karteWahl(), t = dienste().tank;
@@ -2146,7 +2145,6 @@ const HELP = [
   ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat. Mit Google Drive auch verschlüsselt in deinem Drive.', '#mehr/daten'],
   ['Wie kommt die Einkaufsliste in Google Tasks?', 'Mehr → Verbindungen → Google-Konto: Google Tasks dazu verbinden. Dann unter Kochen & Einkauf „Mit Google Tasks abgleichen“.', '#mehr/kochen'],
   ['Wie schicke ich etwas per WhatsApp?', 'Einkaufsliste: „Liste teilen“. KI-Antwort: „Teilen“. Rechnung: Umsatz antippen → „Teilen, Geld anfordern“. Du wählst die Person und sendest selbst.', '#mehr/kochen'],
-  ['Wo steht mein Auto?', 'Mehr → Unterwegs → „Hier geparkt“ beim Aussteigen antippen. Später führt dich „Zum Auto“ zurück.', '#mehr/unterwegs'],
   ['Wie komme ich zurück?', 'Zurück-Taste oben links. Als App: vom linken Rand nach rechts wischen.', ''],
 ];
 
@@ -2162,11 +2160,11 @@ const PAGES = [
   ['Löschen & Rückgängig', '#mehr/einstellungen/hinweise', '🔔', 'löschen nachfrage bestätigung rückgängig undo sekunden hinweis'],
   ['Firmenlogos', '#mehr/einstellungen/logos', '🔒', 'logos firmenlogo symbol duckduckgo'],
   ['Kochen & Einkaufsliste', '#mehr/kochen', '🍳', 'kochen rezept essen einkauf einkaufsliste einkaufen zutaten liste supermarkt abendessen'],
-  ['Fokus-Timer, nächste Aufgabe, Aufgabe zerlegen', '#mehr/fokus', '🎯', 'fokus timer pomodoro konzentration jetzt nächste aufgabe zerlegen schritte arbeiten block pause'],
+  ['Fokus-Timer, nächste Aufgabe, Aufgabe zerlegen', '#mehr/fokus', '🎯', 'fokus timer pomodoro konzentration jetzt nächste aufgabe zerlegen schritte arbeiten block pause musik playlist spotify'],
   ['Assistent, Freigaben, Face ID', '#mehr/assistent', '🧠', 'assistent jarvis lernen muster zahlungsverhalten freigabe face id faceid code sperre schutz berechtigung erweiterung wunsch wunschliste'],
   ['Gewohnheiten & Check-in', '#mehr/gewohnheiten', '🌱', 'gewohnheit gewohnheiten habit routine check-in checkin stimmung energie wohlbefinden tagebuch trinken bewegung'],
   ['Unterwegs: Route, Parkplatz, Tankpreise', '#mehr/unterwegs', '🗺️', 'unterwegs route navigation karte karten google maps apple weg adresse parkplatz parken auto tanken tankpreise tankstelle benzin diesel sprit wechselkurs währung umrechnen reise urlaub dollar franken'],
-  ['Dienste & Verbindungen', '#mehr/verbindungen', '🔌', 'dienste verbindungen whatsapp teilen spotify musik playlist paypal google kalender gmail postfach tasks aufgaben drive wetter vbb bus bahn verbinden trennen'],
+  ['Dienste & Verbindungen', '#mehr/verbindungen', '🔌', 'dienste verbindungen whatsapp teilen paypal google kalender gmail postfach tasks aufgaben drive wetter vbb bus bahn verbinden trennen'],
   ['Abbuchungen in den Kalender', '#mehr/recurring', '📅', 'kalender ics export abbuchung erinnerung termin fixkosten abo apple google'],
   ['Kontostand korrigieren', '#mehr/einstellungen', '⚙️', 'kontostand stimmt nicht korrektur'],
   ['Backup & Daten', '#mehr/daten', '💾', 'backup sichern export datenschutz neu einrichten löschen daten google drive tabelle sheets'],
@@ -2351,6 +2349,7 @@ const kc = { msgs: [], status: null, busy: false, ctx: (() => { try { return loc
 const kiUsd = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' $';
 const loTarget = () => location.origin === 'null' ? '*' : location.origin; // file:// beim lokalen Test
 const KI_START = ['Was mache ich jetzt?', 'Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Was koche ich heute?']; // Aufgeräumt (v0.37.0): 4 statt 8 Startideen
+function kiMenueOk(a) { return !(a.art === 'seite' && AUS_MENUE[a.seite]); } // der Server kennt den Baukasten noch als Seite, vorgeschlagen wird er nicht mehr
 const KI_SEITE = { baukasten: '#baukasten', verbindungen: '#mehr/verbindungen', heute: '#heute', umsaetze: '#umsaetze', ausblick: '#ausblick', planen: '#planen', mehr: '#mehr', fixkosten: '#mehr/recurring', sparziele: '#mehr/goals', statistik: '#mehr/statistik', einstellungen: '#mehr/einstellungen' };
 const KI_SEITE_TXT = { baukasten: 'Baukasten', verbindungen: 'Verbindungen', heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick', planen: 'Planen', mehr: 'Mehr', fixkosten: 'Fixkosten & Abos', sparziele: 'Sparziele', statistik: 'Statistik', einstellungen: 'Einstellungen' };
 function kiActLabel(a) {
@@ -2737,15 +2736,16 @@ function kiGeldKontext() {
 }
 function kiNutzKontext() {
   const nu = mkNutzung(); const top = Object.entries(nu.o.seiten).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, v]) => `${k} ${v.n}×`).join(', ');
-  const cfg = mkCfg(); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
-  return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${cfg.hidden.length ? ' Klein unter „Auch hier“: ' + cfg.hidden.join(', ') + '.' : ''}` : '';
+  const cfg = mkCfg(), klein = cfg.hidden.filter(id => !AUS_MENUE[id]); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
+  return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${klein.length ? ' Klein unter „Auch hier“: ' + klein.join(', ') + '.' : ''}` : '';
 }
 const MK_NAME = { smarthome: 'Smart Home', recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', assistent: 'Assistent', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', unterwegs: 'Unterwegs', feedback: 'Feedback' };
-const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'baukasten', 'bank', 'daten', 'kochen', 'fokus', 'gewohnheiten', 'unterwegs', 'feedback', 'profil'];
+const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'bank', 'daten', 'kochen', 'feedback', 'profil'];
 const KI_ANPASS_TXT = { kachel_ausblenden: 'Kachel ausblenden', kachel_einblenden: 'Kachel einblenden', kachel_nach_vorne: 'Kachel nach vorne', startseite: 'Startseite', ruhig_an: 'Ruhig-Modus an', ruhig_aus: 'Ruhig-Modus aus', dunkel: 'Dunkles Design', hell: 'Helles Design', schrift_gross: 'Große Schrift', schrift_normal: 'Normale Schrift', wenig_bewegung: 'Wenig Bewegung' };
 function kiAnpassen(a) {
   const z = a.ziel;
   if (a.aenderung.startsWith('kachel_')) {
+    if (AUS_MENUE[z]) throw new Error(`„${MK_NAME[z]}“ ist nicht mehr im Menü. Du findest die Seite unter Mehr → Daten.`);
     const c = mkCfg();
     if (a.aenderung === 'kachel_ausblenden') c.hidden = [...new Set(c.hidden.concat(z))];
     if (a.aenderung === 'kachel_einblenden') c.hidden = c.hidden.filter(x => x !== z);
@@ -3048,7 +3048,7 @@ function viewKiChat() {
   // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
   const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 3.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p>${kw.an ? '<p class="small kc-kw">👂 Oder sag einfach „Hey CentPilot“.</p>' : ''}</div>
     <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
-    : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiSave" ${kc.busy ? 'disabled' : ''}>📁 Im Baukasten speichern</button><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
+    : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
   const sperre = !S.sync || !S.sync.token || (st && (st.err || !st.ready)); // Grund zuerst zeigen, wenn die KI gesperrt ist (sonst wirkt die Seite kaputt)
   return `${sperre ? head + start : start + head}${ready ? googleCards() : ''}
   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
@@ -3102,7 +3102,7 @@ async function kiSend(q) {
     kiMicStop();
     const hist = kc.msgs.slice(-20).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
     const d = await kiChatStream({ messages: hist, context: (stimme && gs.an ? 'Gesprächsmodus: Deine Antwort wird vorgelesen. Höchstens drei kurze Sätze, keine Listen, keine Formatierung.\n' : '') + await kiChatCtx() }, x => { kc.live += x; kiLiveZeigen(); if (gs.an && stimme) gsLive(); }, kc.ctl && kc.ctl.signal);
-    const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: kc.refs[a.ref] && (a.art !== 'erledigen' || kc.refs[a.ref].typ === 'a') ? { ...kc.refs[a.ref] } : null } : a);
+    const acts = (d.actions || []).filter(kiMenueOk).slice(0, 5).map(a => a.ref ? { ...a, ziel: kc.refs[a.ref] && (a.art !== 'erledigen' || kc.refs[a.ref].typ === 'a') ? { ...kc.refs[a.ref] } : null } : a);
     neu = { role: 'assistant', content: d.reply, actions: acts }; kc.msgs.push(neu);
     if (kiProfil().auto && acts.length === 1 && acts[0].art === 'seite' && KI_SEITE[acts[0].seite]) { acts[0].st = 'ok'; autoNav = KI_SEITE[acts[0].seite]; } // nur Navigieren darf die KI selbst
     if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
@@ -3316,7 +3316,7 @@ async function bkSend(t, q) {
     if (kiRec) kiMicStop();
     const hist = t.msgs.slice(-40).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
     const d = await kiChatPost({ modus: 'baukasten', messages: hist, context: await bkKontext(t) });
-    const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: bk.refs[a.ref] && (a.art !== 'erledigen' || bk.refs[a.ref].typ === 'a') ? { ...bk.refs[a.ref] } : null } : a);
+    const acts = (d.actions || []).filter(kiMenueOk).slice(0, 5).map(a => a.ref ? { ...a, ziel: bk.refs[a.ref] && (a.art !== 'erledigen' || bk.refs[a.ref].typ === 'a') ? { ...bk.refs[a.ref] } : null } : a);
     t.msgs.push({ role: 'assistant', content: d.reply, actions: acts }); t.at = Date.now();
     if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
   } catch (er) { t.msgs.pop(); bk.err = er.message; }
@@ -4384,6 +4384,7 @@ function viewMore(sub) {
       <div class="acts"><button class="btn" data-act="export">Backup speichern</button><button class="btn sec" data-act="csvExport">Umsätze als CSV (Excel)</button><label class="btn sec" style="text-align:center">Backup laden<input type="file" id="jsonFile" accept=".json,application/json" hidden></label></div></div>
     ${testKarte()}${selbsttestKarte()}${umzugKarte()}
     ${driveKarte()}
+    ${ausMenueKarte()}
     <details class="card how"><summary><b>🔒 Datenschutz auf einen Blick</b></summary><ul class="small">
       <li><b>Auf dem Gerät:</b> alle Einträge, Einstellungen und dein Sync-Passwort (im Browser-Speicher).</li>
       <li><b>Gerätesync:</b> Supabase-Server in Frankfurt (EU). Deine Einträge werden auf dem Gerät mit deinem Sync-Passwort verschlüsselt (AES-256), der Server sieht nur unlesbare Daten. Bankumsätze holt der Server selbst und kann sie deshalb lesen.</li>
@@ -4404,7 +4405,6 @@ function viewMore(sub) {
   const tiles = [
     ...(shAvailable() ? [['#mehr/smarthome', '🏠', 'Smart Home', 'JARVIS · Geräte steuern']] : []),
     ...(window.CP_FREUND ? [['#mehr/feedback', '💬', 'Feedback an Tom', 'Fehler, Ideen, Lob']] : []),
-    ['#baukasten', '🧩', 'Baukasten', (() => { const n = bkLaden().threads.length; return n ? `${n} Thread${n === 1 ? '' : 's'} · KI-Arbeitsplatz` : 'KI-Arbeitsplatz mit Threads'; })()],
     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
     ['#mehr/incomes', '💶', 'Einnahmen', (S.incomes || []).length ? `${S.incomes.length} geplant` : 'Gehalt planen'],
     ['#mehr/goals', '🎯', 'Sparziele', `${(S.goals || []).length} ${(S.goals || []).length === 1 ? 'Ziel' : 'Ziele'}`],
@@ -4413,17 +4413,14 @@ function viewMore(sub) {
     ['#import', '⬇️', 'Kontoauszug importieren', 'CSV aus dem Online-Banking'],
     ['#ausblick', '📅', 'Ausblick', 'Nächste 30 Tage, tiefster Stand'],
     ['#mehr/kochen', '🍳', 'Kochen & Einkauf', (() => { const n = kochLaden().liste.filter(x => !x.ok).length; return n ? `${n} auf der Einkaufsliste` : 'Rezeptideen, Einkaufsliste'; })()],
-    ['#mehr/fokus', '🎯', 'Fokus', fokusKachelText()],
-    ['#mehr/gewohnheiten', '🌱', 'Gewohnheiten & Check-in', gwKachelText()],
-    ['#mehr/unterwegs', '🗺️', 'Unterwegs', uwKachel()],
     ['#mehr/assistent', '🧠', 'Assistent', asD().lernen ? 'Muster, Vorschläge, Freigaben' : 'Lernt aus deinen Zahlungen'],
     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
   ];
   // Mehr = nur quadratische Bild-Kacheln (keine Unterkategorien). Reihenfolge, Farbe und Ausblenden je Gerät in <KEY>.mehr
   const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', verbindungen: '🔌', daten: '💾' };
   const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
-    .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) }))).filter(x => !(window.CP_FREUND && ['baukasten', 'verbindungen'].includes(x.id)));
-  const KURZ = { feedback: 'Feedback', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank' }; // Kachelname = Seitenname (Dev-Patch 99zh): Gewohnheiten und Einstellungen heißen überall gleich
+    .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) }))).filter(x => !(window.CP_FREUND && x.id === 'verbindungen'));
+  const KURZ = { feedback: 'Feedback', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank' }; // Kachelname = Seitenname (Dev-Patch 99zh)
   all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
   const cfg = mkCfg(), ids = all.map(x => x.id);
   const bereiche = MEHR_BEREICHE.map(([t, l]) => [t, l.filter(id => ids.includes(id))]);
@@ -4450,7 +4447,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.43.3) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.45.1) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4485,19 +4482,32 @@ const MK_BILD = {
 const MK_KEY = KEY + '.mehr', mk = { edit: false };
 // Aufgeräumt (v0.37.0): Diese Kacheln stehen ab Werk klein im eigenen Bereich („Auch hier“). Groß bleiben je Bereich 3 (eine volle Reihe).
 // Feste Liste, nichts wird nach Nutzung umsortiert. Groß machen: Mehr → Anpassen → 👁️.
-const MK_KLEIN = ['debts', 'statistik', 'ausblick', 'import', 'categories', 'rules', 'gewohnheiten', 'baukasten', 'profil', 'konto', 'tarif', 'bank'];
+const MK_KLEIN = ['debts', 'statistik', 'ausblick', 'import', 'categories', 'rules', 'profil', 'konto', 'tarif', 'bank'];
 function mkKleinStart() { // nur beim einmaligen Umstieg: was schon eigene Einträge hat, bleibt groß
-  const hat = { debts: !!(S && (S.debts || []).length), gewohnheiten: (() => { try { return gwLaden().liste.length > 0; } catch (e) { return false; } })() };
+  const hat = { debts: !!(S && (S.debts || []).length) };
   return MK_KLEIN.filter(id => !hat[id]);
 }
 // Feste Plätze (Dev-Patch 99zh): Reihenfolge und Bereich jeder Kachel stehen hier und nirgends sonst.
 // NEUE FUNKTION = eine Zeile in der Liste des passenden Bereichs. Nichts anderes rutscht dadurch, nichts wird nach Nutzung sortiert.
 const MEHR_BEREICHE = [
   ['Geld', ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'ausblick', 'import', 'categories', 'rules']],
-  ['Alltag', ['kochen', 'fokus', 'gewohnheiten', 'baukasten', 'unterwegs', 'smarthome']],
+  ['Alltag', ['kochen', 'smarthome']],
   ['Wissen & Hilfe', ['pilot', 'assistent', 'feedback', 'rueckmeldung']],
   ['Konto & Einstellungen', ['profil', 'konto', 'tarif', 'bank', 'verbindungen', 'daten', 'einstellungen']],
 ];
+// Nicht mehr im Menü (Toms Entscheidung vom 26.12.2026, v0.44.0). Die Seiten und ihre Einträge bleiben:
+// erreichbar über Mehr → Daten → „Nicht mehr im Menü“, über die direkte Adresse und (außer Baukasten) über die Suche.
+const AUS_MENUE = {
+  baukasten: ['🧩', 'Baukasten', () => { const n = bkLaden().threads.length; return n ? `${n} Thread${n === 1 ? '' : 's'} gespeichert` : 'Nichts gespeichert'; }],
+  fokus: ['🎯', 'Fokus', () => { const f = fokusLaden(), n = f.log.length; return f.lauf ? 'Timer läuft gerade' : f.pause ? 'Timer angehalten' : n ? `${n} ${n === 1 ? 'Block' : 'Blöcke'} gespeichert` : musik() ? 'Musik-Link gespeichert' : 'Nichts gespeichert'; }],
+  gewohnheiten: ['🌱', 'Gewohnheiten & Check-in', () => { const g = gwLaden(), n = g.liste.length, c = Object.keys(g.ci).length; return [n ? `${n} Routine${n === 1 ? '' : 'n'}` : '', c ? `${c} Check-in${c === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || 'Nichts gespeichert'; }],
+  unterwegs: ['🗺️', 'Unterwegs', () => { const n = uwOrte().length, p = uwPark(); return [p ? `Auto geparkt ${vorDauer(p.at)}` : '', n ? `${n} ${n === 1 ? 'Ort' : 'Orte'}` : '', (dienste().tank || {}).key ? 'Tankpreise eingerichtet' : ''].filter(Boolean).join(' · ') || 'Nichts gespeichert'; }],
+};
+function ausMenueKarte() {
+  return `<details class="card how" id="ausMenue"><summary><b>📂 Nicht mehr im Menü</b></summary>
+    <p class="small">Diese Seiten stehen nicht mehr unter „Mehr“. Deine Einträge sind noch da. Zum Ansehen antippen.</p>
+    <div class="list">${Object.entries(AUS_MENUE).filter(([id]) => !(window.CP_FREUND && id === 'baukasten')).map(([id, [i, t, s]]) => `<a class="li" href="#${MK_SEITE(id)}"><span class="tg-ic" aria-hidden="true">${i}</span><span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s())}</span></span><span aria-hidden="true">›</span></a>`).join('')}</div></details>`;
+}
 function mkCfg() {
   let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
   if (c.v5) return { order: [], hidden: Array.isArray(c.hidden) ? c.hidden : [], vorschlagWeg: true, v4: true, v5: true, vorher: Array.isArray(c.vorher) ? c.vorher : [], hinweis: !!c.hinweis };
@@ -4814,54 +4824,93 @@ function txSheet(t) {
 // ---------- Einsortieren (v0.40.0): ein Empfänger nach dem anderen. Ein Tipp gilt für alle seine Buchungen, bei eindeutigem Namen auch für künftige (Regel). ----------
 const ei = { weg: new Set(), getrennt: new Set(), zurueck: null, ab: 0 };
 function eiKarte() {
-  const l = C.uncategorized ? MP.ohneKategorie(C) : [], zurueck = (eiKi.marken.length ? `<p class="small ei-zurueck"><span>✓ ${zahlB(eiKi.n)} einsortiert</span><button type="button" class="linkbtn" data-act="eiKiZurueck">Rückgängig</button></p>` : '') + emZurueckZeile('data-act="mehrZurueck"');
+  const l = C.uncategorized ? MP.ohneKategorie(C) : [], zurueck = (eiKi.stapel.length ? `<p class="small ei-zurueck"><span>✓ ${zahlB(eiKi.stapel[eiKi.stapel.length - 1].n)} einsortiert</span><button type="button" class="linkbtn" data-act="eiKiZurueck">Rückgängig</button></p>` : '') + emZurueckZeile('data-act="mehrZurueck"');
   if (!l.length) return zurueck && `<div class="card" id="eiKarte">${zurueck}</div>`;
-  const wartet = eiKi.phase === 'laedt' || eiKi.phase === 'liste'; // Vorschläge sind unterwegs oder da: der Knopf führt dorthin zurück
+  const wartet = eiKi.phase === 'laedt' || eiKi.phase === 'liste' && (!eiKi.liste.length || eiKiDa(eiKi.liste).length > 0) || eiKiRest().length > 0; // Vorschläge sind unterwegs oder da: der Knopf führt dorthin zurück
   return `<div class="card" id="eiKarte"><b>${C.uncategorized} ${C.uncategorized === 1 ? 'Buchung' : 'Buchungen'} ohne Kategorie</b>
     <p class="small">Von ${l.length === 1 ? 'einem' : l.length} Empfänger${l.length === 1 ? '' : 'n'}. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen.</p>${zurueck}
     <div class="acts">${S.sync && S.sync.token && !window.CP_FREUND && (wartet || eiKiOffen().filter(g => !eiKiNicht(g)).length > 2) ? `<button type="button" class="btn sec" data-act="eiKi">Vorschläge ${wartet ? 'ansehen' : 'holen'}</button>` : ''}<button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div>${emGruppen().length > 1 ? '<button type="button" class="linkbtn em-link" data-act="mehrfach">Mehrere auf einmal zuordnen</button>' : ''}</div>`;
 }
 // Vorschläge von der KI (v0.41.0, nur auf Knopfdruck): erst sagen, was gesendet wird, dann eine Liste mit Häkchen, dann ein Tipp für alle.
 const EI_KI_MAX = 160, EI_KI_TEIL = 40; // höchstens 160 Empfänger je Durchgang, in Paketen (Grenze des Servers: 60)
-const eiKi = { phase: '', gruppen: [], liste: [], aus: new Set(), marken: [], n: 0, fehler: '', gefragt: new Set() };
+// liste = Vorschläge im Fenster, unsicher = alle unsicheren, die noch nicht verworfen sind, stapel = je Übernehmen ein Eintrag für „Rückgängig“, auf = unsichere aufgeklappt
+const eiKi = { phase: '', runde: 0, gruppen: [], liste: [], unsicher: [], aus: new Set(), stapel: [], n: 0, fehler: '', gefragt: new Set(), auf: false };
 // Abgewählte Namen: bleiben auf diesem Gerät gemerkt und gehen auch beim nächsten Mal nicht mit.
 const eiKiNicht = g => !!ERK.nicht[g.name];
-const eiKiOffen = () => MP.kiGruppen(S, C, 1e4).filter(g => !eiKi.gefragt.has(g.name)).slice(0, EI_KI_MAX); // schon gefragte Namen nicht noch einmal senden
+const eiKiUngefragt = () => MP.kiGruppen(S, C, 1e4).filter(g => !eiKi.gefragt.has(g.name)); // schon gefragte Namen nicht noch einmal senden
+const eiKiOffen = () => eiKiUngefragt().slice(0, EI_KI_MAX);
+const eiKiWeitere = () => S.sync && S.sync.token && eiKiOffen().some(g => !eiKiNicht(g));
+// Vorschläge, deren Buchungen noch offen sind. Nach dem Übernehmen bleiben davon nur die unsicheren zum Ansehen übrig.
+const eiKiDa = l => { const offen = new Set(MP.ohneKategorie(C).flatMap(g => g.ids)); return l.filter(g => g.ids.some(id => offen.has(id))); };
+const eiKiRest = () => eiKi.phase === 'laedt' || eiKi.phase === 'liste' || !eiKi.unsicher.length ? [] : eiKiDa(eiKi.unsicher);
+function eiKiZuRest() { eiKi.liste = eiKiRest(); eiKi.phase = 'liste'; eiKi.fehler = ''; }
+function eiKiZuFrage() { eiKi.phase = 'frage'; eiKi.fehler = ''; eiKi.gruppen = eiKiOffen(); }
 const zahlB = n => `${n} ${n === 1 ? 'Buchung' : 'Buchungen'}`;
 function eiKiSheet() {
-  if (eiKi.phase !== 'laedt' && eiKi.phase !== 'liste') { eiKi.phase = 'frage'; eiKi.fehler = ''; eiKi.gruppen = eiKiOffen(); }
-  if (eiKi.phase === 'liste') { const offen = new Set(MP.ohneKategorie(C).flatMap(g => g.ids)); eiKi.liste = eiKi.liste.filter(g => g.ids.some(id => offen.has(id))); }
+  if (eiKi.phase === 'liste' && eiKi.liste.length && !(eiKi.liste = eiKiDa(eiKi.liste)).length) eiKi.phase = ''; // inzwischen alles von Hand einsortiert
+  if (eiKiRest().length) eiKiZuRest();
+  if (eiKi.phase !== 'laedt' && eiKi.phase !== 'liste') eiKiZuFrage();
   openSheet('<div id="eiKi"></div>', () => {
     $('#eiKi').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b || 'close' in b.dataset || Date.now() < sheetRuhe) return;
       if ('kiholen' in b.dataset) eiKiHolen();
       else if ('kinehmen' in b.dataset) eiKiNehmen();
-      else if ('kiweg' in b.dataset) { eiKi.liste.forEach(g => eiKi.gefragt.delete(g.name)); eiKi.liste = []; eiKi.phase = ''; closeSheet(); refresh(); }
+      else if ('kirest' in b.dataset) { eiKiZuRest(); eiKiZeichnen(true); }
+      else if ('kimehr' in b.dataset) { eiKiZuFrage(); eiKiZeichnen(true); }
+      else if ('kialle' in b.dataset) { const l = eiKi.liste.filter(g => g.unsicher), an = l.some(g => eiKi.aus.has(g.id)); l.forEach(g => { if (an) eiKi.aus.delete(g.id); else eiKi.aus.add(g.id); }); eiKiHaken(); }
+      else if ('kiweg' in b.dataset) { // sichere lassen sich neu holen, verworfene unsichere nicht: Sonst kämen immer wieder dieselben statt neuer Namen
+        const weg = new Set(eiKi.liste); eiKi.liste.forEach(g => { if (!g.unsicher) eiKi.gefragt.delete(g.name); });
+        eiKi.unsicher = eiKi.unsicher.filter(g => !weg.has(g)); eiKi.liste = []; eiKi.phase = ''; closeSheet(); refresh();
+      }
       else if ('kizurueck' in b.dataset) { eiKiZurueck(); eiKiZeichnen(true); }
       else if ('kiselbst' in b.dataset) { eiKi.phase = ''; emSheet(); }
     });
     $('#eiKi').addEventListener('change', e => {
       const id = e.target.dataset.kig, frage = eiKi.phase === 'frage'; if (!id) return;
+      if (Date.now() < sheetRuhe) { e.target.checked = !e.target.checked; return; } // Doppeltipp auf den Knopf davor
       if (frage) { const g = eiKi.gruppen.find(x => x.id === id); if (e.target.checked) delete ERK.nicht[g.name]; else ERK.nicht[g.name] = 1; erkSave(); }
-      else if (e.target.checked) eiKi.aus.delete(id); else eiKi.aus.add(id);
-      const k = $('#eiKi [data-kinehmen],#eiKi [data-kiholen]'), l = frage ? eiKiSenden() : eiKiAn(); k.disabled = !l.length;
-      if (frage) $('#eiKiZahl').textContent = eiKiZahl(l); else k.textContent = eiKiKnopf(l);
+      else { if (e.target.checked) eiKi.aus.delete(id); else eiKi.aus.add(id); return eiKiHaken(); }
+      const l = eiKiSenden(); $('#eiKi [data-kiholen]').disabled = !l.length; $('#eiKiZahl').textContent = eiKiZahl(l);
     });
+    $('#eiKi').addEventListener('toggle', e => { if (e.target.matches('.ei-ki-uns')) eiKi.auf = e.target.open; }, true);
     eiKiZeichnen(true);
   });
 }
 const eiKiSenden = () => eiKi.gruppen.filter(g => !eiKiNicht(g));
 const eiKiZahl = l => `${l.length} Empfänger mit ${zahlB(l.reduce((a, x) => a + x.n, 0))}`;
 const eiKiZeile = (x, an) => `<label class="ei-ki-z"><input type="checkbox" data-kig="${x.id}"${an ? ' checked' : ''}><span>${esc(eiKi.phase === 'frage' ? x.senden.payee : eiName(x))}</span><small>${x.n}×</small></label>`;
-function eiKiZurueck() { [...eiKi.marken].reverse().forEach(m => MP.gruppeZurueck(S, m)); eiKi.marken = []; eiKi.phase = eiKi.liste.length ? 'liste' : ''; refresh(); }
+// Nimmt das letzte Übernehmen zurück. Danach steht dieselbe Liste wieder da, mit denselben Häkchen.
+function eiKiZurueck() {
+  if (eiKi.phase === 'laedt') { toast('Einen Moment, die KI schaut noch nach.'); return false; }
+  const r = eiKi.stapel.pop(); if (!r) return false;
+  [...r.marken].reverse().forEach(m => MP.gruppeZurueck(S, m)); refresh();
+  eiKi.unsicher = [...new Set([...eiKi.unsicher, ...r.liste.filter(g => g.unsicher)])];
+  eiKi.liste = eiKiDa([...new Set([...r.liste, ...(eiKi.phase === 'liste' ? eiKi.liste : [])])]);
+  eiKi.phase = eiKi.liste.length ? 'liste' : ''; eiKi.fehler = ''; eiKarteNeu(); return true;
+}
 const eiKiAn = () => eiKi.liste.filter(g => !eiKi.aus.has(g.id));
 const eiKiKnopf = l => `${l.length} übernehmen`;
+const eiKiMehrKnopf = '<button type="button" class="btn" data-kimehr>Weitere Vorschläge</button>';
+const eiKiUns = n => `${n === 1 ? 'Einen unsicheren' : n + ' unsichere'} ansehen`;
+// Häkchen und Knöpfe an die Auswahl anpassen, ohne neu zu zeichnen: So bleibt die Stelle in der Liste stehen.
+function eiKiHaken() {
+  $('#eiKi').querySelectorAll('[data-kig]').forEach(c => { c.checked = !eiKi.aus.has(c.dataset.kig); });
+  const l = eiKiAn(), k = $('#eiKi [data-kinehmen]'), a = $('#eiKi [data-kialle]'); k.disabled = !l.length; k.textContent = eiKiKnopf(l);
+  if (a) a.textContent = eiKiAlle();
+}
+const eiKiAlle = () => eiKi.liste.some(g => g.unsicher && eiKi.aus.has(g.id)) ? 'Alle unsicheren ankreuzen' : 'Alle unsicheren abwählen';
+// Zeilen nach Kategorie, die häufigste zuerst
+function eiKiNachKat(l) {
+  const kat = [...new Set(l.map(x => x.cat))].sort((a, b) => l.filter(x => x.cat === b).length - l.filter(x => x.cat === a).length || (a < b ? -1 : 1));
+  return kat.map(c => `<h3 class="ei-ki-kat">${(CAT_ICON[c] || ['🏷️'])[0]} ${esc(c)}</h3>${l.filter(x => x.cat === c).map(x => eiKiZeile(x, !eiKi.aus.has(x.id))).join('')}`).join('');
+}
 function eiKiZeichnen(neu) {
   const el = $('#eiKi'); if (!el) return;
   if (neu) sheetRuhe = Date.now() + 400; // Doppeltipp: der zweite Tipp gilt nicht für die neue Ansicht
-  const g = eiKi.gruppen, ohneName = g.some(x => x.zweck);
+  const g = eiKi.gruppen, ohneName = g.some(x => x.zweck), weitere = eiKi.phase !== 'frage' && eiKi.phase !== 'laedt' && eiKiWeitere();
+  const danach = eiKi.phase === 'frage' ? eiKiUngefragt().slice(EI_KI_MAX).filter(x => !eiKiNicht(x)).length : 0;
   if (eiKi.phase === 'frage') el.innerHTML = `<h2 tabindex="-1">Soll die KI Kategorien vorschlagen?</h2>
-    <p>Für <span id="eiKiZahl">${eiKiZahl(eiKiSenden())}</span>. Danach siehst du alle Vorschläge und entscheidest selbst.</p>
+    <p>Für <span id="eiKiZahl">${eiKiZahl(eiKiSenden())}</span>. Danach siehst du alle Vorschläge und entscheidest selbst.${danach ? ` Es gehen höchstens ${EI_KI_MAX} auf einmal, die übrigen ${danach} danach.` : ''}</p>
     ${eiKi.fehler ? `<p class="small ei-ki-fehler" role="alert">${esc(eiKi.fehler)}</p>` : ''}
     <p class="small">Gesendet werden je Empfänger der Name und ein gerundeter Betrag, dazu die Namen deiner Kategorien. Kein Datum, kein Kontostand, lange Nummern werden unkenntlich.${ohneName ? ' Nennt die Bank keinen Empfänger, geht stattdessen der kurze Text der Buchung mit.' : ''} Überweisungen „An …“ bleiben hier. Andere Namen von Personen können dabei sein: Nimm in der Liste das Häkchen weg, was nicht mitgehen soll. Das bleibt gemerkt.</p>
     <details class="ei-ki-namen"><summary>▸ ${g.length} Namen ansehen</summary><div class="ei-ki-liste">${g.map(x => eiKiZeile(x, !eiKiNicht(x))).join('')}</div></details>
@@ -4869,14 +4918,17 @@ function eiKiZeichnen(neu) {
     <div class="acts"><button type="button" class="btn sec" data-close>Abbrechen</button><button type="button" class="btn" data-kiholen${eiKiSenden().length ? '' : ' disabled'}>Ja, vorschlagen</button></div>`;
   else if (eiKi.phase === 'laedt') el.innerHTML = `<h2 tabindex="-1">Die KI schaut nach …</h2><p role="status">Das dauert bis zu einer Minute. Du kannst das Fenster schließen, die Vorschläge warten hier.</p><div class="acts"><button type="button" class="btn sec" data-close>Schließen</button></div>`;
   else if (eiKi.phase === 'liste') {
-    const kat = [...new Set(eiKi.liste.map(x => x.cat))].sort((a, b) => eiKi.liste.filter(x => x.cat === b).length - eiKi.liste.filter(x => x.cat === a).length || (a < b ? -1 : 1)), l = eiKiAn();
-    el.innerHTML = eiKi.liste.length ? `<h2 tabindex="-1">Passen diese Vorschläge?</h2><p class="small">Nimm das Häkchen weg, wo etwas nicht stimmt. Diese Buchungen bleiben offen. Eindeutige Namen gelten auch für künftige Buchungen.${eiKi.fehler ? ' ' + esc(eiKi.fehler) : ''}</p>
-      ${kat.map(c => `<h3 class="ei-ki-kat">${(CAT_ICON[c] || ['🏷️'])[0]} ${esc(c)}</h3>${eiKi.liste.filter(x => x.cat === c).map(x => eiKiZeile(x, !eiKi.aus.has(x.id))).join('')}`).join('')}
-      <div class="acts ei-ki-acts"><button type="button" class="btn sec" data-kiweg>Verwerfen</button><button type="button" class="btn" data-kinehmen${l.length ? '' : ' disabled'}>${eiKiKnopf(l)}</button></div>`
-      : `<h2 tabindex="-1">Keine sicheren Vorschläge</h2><p>Die KI kennt diese Namen nicht. Du kannst mehrere auf einmal selbst zuordnen.</p><div class="acts"><button type="button" class="btn sec" data-kiweg>Schließen</button><button type="button" class="btn" data-kiselbst>Rest auf einmal</button></div>`;
+    const sicher = eiKi.liste.filter(x => !x.unsicher), uns = eiKi.liste.filter(x => x.unsicher), l = eiKiAn(), fehler = eiKi.fehler ? ' ' + esc(eiKi.fehler) : '';
+    const alle = uns.length ? `<button type="button" class="linkbtn em-link" data-kialle>${eiKiAlle()}</button>` : '';
+    el.innerHTML = eiKi.liste.length ? (sicher.length ? `<h2 tabindex="-1">Passen diese Vorschläge?</h2><p class="small">Nimm das Häkchen weg, wo etwas nicht stimmt. Diese Buchungen bleiben offen. Eindeutige Namen gelten auch für künftige Buchungen.${fehler}</p>
+      ${eiKiNachKat(sicher)}
+      ${uns.length ? `<details class="ei-ki-namen ei-ki-uns"${eiKi.auf ? ' open' : ''}><summary>▸ ${eiKiUns(uns.length)}</summary><p class="small">Hier ist sich die KI nicht sicher. Kreuze an, was stimmt. Das gilt nur für diese Buchungen, nicht für künftige.</p>${alle}${eiKiNachKat(uns)}</details>` : ''}`
+      : `<h2 tabindex="-1">Stimmt davon etwas?</h2><p class="small">Hier ist sich die KI nicht sicher. Kreuze an, was stimmt. Das gilt nur für diese Buchungen, nicht für künftige.${fehler}</p>${alle}${eiKiNachKat(uns)}${weitere ? '<button type="button" class="linkbtn em-link" data-kimehr>Weitere Namen vorschlagen lassen</button>' : ''}`)
+      + `<div class="acts ei-ki-acts"><button type="button" class="btn sec" data-kiweg>Verwerfen</button><button type="button" class="btn" data-kinehmen${l.length ? '' : ' disabled'}>${eiKiKnopf(l)}</button></div>`
+      : `<h2 tabindex="-1">Keine Vorschläge</h2><p>Die KI kennt diese Namen nicht. Du kannst mehrere auf einmal selbst zuordnen.${fehler}</p><div class="acts"><button type="button" class="btn sec" data-kiweg>Schließen</button>${weitere ? eiKiMehrKnopf : '<button type="button" class="btn" data-kiselbst>Rest auf einmal</button>'}</div>`;
   } else if (eiKi.phase === 'fertig') el.innerHTML = `<h2 tabindex="-1">✓ ${zahlB(eiKi.n)} einsortiert</h2><p>${C.uncategorized ? `Noch ${zahlB(C.uncategorized)} ohne Kategorie.` : 'Jede Buchung hat jetzt eine Kategorie.'}</p>
-    <p><button type="button" class="linkbtn" data-kizurueck>Rückgängig</button></p>
-    <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button>${C.uncategorized ? '<button type="button" class="btn" data-kiselbst>Rest auf einmal</button>' : ''}</div>`;
+    ${eiKi.stapel.length ? '<p><button type="button" class="linkbtn" data-kizurueck>Rückgängig</button></p>' : ''}
+    <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button>${eiKiRest().length ? `<button type="button" class="btn" data-kirest>${eiKiUns(eiKiRest().length)}</button>` : weitere ? eiKiMehrKnopf : C.uncategorized ? '<button type="button" class="btn" data-kiselbst>Rest auf einmal</button>' : ''}</div>`;
   symbole(el);
   if (neu) { const c = $('#sheet .sheet-card'); if (c) c.scrollTop = 0; const h = el.querySelector('h2'); if (h) h.focus({ preventScroll: true }); }
 }
@@ -4886,25 +4938,28 @@ async function eiKiHolen() {
   if (eiKi.phase === 'laedt') return;
   const g = eiKiSenden(), kat = outCats().filter(c => !trCats().includes(c)), antwort = [];
   if (!g.length) return;
-  Object.assign(eiKi, { phase: 'laedt', fehler: '', liste: [], marken: [], n: 0 }); eiKi.aus.clear(); eiKiZeichnen(true);
+  Object.assign(eiKi, { phase: 'laedt', runde: eiKi.runde + 1, fehler: '', liste: [], auf: false }); eiKiZeichnen(true);
   try {
     profilPruefen('ki');
     for (let i = 0; i < g.length; i += EI_KI_TEIL) {
       let r;
-      try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ groups: g.slice(i, i + EI_KI_TEIL).map(x => x.senden), categories: kat }) }); }
+      try { r = await fetch(KI_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ art: 'kategorie', groups: g.slice(i, i + EI_KI_TEIL).map(x => x.senden), categories: kat }) }); }
       catch (e) { throw new Error(navigator.onLine === false ? 'Du bist offline.' : 'Die KI ist gerade nicht erreichbar.'); }
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
       antwort.push(...(d.results || [])); g.slice(i, i + EI_KI_TEIL).forEach(x => eiKi.gefragt.add(x.name));
     }
   } catch (e) { eiKi.fehler = antwort.length ? `Nicht alle Namen wurden geprüft: ${e.message}` : e.message; }
-  eiKi.liste = MP.kiVorschlaege(g, antwort, kat);
+  const neu = MP.kiVorschlaege(g, antwort, kat).map(x => ({ ...x, id: eiKi.runde + x.id })), uns = neu.filter(x => x.unsicher); // Kennung je Runde, damit Häkchen aus früheren Runden nicht gelten
+  uns.forEach(x => eiKi.aus.add(x.id)); // unsichere stehen in der Liste, aber ohne Häkchen
+  eiKi.liste = [...neu, ...eiKiDa(eiKi.unsicher)]; eiKi.unsicher = [...eiKi.unsicher, ...uns];
   eiKi.phase = eiKi.fehler && !antwort.length ? 'frage' : 'liste';
   if ($('#eiKi') && !$('#sheet').hidden) eiKiZeichnen(true); else { eiKarteNeu(); toast(eiKi.fehler && !antwort.length ? eiKi.fehler : 'Vorschläge sind da: Umsätze → Hinweise'); }
 }
 function eiKiNehmen() {
-  const offen = new Set(MP.ohneKategorie(C).flatMap(g => g.ids)); eiKi.marken = []; eiKi.n = 0;
-  eiKiAn().forEach(g => { const ids = g.ids.filter(id => offen.has(id)); if (ids.length) { eiKi.marken.push(MP.gruppeEinsortieren(S, ids, g.cat)); eiKi.n += ids.length; } }); // was inzwischen eine Kategorie hat, bleibt
+  const offen = new Set(MP.ohneKategorie(C).flatMap(g => g.ids)), marken = []; eiKi.n = 0;
+  eiKiAn().forEach(g => { const ids = g.ids.filter(id => offen.has(id)); if (ids.length) { marken.push(MP.gruppeEinsortieren(S, ids, g.cat, Date.now(), g.unsicher)); eiKi.n += ids.length; } }); // was inzwischen eine Kategorie hat, bleibt
+  if (marken.length) eiKi.stapel.push({ marken, n: eiKi.n, liste: eiKi.liste });
   eiKi.phase = 'fertig'; fuehlen(); refresh(); eiKiZeichnen(true);
 }
 // Mehrere Empfänger auf einmal (v0.42.0): ankreuzen, eine Kategorie, fertig. Für alles, was übrig bleibt. Alles bleibt auf dem Gerät.
@@ -5163,7 +5218,6 @@ function fokusSpeichern(f) { try { localStorage.setItem(FOKUS_KEY, JSON.stringif
 const fokusDatum = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const fokusZeit = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 function fokusHeute(f) { const l = f.log.filter(x => x.d === fokusDatum()); return { n: l.length, min: l.reduce((a, x) => a + (+x.min || 0), 0) }; }
-function fokusKachelText() { const f = fokusLaden(); if (f.lauf) return 'Läuft gerade'; const h = fokusHeute(f); return h.n ? `${h.n} ${h.n === 1 ? 'Block' : 'Blöcke'} heute · ${h.min} Min.` : 'Timer, nächste Aufgabe'; }
 function fokusFertig(f, min) { f.log.push({ d: fokusDatum(), min: Math.max(1, Math.round(min)), t: f.lauf ? f.lauf.titel : '' }); f.lauf = null; f.pause = null; fokusSpeichern(f); }
 function fokusTick() {
   const f = fokusLaden();
@@ -5241,7 +5295,6 @@ function gwSpeichern(g) { try { localStorage.setItem(GW_KEY, JSON.stringify(g));
 const gwTage = n => Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
 const GW_WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const gwWt = d => GW_WT[new Date(d + 'T12:00:00').getDay()];
-function gwKachelText() { const g = gwLaden(), h = gwTage(1)[0]; if (!g.liste.length) return 'Check-in, kleine Routinen'; const n = g.liste.filter(x => x.tage.includes(h)).length; return `${n} von ${g.liste.length} heute`; }
 function viewGewohn() {
   const g = gwLaden(), w = gwTage(7), h = w[6], c = g.ci[h] || { e: 0, s: 0 };
   const reihe = (art, sym, txt, val) => `<div class="gw-ci" role="radiogroup" aria-label="${art === 'e' ? 'Energie' : 'Stimmung'}">${sym.map((e, i) => `<button type="button" class="gw-b${val === i + 1 ? ' on' : ''}" data-act="gwCi" data-arg="${art}${i + 1}" role="radio" aria-checked="${val === i + 1}" aria-label="${txt[i]}"><span aria-hidden="true">${e}</span></button>`).join('')}</div>`;
@@ -5527,12 +5580,11 @@ function bind(v, sub) {
     if (a === 'kiSpeak') { const i = +arg; if (kc.spricht === i) { try { speechSynthesis.cancel(); } catch (e) { } kc.spricht = -1; kiChatRender(); return; } kc.spricht = i; kiChatRender(); kiSprich((kc.msgs[i] || {}).content || ''); return; }
     if (a === 'kiRegen') { const l = kc.msgs[kc.msgs.length - 1], u = kc.msgs[kc.msgs.length - 2]; if (l && l.role === 'assistant' && u && u.role === 'user' && !kc.busy) { kc.msgs.splice(-2, 2); kiSend(u.content); } return; }
     if (a === 'kiEdit') { const i = +arg, m = kc.msgs[i]; if (m && m.role === 'user' && !kc.busy) { kc.msgs = kc.msgs.slice(0, i); kc.entwurf = m.content; kiChatRender(); } return; }
-    if (a === 'kiSave') { if (!kc.msgs.length) return; const erst = (kc.msgs.find(m => m.role === 'user') || {}).content || 'KI-Chat'; const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titel: erst.replace(/\s+/g, ' ').slice(0, 40), pin: 0, anw: '', ctx: { tag: true, geld: false, wetter: false }, anh: [], msgs: kc.msgs.map(m => ({ role: m.role, content: m.content })), at: Date.now() }; bkLaden().threads.unshift(t); bkSpeichern(); toast('Im Baukasten gespeichert ✓'); return; }
     if (a === 'einsortieren') { eiSheet(); return; }
     if (a === 'eiKi') { eiKiSheet(); return; }
     if (a === 'mehrfach') { emSheet(); return; }
     if (a === 'mehrZurueck') { emUndo(); toast('Rückgängig gemacht ✓'); return; }
-    if (a === 'eiKiZurueck') { eiKiZurueck(); toast('Rückgängig gemacht ✓'); return; }
+    if (a === 'eiKiZurueck') { if (eiKiZurueck()) toast('Rückgängig gemacht ✓'); return; }
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
@@ -5878,7 +5930,7 @@ document.addEventListener('keydown', e => {
 // ---------- Schnellmenü (Dev-Patch 99m): „+“ lange drücken = alles Neue an einer Stelle ----------
 function schnellMenue() {
   fuehlen();
-  const it = [['aus', '➖', 'Ausgabe', 'Betrag, Händler, Kategorie'], ['ein', '➕', 'Einnahme', 'Gehalt, Erstattung, Geschenk'], ['plan', '✅', 'Aufgabe oder Termin', 'Landet in Planen'], ['ki', '✨', 'KI fragen', 'Sag einfach, was du willst'], ['fok', '🎯', 'Fokus-Timer', 'Ein Block, eine Aufgabe, dann Pause'], ['ek', '🛒', 'Einkaufsliste', 'Eintragen, abhaken, Rezeptideen'], ['such', '🔍', 'Suchen', 'Buchung, Abo, Notiz, Hilfe'], ['verb', GER.verbergen ? '👁️' : '🙈', GER.verbergen ? 'Beträge zeigen' : 'Beträge verbergen', 'Für unterwegs, nur auf diesem Gerät']];
+  const it = [['aus', '➖', 'Ausgabe', 'Betrag, Händler, Kategorie'], ['ein', '➕', 'Einnahme', 'Gehalt, Erstattung, Geschenk'], ['plan', '✅', 'Aufgabe oder Termin', 'Landet in Planen'], ['ki', '✨', 'KI fragen', 'Sag einfach, was du willst'], ['ek', '🛒', 'Einkaufsliste', 'Eintragen, abhaken, Rezeptideen'], ['such', '🔍', 'Suchen', 'Buchung, Abo, Notiz, Hilfe'], ['verb', GER.verbergen ? '👁️' : '🙈', GER.verbergen ? 'Beträge zeigen' : 'Beträge verbergen', 'Für unterwegs, nur auf diesem Gerät']];
   openSheet(`<h2>Was möchtest du anlegen?</h2><div class="schnell">${it.map(([k, i, t, u]) => `<button type="button" class="schnell-b" data-schnell="${k}"><span class="si" aria-hidden="true">${i}</span><span><b>${t}</b><small>${u}</small></span></button>`).join('')}</div>
     <p class="note">Tipp: ${GER.plusArt === 'menue' ? '„+“ öffnet dieses Menü. Umstellen unter Einstellungen → Bedienung.' : '„+“ kurz tippen = Ausgabe, lange drücken = dieses Menü.'}</p>`, root => {
     root.querySelectorAll('[data-schnell]').forEach(b => b.onclick = () => {
@@ -5887,7 +5939,6 @@ function schnellMenue() {
       if (k === 'ein') { txSheet(null); const e = $('#sheetBody [data-sign="1"]'); if (e) e.click(); return; }
       if (k === 'ki') return nav('#ki');
       if (k === 'such') return searchSheet();
-      if (k === 'fok') return nav('#mehr/fokus');
       if (k === 'ek') { nav('#mehr/kochen'); setTimeout(() => { const i = $('#ekNeu'); if (i) i.focus(); }, 80); return; }
       if (k === 'verb') return verbergenUmschalten();
       if (k === 'plan') {
@@ -6162,8 +6213,6 @@ function setupSheet() {
 const EW_KEY = KEY + '.einricht';
 const EW_MODS = {
   kochen: ['🍳', 'Kochen & Einkaufsliste', 'Ideen und Einkaufsliste'],
-  fokus: ['🎯', 'Fokus', 'Timer, „Was mache ich jetzt?“'],
-  gewohnheiten: ['🌱', 'Routinen & Check-in', 'kleine Gewohnheiten ohne Serien'],
   goals: ['🏁', 'Sparziele', 'Geld für etwas zur Seite legen'],
   debts: ['🏦', 'Schulden', 'Raten und Restbetrag'],
   statistik: ['📊', 'Statistik', 'Auswertungen'],
@@ -6171,9 +6220,9 @@ const EW_MODS = {
 const EW_TILES = ['tag', 'vbb', 'woche', 'budget', 'todo', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
 const EW_PROFIL = {
   ruhig: ['🧠', 'Ruhig & einfach', 'Wenig auf einmal, ruhige Farben, kaum Bewegung. Empfohlen bei ADHS oder wenn dir schnell alles zu viel wird.',
-    { calm: true, tiles: ['tag', 'budget', 'todo'], mods: ['fokus', 'gewohnheiten'], bewegung: true, keinRot: true, dichte: 'luftig', undoSec: 20 }],
+    { calm: true, tiles: ['tag', 'budget', 'todo'], mods: ['kochen'], bewegung: true, keinRot: true, dichte: 'luftig', undoSec: 20 }],
   ausgewogen: ['⚖️', 'Ausgewogen', 'Die Standard-Startseite: Tag, Budget, Aufgaben, Wochenblick.',
-    { calm: false, tiles: EW_TILES, mods: ['kochen', 'fokus', 'gewohnheiten', 'goals'], bewegung: false, keinRot: false, dichte: 'normal', undoSec: 10 }],
+    { calm: false, tiles: EW_TILES, mods: ['kochen', 'goals'], bewegung: false, keinRot: false, dichte: 'normal', undoSec: 10 }],
   alles: ['📊', 'Alles im Blick', 'Alle Kacheln und Bereiche, kompakt. Für alle, die gern viele Zahlen sehen.',
     { calm: false, tiles: EW_TILES, mods: Object.keys(EW_MODS), bewegung: false, keinRot: false, dichte: 'kompakt', undoSec: 10 }],
 };
@@ -6182,7 +6231,7 @@ const EW_ZIELE = {
   impuls: ['🛒', 'Weniger Impulskäufe', ['buy'], []],
   sparen: ['🎯', 'Sparen', ['goals', 'income'], ['goals']],
   schulden: ['🏦', 'Schulden abbauen', ['low', 'fixed'], ['debts']],
-  tag: ['📆', 'Meinen Tag organisieren', ['tag', 'woche', 'todo'], ['fokus', 'gewohnheiten']],
+  tag: ['📆', 'Meinen Tag organisieren', ['tag', 'woche', 'todo'], []],
   kochen: ['🍳', 'Kochen & Einkaufen', [], ['kochen']],
 };
 const EW_SCHRITTE = [['profil', 'Wie soll CentPilot sein?'], ['ziele', 'Was ist dir wichtig?'], ['ansicht', 'Startseite'], ['module', 'Bereiche'], ['aussehen', 'Aussehen'], ['bank', 'Bank & Geräte'], ['fertig', 'Zusammenfassung']];

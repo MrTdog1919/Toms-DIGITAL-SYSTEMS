@@ -45,10 +45,10 @@ const SCHL = '11111111-2222-3333-4444-555555555555';
   // Mehr und Dienste-Seite
   await laden('#mehr');
   const ids = await p.$$eval('#view .mkt', l => l.map(x => x.getAttribute('href')));
-  ok(ids.indexOf('#mehr/unterwegs') === ids.indexOf('#baukasten') + 1 || ids.includes('#mehr/unterwegs'), 'Mehr: Kachel „Unterwegs“ am Ende von Alltag');
+  ok(ids.includes('#mehr/kochen') && !ids.includes('#mehr/unterwegs'), 'Mehr: „Unterwegs“ steht nicht mehr im Menü (v0.44.0)');
   await laden('#mehr/verbindungen');
   const seite = await p.textContent('#view');
-  ok(['WhatsApp und Teilen', 'PayPal.Me', 'Google Maps', 'Tankpreise', 'Fokus-Musik', 'Was nicht geht'].every(x => seite.includes(x)), 'Dienste: alle neuen Dienste und die Grenzen stehen auf der Seite'); await breit('Dienste');
+  ok(['WhatsApp und Teilen', 'PayPal.Me', 'Abbuchungen in den Kalender', 'Was nicht geht'].every(x => seite.includes(x)) && !['Google Maps', 'Tankpreise', 'Fokus-Musik', 'Wechselkurse'].some(x => seite.includes(x)), 'Dienste: Teilen, Geld anfordern, Kalender und die Grenzen, keine Wege zu Seiten außerhalb des Menüs'); await breit('Dienste');
 
   // Teilen: Einkaufsliste
   await p.evaluate(k => localStorage.setItem(k + '.kochen', JSON.stringify({ liste: [{ id: 'a', t: 'Milch & Brot', ok: false }, { id: 'b', t: 'Eier', ok: true }] })), KEY);
@@ -92,13 +92,14 @@ const SCHL = '11111111-2222-3333-4444-555555555555';
   ok((await D()).park.lat === 52.517037 && /Geparkt gerade eben/.test(await p.textContent('#uwPark')) && /destination=52\.517037%2C13\.38886&travelmode=walking/.test(await p.getAttribute('#uwPark a.btn', 'href')), 'Parkplatz gemerkt, „Zum Auto“ zu Fuß');
   await p.fill('#uwNotiz', 'Ebene 2'); await p.press('#uwNotiz', 'Tab'); ok((await D()).park.notiz === 'Ebene 2', 'Notiz gemerkt');
   ok(fremd.length === 0 && tank.length === 0, 'Bis hier hat kein Dienst eine Anfrage bekommen' + (fremd.length ? ': ' + fremd.join(' ') : ''));
-  await laden('#mehr'); ok(/Auto geparkt/.test(await p.textContent('a.mkt[href="#mehr/unterwegs"]')), 'Kachel zeigt den Parkplatz');
+  await laden('#mehr/daten'); ok(/Auto geparkt/.test(await p.textContent('#ausMenue a[href="#mehr/unterwegs"]')), 'Daten, „Nicht mehr im Menü“ zeigt den Parkplatz');
   await laden('#mehr/unterwegs'); await p.click('[data-act=uwParkWeg]'); ok(!(await D()).park, 'Parkplatz gelöscht'); await p.click('#toast .undo'); ok((await D()).park.notiz === 'Ebene 2', 'Rückgängig holt ihn zurück');
 
   // Tankpreise
   await p.click('[data-act=uwTankEin]'); await p.fill('#tkForm [name=k]', 'falsch'); await p.click('#tkForm .acts .btn:not(.sec)'); ok(!(await D()).tank, 'Falscher Schlüssel wird abgelehnt');
   await p.fill('#tkForm [name=k]', ' ' + SCHL + ' '); await p.selectOption('#tkForm [name=a]', 'diesel'); await p.click('#tkForm .acts .btn:not(.sec)'); await p.waitForTimeout(300);
   ok((await D()).tank.key === SCHL && await p.evaluate(k => CPP.create({ prefix: k }).erlaubt('unterwegs'), KEY), 'Schlüssel und Zustimmung gespeichert, nur auf dem Gerät');
+  await laden('#mehr/verbindungen'); ok(await p.$('#dvMehr a[href="#mehr/unterwegs"]'), 'Verbindungen: eingerichtete Tankpreise bleiben dort abschaltbar'); await laden('#mehr/unterwegs');
   ok(tank.length === 0 && !(await p.evaluate(k => localStorage.getItem(k), KEY)).includes(SCHL), 'Noch keine Abfrage, Schlüssel nicht in den synchronisierten Daten');
   await p.click('[data-act=uwTank]'); await p.waitForTimeout(500);
   const q = tank[0], tk = await p.textContent('#uwTank');

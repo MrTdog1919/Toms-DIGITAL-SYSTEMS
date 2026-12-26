@@ -14,9 +14,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   let p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(url); await p.waitForTimeout(300);
   await p.evaluate(k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.settings.calm = false; s.settings.viewChosen = true; s.betaOk = true; s.betaSince = Date.now(); s.sync = { ...(s.sync || {}), token: 'testtoken' }; localStorage.setItem(k, JSON.stringify(s)); localStorage.removeItem(k + '.fokus'); localStorage.removeItem(k + '.kichat'); }, KEY);
-  await p.goto(url + '#mehr'); await p.reload(); await p.waitForTimeout(600);
-  ok(await p.isVisible('a.mkt[href="#mehr/fokus"]'), 'Mehr: Kachel „Fokus“');
-  await p.click('a.mkt[href="#mehr/fokus"]'); await p.waitForTimeout(300);
+  await p.goto(url + '#mehr/daten'); await p.reload(); await p.waitForTimeout(600);
+  await p.click('#ausMenue > summary'); await p.click('#ausMenue a[href="#mehr/fokus"]'); await p.waitForTimeout(300); // seit v0.44.0 nicht mehr im Menü
   ok(await p.isVisible('#view h1 >> text=Fokus') && await p.isVisible('#fkForm'), 'Seite Fokus mit Startformular');
   const fok = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.fokus') || '{}'), KEY);
   const klick = sel => p.$eval(sel, e => e.click());
@@ -67,9 +66,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // Schnellmenü
   await p.goto(url + '#heute'); await p.waitForTimeout(400);
   await p.evaluate(() => schnellMenue()); await p.waitForTimeout(300);
-  ok(await p.isVisible('[data-schnell=fok]'), 'Schnellmenü: Eintrag „Fokus-Timer“');
-  await klick('[data-schnell=fok]'); await p.waitForTimeout(300);
-  ok(await p.evaluate(() => location.hash) === '#mehr/fokus', 'Schnellmenü öffnet Fokus');
+  ok(await p.isVisible('[data-schnell=ek]') && !(await p.$('[data-schnell=fok]')), 'Schnellmenü: ohne „Fokus-Timer“ (v0.44.0)');
   ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
   await b.close();
   console.log(fails ? `${fails} FEHLER` : 'Fokus ok');

@@ -12,6 +12,9 @@
 // Routen (POST, JSON, Header x-mp-token):
 //   {check: true}                      → {ok, ready}  (ist ein Schlüssel hinterlegt?)
 //   {groups: [...], categories: [...]} → {ok, results: [{id, recurring, type, name, cat, interval, confidence, reason}], usage}
+//   {art: "kategorie", groups, categories} → {ok, results: [{id, cat, confidence}], usage}
+//     Nur die Kategorie, für „Vorschläge holen“ (App ab v0.45.0). confidence sagt hier, wie gut die Kategorie passt.
+//     Vorher lief das über die Vertragsfrage oben, dort meint confidence vor allem den Vertrag und sagt über die Kategorie wenig aus.
 import Anthropic from "npm:@anthropic-ai/sdk@1.14.0";
 import { zodOutputFormat } from "npm:@anthropic-ai/sdk@1.14.0/helpers/zod";
 import { z } from "npm:zod@4.1.12";
@@ -39,6 +42,16 @@ const Result = z.object({
     reason: z.string(),
   })),
 });
+
+const KatResult = z.object({ results: z.array(z.object({ id: z.string(), cat: z.string(), confidence: z.number().int() })) });
+
+const SYSTEM_KAT = `Du ordnest in einer deutschen Haushaltsbuch-App Empfänger von Zahlungen einer Kategorie zu. Du bekommst je Empfänger den Namen, wie ihn die Bank schreibt, und einen gerundeten Betrag.
+- Namen von Banken sind oft abgekürzt, abgeschnitten oder haben Ort, Filialnummer oder Zahlungsdienst dabei. Entscheide nach dem Laden oder Anbieter dahinter.
+- cat: genau eine Kategorie aus der mitgeschickten Liste, im gleichen Wortlaut.
+- confidence: 0 bis 100, wie gut diese Kategorie zum Empfänger passt. Es zählt nur die Kategorie, nicht ob die Zahlung regelmäßig ist. Kennst du den Anbieter oder nennt der Name die Branche, ist das 80 oder mehr. Rätst du nur, ist es unter 60.
+- Der Betrag ist nur ein schwacher Hinweis. Er macht aus einer Vermutung keine sichere Antwort.
+- Sieht der Name nach einer Privatperson aus oder sagt er nichts aus: cat "" und confidence 0.
+Gib für jeden Empfänger genau ein Ergebnis mit derselben id zurück.`;
 
 const SYSTEM = `Du hilfst in einer Haushaltsbuch-App für Menschen mit ADHS. Du bekommst Gruppen von Abbuchungen eines Kontos (gleicher Empfänger).
 Entscheide je Gruppe:
@@ -78,21 +91,24 @@ Deno.serve(async (req) => {
   }).filter((g: any) => g.id && g.bookings.length);
   if (!groups.length) return json({ ok: true, results: [] });
 
+  const nurKategorie = body.art === "kategorie";
   const client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 60_000 });
   try {
     const r = await client.messages.parse({
       model: Deno.env.get("KI_MODELL") || "claude-haiku-5-5",
       max_tokens: 8000,
-      system: SYSTEM,
-      output_config: { effort: "low", format: zodOutputFormat(Result) },
-      messages: [{ role: "user", content: `Kategorien: ${JSON.stringify(cats)}\nGruppen:\n${JSON.stringify(groups)}` }],
+      system: nurKategorie ? SYSTEM_KAT : SYSTEM,
+      output_config: { effort: "low", format: zodOutputFormat(nurKategorie ? KatResult : Result) },
+      messages: [{ role: "user", content: nurKategorie
+        ? `Kategorien: ${JSON.stringify(cats)}\nEmpfänger:\n${JSON.stringify(groups.map((g: any) => ({ id: g.id, name: g.payee, betrag: g.bookings[0].trim() })))}`
+        : `Kategorien: ${JSON.stringify(cats)}\nGruppen:\n${JSON.stringify(groups)}` }],
     });
     if (r.stop_reason === "refusal") return json({ ok: false, error: "Die KI hat diese Anfrage abgelehnt." }, 502);
     if (r.stop_reason === "max_tokens") return json({ ok: false, error: "Zu viele Gruppen auf einmal. Bitte später erneut versuchen." }, 502);
     const out = r.parsed_output;
     if (!out) return json({ ok: false, error: "Antwort der KI war unvollständig." }, 502);
     const ids = new Set(groups.map((g: any) => g.id));
-    return json({ ok: true, results: out.results.filter(x => ids.has(x.id)), usage: { in: r.usage.input_tokens, out: r.usage.output_tokens } });
+    return json({ ok: true, results: (out.results as { id: string }[]).filter(x => ids.has(x.id)), usage: { in: r.usage.input_tokens, out: r.usage.output_tokens } });
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) return json({ ok: false, error: "API-Schlüssel ungültig. Bitte im Supabase-Dashboard prüfen." }, 502);
     if (e instanceof Anthropic.RateLimitError) return json({ ok: false, error: "Zu viele Anfragen oder Ausgabenlimit erreicht. Bitte später erneut." }, 429);

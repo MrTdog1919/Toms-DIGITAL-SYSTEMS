@@ -1,4 +1,4 @@
-// Kategorien (v0.40.0 bis v0.42.0): node tests/kategorien-test.js [http://localhost:8000/ moneypilot.v1]
+// Kategorien (v0.40.0 bis v0.45.0): node tests/kategorien-test.js [http://localhost:8000/ moneypilot.v1]
 // Ohne Adresse nur der Rechenkern, mit Adresse zusätzlich „Einsortieren“ im Browser. Nur erfundene Buchungen.
 const fs = require('fs'), path = require('path');
 const kern = f => new Function(fs.readFileSync(f, 'utf8') + ';return MP')();
@@ -89,13 +89,29 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     for (const y of ['An erika beispiel', 'An E. Beispiel', 'An: Erika Beispiel', 'An die Eheleute Beispiel', 'Geld gesendet an Erika Beispiel', 'to erika beispiel', 'Überweisung an Erika', 'Dauerauftrag an Erika Beispiel']) { const q = MP.emptyState(); q.tx = [tx(y), tx('Beispiel', y)]; ok(MP.kiGruppen(q, MP.compute(q, '2026-12-20')).length === 0, `Bleibt auf dem Gerät: ${y}`); }
     for (const y of ['NL91 ABNA 0417 1643 00', 'DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000', 'DE89 3704 0044 0532 0130 00', 'de89370400440532013000']) { const q = MP.emptyState(); q.tx = [tx('Zauberbude ' + y + ' Muster')]; const w2 = MP.kiGruppen(q, MP.compute(q, '2026-12-20'))[0].senden.payee; ok(w2 === 'Zauberbude # Muster', `IBAN wird unkenntlich: ${w2}`); }
     const v = MP.kiVorschlaege(g, [{ id: 'g1', cat: 'Shopping', confidence: 90 }, { id: 'g2', cat: 'Erfunden', confidence: 99 }, { id: 'g3', cat: 'Freizeit', confidence: 40 }, { id: 'g9', cat: 'Shopping', confidence: 99 }, null], ['Shopping', 'Freizeit']);
-    ok(v.length === 1 && v[0].cat === 'Shopping' && v[0].n === 2 && MP.kiVorschlaege(g, 'kaputt', ['Shopping']).length === 0, 'Unbekannte Kategorien, unsichere und fremde Antworten fallen weg'); }
+    ok(v.length === 2 && v[0].cat === 'Shopping' && v[0].n === 2 && v[0].unsicher === false && MP.kiVorschlaege(g, 'kaputt', ['Shopping']).length === 0, 'Unbekannte Kategorien und fremde Antworten fallen weg');
+    ok(v[1].cat === 'Freizeit' && v[1].unsicher === true && MP.kiVorschlaege(g, [{ id: 'g1', cat: 'Shopping' }], ['Shopping'])[0].unsicher === true, 'Unsichere Antworten (unter 60 % oder ohne Angabe) bleiben, sind aber gekennzeichnet');
+    ok(MP.kiVorschlaege(g, [{ id: 'g1', cat: ' mobilitaet ', confidence: 90 }, { id: 'g2', cat: 'ESSEN GEHEN', confidence: 90 }, { id: 'g3', cat: '', confidence: 0 }], ['Mobilität', 'Essen gehen']).map(y => y.cat).join() === 'Mobilität,Essen gehen', 'Kategorie in anderer Schreibweise wird erkannt, leere fällt weg'); }
 
   // 9) v0.42.0: jede Gruppe kennt ihren Grund
   { const x = MP.emptyState(); x.tx = [tx('Zauberbude'), tx('To Erika Beispiel'), tx('PayPal Europe S.a.r.l.', '55 PP'), tx('', 'Danke für gestern')]; const g = MP.ohneKategorie(MP.compute(x, '2026-12-20'));
     ok(g.map(y => y.grund).sort().join() === 'dienst,laden,person,zweck', 'Gruppen nennen den Grund: ' + g.map(y => y.grund).join());
     const z = MP.emptyState(); z.tx = [tx('Kim Muster'), tx('To Kim Muster')]; ok(MP.ohneKategorie(MP.compute(z, '2026-12-20')).every(y => y.grund === 'person'), 'Eine Überweisung an jemanden zählt für die ganze Gruppe');
     const m = MP.gruppeEinsortieren(z, z.tx.map(t => t.id), 'Freizeit', 1, true); ok(!m.regel && z.rules.length === MP.emptyState().rules.length && m.einzeln.length === 2, 'Auf Wunsch ohne Regel'); }
+
+  // 10) v0.45.0: Akzente, weitere Namen, Alter der offenen Buchungen
+  for (const [p, soll] of [['Café Luna', 'Essen gehen'], ['CAFÉ LUNA', 'Essen gehen'], ['Cafe\u0301 Luna', 'Essen gehen'], ['Eiscafé Beispiel', 'Essen gehen'], ['Crêperie Beispiel', 'Essen gehen'], ['Ba\u0308ckerei Beispiel', 'Lebensmittel'], ['Bäckerei Beispiel', 'Lebensmittel'],
+    ['Microsoft*Store', 'Streaming & Abos'], ['GOOGLE *YouTube', 'Streaming & Abos'], ['Asia Markt Beispiel', 'Lebensmittel'], ['Pizza Hut 12', 'Essen gehen'], ['Park & Ride Musterstadt', 'Mobilität'], ['Parking Musterstadt', 'Mobilität'], ['Galeria 0815', 'Shopping'], ['Hunkemöller', 'Kleidung'], ['MVZ Musterstadt', 'Gesundheit'], ['EWE Vertrieb GmbH', 'Energie'], ['Hair Studio Beispiel', 'Sonstige Ausgaben'], ['Landkreis Musterland', 'Sonstige Ausgaben']])
+    ok(kat(p) === soll, `${p} → ${soll} (${kat(p)})`);
+  for (const p of ['Grill, Peter', 'To Grill Peter', 'Kaffee, Tom', 'Nando S.', 'An Levi S.', 'Levis Müller', 'Hammer, Anna', 'Roller, Peter', 'Tom Kaffee', 'Peter Grill', 'Sabine Backhaus', 'Hamburger Sparkasse', 'Anna Hammer', 'Klaus Landkreis', 'Peter Roller', 'Max Levi', 'Max Labor', 'Peter Parking', 'Jan Hugo', 'Michael Eisenbahn', 'René Müller', 'An René Beispiel', 'Google Beispiel'])
+    ok(kat(p) === 'Unkategorisiert', `${p} bleibt offen (${kat(p)})`);
+  ok(kat('Max Mustermann', 'Microsoft Laptop gebraucht') === 'Unkategorisiert' && kat('Max Mustermann', 'Ferienwohnung Anteil') === 'Unkategorisiert', 'Neue Namen zählen nur im Empfänger, nicht im Zweck');
+  ok(kat('Erika Beispiel', 'Café gestern') === 'Unkategorisiert', 'Akzente im Zweck einer Überweisung ändern nichts');
+  for (const [p, soll] of [['DHL Paketshop Tabakwaren', 'Sonstige Ausgaben'], ['Friseur Galeria', 'Sonstige Ausgaben'], ['Tierarzt MVZ', 'Sonstige Ausgaben'], ['Museum Café', 'Freizeit'], ['IKEA Café', 'Shopping']]) ok(kat(p) === soll, `${p} behält seine Kategorie: ${soll} (${kat(p)})`);
+  { const vertrag = name => { const x = MP.emptyState(); x.tx = ['2026-10-01', '2026-11-01', '2026-12-01'].map(d => tx(name, '', -45, { date: d })); return MP.detectRecurring(x, '2026-12-10').length; };
+    ok(vertrag('Campingplatz Muster') === 1 && vertrag('Zauberbude Muster') === 1, 'Neu erkannte Namen werden weiter als Vertrag vorgeschlagen'); }
+  { const x = MP.emptyState(); x.tx = [tx('Zauberbude', '', -5, { date: '2026-12-10' }), tx('Krimskrams', '', -5, { date: '2026-09-21' }), tx('Wunderland', '', -5, { date: '2026-09-20' }), tx('Wunderland', '', -5, { date: '2025-01-10' }), tx('REWE', '', -5, { date: '2026-12-10' })]; const c = MP.compute(x, '2026-12-20');
+    ok(MP.offenSeit(c, 90) === 2 && MP.offenSeit(c, 5000) === c.uncategorized && c.uncategorized === 4, 'Neuere offene Buchungen werden getrennt gezählt (' + MP.offenSeit(c, 90) + ' von ' + c.uncategorized + ')'); }
 
   const url = process.argv[2], KEY = process.argv[3] || 'moneypilot.v1';
   if (url) {
@@ -136,14 +152,14 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
       const senden = (status, d) => r.fulfill({ status, contentType: 'application/json', headers: kopf, body: JSON.stringify(d) });
       if (r.request().method() === 'OPTIONS' || !r.request().url().includes('ki-erkennung')) return senden(200, { ok: true, version: 0, data: null, tx: [], banks: [], accounts: [] });
       const k = JSON.parse(r.request().postData()); rufe.push(k); if (pause) await new Promise(f => setTimeout(f, pause));
-      return antwort === 'ok' ? senden(200, { ok: true, results: k.groups.map((g, i) => ({ id: g.id, recurring: false, type: 'Keins', name: g.payee, cat: WAHL[i % 3], interval: 0, confidence: /unklar/i.test(g.payee) ? 20 : 85, reason: 'Test' })) }) : senden(503, { ok: false, error: 'Die KI ist noch nicht eingerichtet.' });
+      return antwort === 'ok' || antwort === 'teil' && rufe.length < 3 ? senden(200, { ok: true, results: k.groups.map((g, i) => ({ id: g.id, recurring: false, type: 'Keins', name: g.payee, cat: WAHL[i % 3], interval: 0, confidence: /unklar/i.test(g.payee) ? 20 : 85, reason: 'Test' })) }) : senden(503, { ok: false, error: 'Die KI ist noch nicht eingerichtet.' });
     });
     const laeden = [...Array(45).keys()].map(i => 'Wunder' + 'abcdefghijklmnopqrstuvwxyz'[i % 26] + 'q'.repeat(1 + Math.floor(i / 26)) + ' Stube');
     await p.goto(url + 'wartung.html');
     st.tx = laeden.flatMap(l => [tx(l, 'Karte', -9.99, { date: heute }), tx(l, 'Karte', -5, { date: heute })]).concat(tx('Unklar Muster', '', -3, { date: heute }), tx('To Erika Beispiel', 'geheim', -20, { date: heute }));
     st.rules = MP.emptyState().rules; st.sync = { token: 'test-token', lastPull: Date.now() }; st.cloudVer = 1;
     await p.evaluate(([k, s]) => localStorage.setItem(k, JSON.stringify(s)), [KEY, st]); await p.goto(url + '#umsaetze/hinweis'); await p.waitForTimeout(700);
-    await p.click('[data-act=eiKi]'); await p.waitForTimeout(300);
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450);
     const frage = await p.innerText('#eiKi');
     ok(/46 Empfänger mit 91 Buchungen/.test(frage) && /Anthropic/.test(frage) && /Kein Datum/.test(frage) && /Namen deiner Kategorien/.test(frage) && !rufe.length, 'Erst die Frage, was gesendet wird. Noch nichts gesendet');
     await p.click('.ei-ki-namen summary'); await p.click('.ei-ki-namen .ei-ki-z >> nth=0'); await p.waitForTimeout(100);
@@ -157,8 +173,14 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     antwort = 'ok'; rufe = []; await p.click('[data-kiholen]'); await p.waitForTimeout(900);
     const text = JSON.stringify(rufe);
     ok(rufe.length === 2 && rufe.every(x => x.groups.length <= 60) && !['Erika', 'geheim', 'Karte', '9.99', 'Umbuchung', heute].some(x => text.includes(x)), 'Zwei Pakete, ohne Personen, Zweck, Datum und genaue Beträge');
-    ok((await p.$$('#eiKi [data-kig]')).length === 45 && await offen() === 92, '45 Vorschläge als Liste, noch nichts übernommen');
-    ok(await p.$$eval('#eiKi .ei-ki-z, #eiKi button', l => l.every(x => x.getBoundingClientRect().height >= 44)) && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Zeilen und Knöpfe groß genug, nichts ragt hinaus');
+    ok(rufe.every(x => x.art === 'kategorie'), 'Der Server wird nach der Kategorie gefragt, nicht nach Verträgen');
+    ok((await p.$$('#eiKi [data-kig]')).length === 46 && (await p.$$('#eiKi [data-kig]:checked')).length === 45 && await offen() === 92, '45 sichere Vorschläge mit Häkchen, 1 unsicherer ohne, noch nichts übernommen');
+    ok(/Einen unsicheren ansehen/.test(await p.innerText('#eiKi .ei-ki-uns summary')) && !(await p.isVisible('#eiKi .ei-ki-uns [data-kialle]')) && /^45 übernehmen/.test(await p.innerText('[data-kinehmen]')), 'Unsichere sind zugeklappt und zählen nicht mit');
+    if (process.env.BILDER) await p.screenshot({ path: process.env.BILDER + '/1-liste.png' });
+    await p.click('#eiKi .ei-ki-uns summary'); await p.waitForTimeout(150); await p.click('[data-kialle]'); await p.waitForTimeout(100);
+    ok(/^46 übernehmen/.test(await p.innerText('[data-kinehmen]')) && /abwählen/.test(await p.innerText('[data-kialle]')), '„Alle unsicheren ankreuzen“ zählt mit');
+    await p.click('[data-kialle]'); await p.waitForTimeout(100); ok(/^45 übernehmen/.test(await p.innerText('[data-kinehmen]')) && /ankreuzen/.test(await p.innerText('[data-kialle]')), 'und lässt sich wieder abwählen');
+    ok(await p.$$eval('#eiKi .ei-ki-z, #eiKi button, #eiKi summary', l => l.every(x => x.getBoundingClientRect().height >= 44)) && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Zeilen und Knöpfe groß genug, nichts ragt hinaus');
     ok(await p.$eval('[data-kinehmen]', n => { const r = n.getBoundingClientRect(); return r.bottom <= innerHeight && r.top > 0; }), 'Der Knopf zum Übernehmen ist ohne Scrollen da');
     await p.click('#eiKi .ei-ki-z >> nth=0'); ok(/^44 übernehmen/.test(await p.innerText('[data-kinehmen]')), 'Häkchen weg: der Knopf zählt mit');
     await p.mouse.click(160, 8); await p.waitForTimeout(300); ok(await p.$eval('#sheet', n => n.hidden), 'Tippen daneben schließt das Fenster');
@@ -184,6 +206,38 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     ok(/Mehrere auf einmal/.test(await p.innerText('#emForm')) && /2 Buchungen ohne Kategorie/.test(await p.innerText('#emForm')), 'Nach den Vorschlägen: „Rest auf einmal“ öffnet die Liste');
     await p.click('#emForm [data-close]'); await p.waitForTimeout(300);
     ok(!(await p.$('[data-act=eiKi]')), 'Schon gefragte Namen werden nicht noch einmal gesendet');
+    // Unsichere, mehrere Durchgänge, mehr als 160 Empfänger (v0.45.0)
+    await p.goto(url + 'wartung.html');
+    const viele = [...Array(162).keys()].map(i => 'Wunder' + 'abcdefghijklmnopqrstuvwxyz'[i % 26] + 'q'.repeat(1 + Math.floor(i / 26)) + ' Stube');
+    st.tx = ['A', 'B', 'C'].flatMap(x => [1, 2, 3].map(() => tx('Unklar ' + x + 'muster', '', -3, { date: heute }))).concat(viele.map(l => tx(l, '', -5, { date: heute })));
+    await p.evaluate(([k, s]) => { localStorage.setItem(k, JSON.stringify(s)); localStorage.removeItem(k + '.erkennung'); }, [KEY, st]); await p.goto(url + '#umsaetze/hinweis'); await p.waitForTimeout(700);
+    const ki = () => p.innerText('#eiKi'), regeln = async () => (await lies()).rules.length, regeln0 = MP.emptyState().rules.length, haken = () => p.$$eval('#eiKi [data-kig]:checked', l => l.length);
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450);
+    ok(/160 Empfänger/.test(await ki()) && /die übrigen 5 danach/.test(await ki()), 'Mehr als 160 Empfänger: der Rest wird genannt');
+    antwort = 'teil'; rufe = []; await p.click('[data-kiholen]'); await p.waitForTimeout(900);
+    ok(/Nicht alle Namen wurden geprüft/.test(await ki()) && await haken() === 77, 'Bricht es nach dem zweiten Paket ab, bleiben die Vorschläge bis dahin');
+    await p.click('[data-kinehmen]'); await p.waitForTimeout(500); const regeln1 = await regeln();
+    ok(await offen() === 94 && regeln1 > regeln0 && /3 unsichere ansehen/.test(await p.innerText('[data-kirest]')), 'Nach dem Übernehmen: ein Tipp führt zu den unsicheren');
+    await p.click('#eiKi [data-close]'); await p.waitForTimeout(300); ok(/Vorschläge ansehen/.test(await p.innerText('[data-act=eiKi]')) && /77 Buchungen einsortiert/.test(await p.innerText('#eiKarte')), 'Auch nach dem Schließen kommt man noch hin');
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(60); await p.$eval('#eiKi .ei-ki-z', n => n.click()); await p.waitForTimeout(500);
+    ok(/Stimmt davon etwas/.test(await ki()) && (await p.$$('#eiKi [data-kig]')).length === 3 && await haken() === 0 && await p.$eval('[data-kinehmen]', n => n.disabled), 'Nur noch die unsicheren, ein Doppeltipp kreuzt nichts an');
+    ok(!!(await p.$('#eiKi [data-kimehr]')), 'Von hier geht es auch zu den Namen, die noch nicht gefragt sind');
+    if (process.env.BILDER) await p.screenshot({ path: process.env.BILDER + '/2-unsicher.png' });
+    await p.click('#eiKi .ei-ki-z >> nth=0'); await p.click('[data-kinehmen]'); await p.waitForTimeout(500);
+    ok(await offen() === 91 && await regeln() === regeln1 && /2 unsichere ansehen/.test(await ki()), 'Unsicheres gilt nur für diese Buchungen, keine Regel für künftige');
+    if (process.env.BILDER) await p.screenshot({ path: process.env.BILDER + '/3-fertig.png' });
+    await p.click('[data-kizurueck]'); await p.waitForTimeout(500);
+    ok(await offen() === 94 && await regeln() === regeln1 && (await p.$$('#eiKi [data-kig]')).length === 3 && await haken() === 1, 'Rückgängig: der unsichere Vorschlag ist wieder da, das Häkchen auch');
+    await p.click('[data-kiweg]'); await p.waitForTimeout(400); await p.click('[data-act=eiKiZurueck]'); await p.waitForTimeout(400);
+    ok(await offen() === 171 && await regeln() === regeln0, 'Noch einmal Rückgängig: auch der erste Durchgang ist zurück');
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); ok(await haken() === 78 && (await p.$$('#eiKi [data-kig]')).length === 80, 'Seine Vorschläge sind wieder da, auch nach dem Verwerfen der unsicheren');
+    await p.click('[data-kiweg]'); await p.waitForTimeout(400); await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); antwort = 'ok'; rufe = []; await p.click('[data-kiholen]'); await p.waitForTimeout(1200);
+    ok(rufe.length === 4 && !JSON.stringify(rufe).includes('Unklar') && await haken() === 160, 'Verworfene unsichere machen Platz für neue Namen');
+    await p.click('[data-kinehmen]'); await p.waitForTimeout(500); ok(/Weitere Vorschläge/.test(await ki()), 'Danach geht es mit den übrigen weiter');
+    await p.click('[data-kimehr]'); await p.waitForTimeout(500); ok(/2 Empfänger/.test(await ki()) && !/die übrigen/.test(await ki()), 'Erst wieder die Frage, was gesendet wird');
+    await p.click('[data-kiholen]'); await p.waitForTimeout(600); await p.click('[data-kinehmen]'); await p.waitForTimeout(500);
+    ok(await offen() === 9 && /Rest auf einmal/.test(await ki()), 'Alle gefragt: „Rest auf einmal“ bleibt');
+    await p.click('#eiKi [data-close]'); await p.waitForTimeout(300);
     // Mehrere auf einmal: ankreuzen, eine Kategorie, Rückgängig
     await p.goto(url + 'wartung.html');
     st.tx = [...Array(5).keys()].flatMap(i => [tx('To Erika ' + 'ABCDE'[i] + 'muster', '', -10, { date: heute }), tx('To Erika ' + 'ABCDE'[i] + 'muster', '', -5, { date: heute })]).concat(tx('Zauberbude', '', -7, { date: heute }), tx('PayPal Europe S.a.r.l.', '55 PP', -3, { date: heute }));
