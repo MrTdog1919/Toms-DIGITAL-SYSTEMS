@@ -1,10 +1,19 @@
 # Änderungen
 
-## Kaufcheck ohne Fixkosten: „Noch unklar“ statt „Ja“ (v0.38.2, in Dev v0.38.3)
+## Kaufcheck ohne Fixkosten: „Noch unklar“ statt „Ja“ (v0.38.4, in Dev v0.38.5)
 - **Heute:** Sind keine Fixkosten eingetragen, sagt „Kann ich mir das leisten?“ nicht mehr „Ja“ mit einem zu hohen Betrag pro Tag. Dort steht jetzt „Noch unklar“, der Grund und der Knopf „Fixkosten eintragen“. „Gekauft – eintragen“ bleibt möglich.
 - „Knapp“ und „Nein“ bleiben, nennen ohne Fixkosten aber keinen zu hohen Betrag pro Tag mehr. Mit Fixkosten ändert sich nichts.
 - Dieselbe Antwort geben Pilot („Kann ich mir 50 € leisten?“) und die Merkliste.
 - Gekündigte Verträge zählen bis zum Vertragsende als Fixkosten, so wie schon in der Rechnung. Vorher stand oben „Noch ohne Fixkosten gerechnet“, wenn alle Verträge gekündigt waren, aber noch liefen.
+
+## Kontostand = Summe deiner Konten (v0.38.3, in Dev v0.38.4)
+- **Heute:** Mit Bankabruf ist „Kontostand“ jetzt genau die Summe der Guthaben auf der Seite „Konten“. Vorher war es eine Rechnung aus Startkontostand und Buchungen und konnte abweichen.
+- **Eine Zahl überall:** Tagesbudget, „übrig“, Ampel, Ausblick, Monatsenden und Pilot rechnen mit derselben Summe. Das Tagesbudget kann sich dadurch einmalig ändern.
+- **Neue Buchungen, die noch nicht im Stand der Bank stecken** (z. B. gerade von Hand eingetragen), zählen schon im Tagesbudget. „Konten“ nennt den Betrag. Hat die Bank sie geliefert, werden sie nicht doppelt abgezogen.
+- **Miete und Gehalt nicht doppelt:** Guthaben sind oft frischer als die Umsätze. Ist die Miete schon vom Konto weg, der Umsatz aber noch nicht da, erkennt CentPilot das am Sprung des Guthabens und zieht sie nicht noch einmal ab.
+- **Aktuell:** Die Guthaben werden beim Öffnen der App aufgefrischt, wenn sie älter als 6 Stunden sind oder die Bank neue Umsätze geliefert hat. Höchstens alle 30 Minuten, nach einem Fehler alle 2 Stunden.
+- **Ehrlich bei Lücken:** Antwortet eine Bank nicht, bleibt ihr letzter Stand in der Summe und das Alter steht dabei. Fehlt ein Stand ganz, steht auf „Heute“ „geschätzt“ und bei „Konten“ „unvollständig“. Konten in anderer Währung zählen nicht mit und werden genannt.
+- **Einstellungen:** „Kontostand stimmt nicht?“ von Hand korrigieren gibt es nur noch ohne Bankabruf. Ohne Bankabruf ändert sich nichts.
 
 ## Salbei Gestaltung für Dev (v0.38.2)
 - Neue Farbwahl Salbei mit hellen und dunklen Flächen sowie erhöhtem Kontrast.

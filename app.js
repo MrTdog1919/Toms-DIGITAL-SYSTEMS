@@ -221,7 +221,7 @@ function route() {
   if (!('startTab' in S.settings)) S.settings = { ...MP.emptyState().settings, ...S.settings };
   if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
   if (ERK.yes.length && MP.applyDetections(S, ERK.yes)) save();
-  C = MP.compute(S);
+  C = MP.compute(S, undefined, saldenStand());
   try {
     SUG = MP.detectRecurring(S, C.now, ERK.no);
     // KI-Vorschläge (falls schon einmal abgefragt): nur solange die Buchungen noch nicht zugeordnet sind
@@ -624,7 +624,7 @@ function startPhase() {
   try { return localStorage.getItem(START_KEY) !== '1'; } catch (e) { return true; }
 }
 function startHtml() {
-  const stand = S.settings.startDate && +S.settings.startBalance ? `Auf deinem Konto sind <b>${fm0(C.M.close)}</b>. Davon gehen noch feste Kosten ab.` : 'Zuerst kommen deine festen Kosten.';
+  const stand = C.konto.vonBank || S.settings.startDate && +S.settings.startBalance ? `Auf deinem Konto sind <b>${fm0(C.konto.stand)}</b>. Davon gehen noch feste Kosten ab.` : 'Zuerst kommen deine festen Kosten.';
   return `<section class="hero hero-start" aria-label="Erster Schritt"><div class="lbl">Dein erster Schritt</div>
     <h2>Was geht jeden Monat fest ab?</h2><p>${stand} Fang mit dem größten Posten an, zum Beispiel der Miete. Danach siehst du, was du pro Tag ausgeben kannst.</p>
     <button type="button" class="btn full" data-act="entNew" data-arg="recurring">Fixkosten eintragen</button>
@@ -643,7 +643,9 @@ function viewToday() {
   const rank = { bad: 0, warn: 1 }, todosAlle = todoList(), todos = todoFilter(todosAlle).map((t, i) => [t, i]).sort((a, b) => ((rank[a[0].lvl] ?? 2) - (rank[b[0].lvl] ?? 2)) || a[1] - b[1]).map(x => x[0]);
   const mE = MP.monthEnd(C.cur), mT = C.tx.filter(t => t.date >= C.cur && t.date <= mE && !t.transfer);
   const mIn = mT.filter(t => t.amount > 0).reduce((x, t) => x + t.amount, 0), mOut = -mT.filter(t => t.amount < 0).reduce((x, t) => x + t.amount, 0);
-  const konto = C.tx.length && C.forecast && C.forecast.start != null ? `<a class="hero-konto" href="${S.sync && S.sync.token ? '#konten' : '#umsaetze'}" aria-label="Kontostand ${fm0(C.forecast.start)}, ${S.sync && S.sync.token ? 'Konten öffnen' : 'Umsätze öffnen'}"><span class="lbl">Kontostand${S.sync && S.sync.token ? ' ›' : ''}</span><b>${fm0(C.forecast.start)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
+  // Kontostand (v0.38.3): mit Bankabruf genau die Summe der Seite „Konten“, sonst gerechnet. Ist die Bank verbunden, aber (noch) keine vollständige Summe da, steht „geschätzt“ dabei.
+  const bankAn = !!(S.sync && S.sync.token), kAlt = C.konto.vonBank ? saldenAlt() : '', kArt = kAlt || (bankAn && !C.konto.vonBank && (S.syncStatus || []).length ? 'geschätzt' : '');
+  const konto = C.tx.length || C.konto.vonBank ? `<a class="hero-konto" href="${bankAn ? '#konten' : '#umsaetze'}" aria-label="Kontostand ${fm0(C.konto.stand)}${C.konto.vonBank ? ', Summe deiner Konten' : ''}${kArt ? ', ' + kArt : ''}, ${bankAn ? 'Konten öffnen' : 'Umsätze öffnen'}"><span class="lbl">Kontostand${kArt ? ` <small>(${kArt})</small>` : ''}${bankAn ? ' ›' : ''}</span><b>${fm0(C.konto.stand)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
   const hero = start ? startHtml() : `<section class="hero" aria-label="Tagesbudget">${konto}
     <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
@@ -676,36 +678,86 @@ function naechsteBuchung(name) { const f = ((C.forecast && C.forecast.list) || [
 const ENT_LEER = { recurring: 'Noch keine Fixkosten. Trag Miete, Strom, Handy und Abos ein, dann rechnet CentPilot genauer.', incomes: 'Noch keine Einnahme. Trag zum Beispiel dein Gehalt ein.', goals: 'Noch kein Sparziel. Zum Beispiel „Urlaub 1.200 €“ oder „Notgroschen“.', debts: 'Keine Schulden eingetragen.' };
 // ---------- Konten (Dev-Patch 99w): Salden je Konto, direkt von der Bank (Supabase-Funktion mp-balances, nur lesen) ----------
 const SALDO_KEY = KEY + '.salden';
-var ko = { load: false, err: '' };
-function saldenLesen() { try { const o = JSON.parse(localStorage.getItem(SALDO_KEY) || 'null'); return o && Array.isArray(o.accounts) ? o : null; } catch (e) { return null; } }
-function vorZeit(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 2 ? 'gerade eben' : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : `vor ${Math.round(m / 1440)} Tagen`; }
+var ko = { load: false, err: '', at: 0 };
+function saldenLesen() { try { const o = JSON.parse(localStorage.getItem(SALDO_KEY) || 'null'); return o && Array.isArray(o.accounts) ? { ...o, accounts: o.accounts.filter(a => a && a.bank) } : null; } catch (e) { return null; } }
+// Eine Summe für die ganze App (v0.38.3): „Konten“, „Heute“, Ausblick und Pilot nehmen dieselbe Zahl.
+// Fehlt der Stand einer Bank (Fehler beim ersten Abruf), ist die Summe unvollständig und zählt nicht als Kontostand.
+function saldenZeit(d, neuester) { const t = d.accounts.map(a => Date.parse(a.asOf)).filter(Number.isFinite); return t.length ? Math[neuester ? 'max' : 'min'](...t) : +d.t || 0; } // ältester (Anzeige) oder neuester Stand (Rechnen, Auffrischen), wie ihn die Bank gemeldet hat
+function saldenSumme(d) { return MP.round2(d.accounts.filter(a => a.currency === 'EUR').reduce((x, a) => x + (+a.amount || 0), 0)); }
+function saldenOhne(d) { return d.ohne || [...new Set((d.errors || []).map(e => String(e).split(':')[0]))]; } // Banken, von denen (noch) nicht jedes Konto einen Stand hat
+function saldenStand() {
+  if (!S.sync || !S.sync.token || S.demo) return null;
+  const d = saldenLesen();
+  if (!d || saldenOhne(d).length || !d.accounts.some(a => a.currency === 'EUR')) return null;
+  return { summe: saldenSumme(d), tag: tagVon(saldenZeit(d, true)), vor: (d.vor || []).map(v => v.b) };
+}
+function tagVon(ms) { const d = new Date(ms); return MP.iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
+function saldenAlt() { const d = saldenLesen(), t = d ? saldenZeit(d) : 0; return t && Date.now() - t > 864e5 ? 'Stand ' + vorZeit(t) : ''; } // erst nach einem Tag erwähnen
+// Fehler bei einer Bank: für die fehlenden Konten den letzten bekannten Stand behalten, statt sie still aus der Summe fallen zu lassen.
+// War die Bank noch nie vollständig, bleibt sie „ohne“. Heißen Konten einer Bank gleich, gilt ihr letzter vollständiger Stand als Ganzes.
+function saldenMischen(neu, errors, alt) {
+  const accounts = neu.slice(), ohne = [], id = a => a.name + '|' + a.currency;
+  [...new Set(errors.map(e => String(e).split(':')[0]))].forEach(bank => {
+    const vorher = alt && !saldenOhne(alt).includes(bank) ? alt.accounts.filter(a => a.bank === bank) : [];
+    if (!vorher.length) { ohne.push(bank); return; }
+    const jetzt = accounts.filter(a => a.bank === bank), eindeutig = new Set(vorher.map(id)).size === vorher.length;
+    const ganz = eindeutig ? vorher.map(a => jetzt.find(n => id(n) === id(a)) || a) : vorher;
+    for (let i = accounts.length - 1; i >= 0; i--) if (accounts[i].bank === bank) accounts.splice(i, 1);
+    accounts.push(...ganz);
+  });
+  return { accounts: accounts.sort((a, b) => String(a.bank).localeCompare(String(b.bank))), ohne };
+}
+// Stände der letzten 4 Tage merken (nur der Abstand zu den Umsätzen, siehe MP.bankBasis). Neue oder getrennte Konten: von vorn.
+function saldenVor(neu, alt) {
+  const wer = d => d.accounts.map(a => a.bank + '|' + a.name).join(';');
+  const vor = alt && wer(alt) === wer(neu) ? (alt.vor || []).filter(v => Date.now() - v.t < 4 * 864e5) : [];
+  return neu.ohne.length ? vor : [...vor, { t: Date.now(), b: MP.bankBasis(S, saldenSumme(neu)) }].slice(-12);
+}
+// Salden auffrischen: wenn sie älter als 6 Stunden sind oder die Bank seitdem neue Umsätze geliefert hat.
+// Höchstens ein Versuch je 30 Minuten, nach einem Fehler je 2 Stunden (auch über einen Neustart der App hinweg), damit das Bank-Limit reicht.
+function saldenPruefen() {
+  if (!S.sync || !S.sync.token || S.demo || S.welcome || ko.load || navigator.onLine === false || !profilOk('bank') || (window.CP_FREUND && !freundServer())) return;
+  const veraltet = x => !!x && Date.parse(S.sync.since || '') > saldenZeit(x, true); // Umsätze neuer als der Stand
+  const d = saldenLesen(), t = d ? saldenZeit(d, true) : 0, neuer = veraltet(d);
+  if (d && d.accounts.length && !neuer && Date.now() - t < 6 * 3600e3) return;
+  if (Date.now() - Math.max(ko.at, d ? +d.t || 0 : 0) < (d && (d.errors || []).length ? 120 : 30) * 60e3) return;
+  ko.at = Date.now();
+  saldenHolen(false).then(() => { if (neuer && !ko.err && veraltet(saldenLesen())) return saldenHolen(true); }); // erst den Zwischenspeicher fragen: Vielleicht hat ihn ein anderes Gerät schon aufgefrischt
+}
+function vorZeit(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 2 ? 'gerade eben' : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : m < 2160 ? 'vor 1 Tag' : `vor ${Math.round(m / 1440)} Tagen`; }
 function kontenNeu() { if (/^#konten/.test(location.hash) && document.querySelector('#view .ko-seite')) { $('#view').innerHTML = viewKonten(); bind('konten'); } }
 async function saldenHolen(force) {
   if (!S.sync || !S.sync.token || ko.load) return;
+  const zeigt = () => JSON.stringify(C.konto) + saldenAlt(), vorher = zeigt();
   if (!profilOk('bank')) { ko.err = profilFehlt('bank'); kontenNeu(); return; }
   ko.load = true; ko.err = ''; kontenNeu();
   try {
     const r = await fetch(BAL_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(S.sync.token)) }, body: JSON.stringify({ force: !!force }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) throw new Error(d.error || `Fehler ${r.status}`);
-    try { localStorage.setItem(SALDO_KEY, JSON.stringify({ t: Date.now(), accounts: d.accounts || [], errors: d.errors || [] })); } catch (e) { }
+    const errors = d.errors || [], alt = saldenLesen(), neu = saldenMischen(d.accounts || [], errors, alt);
+    try { localStorage.setItem(SALDO_KEY, JSON.stringify({ t: Date.now(), ...neu, errors, vor: saldenVor(neu, alt) })); } catch (e) { }
   } catch (e) { ko.err = navigator.onLine === false ? 'Du bist offline. Gezeigt wird der letzte Stand.' : 'Die Salden sind gerade nicht erreichbar. Gezeigt wird der letzte Stand.'; }
-  ko.load = false; kontenNeu();
+  ko.load = false;
+  C = MP.compute(S, undefined, saldenStand());
+  kontenNeu();
+  if (zeigt() !== vorher && /^#?(heute|ausblick)?$/.test(location.hash) && !ui.homeEdit && !busy() && $('#sheet').hidden) route(); // neuer Kontostand: Heute und Ausblick sofort nachrechnen
 }
 function viewKonten() {
-  const hat = !!(S.sync && S.sync.token), d = saldenLesen();
-  if (hat && !ko.load && (!d || Date.now() - d.t > 6 * 3600e3) && !ko.versucht) { ko.versucht = true; setTimeout(() => saldenHolen(false), 0); }
+  const hat = !!(S.sync && S.sync.token), d = saldenLesen(), grund = hat && !profilOk('bank') ? profilFehlt('bank') : ko.err;
+  if (hat) setTimeout(saldenPruefen, 0);
   if (!hat) return `<div class="ko-seite"><h1>Konten</h1><div class="list"><div class="empty"><b>Noch keine Bank verbunden</b><br>Mit dem Bankabruf zeigt CentPilot hier jedes Konto mit seinem Stand.<div class="acts"><a class="btn" href="#mehr/bank">Bank verbinden</a></div></div></div></div>`;
-  const eur = d ? d.accounts.filter(a => a.currency === 'EUR') : [], sum = eur.reduce((x, a) => x + a.amount, 0);
+  const sum = d ? saldenSumme(d) : 0, fremd = d ? d.accounts.filter(a => a.currency !== 'EUR').length : 0, ohne = d ? saldenOhne(d) : [];
   const frei = (S.syncStatus || []).reduce((m, b) => (m[b.bank] = b.valid_until, m), {});
-  const zeile = a => `<div class="li ko-z">${avatar({ cat: 'Konto' }, a.bank)}<span class="main"><span class="t">${esc(a.name)}</span><span class="s">${esc(a.bank)}${frei[a.bank] ? ' · Freigabe bis ' + dDE(String(frei[a.bank]).slice(0, 10)) : ''}</span></span><span class="amt${a.amount < 0 ? '' : ' pos'}">${a.currency === 'EUR' ? fm(a.amount) : esc(a.amount.toFixed(2).replace('.', ',') + ' ' + a.currency)}</span></div>`;
+  const zeile = a => `<div class="li ko-z">${avatar({ cat: 'Konto' }, a.bank)}<span class="main"><span class="t">${esc(a.name)}</span><span class="s">${esc(a.bank)}${frei[a.bank] ? ' · Freigabe bis ' + dDE(String(frei[a.bank]).slice(0, 10)) : ''}${Date.now() - Date.parse(a.asOf) > 864e5 ? ' · Stand ' + vorZeit(Date.parse(a.asOf)) : ''}</span></span><span class="amt${a.amount < 0 ? '' : ' pos'}">${a.currency === 'EUR' ? fm(a.amount) : esc(a.amount.toFixed(2).replace('.', ',') + ' ' + a.currency)}</span></div>`;
   return `<div class="ko-seite"><h1>Konten</h1>
-  ${d && d.accounts.length ? `<section class="hero ko-sum"><div><div class="lbl">Gesamt</div><div class="big">${fm0(sum)}</div></div><div class="sub"><span>${d.accounts.length} ${d.accounts.length === 1 ? 'Konto' : 'Konten'}</span><span>Stand ${vorZeit(d.t)}</span></div></section>` : ''}
-  ${ko.load ? '<p class="small mut">Salden werden geholt …</p>' : ''}${ko.err ? `<p class="small" role="alert">${esc(ko.err)}</p>` : ''}
+  ${d && d.accounts.length ? `<section class="hero ko-sum"><div><div class="lbl">Gesamt${ohne.length ? ' (unvollständig)' : ''}</div><div class="big">${fm0(sum)}</div></div><div class="sub"><span>${d.accounts.length} ${d.accounts.length === 1 ? 'Konto' : 'Konten'}${fremd ? `, ${fremd} in anderer Währung nicht mitgezählt` : ''}</span><span>Stand ${vorZeit(saldenZeit(d))}</span></div></section>` : ''}
+  ${ko.load ? '<p class="small mut">Salden werden geholt …</p>' : ''}${grund ? `<p class="small" role="alert">${esc(grund)}</p>` : ''}
   <div class="list">${d && d.accounts.length ? d.accounts.map(zeile).join('') : (ko.load ? '' : '<div class="empty">Noch keine Salden. Tippe auf „Aktualisieren“.</div>')}</div>
   ${d && d.errors && d.errors.length ? `<p class="small mut">${d.errors.map(esc).join('<br>')}</p>` : ''}
   <div class="acts"><button class="btn sec" data-act="saldenHolen"${ko.load ? ' disabled' : ''}>Aktualisieren</button></div>
-  <p class="note">Die Salden kommen direkt von der Bank. Damit das Abruf-Limit der Banken reicht, fragt CentPilot höchstens alle 6 Stunden neu an, „Aktualisieren“ frühestens nach 30 Minuten. Der Stand oben auf Heute ist eine Schätzung und kann abweichen.</p></div>`;
+  <p class="note">Die Salden kommen direkt von der Bank. Damit das Abruf-Limit der Banken reicht, fragt CentPilot höchstens alle 6 Stunden neu an, „Aktualisieren“ frühestens nach 30 Minuten.</p>
+  <p class="note">${ohne.length ? `Von ${esc(ohne.join(', '))} fehlt noch ein Stand. Bis dahin steht auf „Heute“ eine Schätzung.` : C.konto.vonBank ? `„Kontostand“ auf Heute ist genau diese Summe. Das Tagesbudget rechnet damit.${C.konto.offen ? ` Noch nicht in der Summe, im Tagesbudget aber schon berücksichtigt: <b>${fm(C.konto.offen)}</b> an neuen Buchungen.` : ''}${C.konto.schon.length ? ` Laut Guthaben schon gebucht, der Umsatz kommt noch: <b>${C.konto.schon.map(esc).join(', ')}</b>.` : ''}` : 'Sobald ein Stand in Euro da ist, zeigt „Heute“ genau diese Summe als Kontostand.'}</p></div>`;
 }
 // ---------- Verträge & Versicherungen (Dev-Patch 99x): alle Verträge an einem Ort, mit Kündigungsfristen. Eingaben von Hand, keine Anbindung an Check24 ----------
 const SPARTEN = [['Haftpflicht', '🛡️'], ['Hausrat', '🏠'], ['Kfz', '🚗'], ['Rechtsschutz', '⚖️'], ['Kranken & Pflege', '🩺'], ['Leben & Rente', '🌳'], ['Berufsunfähigkeit', '💼'], ['Unfall', '🩹'], ['Reise', '✈️'], ['Strom & Gas', '⚡'], ['Internet & Handy', '📶'], ['Sonstiges', '📄']];
@@ -1970,7 +2022,7 @@ const HELP = [
   ['Was ist der Ruhig-Modus?', 'Heute zeigt dann nur einen Satz statt Zahlen und Listen. An/aus oben rechts auf Heute oder unter Einstellungen.', '#mehr/einstellungen'],
   ['Wie lege ich mein Gehalt an?', 'Mehr → Regelmäßige Einnahmen → + Neu. Es zählt fürs Budget erst, wenn das Geld da ist.', '#mehr/incomes'],
   ['Wie funktioniert der Kaufcheck?', 'Preis eintippen. Ja, Knapp oder Nein. Bei Knapp kannst du den Wunsch 24 Stunden auf die Merkliste legen. „Noch unklar“ heißt: Trag erst deine Fixkosten ein.', '#heute'],
-  ['Mein Kontostand stimmt nicht', 'Mehr → Einstellungen → „Kontostand stimmt nicht?“. Echten Kontostand eintragen, CentPilot bucht die Differenz.', '#mehr/einstellungen'],
+  ['Mein Kontostand stimmt nicht', 'Mit Bankabruf ist er die Summe deiner Konten: Heute → Kontostand antippen → „Aktualisieren“. Ohne Bankabruf: Mehr → Einstellungen → „Kontostand stimmt nicht?“. Echten Kontostand eintragen, CentPilot bucht die Differenz.', '#mehr/einstellungen'],
   ['Sind meine Daten sicher?', 'Deine Daten liegen auf deinem Gerät. Nur wenn du Gerätesync einrichtest, zusätzlich in deinem eigenen, geschützten Speicher. Nichts wird verkauft.', ''],
   ['Wie sichere ich meine Daten?', 'Mehr → Daten → Backup speichern. Am besten einmal im Monat. Mit Google Drive auch verschlüsselt in deinem Drive.', '#mehr/daten'],
   ['Wie kommt die Einkaufsliste in Google Tasks?', 'Mehr → Verbindungen → Google-Konto: Google Tasks dazu verbinden. Dann unter Kochen & Einkauf „Mit Google Tasks abgleichen“.', '#mehr/kochen'],
@@ -3862,8 +3914,9 @@ function viewSettings() {
   <input id="setQ" class="search" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen" value="${esc(ui.setQ || '')}" autocomplete="off">
     <p id="setNone" class="empty card" hidden>Nichts gefunden. Probier ein anderes Wort.</p>
   <details class="card setgrp set-main" data-grp="konto" data-k="kontostand stichtag startkontostand puffer sicherheitspuffer start geld" ${moneyOpen ? 'open' : ''}>
-    <summary><span class="gi" aria-hidden="true">🏦</span><span class="gt"><b>Kontostand & Puffer</b><small>${st.startDate ? `${esc(fm0(st.startBalance))} am ${dDE(st.startDate)} · Puffer ${esc(fm0(st.buffer))}` : 'Noch nicht eingerichtet'}</small></span></summary>
+    <summary><span class="gi" aria-hidden="true">🏦</span><span class="gt"><b>Kontostand & Puffer</b><small>${C.konto.vonBank ? `${esc(fm0(C.konto.stand))} von der Bank · Puffer ${esc(fm0(st.buffer))}` : st.startDate ? `${esc(fm0(st.startBalance))} am ${dDE(st.startDate)} · Puffer ${esc(fm0(st.buffer))}` : 'Noch nicht eingerichtet'}</small></span></summary>
     <form id="setForm" class="gb">
+      ${C.konto.vonBank ? '<p class="note">Dein Kontostand ist die Summe deiner <a href="#konten">verbundenen Konten</a>. Der Betrag am Stichtag zählt nur, wenn kein Stand von der Bank da ist.</p>' : ''}
       <label class="f"><span>Kontostand am Stichtag (€)</span><input name="startBalance" inputmode="decimal" value="${esc(String(st.startBalance).replace('.', ','))}"><small>Wie viel war an diesem Tag auf dem Konto?</small></label>
       <label class="f"><span>Stichtag</span><input type="date" name="startDate" value="${esc(st.startDate)}"><small>Ab diesem Tag zählen Umsätze.</small></label>
       <label class="f"><span>Sicherheitspuffer (€)</span><input name="buffer" inputmode="decimal" value="${esc(String(st.buffer).replace('.', ','))}"><small>Darunter wird die Ampel gelb.</small></label>
@@ -3901,9 +3954,9 @@ function viewSettings() {
     + setSwitch('confirmDel', st.confirmDel !== false, 'Vor dem Löschen nachfragen', '„Wirklich löschen?“ als zweiter Tipp.', 'löschen nachfrage bestätigung sicher fragen'))}
   ${setGroup('geld', '💶', 'Geld & Budget', `${st.round ? 'Ganze Euro' : 'Mit Cent'} · Korrektur`, 'geld budget euro betrag',
     setSwitch('round', st.round, 'Beträge runden', 'Ganze Euro statt Cent.', 'runden beträge cent euro ganze')
-    + `<form id="corrForm" data-k="kontostand stimmt nicht korrektur korrigieren abgleich echter"><label class="f"><span>Kontostand stimmt nicht? Echter Stand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>Die Differenz wird als Korrektur gebucht.</small></label>
-      <button class="btn sec full">Korrigieren</button></form>
-    <a class="btn sec full setlink" href="#mehr/categories" data-k="kategorien limits budget töpfe">Kategorien & Limits ›</a>`)}
+    + (C.konto.vonBank ? `<p class="note" data-k="kontostand stimmt nicht korrektur korrigieren abgleich echter">Kontostand stimmt nicht? Er kommt direkt von der Bank (${esc(fm(C.konto.stand))}). Unter <a href="#konten">Konten</a> kannst du ihn aktualisieren.</p>` : `<form id="corrForm" data-k="kontostand stimmt nicht korrektur korrigieren abgleich echter"><label class="f"><span>Kontostand stimmt nicht? Echter Stand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>Die Differenz wird als Korrektur gebucht.</small></label>
+      <button class="btn sec full">Korrigieren</button></form>`)
+    + `<a class="btn sec full setlink" href="#mehr/categories" data-k="kategorien limits budget töpfe">Kategorien & Limits ›</a>`)}
   ${setGroup('daten', '🔒', 'Datenschutz & Gerät', `Logos ${lo ? 'an' : 'aus'} · Backup, Sync`, 'datenschutz gerät privat sicherheit',
     setSwitch('logos', lo, 'Firmenlogos', 'Fragt nur die Webadresse (z. B. netflix.com) bei DuckDuckGo ab, nie Beträge. Gilt für dieses Gerät.', 'logos firmenlogo symbol duckduckgo internet')
     + setSwitch('verbergen', !!g.verbergen, 'Beträge verbergen', 'Für unterwegs: Beträge sind unscharf. Antippen zeigt sie 5 Sekunden. Taste V am PC.', 'beträge verbergen privat unterwegs öffentlich blur unscharf geld zeigen')
@@ -3958,7 +4011,7 @@ function bindSettings() {
     ui.setOpen = { ...(ui.setOpen || {}), konto: false };
     refresh(); toast('Gespeichert ✓');
   };
-  $('#corrForm').onsubmit = e => {
+  if ($('#corrForm')) $('#corrForm').onsubmit = e => {
     e.preventDefault(); const real = new FormData(e.target).get('real'); if (!real) return;
     const diff = MP.round2(num(real) - C.M.close); if (!diff) { toast('Stimmt schon.'); return; }
     S.corrections.push({ id: MP.uid(), month: C.now, amount: diff, note: 'Abgleich Kontostand' }); refresh(); toast(`Korrektur ${fm(diff)} gebucht`);
@@ -4192,7 +4245,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.38.2 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.38.4 · ${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5092,9 +5145,9 @@ function bind(v, sub) {
     }
     if (a === 'bankOff') {
       if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Sicher?'; return; }
-      api('disconnect', { bank: arg }).then(() => syncStatus(true)).then(() => { route(); toast('Getrennt'); }).catch(err => toast(err.message));
+      api('disconnect', { bank: arg }).then(() => syncStatus(true)).then(() => { route(); toast('Getrennt'); saldenHolen(false); }).catch(err => toast(err.message));
     }
-    if (a === 'syncNow') { el.disabled = true; el.textContent = 'Rufe ab …'; api('run', {}).then(() => pull(true)).then(n => { toast(n ? `${n} neue Umsätze ✓` : 'Nichts Neues'); }).catch(err => toast(err.message)).finally(() => route()); }
+    if (a === 'syncNow') { el.disabled = true; el.textContent = 'Rufe ab …'; api('run', {}).then(() => pull(true)).then(n => { toast(n ? `${n} neue Umsätze ✓` : 'Nichts Neues'); saldenPruefen(); }).catch(err => toast(err.message)).finally(() => route()); }
     if (a === 'viewPick') { S.settings.viewChosen = true; S.settings.calm = arg === 'calm'; ui.showAll = false; refresh(); toast(arg === 'calm' ? 'Ruhig-Modus an ✓' : 'Alles wird angezeigt ✓'); return; }
     if (a === 'todoZurueck') { todoAusSpeichern({}); route(); toast('Alle Hinweise wieder da ✓'); return; }
     if (a === 'wiederOk') { ui.wiederWeg = true; route(); return; }
@@ -5436,13 +5489,13 @@ setInterval(() => { if (document.visibilityState === 'visible') pollCloud(false)
 // Neue Bank-Umsätze automatisch holen, solange die App offen ist (aus der eigenen Datenbank, löst keinen Bankabruf aus)
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
-  pull(false).then(n => { if (n) { if (!busy() && $('#sheet').hidden) route(); toast(`${n} neue Umsätze von der Bank ✓`); } }).catch(() => { });
+  pull(false).then(n => { if (n) { if (!busy() && $('#sheet').hidden) route(); toast(`${n} neue Umsätze von der Bank ✓`); } saldenPruefen(); }).catch(() => { });
 }, 5 * 60e3);
 // Nach unten ziehen = aktualisieren (Gerätesync + neue Bank-Umsätze)
 async function refreshAll() {
   if (!S.sync || !S.sync.token) { toast('Automatisch aktualisieren geht mit Sync-Passwort (Mehr → Gerätesync).'); return; }
   toast('Aktualisiere …');
-  try { await pollCloud(true); const n = await pull(true); route(); toast(n ? `${n} neue Umsätze ✓` : 'Alles aktuell ✓'); }
+  try { await pollCloud(true); const n = await pull(true); route(); saldenPruefen(); toast(n ? `${n} neue Umsätze ✓` : 'Alles aktuell ✓'); }
   catch (e) { toast(e.message); }
 }
 const ptr = document.createElement('div'); ptr.className = 'ptr'; ptr.setAttribute('aria-hidden', 'true'); document.body.appendChild(ptr);
@@ -5462,7 +5515,7 @@ window.addEventListener('touchmove', e => {
 window.addEventListener('touchend', () => { const go = pt && pt.dy > 90; pt = null; ptr.classList.remove('on', 'go'); if (go) refreshAll(); });
 // Wischen links/rechts wechselt die Tabs (nicht auf Karten, Listen zum Scrollen, Eingaben oder im Fenster)
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { pollCloud(false); pull(false).then(n => { if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } }).catch(() => { }); }
+  if (document.visibilityState === 'visible') { pollCloud(false); pull(false).then(n => { if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } saldenPruefen(); }).catch(() => { }); }
   else if (S.cloudDirty) pushNow(false);
 });
 window.addEventListener('focus', () => pollCloud(false));
@@ -5485,13 +5538,14 @@ async function boot() {
   if (qs.get('code') && qs.get('state')) {
     history.replaceState(null, '', location.pathname + '#mehr/bank');
     route(); toast('Verbinde Bank …');
-    try { const d = await api('finish', { code: qs.get('code'), state: qs.get('state') }); await syncStatus(); const n = await pull(true); route(); toast(typeof d.fetched === 'string' ? `${d.bank}: ${d.fetched}` : `${d.bank} verbunden ✓ ${(d.accounts || []).length} Konten · ${n} Umsätze`); }
+    try { const d = await api('finish', { code: qs.get('code'), state: qs.get('state') }); await syncStatus(); const n = await pull(true); route(); saldenHolen(false); toast(typeof d.fetched === 'string' ? `${d.bank}: ${d.fetched}` : `${d.bank} verbunden ✓ ${(d.accounts || []).length} Konten · ${n} Umsätze`); }
     catch (e) { toast(e.message); }
     return;
   }
   if (qs.get('error')) { history.replaceState(null, '', location.pathname + '#mehr/bank'); route(); toast('Freigabe bei der Bank abgebrochen.'); return; }
   await pollCloud(false);
   try { await syncStatus(); const n = await pull(false); if (n) { route(); toast(`${n} neue Umsätze von der Bank ✓`); } } catch (e) { /* offline: später */ }
+  saldenPruefen();
 }
 
 // ---------- Ersteinrichtung ----------

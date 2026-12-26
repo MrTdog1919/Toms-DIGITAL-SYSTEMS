@@ -20,7 +20,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.click('[data-act=startWeg]'); await p.waitForTimeout(300); v = await p.innerText('#view');
   ok(v.includes('Noch ohne Fixkosten') && !/Alles\s+gut/.test(v) && await p.isVisible('.say a[href="#mehr/recurring"]'), 'Ohne Fixkosten: Hinweis statt „Alles gut“');
 
-  // Kaufcheck ohne Fixkosten (v0.38.2): kein „Ja“, sondern „Noch unklar“ mit Weg zu den Fixkosten; danach die echte Antwort zum selben Preis
+  // Kaufcheck ohne Fixkosten (v0.38.4): kein „Ja“, sondern „Noch unklar“ mit Weg zu den Fixkosten; danach die echte Antwort zum selben Preis
   await p.fill('#price', '50'); v = await p.innerText('#verdict');
   ok(/^Noch unklar/.test(v) && !/pro Tag/.test(v) && !(await p.$('#verdict .ja')), 'Kaufcheck ohne Fixkosten: „Noch unklar“ statt „Ja“, ohne Betrag pro Tag');
   ok(await p.isVisible('#verdict [data-act=bought]'), 'Kaufcheck ohne Fixkosten: Kauf lässt sich trotzdem eintragen');

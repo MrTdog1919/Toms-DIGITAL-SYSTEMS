@@ -175,8 +175,14 @@ const MP = (() => {
     });
   }
 
+  // Abstand zwischen Guthaben und allen gelieferten Bankumsätzen. Bleibt gleich, solange beide denselben Stand haben.
+  const bankBasis = (state, summe) => round2(summe - state.tx.reduce((a, t) => a + (t.bankId ? +t.amount || 0 : 0), 0));
+
   // ---------- Hauptrechnung ----------
-  function compute(state, now = today(state)) {
+  // bank (optional, v0.38.3): { summe, tag, vor } = Summe der Guthaben aller verbundenen Konten, Tag dieses Stands
+  // und bankBasis der Stände der letzten Tage.
+  // Ist sie da, gilt sie als Kontostand. Ohne Bankabruf wird er wie bisher aus Startkontostand und Buchungen gerechnet.
+  function compute(state, now = today(state), bank = null) {
     const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount))
       .map(t => ({ ...t, amount: +t.amount, ...classify(state, t) }))
       .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
@@ -187,8 +193,34 @@ const MP = (() => {
     const startDay = state.settings.startDate || '0000-00-00';
     const first = state.settings.startDate ? monthStart(state.settings.startDate) : cur;
     const inMonth = (t, s, e) => t.date >= s && t.date <= e;
-    const refBooked = (name, s, e) => tx.some(t => t.ref === name && inMonth(t, s, e));
+    const schon = new Set(); // laut Guthaben schon gebucht, Umsatz fehlt noch (siehe unten)
+    const refBooked = (name, s, e) => (s === cur && schon.has(name)) || tx.some(t => t.ref === name && inMonth(t, s, e));
     const debtRest = d => round2(+d.principal + tx.filter(t => t.ref === d.name).reduce((a, t) => a + t.amount, 0));
+    // Als eingegangen gilt: Umsatz mit diesem Bezug im Monat oder Geldeingang derselben Kategorie ohne anderen Bezug.
+    const incomeNames = new Set((state.incomes || []).map(i => i.name));
+    const incomeIn = (inc, s, e) => (s === cur && schon.has('+' + inc.name)) || tx.some(t => inMonth(t, s, e) && t.amount > 0 && !t.transfer &&
+      (t.ref === inc.name || (!(t.ref && incomeNames.has(t.ref)) && inc.cat && t.cat === inc.cat)));
+
+    // Guthaben sind oft frischer als die Umsätze (die kommen zweimal am Tag). Ist z. B. die Miete schon vom Guthaben weg,
+    // der Umsatz aber noch nicht da, würde sie doppelt abgezogen. Darum: Passt der Sprung seit einem früheren Stand
+    // zu fälligen Posten ab 50 € (höchstens 10 % oder 25 € daneben), gelten sie als gebucht.
+    const vonBank = !!bank && Number.isFinite(bank.summe) && !state.settings.testDate;
+    if (vonBank && (bank.vor || []).length) {
+      const faellig = [], basis = bankBasis(state, bank.summe);
+      const dazu = (key, a, start, iv, end) => {
+        const md = start ? monthDiff(cur, start) : -1; if (md < 0 || md % iv || (end && end < cur) || Math.abs(a) < 50) return;
+        const [cy, cm] = parts(cur); if (iso(cy, cm, Math.min(parts(start)[2], daysInMonth(cy, cm))) <= addDays(now, 1)) faellig.push({ key, a });
+      };
+      state.recurring.forEach(r => { if (r.name && !refBooked(r.name, cur, monthEnd(cur))) dazu(r.name, -(+r.amount || 0), r.first, +r.interval || 1, r.cancelled); });
+      state.debts.forEach(d => { if (d.name && !refBooked(d.name, cur, monthEnd(cur))) dazu(d.name, -Math.min(+d.rate || 0, Math.max(0, debtRest(d))), d.firstRate, 1, ''); });
+      (state.incomes || []).forEach(i => { if (i.name && !incomeIn(i, cur, monthEnd(cur))) dazu('+' + i.name, +i.amount || 0, i.first, +i.interval || 1, i.end); });
+      faellig.sort((x, y) => Math.abs(y.a) - Math.abs(x.a));
+      bank.vor.forEach(v => {
+        const sprung = basis - v, passt = []; let rest = Math.abs(sprung);
+        faellig.forEach(f => { if (f.a * sprung > 0 && Math.abs(f.a) <= rest + 1) { passt.push(f.key); rest -= Math.abs(f.a); } });
+        if (rest <= Math.max(25, Math.abs(sprung) * 0.1)) passt.forEach(k => schon.add(k));
+      });
+    }
 
     const months = [];
     let prevClose = +state.settings.startBalance || 0;
@@ -217,6 +249,20 @@ const MP = (() => {
       prevClose = close;
     }
     const M = months[months.length - 1] || { close: 0, planOpen: 0, ratesOpen: 0, variable: 0, inc: 0, exp: 0 };
+    // Kontostand: mit Bankabruf genau die Summe der Konten. „offen“ = Buchungen, die in diesem Stand noch nicht stecken können:
+    // nach dem Tag des Stands gebucht oder in den letzten 3 Tagen von Hand eingetragen. Hat die Bank einen Handeintrag schon geliefert
+    // (gleicher Betrag, bis 3 Tage daneben, jeder Bankumsatz passt nur einmal), zählt er nicht noch einmal.
+    const konto = { stand: round2(M.close), vonBank, offen: 0, schon: [...schon].map(k => k.replace(/^\+/, '')) };
+    if (vonBank) {
+      konto.stand = round2(bank.summe);
+      const frei = btx.filter(b => b.bankId);
+      const geliefert = t => { const i = frei.findIndex(b => b.amount === t.amount && Math.abs(dayNum(b.date) - dayNum(t.date)) <= 3); if (i >= 0) frei.splice(i, 1); return i >= 0; };
+      const nachStand = t => !!bank.tag && t.date > bank.tag;
+      const offen = t => t.date <= now && (t.bankId ? nachStand(t) : (t.date >= addDays(now, -3) || nachStand(t)) && !geliefert(t));
+      konto.offen = round2(btx.filter(offen).reduce((a, t) => a + t.amount, 0));
+      const d = konto.stand + konto.offen - M.close; // alle Monatsenden um denselben Betrag verschieben, damit Verlauf und heutiger Stand zusammenpassen
+      new Set([...months, M]).forEach(m => { m.close = round2(m.close + d); if ('open' in m) m.open = round2(m.open + d); });
+    }
     const rest = round2(M.close - M.planOpen - M.ratesOpen);
     const daysLeft = dayNum(monthEnd(now)) - dayNum(now) + 1;
     const daily = Math.max(0, rest) / daysLeft;
@@ -250,10 +296,6 @@ const MP = (() => {
     items.sort((a, b) => a.date < b.date ? -1 : 1);
 
     // Regelmäßige Einnahmen (z. B. Gehalt): zählen erst fürs Budget, wenn sie gebucht sind.
-    // Als eingegangen gilt: Umsatz mit diesem Bezug im Monat oder Geldeingang derselben Kategorie ohne anderen Bezug.
-    const incomeNames = new Set((state.incomes || []).map(i => i.name));
-    const incomeIn = (inc, s, e) => tx.some(t => inMonth(t, s, e) && t.amount > 0 && !t.transfer &&
-      (t.ref === inc.name || (!(t.ref && incomeNames.has(t.ref)) && inc.cat && t.cat === inc.cat)));
     const incoming = [];
     (state.incomes || []).forEach(inc => {
       if (!inc.name || !inc.first) return;
@@ -321,11 +363,11 @@ const MP = (() => {
     const prevM = months.length > 1 ? months[months.length - 2] : null;
     const [py, pm] = prevM ? parts(prevM.month) : [0, 0];
     const perDay = round2(prevM && prevM.variable > 0 ? prevM.variable / daysInMonth(py, pm) : (M.variable || 0) / Math.max(1, nd));
-    let bal = round2(M.close), low = { bal, date: now };
+    let bal = konto.stand, low = { bal, date: now };
     const curve = [{ date: now, bal, start: true }]; // Startpunkt: Kontostand jetzt, vor den heutigen Posten
     for (let i = 0; i <= H; i++) {
       const d = addDays(now, i);
-      if (i > 0) bal -= perDay;
+      if (i > 0) bal -= perDay; else bal += konto.offen;
       fc.filter(f => f.date === d).forEach(f => { bal += f.amount; });
       bal = round2(bal);
       curve.push({ date: d, bal });
@@ -335,15 +377,14 @@ const MP = (() => {
     const sumIn = round2(fc.filter(f => f.amount > 0).reduce((a, f) => a + f.amount, 0));
     const monthlyFixed = round2(state.recurring.filter(r => r.name && (!r.cancelled || r.cancelled >= now)).reduce((a, r) => a + Math.abs(+r.amount || 0) / (+r.interval || 1), 0));
     const yearlyAbos = round2(state.recurring.filter(r => r.name && r.type === 'Abo' && (!r.cancelled || r.cancelled >= now)).reduce((a, r) => a + Math.abs(+r.amount || 0) * 12 / (+r.interval || 1), 0));
-    const forecast = { days: H, until, list: fc, perDay, sumOut, sumIn, start: round2(M.close), end: curve[curve.length - 1].bal, low, curve, monthlyFixed, yearlyAbos, belowBuffer: low.bal < buffer };
+    const forecast = { days: H, until, list: fc, perDay, sumOut, sumIn, start: konto.stand, end: curve[curve.length - 1].bal, low, curve, monthlyFixed, yearlyAbos, belowBuffer: low.bal < buffer };
 
     const lastTx = tx.length ? tx[0].date : '';
     return {
-      now, cur, months, M, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
+      now, cur, months, M, konto, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
       incoming, incomingSoon: incoming.filter(i => i.date <= addDays(now, 7)), incomeLate: incoming.filter(i => i.late),
       nextIncome: incoming.find(i => i.date >= now) || null,
       expectedOpen: round2(incoming.filter(i => i.openThisMonth).reduce((a, i) => a + i.amount, 0)),
-      nFix: state.recurring.filter(r => r.active !== false && (!r.cancelled || r.cancelled >= now)).length, // laufende Fixkosten/Abos; 0 = Tagesbudget ist zu hoch
       forecast, aboCandidates, lastTx, daysSinceTx: lastTx ? dayNum(now) - dayNum(lastTx) : 999,
       uncategorized: btx.filter(t => t.cat === 'Unkategorisiert').length,
       duplicates: btx.filter(t => t.hint === 'Doppelt?').length,
@@ -602,11 +643,9 @@ const MP = (() => {
     if (price <= 0) return null;
     const after = c.rest - price;
     const dailyAfter = Math.max(0, after) / c.daysLeft;
-    // Ohne eingetragene Fixkosten ist der Rest zu hoch: „Nein“ stimmt trotzdem, ein „Ja“ wäre geraten → „offen“ (v0.38.2)
-    const noFix = c.nFix === 0;
-    if (after < 0) return { verdict: 'nein', after, dailyAfter, noFix, missing: -after };
-    if (after < c.buffer || price > c.daily * 3) return { verdict: 'knapp', after, dailyAfter, noFix };
-    return { verdict: noFix ? 'offen' : 'ja', after, dailyAfter, noFix };
+    if (after < 0) return { verdict: 'nein', after, dailyAfter, missing: -after };
+    if (after < c.buffer || price > c.daily * 3) return { verdict: 'knapp', after, dailyAfter };
+    return { verdict: 'ja', after, dailyAfter };
   }
 
   // ---------- CSV-Import ----------
@@ -903,7 +942,7 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
@@ -1172,21 +1211,20 @@ MP.pilot = (() => {
       R.intent = 'leisten';
       if (!A) { R.title = 'Wie viel kostet es?'; R.text = 'Nenn mir den Preis, z. B. „Kann ich mir 80 € leisten?“. Dann rechne ich mit deinem Tagesbudget.'; L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' }); return done('impulskauf'); }
       const v = MP.buyCheck(c, A); R.value = A;
-      if (v.verdict === 'nein') { R.title = `Nein, ${fm(A)} passen gerade nicht.`; R.big = 'Nein'; R.bigLabel = `${v.noFix ? 'mindestens ' : ''}${fm0(v.missing)} fehlen dann bis Monatsende`; R.text = 'Heute lieber nicht. Leg den Wunsch auf die Merkliste und schau nach dem nächsten Geldeingang wieder.'; R.tone = 'bad'; }
-      else if (v.verdict === 'knapp') { R.title = `Knapp. ${fm(A)} gehen, aber es wird eng.`; R.big = 'Knapp'; R.bigLabel = v.noFix ? 'Fixkosten fehlen noch' : `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = 'Schlaf eine Nacht drüber (24-Stunden-Regel). ' + (v.noFix ? 'Miete, Handy und Abos sind noch nicht eingerechnet.' : 'Willst du es morgen noch, ist es ein echter Wunsch.'); R.tone = 'warn'; }
-      else if (v.verdict === 'offen') { R.title = `Noch unklar, ob ${fm(A)} passen.`; R.big = 'Noch unklar'; R.bigLabel = 'Fixkosten fehlen noch'; R.text = 'Das Geld ist gerade da. Miete, Handy und Abos sind aber noch nicht eingerechnet. Trag sie ein, dann bekommst du ein klares Ja oder Nein.'; R.tone = 'warn'; }
+      if (v.verdict === 'nein') { R.title = `Nein, ${fm(A)} passen gerade nicht.`; R.big = 'Nein'; R.bigLabel = `${fm0(v.missing)} fehlen dann bis Monatsende`; R.text = 'Heute lieber nicht. Leg den Wunsch auf die Merkliste und schau nach dem nächsten Geldeingang wieder.'; R.tone = 'bad'; }
+      else if (v.verdict === 'knapp') { R.title = `Knapp. ${fm(A)} gehen, aber es wird eng.`; R.big = 'Knapp'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = 'Schlaf eine Nacht drüber (24-Stunden-Regel). Willst du es morgen noch, ist es ein echter Wunsch.'; R.tone = 'warn'; }
       else { R.title = `Ja, ${fm(A)} passen.`; R.big = 'Ja'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = `Danach bleiben dir bis Monatsende etwa ${fm0(v.dailyAfter)} pro Tag.`; R.tone = 'ok'; }
-      if (v.noFix) L('Fixkosten eintragen', { act: 'entNew', arg: 'recurring', icon: '📋' });
       L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' });
       return done('impulskauf kaufen');
     }
 
     // 3) Kontostand
     if (has(Q, ['kontostand', 'guthaben', 'auf dem konto', 'aufm konto'])) {
-      R.intent = 'kontostand'; R.value = c.M.close; R.big = fm(c.M.close); R.bigLabel = 'Kontostand laut CentPilot';
-      R.title = `Dein Kontostand: ${fm(c.M.close)}.`; R.text = 'Gerechnet aus Startkontostand und allen Buchungen. Stimmt er nicht? Unter Einstellungen kannst du ihn korrigieren.';
-      R.tone = c.M.close < 0 ? 'bad' : 'info';
-      L('Kontostand korrigieren', { href: '#mehr/einstellungen', icon: '⚙️' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
+      const st = c.konto.stand, vb = c.konto.vonBank;
+      R.intent = 'kontostand'; R.value = st; R.big = fm(st); R.bigLabel = vb ? 'Summe deiner Konten' : 'Kontostand laut CentPilot';
+      R.title = `Dein Kontostand: ${fm(st)}.`; R.text = vb ? 'Das ist die Summe der Guthaben auf deinen verbundenen Konten, direkt von der Bank.' : 'Gerechnet aus Startkontostand und allen Buchungen. Stimmt er nicht? Unter Einstellungen kannst du ihn korrigieren.';
+      R.tone = st < 0 ? 'bad' : 'info';
+      if (vb) L('Konten ansehen', { href: '#konten', icon: '🏦' }); else L('Kontostand korrigieren', { href: '#mehr/einstellungen', icon: '⚙️' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
       return done('kontostand');
     }
 

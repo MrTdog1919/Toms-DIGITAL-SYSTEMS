@@ -93,7 +93,7 @@ ok(rg('heute').from === '2026-12-10' && rg('diese Woche').from === '2026-12-07' 
 let noDb = null; try { noDb = [ask('Wie mache ich ein Backup?', null), ask('Kann ich mir 80 € leisten?', null), ask('Wie kündige ich ein Abo?', null)]; } catch (e) { }
 ok(noDb && noDb.every(Boolean) && noDb[1].big === 'Ja', 'Funktioniert auch ohne wissen-db.js (CP_WISSEN fehlt)');
 ok(MP.pilot.ask('', { state: S, c: C }) === null && !!MP.pilot.ask('Abos', { state: S }), 'Leere Frage → nichts; ohne fertige Rechnung wird selbst gerechnet');
-// Kaufcheck ohne Fixkosten (v0.38.2): kein „Ja“, dafür der Weg zum Eintragen
+// Kaufcheck ohne Fixkosten (v0.38.4): kein „Ja“, dafür der Weg zum Eintragen
 {
   const o = sample(); o.recurring = [];
   const r = MP.pilot.ask('Kann ich mir 20 € leisten?', { state: o, c: MP.compute(o) });
