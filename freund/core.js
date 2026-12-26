@@ -175,8 +175,12 @@ const MP = (() => {
     });
   }
 
+  // Abstand zwischen Guthaben und allen gelieferten Bankumsätzen. Bleibt gleich, solange beide denselben Stand haben.
+  const bankBasis = (state, summe) => round2(summe - state.tx.reduce((a, t) => a + (t.bankId ? +t.amount || 0 : 0), 0));
+
   // ---------- Hauptrechnung ----------
-  // bank (optional, v0.38.3): { summe, tag } = Summe der Guthaben aller verbundenen Konten und Tag dieses Stands.
+  // bank (optional, v0.38.3): { summe, tag, vor } = Summe der Guthaben aller verbundenen Konten, Tag dieses Stands
+  // und bankBasis der Stände der letzten Tage.
   // Ist sie da, gilt sie als Kontostand. Ohne Bankabruf wird er wie bisher aus Startkontostand und Buchungen gerechnet.
   function compute(state, now = today(state), bank = null) {
     const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount))
@@ -189,8 +193,34 @@ const MP = (() => {
     const startDay = state.settings.startDate || '0000-00-00';
     const first = state.settings.startDate ? monthStart(state.settings.startDate) : cur;
     const inMonth = (t, s, e) => t.date >= s && t.date <= e;
-    const refBooked = (name, s, e) => tx.some(t => t.ref === name && inMonth(t, s, e));
+    const schon = new Set(); // laut Guthaben schon gebucht, Umsatz fehlt noch (siehe unten)
+    const refBooked = (name, s, e) => (s === cur && schon.has(name)) || tx.some(t => t.ref === name && inMonth(t, s, e));
     const debtRest = d => round2(+d.principal + tx.filter(t => t.ref === d.name).reduce((a, t) => a + t.amount, 0));
+    // Als eingegangen gilt: Umsatz mit diesem Bezug im Monat oder Geldeingang derselben Kategorie ohne anderen Bezug.
+    const incomeNames = new Set((state.incomes || []).map(i => i.name));
+    const incomeIn = (inc, s, e) => (s === cur && schon.has('+' + inc.name)) || tx.some(t => inMonth(t, s, e) && t.amount > 0 && !t.transfer &&
+      (t.ref === inc.name || (!(t.ref && incomeNames.has(t.ref)) && inc.cat && t.cat === inc.cat)));
+
+    // Guthaben sind oft frischer als die Umsätze (die kommen zweimal am Tag). Ist z. B. die Miete schon vom Guthaben weg,
+    // der Umsatz aber noch nicht da, würde sie doppelt abgezogen. Darum: Passt der Sprung seit einem früheren Stand
+    // zu fälligen Posten ab 50 € (höchstens 10 % oder 25 € daneben), gelten sie als gebucht.
+    const vonBank = !!bank && Number.isFinite(bank.summe) && !state.settings.testDate;
+    if (vonBank && (bank.vor || []).length) {
+      const faellig = [], basis = bankBasis(state, bank.summe);
+      const dazu = (key, a, start, iv, end) => {
+        const md = start ? monthDiff(cur, start) : -1; if (md < 0 || md % iv || (end && end < cur) || Math.abs(a) < 50) return;
+        const [cy, cm] = parts(cur); if (iso(cy, cm, Math.min(parts(start)[2], daysInMonth(cy, cm))) <= addDays(now, 1)) faellig.push({ key, a });
+      };
+      state.recurring.forEach(r => { if (r.name && !refBooked(r.name, cur, monthEnd(cur))) dazu(r.name, -(+r.amount || 0), r.first, +r.interval || 1, r.cancelled); });
+      state.debts.forEach(d => { if (d.name && !refBooked(d.name, cur, monthEnd(cur))) dazu(d.name, -Math.min(+d.rate || 0, Math.max(0, debtRest(d))), d.firstRate, 1, ''); });
+      (state.incomes || []).forEach(i => { if (i.name && !incomeIn(i, cur, monthEnd(cur))) dazu('+' + i.name, +i.amount || 0, i.first, +i.interval || 1, i.end); });
+      faellig.sort((x, y) => Math.abs(y.a) - Math.abs(x.a));
+      bank.vor.forEach(v => {
+        const sprung = basis - v, passt = []; let rest = Math.abs(sprung);
+        faellig.forEach(f => { if (f.a * sprung > 0 && Math.abs(f.a) <= rest + 1) { passt.push(f.key); rest -= Math.abs(f.a); } });
+        if (rest <= Math.max(25, Math.abs(sprung) * 0.1)) passt.forEach(k => schon.add(k));
+      });
+    }
 
     const months = [];
     let prevClose = +state.settings.startBalance || 0;
@@ -220,13 +250,15 @@ const MP = (() => {
     }
     const M = months[months.length - 1] || { close: 0, planOpen: 0, ratesOpen: 0, variable: 0, inc: 0, exp: 0 };
     // Kontostand: mit Bankabruf genau die Summe der Konten. „offen“ = Buchungen, die in diesem Stand noch nicht stecken können:
-    // nach dem Tag des Stands gebucht oder in den letzten 3 Tagen von Hand eingetragen und von der Bank noch nicht geliefert (gleicher Betrag, bis 3 Tage daneben).
-    const vonBank = !!bank && Number.isFinite(bank.summe) && !state.settings.testDate;
-    const konto = { stand: round2(M.close), vonBank, offen: 0 };
+    // nach dem Tag des Stands gebucht oder in den letzten 3 Tagen von Hand eingetragen. Hat die Bank einen Handeintrag schon geliefert
+    // (gleicher Betrag, bis 3 Tage daneben, jeder Bankumsatz passt nur einmal), zählt er nicht noch einmal.
+    const konto = { stand: round2(M.close), vonBank, offen: 0, schon: [...schon].map(k => k.replace(/^\+/, '')) };
     if (vonBank) {
       konto.stand = round2(bank.summe);
-      const geliefert = t => btx.some(b => b.bankId && b.amount === t.amount && Math.abs(dayNum(b.date) - dayNum(t.date)) <= 3);
-      const offen = t => t.date <= now && (t.bankId ? !!bank.tag && t.date > bank.tag : t.date >= addDays(now, -3) && !geliefert(t));
+      const frei = btx.filter(b => b.bankId);
+      const geliefert = t => { const i = frei.findIndex(b => b.amount === t.amount && Math.abs(dayNum(b.date) - dayNum(t.date)) <= 3); if (i >= 0) frei.splice(i, 1); return i >= 0; };
+      const nachStand = t => !!bank.tag && t.date > bank.tag;
+      const offen = t => t.date <= now && (t.bankId ? nachStand(t) : (t.date >= addDays(now, -3) || nachStand(t)) && !geliefert(t));
       konto.offen = round2(btx.filter(offen).reduce((a, t) => a + t.amount, 0));
       const d = konto.stand + konto.offen - M.close; // alle Monatsenden um denselben Betrag verschieben, damit Verlauf und heutiger Stand zusammenpassen
       new Set([...months, M]).forEach(m => { m.close = round2(m.close + d); if ('open' in m) m.open = round2(m.open + d); });
@@ -264,10 +296,6 @@ const MP = (() => {
     items.sort((a, b) => a.date < b.date ? -1 : 1);
 
     // Regelmäßige Einnahmen (z. B. Gehalt): zählen erst fürs Budget, wenn sie gebucht sind.
-    // Als eingegangen gilt: Umsatz mit diesem Bezug im Monat oder Geldeingang derselben Kategorie ohne anderen Bezug.
-    const incomeNames = new Set((state.incomes || []).map(i => i.name));
-    const incomeIn = (inc, s, e) => tx.some(t => inMonth(t, s, e) && t.amount > 0 && !t.transfer &&
-      (t.ref === inc.name || (!(t.ref && incomeNames.has(t.ref)) && inc.cat && t.cat === inc.cat)));
     const incoming = [];
     (state.incomes || []).forEach(inc => {
       if (!inc.name || !inc.first) return;
@@ -914,7 +942,7 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
