@@ -34,7 +34,7 @@ Stand: 7.12.2026, Abschnitt „Datenflüsse“: 26.12.2026 (v0.39.1, aus dem Cod
 | Frankfurter | gewählte Währung | nur auf Tipp | nicht antippen |
 | Apple oder Google (Spracherkennung) | gesprochener Ton, verarbeitet vom Browser bzw. Gerät, nicht von CentPilot | bei Mikrofon oder „Hey CentPilot“ | Mikrofon nicht nutzen |
 | Anbieter des Browsers (Vorlesen) | vorgelesener Text | nur, wenn eine Stimme „über das Internet“ gewählt ist, voreingestellt ist möglichst eine Stimme vom Gerät | Stimme vom Gerät wählen |
-| Eigener Server für Planen (`centpilot-prod`, Frankfurt) | Planer-Einträge, vorher auf dem Gerät verschlüsselt | nur wenn der Planer-Sync eingerichtet ist | Planen → Sync → Abmelden |
+| Eigener Server für Planen (`centpilot-prod`, Frankfurt) | Planer-Einträge, vorher auf dem Gerät verschlüsselt | nur wenn der Planer-Sync eingerichtet ist | Planen → Optionen → Abmelden |
 
 Links wie WhatsApp, Karten, PayPal.Me und Musik öffnen erst auf Tipp, siehe [DIENSTE.md](DIENSTE.md). Konto, Lizenz und Feedback-Senden sind eingebaut, aber aus (kein Server eingetragen).
 **Freunde-Beta:** Feedback geht an Toms Server, der Bankabruf an den eigenen Server der Testperson. **Öffentliche Beta:** keine Verbindung nach außen (Content-Security-Policy).
