@@ -1,5 +1,11 @@
 # Änderungen
 
+## Kaufcheck ohne Fixkosten: „Noch unklar“ statt „Ja“ (v0.38.2, in Dev v0.38.3)
+- **Heute:** Sind keine Fixkosten eingetragen, sagt „Kann ich mir das leisten?“ nicht mehr „Ja“ mit einem zu hohen Betrag pro Tag. Dort steht jetzt „Noch unklar“, der Grund und der Knopf „Fixkosten eintragen“. „Gekauft – eintragen“ bleibt möglich.
+- „Knapp“ und „Nein“ bleiben, nennen ohne Fixkosten aber keinen zu hohen Betrag pro Tag mehr. Mit Fixkosten ändert sich nichts.
+- Dieselbe Antwort geben Pilot („Kann ich mir 50 € leisten?“) und die Merkliste.
+- Gekündigte Verträge zählen bis zum Vertragsende als Fixkosten, so wie schon in der Rechnung. Vorher stand oben „Noch ohne Fixkosten gerechnet“, wenn alle Verträge gekündigt waren, aber noch liefen.
+
 ## Salbei Gestaltung für Dev (v0.38.2)
 - Neue Farbwahl Salbei mit hellen und dunklen Flächen sowie erhöhtem Kontrast.
 - Neue Installationen der Entwicklerversion starten mit Salbei. Gespeicherte Farbwahl bleibt erhalten.
