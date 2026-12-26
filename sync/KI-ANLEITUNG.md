@@ -6,6 +6,8 @@ Die KI hilft nur bei unklaren Fällen, und nur wenn du in der App auf **„🤖 
 Die Supabase-Funktion `ki-erkennung` ist bereits in deinem Projekt „moneypilot-sync“ bereitgestellt.
 Ohne API-Schlüssel antwortet sie nur „nicht eingerichtet“ und **kostet nichts**.
 
+Seit v0.45.0 kennt sie zwei Fragen: „Ist das ein Vertrag?“ (KI-Knopf bei Fixkosten & Abos) und „Welche Kategorie passt?“ (Umsätze → Hinweise → „Vorschläge holen“). Die zweite braucht die neue Fassung der Funktion auf dem Server. Bis dahin beantwortet der Server auch „Vorschläge holen“ mit der ersten Frage.
+
 ## Einrichten (ca. 10 Minuten)
 1. Auf **console.anthropic.com** ein Konto anlegen (eigenes Konto, nicht claude.ai).
 2. **Billing**: kleines Guthaben aufladen (Mindestbetrag dort ablesen). Das ist die einzige Ausgabe.

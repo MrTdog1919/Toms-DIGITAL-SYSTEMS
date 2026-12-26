@@ -1,5 +1,17 @@
 # Änderungen
 
+## 26.12.2026 – Mehr Vorschläge für Buchungen ohne Kategorie (v0.45.0)
+- **Anlass:** Der Selbsttest meldete auch nach „Vorschläge holen“ noch viele Buchungen ohne Kategorie, die meisten mit unbekanntem Namen.
+- **Ursache im Code:** „Vorschläge holen“ fragte den Server mit der Frage der Vertragsprüfung. Die Sicherheit in der Antwort meint dort vor allem „Ist das ein Vertrag?“. CentPilot ließ alles unter 60 % weg, ohne es zu sagen. Das erklärt vermutlich, warum so viele Namen offen blieben. Mit echten Buchungen ist es nicht gemessen.
+- **Unsichere Vorschläge werden gezeigt:** Sie stehen zugeklappt unter den sicheren, ohne Häkchen. Einzeln oder alle ankreuzen, übernehmen, fertig. Sie gelten nur für die vorhandenen Buchungen, es entsteht keine Regel.
+- **Mehr als 160 Empfänger:** Das Fenster nennt jetzt, wie viele übrig bleiben, und bietet danach „Weitere Vorschläge“ an. Verworfene unsichere Namen werden nicht noch einmal gefragt, bis die App neu geladen wird.
+- **Rückgängig** geht jetzt Durchgang für Durchgang zurück, nicht nur beim letzten.
+- **Namen mit Akzent:** „Café“, „Eiscafé“ oder „Crêperie“ wurden nie erkannt, nur „Cafe“. Das ist behoben, auch wenn die Bank Umlaute in zwei Zeichen schickt.
+- **Mehr typische Namen**, zum Beispiel Microsoft, Google YouTube, Asia-Markt, Park & Ride, MVZ oder Haarstudio. Sie zählen nur im Empfänger und nur, wenn sonst nichts passt. Buchungen, die schon eine Kategorie haben, behalten sie. Wörter, die auch Nachnamen sind (Grill, Hammer, Roller), zählen nicht allein.
+- **Selbsttest** nennt zusätzlich, wie viele offene Buchungen jünger als 90 Tage sind. So ist erkennbar, ob neue Lücken entstehen oder alte übrig sind.
+- **Server (`ki-erkennung`, muss neu bereitgestellt werden):** Eigene Frage nur nach der Kategorie. Über die Empfänger wird nicht mehr gesendet als bisher. Die Vertragsprüfung bleibt, wie sie ist. Die App läuft auch mit dem bisherigen Server, dann sagt „sicher“ oder „unsicher“ weniger aus.
+- Neue Prüfung: `tests/ki-erkennung-server-test.mjs`, ergänzt: `tests/kategorien-test.js`, `tests/selbsttest-test.js`.
+
 ## 26.12.2026 – Vier Seiten nicht mehr im Menü (v0.44.0)
 - **Mehr ist kürzer:** Baukasten, Fokus, Gewohnheiten & Check-in und Unterwegs stehen nicht mehr unter „Mehr“ (Toms Entscheidung vom 26.12.2026). Alle anderen Plätze bleiben.
 - **Nichts gelöscht:** Die Seiten und ihre Einträge bleiben auf dem Gerät. Unter Mehr → Daten → „Nicht mehr im Menü“ steht, was gespeichert ist, ein Tipp öffnet die Seite. Die Suche findet Fokus, Gewohnheiten und Unterwegs weiterhin.

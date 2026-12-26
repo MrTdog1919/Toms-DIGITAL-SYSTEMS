@@ -165,6 +165,20 @@ const MP = (() => {
     ['Versicherung', /\b(aok|barmer|dak gesundheit|techniker krankenkasse|knappschaft|ikk|bkk|huk24)\b/],
     ['Sonstige Ausgaben', /\b(finanzamt|bundeskasse|zollamt|deutsche post|dhl|hermes (germany|versand|paket\w*)|dpd|gls (germany|paket\w*)|friseur\w*|haarstudio|barber ?shop|textilreinigung|schluesseldienst|volkshochschule|tierarzt\w*|tierheim|deutsches rotes kreuz)\b/],
   ];
+  // Vierter Durchgang (v0.45.0): typische Wörter. Sie zählen nur im Namen des Ladens und nur, wenn sonst nichts passt, damit keine Buchung ihre Kategorie wechselt.
+  // Wörter, die auch Nachnamen sind („Grill“, „Hammer“, „Roller“), stehen hier nicht allein.
+  const TYPISCH = [
+    ['Lebensmittel', /\b(verbrauchermarkt|frischemarkt|asia ?markt|obst (und|&) gemuese|trinkgut|brotmeisterei|zeit fuer brot|brotzeit)\b/],
+    ['Essen gehen', /\b(creperie|osteria|losteria|popeyes|taco bell|pizza hut|smash ?burger\w*|bubble ?tea|food ?truck|catering|snack ?automat\w*|selecta|cafeteria|schnellrestaurant|suppenbar|saftbar|teehaus|city grill|\w*kebab|\w*kebap)\b/],
+    ['Mobilität', /\b(park (and|&|und|\+) ride|autowaesche|mr wash|(imo )?car ?wash|sbahn|db (automat|bahn)|eisenbahn (ag|gmbh|gesellschaft)|bp (station|tank\w*|\d+)|tankpool24|autoteile|kfz ?teile24|autodoc|zulassungsstelle|kfz meisterbetrieb|reifenservice|reifenhandel)\b|^ parking (?=[a-z\d])/],
+    ['Freizeit', /\b(ferienwohnung|ferienhaus|campingplatz|camping ?park|reisebuero|tui (deutschland|reise\w*|com|gmbh|ag)|holidaycheck|tropical islands|escape ?room|minigolf|lasertag|billard|steamgames|resident advisor|trampolin\w*|botanischer garten)\b/],
+    ['Streaming & Abos', /\b(microsoft|google (youtube|one|ireland|commerce|workspace|cloud|play)|youtube ?premium|apple services)\b/],
+    ['Shopping', /\b(mediamarkt ?saturn|daenisches bettenlager|flying tiger|s(oe|o)strene grene|galeria|kadewe|blume ?2000|fleurop|hammer (fachmarkt|raumstylisten)|gamestop|tabakwaren|tabakladen|press (and|&) books|orion versand|roller (gmbh|moebel)|lego (store|com|system))\b/],
+    ['Kleidung', /\b(hunkemoeller|levi s (store|outlet|strauss|jeans)|levis (store|outlet|strauss|jeans)|jack ?& ?jones|pimkie|humanic|vero moda|hugo boss|calvin klein|superdry|designer outlet|schuhcenter)\b/],
+    ['Gesundheit', /\b(mvz|medizinisches versorgungszentrum|gemeinschaftspraxis|hoergeraete|hoerakustik|medikamente per klick|labor (gmbh|dr)|osteopathie|ergotherapie|logopaedie)\b/],
+    ['Energie', /\b(ewe (vertrieb|ag|gmbh|energie)|e dis (netz|ag|gmbh))\b/],
+    ['Sonstige Ausgaben', /\b(hair ?(salon|studio|cut\w*)|frisoer\w*|nagelstudio|kosmetikstudio|sonnenstudio|tattoo ?studio|waschsalon|bundesdruckerei|standesamt|einwohnermeldeamt)\b|^ landkreis (?=[a-z])/],
+  ];
   // Kurznamen, die auch etwas anderes heißen können: nur ganz am Anfang und nur, wenn danach nichts Eigenes mehr kommt
   // („DM Fil.1234“, „JET 0815“, aber nicht „Jet Reisen Muster“). Bei sehr mehrdeutigen („Star“, „Müller“) muss etwas Typisches folgen.
   const KURZ_DANACH = '\\d{3}|fil |filiale |station |tankstelle |sagt danke|handels|drogerie';
@@ -199,9 +213,25 @@ const MP = (() => {
     if (!l) { const h = ' ' + foldM(name) + ' '; l = [...KURZNAMEN, ...WEITERE].filter(([, re]) => re.test(h)).map(x => x[0]); if (nameCache.size > 8000) nameCache.clear(); nameCache.set(name, l); }
     return l;
   }
+  // Letzte Runde (v0.45.0), wieder nur für den Namen: Akzente zählen nicht („Café“ = „Cafe“), dazu die typischen Wörter.
+  // Umlaute zuerst zusammensetzen, manche Banken schicken „u“ und „¨“ getrennt.
+  const ohneAkzent = s => /[^\x00-\x7fäöüß]/.test(s) ? s.normalize('NFC').replace(/[äöüß]/g, c => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c]).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'oe').replace(/æ/g, 'ae') : s;
+  const typischCache = new Map();
+  function typischTreffer(name) {
+    let l = typischCache.get(name);
+    if (!l) {
+      const n = ohneAkzent(name), h = ' ' + foldM(n) + ' ';
+      l = [...(n === name ? [] : [...MERCHANTS, ...WORTTEILE, ...KURZNAMEN, ...WEITERE]), ...TYPISCH].filter(([, re]) => re.test(h)).map(x => x[0]);
+      if (typischCache.size > 8000) typischCache.clear();
+      typischCache.set(name, l);
+    }
+    return l;
+  }
+  // Nur in dieser letzten Runde erkannt? Für neue Verträge zählt so eine Buchung wie eine unbekannte: Ein „Campingplatz“ jeden Monat ist eher ein Vertrag als ein Einkauf.
+  const nurTypisch = (state, t) => !t.ownCat && !regelFuer(state, t) && !trefferFuer(((t.payee || '') + ' ' + (t.purpose || '')).toLowerCase()).length && !namenTreffer(ladenRoh(t).toLowerCase()).length && typischTreffer(ladenRoh(t).toLowerCase()).includes(t.cat);
   function merchantCat(state, hay, amount, t) {
     const cats = state.categories || [];
-    for (const cat of [...trefferFuer(hay), ...namenTreffer(ladenRoh(t).toLowerCase()), ...(BANKGEBUEHR.test(bankText(t)) ? ['Sonstige Ausgaben'] : [])]) {
+    for (const cat of [...trefferFuer(hay), ...namenTreffer(ladenRoh(t).toLowerCase()), ...(BANKGEBUEHR.test(bankText(t)) ? ['Sonstige Ausgaben'] : []), ...typischTreffer(ladenRoh(t).toLowerCase())]) {
       const c = cats.find(x => x.name === cat);
       if (!c || c.active === false && c.type !== 'in') continue; // ausgeblendete Kategorie (z. B. Fitness aus) → weiter suchen
       if ((amount > 0) !== (c.type === 'in')) continue;
@@ -218,12 +248,14 @@ const MP = (() => {
   }
 
   // ---------- Einsortieren ----------
-  function classify(state, t) {
-    const hay = ((t.payee || '') + ' ' + (t.purpose || '')).toLowerCase();
+  function regelFuer(state, t, hay = ((t.payee || '') + ' ' + (t.purpose || '')).toLowerCase()) {
     // Einnahme-Regeln (z. B. „BONUS“ → Prämie) gelten nur für Geldeingänge, nie für Ausgaben
     const inSet = new Set((state.categories || []).filter(c => c.type === 'in').map(c => c.name));
     let laden = null; // nur einmal je Buchung bestimmen
-    const rule = state.rules.find(r => r.word && (r.laden ? ladenPasst(r.word, t, !!r.kern, laden = laden || ladenNamen(t)) : hay.includes(r.word.toLowerCase())) && !(t.amount < 0 && inSet.has(r.cat)));
+    return state.rules.find(r => r.word && (r.laden ? ladenPasst(r.word, t, !!r.kern, laden = laden || ladenNamen(t)) : hay.includes(r.word.toLowerCase())) && !(t.amount < 0 && inSet.has(r.cat)));
+  }
+  function classify(state, t) {
+    const hay = ((t.payee || '') + ' ' + (t.purpose || '')).toLowerCase(), rule = regelFuer(state, t, hay);
     const ref = t.ownRef || (rule && rule.ref) || '';
     const auto = !t.ownCat && !rule ? bezugCat(state, ref, t.amount) || (EIGENES.test(bankText(t)) && (state.categories || []).find(c => c.type === 'transfer') || {}).name || merchantCat(state, hay, t.amount, t) : '';
     const cat = t.ownCat || (rule ? rule.cat : auto || (t.amount > 0 ? 'Sonstige Einnahmen' : 'Unkategorisiert'));
@@ -721,7 +753,7 @@ const MP = (() => {
         const nextDue = addMonths(last.date, f.iv);
         const stale = dayNum(now) > dayNum(nextDue) + 10;
         if (dayNum(now) > dayNum(addMonths(last.date, 2 * f.iv)) + 10) return; // lange nichts mehr → vermutlich beendet
-        const variable = VARIABLE_CATS.includes(cl[0].cat) && !brand;
+        const variable = VARIABLE_CATS.includes(cl[0].cat) && !brand && !nurTypisch(state, cl[0]);
         const aboWord = ABO_WORDS.test(hay);
         const exact = cl.every(t => t.a === cl[0].a), amount = ganz && ganz.art === 'schwankt' ? cl.slice(-6).reduce((a, t) => a + t.a, 0) / Math.min(6, cl.length) : last.a;
         // Eintrag von Hand mit anderem Abstand, aber gleichen Kosten im Jahr (240 € jährlich eingetragen, 60 € im Vierteljahr gebucht)
@@ -878,6 +910,8 @@ const MP = (() => {
     return p ? 'laden' : 'zweck';
   }
   function offenGruende(c) { const g = { laden: 0, person: 0, dienst: 0, zweck: 0 }; c.tx.filter(istOffen).forEach(t => { g[offenGrund(t)]++; }); return g; }
+  // Wie viele offene Buchungen sind höchstens so viele Tage alt? (Selbsttest: neue oder alte Lücken?)
+  const offenSeit = (c, tage) => { const ab = addDays(c.now, -tage); return c.tx.filter(t => istOffen(t) && t.date >= ab).length; };
   // Suchwort für eine Regel, die genau diese Gruppe trifft (gemeinsamer Anfang der Namen). '' = keine sichere Regel möglich.
   function gruppenWort(state, ids) {
     const set = new Set(ids), drin = state.tx.filter(t => set.has(t.id)), namen = drin.map(t => ladenRoh(t).toLowerCase());
@@ -903,10 +937,12 @@ const MP = (() => {
     return ohneKategorie(c).filter(g => g.ids.every(id => { const t = byId.get(id), w = offenGrund(t); return w === 'laden' || w === 'zweck' && zweckIstName(t.purpose); }))
       .slice(0, max).map((g, i) => ({ id: 'g' + (i + 1), name: g.name, n: g.n, ids: g.ids, zweck: g.ids.some(id => offenGrund(byId.get(id)) === 'zweck'), senden: { id: 'g' + (i + 1), payee: mask(g.name).slice(0, 60), purpose: '', amounts: [Math.max(1, Math.round(g.summe / g.n))], dates: [''] } }));
   }
-  // Antworten prüfen: nur bekannte Gruppen, nur Kategorien von dir, nur ab 60 % Sicherheit.
+  // Antworten prüfen: nur bekannte Gruppen, nur Kategorien von dir. Unter 60 % Sicherheit: unsicher = true.
+  // Bis v0.44.0 fielen unsichere Antworten still weg. Der alte Server fragt „Ist das ein Vertrag?“, seine Sicherheit sagt über die Kategorie wenig aus.
   function kiVorschlaege(gruppen, antworten, kategorien) {
-    const erlaubt = new Set(kategorien), je = new Map((Array.isArray(antworten) ? antworten : []).filter(r => r && erlaubt.has(r.cat) && +r.confidence >= 60).map(r => [r.id, r.cat]));
-    return gruppen.filter(g => je.has(g.id)).map(g => ({ ...g, cat: je.get(g.id) }));
+    const klein = s => fold(s).trim(), erlaubt = new Map(kategorien.map(k => [klein(k), k]));
+    const je = new Map((Array.isArray(antworten) ? antworten : []).filter(r => r && erlaubt.has(klein(r.cat))).map(r => [r.id, r]));
+    return gruppen.filter(g => je.has(g.id)).map(g => { const r = je.get(g.id); return { ...g, cat: erlaubt.get(klein(r.cat)), unsicher: !(+r.confidence >= 60) }; });
   }
   function gruppeZurueck(state, m, jetzt = Date.now()) {
     if (m.regel) { const i = state.rules.findIndex(r => r.id === m.regel); if (i >= 0) state.rules.splice(i, 1); (state.deleted = state.deleted || {})[m.regel] = jetzt; } // auch auf dem anderen Gerät weg
@@ -1307,7 +1343,7 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, offenSeit, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
