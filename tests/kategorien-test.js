@@ -213,8 +213,7 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     await p.click('[data-act=mehrfach]'); await p.waitForTimeout(500); await p.click('#emForm [data-emwahl=alle]'); await p.click('#emForm [data-emweiter]'); await p.waitForTimeout(500);
     await p.click('#emForm [data-emkat="Shopping"]'); await p.waitForTimeout(500);
     ok(await offen() === 0 && /Alles zugeordnet/.test(await form()), 'Alle auf einmal: nichts mehr offen');
-    const w = (await lies()).rules.map(r => r.word);
-    ok(w.includes('zauberbude') && !w.some(x => /paypal|muster/i.test(x)), 'Regel nur für den Laden, nicht für Personen oder PayPal: ' + w.filter(x => /paypal|zauber|muster/i.test(x)).join());
+    ok((await lies()).rules.length === MP.emptyState().rules.length, 'Mehrfach-Zuordnung legt keine Regeln an');
     // Zwei Schreibweisen derselben Gruppe, zwei Durchgänge, zweimal Rückgängig
     await p.goto(url + 'wartung.html');
     st.tx = [tx('To Lisa M.', '', -10, { date: heute }), tx('To Lisa K.', '', -12, { date: heute }), tx('PayPal Europe S.a.r.l.', 'Kauf 55 PP', -3, { date: heute })];

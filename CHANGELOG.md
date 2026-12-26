@@ -2,7 +2,7 @@
 
 ## 26.12.2026 – Den Rest auf einmal zuordnen (v0.42.0)
 - **Umsätze → Hinweise → „Mehrere auf einmal zuordnen“:** Alle Empfänger ohne Kategorie als Liste mit Häkchen. Ankreuzen, eine Kategorie wählen, fertig. Schnellwahl „Alle“, „Personen“, „PayPal & Co.“. Rückgängig nimmt Schritt für Schritt zurück. Alles bleibt auf dem Gerät.
-- Jede Schreibweise steht in einer eigenen Zeile. Für künftige Buchungen merkt sich die App dabei nur Läden, keine Personen.
+- Jede Schreibweise steht in einer eigenen Zeile. Die Zuordnung gilt nur für die vorhandenen Buchungen, es entstehen keine Regeln.
 - Nach „Vorschläge holen“ führt „Rest auf einmal“ direkt dorthin.
 
 ## 26.12.2026 – Weniger Buchungen ohne Kategorie, Vorschläge auf einen Tipp (v0.41.0)
