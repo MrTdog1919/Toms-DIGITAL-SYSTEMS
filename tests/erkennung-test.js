@@ -67,7 +67,8 @@ ok(MP.applyDetections(s, [m1]) === 1 && s.tx.find(t => t.id === 'neu1').ownRef =
 s.recurring = s.recurring.filter(x => x.name !== 'Spotify');
 ok(MP.applyDetections(s, [m1]) === 1 && s.recurring.some(x => x.name === 'Spotify'), 'Fehlender bestätigter Posten wird wiederhergestellt');
 s.recurring = s.recurring.filter(x => x.name !== 'Spotify'); s.deleted = { [r.id]: Date.now() };
-ok(MP.applyDetections(s, [m1]) === 0 && !s.recurring.some(x => x.name === 'Spotify'), 'Gelöschter Posten kommt nicht zurück');
+MP.applyDetections(s, [m1]); // löst die von selbst zugeordnete Buchung, danach ändert sich nichts mehr
+ok(MP.applyDetections(s, [m1]) === 0 && !s.recurring.some(x => x.name === 'Spotify') && !s.tx.find(t => t.id === 'neu1').ownRef, 'Gelöschter Posten kommt nicht zurück');
 // 6) Leerer Stand / Einnahmen / Umbuchungen
 ok(MP.detectRecurring(MP.emptyState()).length === 0, 'Leerer Stand: keine Vorschläge, kein Fehler');
 const e = MP.emptyState(); ['2026-09-01', '2026-10-01', '2026-11-01'].forEach((d, i) => e.tx.push({ id: 'g' + i, date: d, payee: 'Arbeitgeber Muster', purpose: 'GEHALT', amount: 2000 }));
