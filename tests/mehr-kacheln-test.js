@@ -60,6 +60,28 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(await p.evaluate(k => !(JSON.parse(localStorage.getItem(k) || '{}').mehr), KEY), 'Nicht im synchronisierten Datenbestand');
   await p.click('[data-act=mkEdit]'); await p.click('[data-act=mkReset]'); await p.click('[data-act=mkEdit]'); await p.waitForTimeout(150);
   ok((await ids()).length === n0, 'Standard wiederherstellen');
+  // v0.44.0: vier Seiten nicht mehr im Menü, Einträge bleiben und sind unter Daten erreichbar
+  const WEG = ['#baukasten', '#mehr/fokus', '#mehr/gewohnheiten', '#mehr/unterwegs'];
+  const linksWeg = async () => { const l = await p.$$eval('#view a', a => a.map(n => n.getAttribute('href'))); return WEG.filter(h => l.includes(h)); };
+  ok(!(await linksWeg()).length, 'Baukasten, Fokus, Gewohnheiten und Unterwegs stehen nicht im Menü');
+  await p.click('[data-act=mkEdit]'); await p.click('[data-act=mkAlle]'); await p.waitForTimeout(150);
+  ok(!(await ids()).some(x => ['baukasten', 'fokus', 'gewohnheiten', 'unterwegs'].includes(x)), 'Auch „Alle groß“ holt sie nicht zurück'); await p.click('[data-act=mkReset]'); await p.click('[data-act=mkEdit]');
+  // Alter Stand mit Einträgen: Der Stand auf dem Gerät bleibt Zeichen für Zeichen gleich
+  const alt = { '.gewohnheiten': JSON.stringify({ liste: [{ id: 'a', t: 'Wasser', tage: [] }, { id: 'b', t: 'Dehnen', tage: [] }], ci: { '2026-12-01': { e: 3, s: 4 } } }), '.fokus': JSON.stringify({ dauer: 25, log: [{ d: '2026-12-01', min: 25, t: 'Muster' }] }),
+    '.baukasten': JSON.stringify({ threads: [{ id: 't1', titel: 'Musterplan', pin: 0, anw: '', ctx: {}, anh: [], msgs: [], at: 1 }] }), '.dienste': JSON.stringify({ orte: [{ n: 'Zuhause', a: 'Musterweg 1' }], tank: { key: 'x', art: 'e5', km: 5 } }), '.mehr': JSON.stringify({ v4: true, v5: true, hidden: ['baukasten', 'debts'] }) };
+  await p.evaluate(([k, o]) => Object.entries(o).forEach(([n, v]) => localStorage.setItem(k + n, v)), [KEY, alt]);
+  await p.goto(url + '#mehr'); await p.reload(); await p.waitForTimeout(500);
+  ok(!(await linksWeg()).length, 'Auch mit alten Einträgen und alter Anordnung nicht im Menü');
+  await p.goto(url + '#mehr/daten'); await p.waitForTimeout(400); await p.click('#ausMenue > summary');
+  const am = await p.$$eval('#ausMenue a.li', a => a.map(n => n.getAttribute('href') + ' ' + n.querySelector('.s').textContent));
+  ok(am.join('|') === '#baukasten 1 Thread gespeichert|#mehr/fokus 1 Block gespeichert|#mehr/gewohnheiten 2 Routinen · 1 Check-in|#mehr/unterwegs 1 Ort', 'Daten nennt alle vier Seiten mit ihren Einträgen: ' + am.join(' | '));
+  for (const [h, t] of [['#baukasten', 'Musterplan'], ['#mehr/fokus', 'Fokus'], ['#mehr/gewohnheiten', 'Dehnen'], ['#mehr/unterwegs', 'Zuhause']]) {
+    await p.goto(url + '#mehr/daten'); await p.waitForTimeout(250); if (!(await p.$('#ausMenue[open]'))) await p.click('#ausMenue > summary');
+    await p.click(`#ausMenue a[href="${h}"]`); await p.waitForTimeout(300); ok((await p.innerText('#view')).includes(t), `${h} öffnet sich und zeigt „${t}“`);
+  }
+  ok(await p.evaluate(([k, o]) => ['.gewohnheiten', '.fokus', '.baukasten', '.dienste'].every(n => localStorage.getItem(k + n) === o[n]), [KEY, alt]), 'Einträge unverändert');
+  ok(/nicht mehr im Menü/.test(await p.evaluate(() => { try { kiAnpassen({ aenderung: 'kachel_einblenden', ziel: 'fokus' }); return ''; } catch (e) { return e.message; } })), 'KI kann sie nicht einblenden und sagt, wo sie sind');
+  await p.goto(url + '#mehr'); await p.waitForTimeout(300);
   await p.click('#view a.mkt[href="#mehr/einstellungen"]'); await p.waitForTimeout(300);
   ok((await p.innerText('#view h1')).includes('Einstellungen'), 'Kachel öffnet die Seite');
   ok(!errs.length, 'Keine JS-Fehler' + (errs.length ? ': ' + errs[0] : ''));

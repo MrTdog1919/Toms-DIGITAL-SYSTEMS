@@ -1,5 +1,11 @@
 # Änderungen
 
+## 26.12.2026 – Vier Seiten nicht mehr im Menü (v0.44.0)
+- **Mehr ist kürzer:** Baukasten, Fokus, Gewohnheiten & Check-in und Unterwegs stehen nicht mehr unter „Mehr“ (Toms Entscheidung vom 26.12.2026). Alle anderen Plätze bleiben.
+- **Nichts gelöscht:** Die Seiten und ihre Einträge bleiben auf dem Gerät. Unter Mehr → Daten → „Nicht mehr im Menü“ steht, was gespeichert ist, ein Tipp öffnet die Seite. Die Suche findet Fokus, Gewohnheiten und Unterwegs weiterhin.
+- **Wege dorthin entfernt:** „Fokus-Timer“ im Schnellmenü, „Im Baukasten speichern“ im KI-Chat, Karten, Wechselkurse und Fokus-Musik unter Verbindungen, Fokus und Routinen im Einrichtungsassistenten. Eingerichtete Tankpreise bleiben unter Verbindungen sichtbar, damit sie abschaltbar sind.
+- **KI:** schlägt die vier Seiten nicht mehr als Kachel vor. Sprachbefehle wie „Wo steht mein Auto?“ gehen weiter.
+
 ## 26.12.2026 – Kontostand: ehrlicher bei neuen Umsätzen (v0.43.2)
 - Lehnt eine Bank ab und sind seit ihrem letzten Stand Umsätze dazugekommen, steht das auf „Konten“, und der Selbsttest meldet „ansehen“ statt „in Ordnung“. Dann kann der Kontostand auf „Heute“ abweichen.
 - Server: Auch ein zweites Gerät erfährt, dass die Bank gerade ablehnt.
