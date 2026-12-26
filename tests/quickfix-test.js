@@ -1,5 +1,5 @@
 // Schnell-Fixes aus dem Prüfbericht (Playwright): node tests/quickfix-test.js http://localhost:8000/dev/ [localStorage-Key]
-// Hinweis ohne Fixkosten, Entwurf bleibt erhalten, Rückgängig nach dem Löschen, Betrag „1.200“.
+// Hinweis und Kaufcheck ohne Fixkosten, Entwurf bleibt erhalten, Rückgängig nach dem Löschen, Betrag „1.200“.
 const { chromium, devices } = require('playwright');
 const url = process.argv[2] || 'http://localhost:8000/dev/';
 const KEY = process.argv[3] || 'centpilot.dev.v1';
@@ -19,6 +19,21 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(v.includes('Was geht jeden Monat fest ab?') && !/Kontoauszug importieren/.test(v) && !/Alles\s+gut/.test(v), 'Leerer Start: nur die Frage nach den Fixkosten');
   await p.click('[data-act=startWeg]'); await p.waitForTimeout(300); v = await p.innerText('#view');
   ok(v.includes('Noch ohne Fixkosten') && !/Alles\s+gut/.test(v) && await p.isVisible('.say a[href="#mehr/recurring"]'), 'Ohne Fixkosten: Hinweis statt „Alles gut“');
+
+  // Kaufcheck ohne Fixkosten (v0.38.4): kein „Ja“, sondern „Noch unklar“ mit Weg zu den Fixkosten; danach die echte Antwort zum selben Preis
+  await p.fill('#price', '50'); v = await p.innerText('#verdict');
+  ok(/^Noch unklar/.test(v) && !/pro Tag/.test(v) && !(await p.$('#verdict .ja')), 'Kaufcheck ohne Fixkosten: „Noch unklar“ statt „Ja“, ohne Betrag pro Tag');
+  ok(await p.isVisible('#verdict [data-act=bought]'), 'Kaufcheck ohne Fixkosten: Kauf lässt sich trotzdem eintragen');
+  await p.fill('#price', '5000'); ok(/^Nein/.test(await p.innerText('#verdict')), 'Kaufcheck ohne Fixkosten: „Nein“ bleibt „Nein“');
+  await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.wishlist = [{ id: 'w1', what: 'Kopfhörer', price: 50, ts: Date.now() }]; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+  await p.reload(); await p.waitForTimeout(600); await p.$eval('[data-act=wishOpen]', n => n.click()); await p.waitForTimeout(300);
+  ok((await p.innerText('#sheet')).includes('Noch unklar, Fixkosten fehlen'), 'Merkliste ohne Fixkosten: gleiche Antwort');
+  await p.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.wishlist = []; localStorage.setItem(k, JSON.stringify(s)); }, KEY); await p.reload(); await p.waitForTimeout(600);
+  await p.fill('#price', '50'); await p.click('#verdict [data-act=entNew]'); await p.waitForTimeout(300);
+  await p.fill('#entForm [name=name]', 'Miete'); await p.fill('#entForm [name=amount]', '300'); await p.click('#entForm .acts button.btn:not(.dang)'); await p.waitForTimeout(400);
+  await p.goto(url + '#heute'); await p.waitForTimeout(400);
+  ok(await p.inputValue('#price') === '50' && /^(Ja|Knapp)/.test(await p.innerText('#verdict')), 'Nach dem Eintragen: klare Antwort zum selben Preis');
+  await p.fill('#price', '');
 
   // „+“ macht beim Runterscrollen Platz und kommt beim Hochscrollen zurück
   const weg = () => p.evaluate(() => document.querySelector('#addBtn').classList.contains('weg'));

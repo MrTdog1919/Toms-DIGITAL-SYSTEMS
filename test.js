@@ -8,6 +8,19 @@ assert.strictEqual(c.light, 'green');
 assert.strictEqual(MP.buyCheck(c, 3000).verdict, 'nein');
 assert.strictEqual(MP.buyCheck(c, 400).verdict, 'knapp');
 assert.strictEqual(MP.buyCheck(c, 50).verdict, 'ja');
+// Kaufcheck ohne Fixkosten (v0.38.4): nie „Ja“, weil der Rest zu hoch ist. „Nein“ und „Knapp“ bleiben.
+{
+  const s = MP.emptyState(); s.settings.startDate = '2026-12-01'; s.settings.startBalance = 1500;
+  const v = (st, preis) => MP.buyCheck(MP.compute(st, '2026-12-25'), preis);
+  assert.deepStrictEqual([v(s, 50).verdict, v(s, 50).noFix], ['offen', true]);
+  assert.strictEqual(v(s, 700).verdict, 'knapp'); assert.strictEqual(v(s, 700).noFix, true);
+  assert.strictEqual(v(s, 1600).verdict, 'nein'); assert.strictEqual(v(s, 0), null);
+  const mit = r => ({ ...s, recurring: [{ name: 'Miete', type: 'Fixkosten', amount: 650, first: '2026-12-28', interval: 1, ...r }] });
+  assert.deepStrictEqual([v(mit({}), 50).verdict, v(mit({}), 50).noFix], ['ja', false]);
+  assert.strictEqual(v(mit({ cancelled: '2027-03-31' }), 50).verdict, 'ja'); // gekündigt, läuft aber noch
+  assert.strictEqual(v(mit({ cancelled: '2026-11-30' }), 50).verdict, 'offen'); // schon beendet
+  console.log('Kaufcheck ohne Fixkosten ok');
+}
 assert.strictEqual(MP.parseAmount('-1.234,56'), -1234.56);
 assert.strictEqual(MP.parseAmount('1.200'), 1200);
 assert.strictEqual(MP.parseDate('20.11.26'), '2026-11-20');
