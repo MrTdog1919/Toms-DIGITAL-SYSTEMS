@@ -1524,7 +1524,7 @@ html.testmodus #bankBox,html.testmodus [data-act=bankOff]{display:none!important
 .em-link{display:block;min-height:44px;margin-top:4px}
 .em-wahl{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.em-wahl .btn{min-height:44px;margin:0;flex:none;width:auto;padding:8px 12px;font-size:14px}
 #emForm .ei-ki-acts,#eiKi .ei-ki-acts{box-shadow:0 70px 0 var(--bg)} /* nichts scheint unter den Knöpfen durch */
-.em-z span em{display:block;font-style:normal;font-size:13px;color:var(--mut)}
+.em-z span em{display:block;font-style:normal;font-size:13px;color:var(--mut)}.em-z span{min-width:0;overflow-wrap:anywhere}
 #emForm h2{margin:0 0 8px;line-height:1.25}#emForm h2:focus{outline:none}
 
 /* Freunde-Beta */
