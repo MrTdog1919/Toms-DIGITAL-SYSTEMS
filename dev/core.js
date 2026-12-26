@@ -670,7 +670,7 @@ const MP = (() => {
       const roh = ladenRoh(t), genau = fold(roh).replace(/[^a-z&+]+/g, ' ').trim();
       let k = roh ? payeeKey({ payee: roh }) || roh.toLowerCase() : 'einzeln ' + t.id; // Laden unbekannt: einzeln fragen
       if (getrennt.has(k)) k += '|' + genau;
-      const x = g.get(k) || { key: k, name: '', n: 0, summe: 0, letzte: '', zweck: '', ids: [], namen: new Map() };
+      const x = g.get(k) || { key: k, name: '', n: 0, summe: 0, letzte: '', zweck: '', ids: [], namen: new Map(), grund: offenGrund(t) };
       if (!x.namen.has(genau)) x.namen.set(genau, roh);
       x.n++; x.summe = round2(x.summe - t.amount); x.ids.push(t.id);
       if (t.date > x.letzte) { x.letzte = t.date; x.name = roh || t.payee || t.purpose || 'Ohne Namen'; x.zweck = t.purpose && t.purpose !== x.name ? t.purpose : ''; }
