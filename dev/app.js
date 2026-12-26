@@ -2160,11 +2160,11 @@ const PAGES = [
   ['Löschen & Rückgängig', '#mehr/einstellungen/hinweise', '🔔', 'löschen nachfrage bestätigung rückgängig undo sekunden hinweis'],
   ['Firmenlogos', '#mehr/einstellungen/logos', '🔒', 'logos firmenlogo symbol duckduckgo'],
   ['Kochen & Einkaufsliste', '#mehr/kochen', '🍳', 'kochen rezept essen einkauf einkaufsliste einkaufen zutaten liste supermarkt abendessen'],
-  ['Fokus-Timer, nächste Aufgabe, Aufgabe zerlegen', '#mehr/fokus', '🎯', 'fokus timer pomodoro konzentration jetzt nächste aufgabe zerlegen schritte arbeiten block pause'],
+  ['Fokus-Timer, nächste Aufgabe, Aufgabe zerlegen', '#mehr/fokus', '🎯', 'fokus timer pomodoro konzentration jetzt nächste aufgabe zerlegen schritte arbeiten block pause musik playlist spotify'],
   ['Assistent, Freigaben, Face ID', '#mehr/assistent', '🧠', 'assistent jarvis lernen muster zahlungsverhalten freigabe face id faceid code sperre schutz berechtigung erweiterung wunsch wunschliste'],
   ['Gewohnheiten & Check-in', '#mehr/gewohnheiten', '🌱', 'gewohnheit gewohnheiten habit routine check-in checkin stimmung energie wohlbefinden tagebuch trinken bewegung'],
   ['Unterwegs: Route, Parkplatz, Tankpreise', '#mehr/unterwegs', '🗺️', 'unterwegs route navigation karte karten google maps apple weg adresse parkplatz parken auto tanken tankpreise tankstelle benzin diesel sprit wechselkurs währung umrechnen reise urlaub dollar franken'],
-  ['Dienste & Verbindungen', '#mehr/verbindungen', '🔌', 'dienste verbindungen whatsapp teilen spotify musik playlist paypal google kalender gmail postfach tasks aufgaben drive wetter vbb bus bahn verbinden trennen'],
+  ['Dienste & Verbindungen', '#mehr/verbindungen', '🔌', 'dienste verbindungen whatsapp teilen paypal google kalender gmail postfach tasks aufgaben drive wetter vbb bus bahn verbinden trennen'],
   ['Abbuchungen in den Kalender', '#mehr/recurring', '📅', 'kalender ics export abbuchung erinnerung termin fixkosten abo apple google'],
   ['Kontostand korrigieren', '#mehr/einstellungen', '⚙️', 'kontostand stimmt nicht korrektur'],
   ['Backup & Daten', '#mehr/daten', '💾', 'backup sichern export datenschutz neu einrichten löschen daten google drive tabelle sheets'],
@@ -2349,6 +2349,7 @@ const kc = { msgs: [], status: null, busy: false, ctx: (() => { try { return loc
 const kiUsd = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',') + ' $';
 const loTarget = () => location.origin === 'null' ? '*' : location.origin; // file:// beim lokalen Test
 const KI_START = ['Was mache ich jetzt?', 'Was steht heute an?', 'Wie viel darf ich heute ausgeben?', 'Was koche ich heute?']; // Aufgeräumt (v0.37.0): 4 statt 8 Startideen
+const kiMenueOk = a => !(a.art === 'seite' && AUS_MENUE[a.seite]); // der Server kennt den Baukasten noch als Seite, vorgeschlagen wird er nicht mehr
 const KI_SEITE = { baukasten: '#baukasten', verbindungen: '#mehr/verbindungen', heute: '#heute', umsaetze: '#umsaetze', ausblick: '#ausblick', planen: '#planen', mehr: '#mehr', fixkosten: '#mehr/recurring', sparziele: '#mehr/goals', statistik: '#mehr/statistik', einstellungen: '#mehr/einstellungen' };
 const KI_SEITE_TXT = { baukasten: 'Baukasten', verbindungen: 'Verbindungen', heute: 'Heute', umsaetze: 'Umsätze', ausblick: 'Ausblick', planen: 'Planen', mehr: 'Mehr', fixkosten: 'Fixkosten & Abos', sparziele: 'Sparziele', statistik: 'Statistik', einstellungen: 'Einstellungen' };
 function kiActLabel(a) {
@@ -3101,7 +3102,7 @@ async function kiSend(q) {
     kiMicStop();
     const hist = kc.msgs.slice(-20).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
     const d = await kiChatStream({ messages: hist, context: (stimme && gs.an ? 'Gesprächsmodus: Deine Antwort wird vorgelesen. Höchstens drei kurze Sätze, keine Listen, keine Formatierung.\n' : '') + await kiChatCtx() }, x => { kc.live += x; kiLiveZeigen(); if (gs.an && stimme) gsLive(); }, kc.ctl && kc.ctl.signal);
-    const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: kc.refs[a.ref] && (a.art !== 'erledigen' || kc.refs[a.ref].typ === 'a') ? { ...kc.refs[a.ref] } : null } : a);
+    const acts = (d.actions || []).filter(kiMenueOk).slice(0, 5).map(a => a.ref ? { ...a, ziel: kc.refs[a.ref] && (a.art !== 'erledigen' || kc.refs[a.ref].typ === 'a') ? { ...kc.refs[a.ref] } : null } : a);
     neu = { role: 'assistant', content: d.reply, actions: acts }; kc.msgs.push(neu);
     if (kiProfil().auto && acts.length === 1 && acts[0].art === 'seite' && KI_SEITE[acts[0].seite]) { acts[0].st = 'ok'; autoNav = KI_SEITE[acts[0].seite]; } // nur Navigieren darf die KI selbst
     if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
@@ -3315,7 +3316,7 @@ async function bkSend(t, q) {
     if (kiRec) kiMicStop();
     const hist = t.msgs.slice(-40).map(m => ({ role: m.role, content: m.content + ((m.actions || []).length ? '\n(Vorschläge: ' + m.actions.map(a => kiActLabel(a)[1] + (a.st === 'ok' ? ' – übernommen' : a.st === 'nein' ? ' – abgelehnt' : '')).join('; ') + ')' : '') }));
     const d = await kiChatPost({ modus: 'baukasten', messages: hist, context: await bkKontext(t) });
-    const acts = (d.actions || []).slice(0, 5).map(a => a.ref ? { ...a, ziel: bk.refs[a.ref] && (a.art !== 'erledigen' || bk.refs[a.ref].typ === 'a') ? { ...bk.refs[a.ref] } : null } : a);
+    const acts = (d.actions || []).filter(kiMenueOk).slice(0, 5).map(a => a.ref ? { ...a, ziel: bk.refs[a.ref] && (a.art !== 'erledigen' || bk.refs[a.ref].typ === 'a') ? { ...bk.refs[a.ref] } : null } : a);
     t.msgs.push({ role: 'assistant', content: d.reply, actions: acts }); t.at = Date.now();
     if (kc.status) { kc.status.usedUsd = d.usedUsd; kc.status.limitUsd = d.limitUsd; }
   } catch (er) { t.msgs.pop(); bk.err = er.message; }
@@ -4453,9 +4454,9 @@ const MEHR_BEREICHE = [
 // erreichbar über Mehr → Daten → „Nicht mehr im Menü“, über die direkte Adresse und (außer Baukasten) über die Suche.
 const AUS_MENUE = {
   baukasten: ['🧩', 'Baukasten', () => { const n = bkLaden().threads.length; return n ? `${n} Thread${n === 1 ? '' : 's'} gespeichert` : 'Nichts gespeichert'; }],
-  fokus: ['🎯', 'Fokus', () => { const f = fokusLaden(), n = f.log.length; return f.lauf ? 'Timer läuft gerade' : n ? `${n} ${n === 1 ? 'Block' : 'Blöcke'} gespeichert` : 'Nichts gespeichert'; }],
+  fokus: ['🎯', 'Fokus', () => { const f = fokusLaden(), n = f.log.length; return f.lauf ? 'Timer läuft gerade' : f.pause ? 'Timer angehalten' : n ? `${n} ${n === 1 ? 'Block' : 'Blöcke'} gespeichert` : musik() ? 'Musik-Link gespeichert' : 'Nichts gespeichert'; }],
   gewohnheiten: ['🌱', 'Gewohnheiten & Check-in', () => { const g = gwLaden(), n = g.liste.length, c = Object.keys(g.ci).length; return [n ? `${n} Routine${n === 1 ? '' : 'n'}` : '', c ? `${c} Check-in${c === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || 'Nichts gespeichert'; }],
-  unterwegs: ['🗺️', 'Unterwegs', () => { const n = uwOrte().length, p = uwPark(); return [p ? `Auto geparkt ${vorDauer(p.at)}` : '', n ? `${n} ${n === 1 ? 'Ort' : 'Orte'}` : ''].filter(Boolean).join(' · ') || 'Nichts gespeichert'; }],
+  unterwegs: ['🗺️', 'Unterwegs', () => { const n = uwOrte().length, p = uwPark(); return [p ? `Auto geparkt ${vorDauer(p.at)}` : '', n ? `${n} ${n === 1 ? 'Ort' : 'Orte'}` : '', (dienste().tank || {}).key ? 'Tankpreise eingerichtet' : ''].filter(Boolean).join(' · ') || 'Nichts gespeichert'; }],
 };
 function ausMenueKarte() {
   return `<details class="card how" id="ausMenue"><summary><b>📂 Nicht mehr im Menü</b></summary>
@@ -6128,7 +6129,7 @@ const EW_MODS = {
 const EW_TILES = ['tag', 'vbb', 'woche', 'budget', 'todo', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
 const EW_PROFIL = {
   ruhig: ['🧠', 'Ruhig & einfach', 'Wenig auf einmal, ruhige Farben, kaum Bewegung. Empfohlen bei ADHS oder wenn dir schnell alles zu viel wird.',
-    { calm: true, tiles: ['tag', 'budget', 'todo'], mods: [], bewegung: true, keinRot: true, dichte: 'luftig', undoSec: 20 }],
+    { calm: true, tiles: ['tag', 'budget', 'todo'], mods: ['kochen'], bewegung: true, keinRot: true, dichte: 'luftig', undoSec: 20 }],
   ausgewogen: ['⚖️', 'Ausgewogen', 'Die Standard-Startseite: Tag, Budget, Aufgaben, Wochenblick.',
     { calm: false, tiles: EW_TILES, mods: ['kochen', 'goals'], bewegung: false, keinRot: false, dichte: 'normal', undoSec: 10 }],
   alles: ['📊', 'Alles im Blick', 'Alle Kacheln und Bereiche, kompakt. Für alle, die gern viele Zahlen sehen.',
