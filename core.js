@@ -150,6 +150,35 @@ const MP = (() => {
     ['Freizeit', /\bfitness/], // „Fitness“ ist ab Werk ausgeblendet, dann zählt es zur Freizeit
     ['Sonstige Ausgaben', /geldautomat|bargeldauszahlung|bargeldabhebung|barabhebung|cash withdrawal|\bcash at\b|kontofuehrung|kontogebuehr|entgeltabschluss|\bspende\b|bussgeld|verwarngeld|buergeramt|bezirksamt|landeshauptkasse|steuerberat|rechtsanwalt|rechtsanwaelt/],
   ];
+  // Dritter Durchgang (v0.41.0): weitere bekannte Namen. Mehrdeutige Kurznamen („dm“, „Jet“, „Action“) stehen unten bei KURZNAMEN.
+  const WEITERE = [
+    ['Lebensmittel', /\b(hit markt|hit verbrauchermarkt|mix markt|konsum|nah (und )?gut|cap markt|v markt|treff 3000|diska|wasgau|combi verbrauchermarkt|hello ?fresh|marley spoon|gorillas|bringmeister|flaschenpost|reformhaus|backstube|lila baecker|wiener feinbaecker(ei)?|frischeparadies)\b/],
+    ['Mobilität', /\b(orlen|omv|sprint tank|hoyer tank|raiffeisen tank\w*|westfalen tank\w*|chargepoint|fastned|allego|maingau|elli (charging|mobility)|lime (ride|scooter)|li me|emmy sharing|stadtmobil|greenwheels|hertz (rent|autovermietung)|buchbinder rent|starcar|omio|trainline|oebb|sbb cff|odeg|bahncard|toll collect|asfinag|tank (& |und |u )?rast|serways|sanifair|autohof|rastpark|rasthof|raststaette|autobahnraststaette|park (& )?control|parkdepot|park depot|q park|goldbeck parking|tuev|dekra|a t u|atu|vergoelst|pit stop|euromaster|reifen \w+)\b/],
+    ['Essen gehen', /\b(dunkin|le crobag|yormas|yorma s|haferkater|peter pane|sausalitos|enchilada|maredo|cinnabon|pret a manger|joe the juice|risa chicken|sodexo|aramark|eurest|grillhaus|grillstube|currywurst|curry \d+|wok|noodle\w*|gelateria|gelato|tapas|steakhaus|steakhouse|pommes|falafel|shawarma|poke bowl)\b/],
+    ['Shopping', /\b(pepco|euroshop|m(ae|a)c geiz|thomas philipps|sonderpreis baumarkt|xxxlutz|xxxl|poco (einrichtung\w*|domaene)|moemax|jysk|westwing|home24|wayfair|gravis|euronics|medimax|mindfactory|caseking|thomann (gmbh|music|musik)|musikhaus thomann|logitech|razer|elgato|philips hue|tado|back market|refurbed|qvc|vinted|zooplus|fressnapf|futterhaus|dehner (gmbh|garten\w*))\b/],
+    ['Kleidung', /\b(nkd|takko|ernsting s family|ernstings family|zeeman|tom tailor|tommy hilfiger|best ?secret|asos|jd sports|sportscheck|intersport|sidestep)\b/],
+    ['Drogerie', /\b(rituals|sephora|flaconi|notino|yves rocher|body shop|lush)\b/],
+    ['Freizeit', /\b(ryanair|easyjet|lufthansa|eurowings|condor flug\w*|wizz ?air|tuifly|trip com|agoda|vrbo|getyourguide|gog com|instant gaming|eneba|kinguin|ubisoft|electronic arts|blizzard|riot games|rockstar games|xbox|playstation|nintendo|eventbrite|irish pub|cocktailbar|shishabar|shisha bar|weinbar)\b/],
+    ['Streaming & Abos', /\b(prime video|discord|midjourney|notion labs|figma|linkedin|nordvpn|surfshark|expressvpn|proton (ag|vpn|mail)|1password|headspace|strava|komoot|freeletics|hetzner|strato (ag|gmbh|de|hosting)|ionos|godaddy|namecheap|squarespace|wix com|shopify|hostinger|storytel|bookbeat|blinkist|tidal|deezer|soundcloud|waipu|zattoo|mubi)\b/],
+    ['Kommunikation', /\b(simyo|lebara|lycamobile|sim24|premiumsim|airalo|holafly|deutsche glasfaser)\b/],
+    ['Gesundheit', /\b(doctolib|redcare|mister spex)\b/],
+    ['Versicherung', /\b(aok|barmer|dak gesundheit|techniker krankenkasse|knappschaft|ikk|bkk|huk24)\b/],
+    ['Sonstige Ausgaben', /\b(finanzamt|bundeskasse|zollamt|deutsche post|dhl|hermes (germany|versand|paket\w*)|dpd|gls (germany|paket\w*)|friseur\w*|haarstudio|barber ?shop|textilreinigung|schluesseldienst|volkshochschule|tierarzt\w*|tierheim|deutsches rotes kreuz)\b/],
+  ];
+  // Kurznamen, die auch etwas anderes heißen können: nur ganz am Anfang und nur, wenn danach nichts Eigenes mehr kommt
+  // („DM Fil.1234“, „JET 0815“, aber nicht „Jet Reisen Muster“). Bei sehr mehrdeutigen („Star“, „Müller“) muss etwas Typisches folgen.
+  const KURZ_DANACH = '\\d{3}|fil |filiale |station |tankstelle |sagt danke|handels|drogerie';
+  const KURZNAMEN = [['Drogerie', 'dm', 1], ['Drogerie', 'mueller', 0], ['Mobilität', 'jet|hem|q1|lime|dott', 1], ['Mobilität', 'star|total|tier', 0], ['Shopping', 'action', 1], ['Shopping', 'expert', 0], ['Lebensmittel', 'hit', 0]]
+    .map(([cat, w, allein]) => [cat, new RegExp(`^ (?:${w}) (?=${KURZ_DANACH}${allein ? '|\\d|\\s*$|gmbh |se |kg |deutschland ' : ''})`)]);
+  // Eigene Texte der Bank, vor allem Revolut: Geld wandert nur zwischen eigenen Töpfen (Tagesgeld, Währungstausch). Zählt in beide Richtungen als Umbuchung.
+  // Eng gefasst, weil eine Umbuchung nicht als Ausgabe zählt: nur ganze Texte, nur echte Währungen, keine Zinsen.
+  const WAEHRUNG = '(?:eur|usd|gbp|chf|pln|czk|sek|nok|dkk|huf|ron|bgn|try|jpy|cad|aud|nzd|thb|aed|ars|brl|cny|egp|hkd|idr|ils|inr|isk|krw|mad|mxn|myr|php|qar|rsd|sar|sgd|zar)';
+  const EIGENES = new RegExp(`^ (?:(?:exchanged (?:to|from)|umgetauscht in|umtausch in|gewechselt in|getauscht in) ${WAEHRUNG}|waehrungstausch`
+    + '|(?:to|from|an|auf|von|vom|nach) (?:my |mein \\w+ |dein \\w+ |(?:eur|usd|gbp|chf) )?(?:tagesgeld(?:konto)?|sofortsparen|sparkonto|instant access savings|savings(?: account| vault)?|flexible cash(?: funds)?|flexibles? geld)'
+    + '|balance migration to another region.*|(?:deposit to )?flexible cash funds) *$');
+  const BANKGEBUEHR = /^ (?:(?:premium|metal|plus|ultra|standard) (?:plan|abo|tarif) (?:fee|gebuehr)|gebuehr fuer (?:das |dein |den )?(?:premium|metal|plus|ultra)(?: abo| tarif)?|(?:atm|weekend|card delivery|fair usage) fee|(?:kartenliefer|wochenend|abhebe)gebuehr) *$/;
+  // Text der Bank steht im Empfänger. Im Verwendungszweck nur, wenn es keinen Empfänger gibt oder die Bank selbst (Revolut) dort steht.
+  const bankText = t => { const p = (t.payee || '').trim(); return ' ' + foldM((p && !/^revolut\b/i.test(p) ? p : t.purpose || '').toLowerCase()) + ' '; };
   const foldM = s => s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[*_\/.,;:'"()-]+/g, ' ').replace(/\s+/g, ' ');
   // Treffer je Text merken: Bei jeder Änderung wird alles neu gerechnet, die Muster müssen nur einmal laufen.
   const trefferCache = new Map();
@@ -163,9 +192,16 @@ const MP = (() => {
     }
     return l;
   }
-  function merchantCat(state, hay, amount) {
+  // Weitere Namen gelten nur für den Laden selbst, nicht für den Verwendungszweck („Max Mustermann, Nintendo gebraucht“ ist kein Laden).
+  const nameCache = new Map();
+  function namenTreffer(name) {
+    let l = nameCache.get(name);
+    if (!l) { const h = ' ' + foldM(name) + ' '; l = [...KURZNAMEN, ...WEITERE].filter(([, re]) => re.test(h)).map(x => x[0]); if (nameCache.size > 8000) nameCache.clear(); nameCache.set(name, l); }
+    return l;
+  }
+  function merchantCat(state, hay, amount, t) {
     const cats = state.categories || [];
-    for (const cat of trefferFuer(hay)) {
+    for (const cat of [...trefferFuer(hay), ...namenTreffer(ladenRoh(t).toLowerCase()), ...(BANKGEBUEHR.test(bankText(t)) ? ['Sonstige Ausgaben'] : [])]) {
       const c = cats.find(x => x.name === cat);
       if (!c || c.active === false && c.type !== 'in') continue; // ausgeblendete Kategorie (z. B. Fitness aus) → weiter suchen
       if ((amount > 0) !== (c.type === 'in')) continue;
@@ -187,12 +223,15 @@ const MP = (() => {
     // Einnahme-Regeln (z. B. „BONUS“ → Prämie) gelten nur für Geldeingänge, nie für Ausgaben
     const inSet = new Set((state.categories || []).filter(c => c.type === 'in').map(c => c.name));
     let laden = null; // nur einmal je Buchung bestimmen
-    const rule = state.rules.find(r => r.word && (r.laden ? ladenPasst(r.word, t, laden = laden ?? ladenRoh(t).toLowerCase()) : hay.includes(r.word.toLowerCase())) && !(t.amount < 0 && inSet.has(r.cat)));
+    const rule = state.rules.find(r => r.word && (r.laden ? ladenPasst(r.word, t, !!r.kern, laden = laden || ladenNamen(t)) : hay.includes(r.word.toLowerCase())) && !(t.amount < 0 && inSet.has(r.cat)));
     const ref = t.ownRef || (rule && rule.ref) || '';
-    const auto = !t.ownCat && !rule ? bezugCat(state, ref, t.amount) || merchantCat(state, hay, t.amount) : '';
+    const auto = !t.ownCat && !rule ? bezugCat(state, ref, t.amount) || (EIGENES.test(bankText(t)) && (state.categories || []).find(c => c.type === 'transfer') || {}).name || merchantCat(state, hay, t.amount, t) : '';
     const cat = t.ownCat || (rule ? rule.cat : auto || (t.amount > 0 ? 'Sonstige Einnahmen' : 'Unkategorisiert'));
     return { cat, ref };
   }
+
+  // Offen = braucht noch eine Kategorie. Prüf-Buchungen über 0 € (Kartenprüfung) zählen nicht, sie ändern nichts.
+  const istOffen = t => t.cat === 'Unkategorisiert' && !t.transfer && Math.abs(t.amount) >= 0.01;
 
   const today = state => state.settings.testDate || localToday();
 
@@ -364,7 +403,7 @@ const MP = (() => {
     const aboSeen = new Set();
     const aboCandidates = [];
     btx.forEach(t => {
-      t.hint = keyCount[key(t)] > 1 ? 'Doppelt?' : t.cat === 'Unkategorisiert' ? 'Kategorie fehlt'
+      t.hint = keyCount[key(t)] > 1 ? 'Doppelt?' : istOffen(t) ? 'Kategorie fehlt'
         : (t.amount <= -3 && !t.ref && t.payee && aboCount[aboKey(t)] >= 2) ? 'Mögliches Abo' : '';
       if (t.amount <= -3 && !t.ref && t.payee && aboCount[aboKey(t)] >= 2 && !aboSeen.has(aboKey(t))) {
         aboSeen.add(aboKey(t)); aboCandidates.push({ payee: t.payee, amount: -t.amount });
@@ -429,7 +468,7 @@ const MP = (() => {
       expectedOpen: round2(incoming.filter(i => i.openThisMonth).reduce((a, i) => a + i.amount, 0)),
       nFix: state.recurring.filter(r => r.active !== false && (!r.cancelled || r.cancelled >= now)).length, // laufende Fixkosten/Abos; 0 = Tagesbudget ist zu hoch
       forecast, aboCandidates, lastTx, daysSinceTx: lastTx ? dayNum(now) - dayNum(lastTx) : 999,
-      uncategorized: btx.filter(t => t.cat === 'Unkategorisiert').length,
+      uncategorized: btx.filter(istOffen).length,
       duplicates: btx.filter(t => t.hint === 'Doppelt?').length,
       transfers: all.filter(t => t.transfer).length,
       overdue: items.filter(i => i.overdue),
@@ -598,9 +637,13 @@ const MP = (() => {
   // Bei Zahlungsdiensten steht der Laden im Zweck („… Ihr Einkauf bei Muster GmbH“) oder nach dem Stern („PAYPAL *MUSTER“).
   const DIENST = /^(paypal|pp\b|klarna|sumup|stripe|adyen|zettle|izettle|payone|nexi|mollie)/;
   // Allgemeine Wörter der Bank, die nichts über den Laden sagen: daraus wird nie eine Regel.
-  const ALLGEMEIN = /^(paypal|pp|klarna|sumup|stripe|adyen|zettle|izettle|payone|nexi|mollie|google pay|apple pay|girocard|visa|mastercard|maestro|kartenzahlung|kreditkarte|lastschrift|ueberweisung|dauerauftrag|gutschrift|sepa|sofort|giropay|zahlung|payment|transfer|basislastschrift)\b/;
+  const ALLGEMEIN = /^(paypal|pp|klarna|sumup|stripe|adyen|zettle|izettle|payone|nexi|mollie|google pay|apple pay|girocard|visa|mastercard|maestro|kartenzahlung|kreditkarte|lastschrift|ueberweisung|dauerauftrag|gutschrift|sepa|sofort|giropay|zahlung|payment|transfer|basislastschrift|gesendet|geschickt|ueberwiesen|geld (gesendet|geschickt|an)|sent|money)\b/;
+  // „To Erika Beispiel“, „Überweisung an …“, „Geld gesendet an …“: Der Vorsatz gehört nicht zum Namen. Sonst landen alle mit gleichem Vornamen in einer Gruppe.
+  const VORSATZ = /^(?:to|an|(?:transfer|payment|sent)(?: money)? to|money sent to|(?:geld )?(?:überweisung|überwiesen|zahlung|gesendet|geschickt|dauerauftrag)(?: geld)? an|geld an)[:\s]+(?!(?:go|der|die|das|den|dem)\b)(?=\p{Lu})/iu;
+  const ohneVorsatz = s => { const m = s.match(VORSATZ); return m && /^\p{Lu}/u.test(s.slice(m[0].length)) ? s.slice(m[0].length).trim() : s; };
   // laden = Name des Ladens. '' = steht nicht in der Buchung.
-  function ladenRoh(t) {
+  const ladenRoh = t => ohneVorsatz(ladenGanz(t));
+  function ladenGanz(t) {
     const p = (t.payee || '').trim(), z = (t.purpose || '').trim();
     if (!DIENST.test(fold(p || z))) return p || z;
     const m = `${p} ${z}`.match(/(?:einkauf|bestellung|kauf) bei\s+([^,;\/]{3,40})/i);
@@ -608,16 +651,22 @@ const MP = (() => {
   }
   // Regeln aus „Einsortieren“ (laden: true) sind enger als Suchwörter: nur Ausgaben, nur am Anfang des Ladennamens, nur ganze Wörter.
   // So nimmt „Anna“ nicht „Johanna“ mit, und Geld, das von derselben Person kommt, bleibt Einnahme.
-  function ladenPasst(wort, t, l = ladenRoh(t).toLowerCase()) {
-    if (!(t.amount < 0) || !(t.payee || '').trim()) return false;
-    const w = wort.toLowerCase();
+  // kern (ab v0.41.0): Name ohne „To/An“ davor, auch wenn die Bank keinen Empfänger nennt und der Zweck wie ein Name aussieht.
+  // Regeln aus v0.40.0 haben kein kern und gelten genau wie vorher.
+  const ladenNamen = t => ({ kern: ladenRoh(t).toLowerCase(), ganz: ladenGanz(t).toLowerCase() });
+  function ladenPasst(wort, t, kern = true, namen = ladenNamen(t)) {
+    if (!(t.amount < 0) || !(t.payee || '').trim() && !(kern && zweckIstName(t.purpose))) return false;
+    const w = wort.toLowerCase(), l = kern ? namen.kern : namen.ganz;
     return l.startsWith(w) && !(/[\p{L}\d]$/u.test(w) && /[\p{L}\d]/u.test(l[w.length] || ''));
   }
+  // Freier Text („Rechnung 4711“, „Danke für gestern“) ist kein Name: daraus wird keine Regel und nichts geht an die KI.
+  const ZWECKWORT = /\b(rechnung|rechnungsnr|einkauf|danke|miete|beitrag|essen|geschenk|rate|abschlag|kauf|bestellung|betrag|auslagen|anteil|ref|referenz|vom|fuer|von|mandat|kundennummer|vertrag|kunde|taschengeld|geburtstag|urlaub|schulden|und|mit|for|thanks|rent|gift|invoice|order)\b/;
+  const zweckIstName = z => { const f = fold((z || '').trim()); return f.length > 3 && f.length <= 40 && !ZWECKWORT.test(f) && !ALLGEMEIN.test(f); };
   // Fasst alle Ausgaben ohne Kategorie nach Laden zusammen, größte Gruppe zuerst. Eine Antwort gilt für alle in der Gruppe.
   // namen: verschiedene Schreibweisen in der Gruppe. getrennt: Gruppen, die nach genauem Namen aufgeteilt werden sollen.
   function ohneKategorie(c, getrennt = new Set()) {
     const g = new Map();
-    c.tx.filter(t => !t.transfer && t.cat === 'Unkategorisiert').forEach(t => {
+    c.tx.filter(istOffen).forEach(t => {
       const roh = ladenRoh(t), genau = fold(roh).replace(/[^a-z&+]+/g, ' ').trim();
       let k = roh ? payeeKey({ payee: roh }) || roh.toLowerCase() : 'einzeln ' + t.id; // Laden unbekannt: einzeln fragen
       if (getrennt.has(k)) k += '|' + genau;
@@ -629,6 +678,17 @@ const MP = (() => {
     });
     return [...g.values()].map(x => ({ ...x, namen: [...x.namen.values()] })).sort((a, b) => b.n - a.n || b.summe - a.summe || (a.key < b.key ? -1 : 1));
   }
+  // Überweisung an jemanden: „To …“, „An …“ am Anfang oder „gesendet an“, „Überweisung an“ irgendwo. Solche Namen gehen nie an die KI.
+  const UEBERWEISUNG = /^\s*(to|an)\b(?!\s+go\b)|\b(gesendet|geschickt|ueberweisung|ueberwiesen|dauerauftrag|zahlung|transfer|payment|sent|geld|money)( geld| money)? (an|to)\b/;
+  // Warum ist eine Buchung offen? Grundlage für die Aufteilung im Selbsttest (nur Anzahlen, keine Namen oder Beträge).
+  //   person = Überweisung an jemanden · dienst = Zahlungsdienst (PayPal …) ohne Ladenname · zweck = Bank nennt keinen Empfänger · laden = Name da, aber unbekannt
+  function offenGrund(t) {
+    const p = (t.payee || '').trim(), z = (t.purpose || '').trim();
+    if (!ladenRoh(t)) return p || z ? 'dienst' : 'zweck';
+    if ([p, z].some(x => UEBERWEISUNG.test(fold(x)))) return 'person';
+    return p ? 'laden' : 'zweck';
+  }
+  function offenGruende(c) { const g = { laden: 0, person: 0, dienst: 0, zweck: 0 }; c.tx.filter(istOffen).forEach(t => { g[offenGrund(t)]++; }); return g; }
   // Suchwort für eine Regel, die genau diese Gruppe trifft (gemeinsamer Anfang der Namen). '' = keine sichere Regel möglich.
   function gruppenWort(state, ids) {
     const set = new Set(ids), drin = state.tx.filter(t => set.has(t.id)), namen = drin.map(t => ladenRoh(t).toLowerCase());
@@ -636,16 +696,28 @@ const MP = (() => {
     let w = namen[0]; for (const n of namen) { let i = 0; while (i < w.length && i < n.length && w[i] === n[i]) i++; w = w.slice(0, i); }
     if (namen.some(n => n.length > w.length && /[\p{L}\d]/u.test(n[w.length]))) w = w.replace(/[\p{L}\d]+$/u, ''); // nicht mitten im Wort enden
     w = w.replace(/[\s\d#*.,:;\/&+()-]+$/u, '').slice(0, 60).trim();
-    if (w.replace(/[^\p{L}]/gu, '').length < 4 || ALLGEMEIN.test(fold(w)) || !drin.every(t => ladenPasst(w, t))) return ''; // auch ohne Empfänger: keine Regel
+    if (w.replace(/[^\p{L}]/gu, '').length < 4 || ALLGEMEIN.test(fold(w)) || !drin.every(t => ladenPasst(w, t))) return '';
     return state.tx.some(t => !set.has(t.id) && !t.ownCat && ladenPasst(w, t)) ? '' : w; // trifft auch andere Buchungen: lieber keine Regel
   }
   // Ganze Gruppe einsortieren. Legt wenn möglich eine Regel an (gilt auch für neue Buchungen, sichtbar unter Mehr → Regeln).
   // Gibt zurück, was sich geändert hat, damit „Rückgängig“ genau das zurücknimmt.
   function gruppeEinsortieren(state, ids, cat, jetzt = Date.now()) {
     const wort = gruppenWort(state, ids), set = new Set(ids), einzeln = [], regel = wort ? uid() : '';
-    if (wort) state.rules.push({ id: regel, word: wort, cat, ref: '', laden: true, mt: jetzt });
+    if (wort) state.rules.push({ id: regel, word: wort, cat, ref: '', laden: true, kern: true, mt: jetzt });
     state.tx.forEach(t => { if (set.has(t.id) && !t.ownCat && classify(state, t).cat !== cat) { t.ownCat = cat; t.mt = jetzt; einzeln.push(t.id); } });
     return { wort, regel, cat, einzeln, n: ids.length };
+  }
+  // KI-Vorschläge (nur auf Knopfdruck): Gesendet wird je Laden nur der Name (lange Nummern unkenntlich) und ein auf ganze Euro gerundeter Betrag.
+  // Kein Zweck, kein Datum. Überweisungen an Personen und freier Text bleiben draußen. Gleiche Server-Funktion wie bei „Unklare Buchungen“.
+  function kiGruppen(state, c, max = 60) {
+    const byId = new Map(state.tx.map(t => [t.id, t]));
+    return ohneKategorie(c).filter(g => g.ids.every(id => { const t = byId.get(id), w = offenGrund(t); return w === 'laden' || w === 'zweck' && zweckIstName(t.purpose); }))
+      .slice(0, max).map((g, i) => ({ id: 'g' + (i + 1), name: g.name, n: g.n, ids: g.ids, zweck: g.ids.some(id => offenGrund(byId.get(id)) === 'zweck'), senden: { id: 'g' + (i + 1), payee: mask(g.name).slice(0, 60), purpose: '', amounts: [Math.max(1, Math.round(g.summe / g.n))], dates: [''] } }));
+  }
+  // Antworten prüfen: nur bekannte Gruppen, nur Kategorien von dir, nur ab 60 % Sicherheit.
+  function kiVorschlaege(gruppen, antworten, kategorien) {
+    const erlaubt = new Set(kategorien), je = new Map((Array.isArray(antworten) ? antworten : []).filter(r => r && erlaubt.has(r.cat) && +r.confidence >= 60).map(r => [r.id, r.cat]));
+    return gruppen.filter(g => je.has(g.id)).map(g => ({ ...g, cat: je.get(g.id) }));
   }
   function gruppeZurueck(state, m, jetzt = Date.now()) {
     if (m.regel) { const i = state.rules.findIndex(r => r.id === m.regel); if (i >= 0) state.rules.splice(i, 1); (state.deleted = state.deleted || {})[m.regel] = jetzt; } // auch auf dem anderen Gerät weg
@@ -655,7 +727,9 @@ const MP = (() => {
   // ---------- KI-Hilfe (optional, nur auf Knopfdruck): unklare Gruppen für die KI vorbereiten ----------
   // Gesendet werden nur Empfänger, gekürzter Verwendungszweck (lange Zahlen wie IBAN/Kundennummer werden zu #),
   // Beträge und Daten. Kein Kontostand, keine IBAN, keine Namen aus Notizen.
-  const mask = s => String(s || '').replace(/[A-Z]{2}\d{2}[ \d]{10,}/gi, '#').replace(/\d[\d ./-]{3,}\d/g, '#').slice(0, 80);
+  // IBAN auch mit Buchstaben darin (z. B. Niederlande) und mit geschützten Leerzeichen
+  const mask = s => String(s || '').replace(/\s+/g, ' ').replace(/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3}\b)?/gi, m => m.replace(/\D/g, '').length >= 8 ? '#' : m)
+    .replace(/[A-Z]{2}\d{2}[ \d]{10,}/gi, '#').replace(/\d[\d ./-]{3,}\d/g, '#').slice(0, 80);
   function kiCandidates(state, now = today(state), sugg = [], declined = {}, max = 60) {
     const since = addMonths(now, -13);
     const taken = new Set(sugg.map(s => s.key));
@@ -1048,7 +1122,7 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, ohneKategorie, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, ohneKategorie, offenGruende, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.

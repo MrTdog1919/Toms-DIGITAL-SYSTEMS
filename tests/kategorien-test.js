@@ -1,4 +1,4 @@
-// Kategorien (v0.40.0): node tests/kategorien-test.js [http://localhost:8000/ moneypilot.v1]
+// Kategorien (v0.40.0, v0.41.0): node tests/kategorien-test.js [http://localhost:8000/ moneypilot.v1]
 // Ohne Adresse nur der Rechenkern, mit Adresse zusätzlich „Einsortieren“ im Browser. Nur erfundene Buchungen.
 const fs = require('fs'), path = require('path');
 const kern = f => new Function(fs.readFileSync(f, 'utf8') + ';return MP')();
@@ -59,6 +59,38 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     const l = MP.compute(x, '2026-12-20', null, 370).forecast.list.map(f => f.amount); ok(JSON.stringify(l) === '[-50,-50,-20]', 'Raten enden mit der Schuld ' + JSON.stringify(l));
     ok(MP.compute(x, '2026-12-20').forecast.days === 30, 'Ausblick sonst weiter 30 Tage'); }
 
+  // 7) v0.41.0: mehr Namen, Texte der Bank, Personen, Buchungen ohne Empfänger
+  for (const [p, soll] of [['DM FIL.1234 H:12', 'Drogerie'], ['dm', 'Drogerie'], ['MÜLLER Handels GmbH', 'Drogerie'], ['JET 0815', 'Mobilität'], ['ACTION 1234', 'Shopping'], ['Le Crobag', 'Essen gehen'], ['DHL', 'Sonstige Ausgaben'], ['Premium plan fee', 'Sonstige Ausgaben'], ['Gebühr für Premium-Abo', 'Sonstige Ausgaben'],
+    ['Exchanged to USD', 'Umbuchung'], ['An Tagesgeld', 'Umbuchung'], ['Flexible Cash Funds', 'Umbuchung']]) ok(kat(p) === soll, `${p} → ${soll} (${kat(p)})`);
+  for (const p of ['Anna Müller', 'Jet Reisen Muster', 'Star Reisen Muster', 'Action Sport Verein', 'Hertz Beispiel', 'Thomann Beispiel', 'An Tageswohnung', 'Exchange Bar', 'Total Verrückt', 'To Erika Beispiel']) ok(kat(p) === 'Unkategorisiert', `${p} bleibt offen (${kat(p)})`);
+  // Eine Umbuchung zählt nicht als Ausgabe: Der Verwendungszweck einer fremden Zahlung darf keine daraus machen
+  for (const [p, z] of [['Handwerker Beispiel', 'vom Sparkonto Rechnung 12'], ['Muster Gewerbe', 'Von Tagesgeld bezahlt Anzahlung'], ['Oma Beispiel', 'Auf Sparkonto Enkel'], ['Muster Laden', 'Umtausch in rot'], ['Muster Laden', 'An Tagesgeld'], ['Exchanged to BTC', ''], ['Von Tagesgeld Zinsertrag', '']])
+    ok(kat(p, z) !== 'Umbuchung', `${p} | ${z} ist keine Umbuchung (${kat(p, z)})`);
+  ok(kat('Revolut', 'Exchanged to USD') === 'Umbuchung' && kat('', 'An Tagesgeld') === 'Umbuchung', 'Bank selbst oder kein Empfänger: Text im Zweck zählt');
+  for (const [p, z] of [['Müller GmbH', 'Heizung Wartung'], ['Star', '25'], ['Max Mustermann', 'Nintendo Switch gebraucht'], ['Muster Tanzstudio', 'Standard Tarif Gebühr'], ['Strato Beispiel', '']]) ok(kat(p, z) === 'Unkategorisiert', `${p} | ${z} bleibt offen (${kat(p, z)})`);
+  ok(kat('Exchanged to EUR', '', 5) === 'Umbuchung' && kat('Von Tagesgeld', '', 5) === 'Umbuchung', 'Geld zwischen eigenen Töpfen zählt auch beim Eingang nicht als Einnahme');
+  { const x = MP.emptyState(); x.tx = [tx('Kartenprüfung Muster', '', 0), tx('Zauberbude')]; const c = MP.compute(x, '2026-12-20'); ok(c.uncategorized === 1 && MP.ohneKategorie(c).length === 1 && !c.tx.some(t => t.amount === 0 && t.hint), 'Prüf-Buchung über 0 € zählt nicht als offen'); }
+  { const x = MP.emptyState(); x.tx = [tx('To Erika Beispiel'), tx('To Erika Muster'), tx('Überweisung an Erika Beispiel'), tx('To Erika Beispiel')]; const c = MP.compute(x, '2026-12-20'), g = MP.ohneKategorie(c);
+    ok(g.map(y => y.n).join() === '3,1', 'Gleicher Vorname, andere Person: getrennte Gruppen'); const r = MP.gruppeEinsortieren(x, g[0].ids, 'Freizeit');
+    ok(r.wort === 'erika beispiel' && MP.classify(x, tx('To Erika Muster')).cat === 'Unkategorisiert' && MP.classify(x, tx('To Erika Beispiel')).cat === 'Freizeit', 'Regel gilt nur für diese Person'); }
+  { const x = MP.emptyState(); x.tx = [tx('Geld gesendet an Erika Beispiel'), tx('Geld gesendet an Max Beispiel'), tx('Geld gesendet an max muster')]; const g = MP.ohneKategorie(MP.compute(x, '2026-12-20'));
+    ok(g.length === 3, 'Geld gesendet an …: je Person eine Gruppe (' + g.map(y => y.n + '× ' + y.name).join(' | ') + ')'); g.forEach(y => MP.gruppeEinsortieren(x, y.ids, 'Freizeit')); ok(MP.classify(x, tx('Geld gesendet an Tim Muster')).cat === 'Unkategorisiert', 'Regel gilt nicht für alle künftigen Empfänger'); }
+  for (const [p, z] of [['Währungstausch', ''], ['To EUR Savings', ''], ['Exchanged to AED', '']]) ok(kat(p, z) === 'Umbuchung', `${p} → Umbuchung`);
+  ok(kat('Star 80 Hits Party') === 'Unkategorisiert' && kat('STAR 1234 Musterstadt') === 'Mobilität', 'Kurzer Name mit Filialnummer ja, mit anderer Zahl nein');
+  { const x = MP.emptyState(); x.rules.push({ id: 'alt', word: 'to erika beispiel', cat: 'Freizeit', ref: '', laden: true }); ok(MP.classify(x, tx('To Erika Beispiel')).cat === 'Freizeit', 'Regeln aus v0.40.0 gelten weiter');
+    x.rules.push({ id: 'alt2', word: 'anna', cat: 'Shopping', ref: '', laden: true }); ok(MP.classify(x, tx('To Anna Muster')).cat === 'Unkategorisiert' && MP.classify(x, tx('Anna')).cat === 'Shopping', 'Regeln aus v0.40.0 treffen nicht mehr als vorher'); }
+  { const x = MP.emptyState(); x.tx = [tx('', 'KRIMSKRAMS 12'), tx('', 'KRIMSKRAMS 77')]; const r = MP.gruppeEinsortieren(x, x.tx.map(t => t.id), 'Shopping'); ok(r.wort === 'krimskrams' && MP.classify(x, tx('', 'Krimskrams 5')).cat === 'Shopping', 'Bank nennt keinen Empfänger, aber den Laden im Text: Regel gilt für künftige');
+    const y = MP.emptyState(); y.tx = [tx('', 'Danke für gestern'), tx('', 'Danke für gestern')]; ok(!MP.gruppeEinsortieren(y, y.tx.map(t => t.id), 'Shopping').wort, 'Freier Text ohne Empfänger: weiter keine Regel'); }
+  // 8) Gründe und KI-Vorschläge: was gesendet wird und was angenommen wird
+  { const x = MP.emptyState(), iban = 'DE89370400440532013000'; x.tx = [tx('Zauberbude ' + iban, 'Privater Text', -12.34), tx('Zauberbude ' + iban, 'Privater Text', -7.9), tx('Krimskrams', '', -3), tx('To Erika Beispiel', 'geheim', -50), tx('PayPal Europe S.a.r.l.', '55 PP', -5), tx('', 'Danke für gestern', -8), tx('', 'WUNDERLAND', -20.4)];
+    const c = MP.compute(x, '2026-12-20'), w = MP.offenGruende(c), g = MP.kiGruppen(x, c), raus = JSON.stringify(g.map(y => y.senden));
+    ok(w.laden === 3 && w.person === 1 && w.dienst === 1 && w.zweck === 2 && w.laden + w.person + w.dienst + w.zweck === c.uncategorized, 'Gründe zählen jede offene Buchung einmal ' + JSON.stringify(w));
+    ok(g.length === 3 && !['Erika', 'geheim', 'Danke', 'Privater', 'PayPal', 'DE89', '3704', '12.34', '7.9', '2026'].some(y => raus.includes(y)) && raus.includes('"amounts":[10]'), 'An die KI gehen nur Name und gerundeter Betrag ' + raus);
+    for (const y of ['An erika beispiel', 'An E. Beispiel', 'An: Erika Beispiel', 'An die Eheleute Beispiel', 'Geld gesendet an Erika Beispiel', 'to erika beispiel', 'Überweisung an Erika', 'Dauerauftrag an Erika Beispiel']) { const q = MP.emptyState(); q.tx = [tx(y), tx('Beispiel', y)]; ok(MP.kiGruppen(q, MP.compute(q, '2026-12-20')).length === 0, `Bleibt auf dem Gerät: ${y}`); }
+    for (const y of ['NL91 ABNA 0417 1643 00', 'DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000', 'DE89 3704 0044 0532 0130 00', 'de89370400440532013000']) { const q = MP.emptyState(); q.tx = [tx('Zauberbude ' + y + ' Muster')]; const w2 = MP.kiGruppen(q, MP.compute(q, '2026-12-20'))[0].senden.payee; ok(w2 === 'Zauberbude # Muster', `IBAN wird unkenntlich: ${w2}`); }
+    const v = MP.kiVorschlaege(g, [{ id: 'g1', cat: 'Shopping', confidence: 90 }, { id: 'g2', cat: 'Erfunden', confidence: 99 }, { id: 'g3', cat: 'Freizeit', confidence: 40 }, { id: 'g9', cat: 'Shopping', confidence: 99 }, null], ['Shopping', 'Freizeit']);
+    ok(v.length === 1 && v[0].cat === 'Shopping' && v[0].n === 2 && MP.kiVorschlaege(g, 'kaputt', ['Shopping']).length === 0, 'Unbekannte Kategorien, unsichere und fremde Antworten fallen weg'); }
+
   const url = process.argv[2], KEY = process.argv[3] || 'moneypilot.v1';
   if (url) {
     const { chromium, devices } = require('playwright'), b = await chromium.launch();
@@ -91,6 +123,61 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     ok(await offen() === 2 && /Fertig für jetzt/.test(await p.innerText('#sheet')), 'Am Ende: klare Schlussmeldung mit dem Rest');
     await p.click('#sheet [data-close]'); await p.waitForTimeout(300);
     ok(/2 Buchungen ohne Kategorie/.test(await p.innerText('#eiKarte')), 'Karte zeigt den neuen Stand');
+    // Vorschläge der KI (nachgestellte Antwort, es geht nichts nach außen)
+    ok(!(await p.$('[data-act=eiKi]')), 'Ohne Gerätesync kein Knopf „Vorschläge holen“');
+    let rufe = [], antwort = 'ok', pause = 0; const kopf = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, WAHL = ['Shopping', 'Freizeit', 'Essen gehen'];
+    await ctx.route('**/functions/v1/**', async r => {
+      const senden = (status, d) => r.fulfill({ status, contentType: 'application/json', headers: kopf, body: JSON.stringify(d) });
+      if (r.request().method() === 'OPTIONS' || !r.request().url().includes('ki-erkennung')) return senden(200, { ok: true, version: 0, data: null, tx: [], banks: [], accounts: [] });
+      const k = JSON.parse(r.request().postData()); rufe.push(k); if (pause) await new Promise(f => setTimeout(f, pause));
+      return antwort === 'ok' ? senden(200, { ok: true, results: k.groups.map((g, i) => ({ id: g.id, recurring: false, type: 'Keins', name: g.payee, cat: WAHL[i % 3], interval: 0, confidence: /unklar/i.test(g.payee) ? 20 : 85, reason: 'Test' })) }) : senden(503, { ok: false, error: 'Die KI ist noch nicht eingerichtet.' });
+    });
+    const laeden = [...Array(45).keys()].map(i => 'Wunder' + 'abcdefghijklmnopqrstuvwxyz'[i % 26] + 'q'.repeat(1 + Math.floor(i / 26)) + ' Stube');
+    await p.goto(url + 'wartung.html');
+    st.tx = laeden.flatMap(l => [tx(l, 'Karte', -9.99, { date: heute }), tx(l, 'Karte', -5, { date: heute })]).concat(tx('Unklar Muster', '', -3, { date: heute }), tx('To Erika Beispiel', 'geheim', -20, { date: heute }));
+    st.rules = MP.emptyState().rules; st.sync = { token: 'test-token', lastPull: Date.now() }; st.cloudVer = 1;
+    await p.evaluate(([k, s]) => localStorage.setItem(k, JSON.stringify(s)), [KEY, st]); await p.goto(url + '#umsaetze/hinweis'); await p.waitForTimeout(700);
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(300);
+    const frage = await p.innerText('#eiKi');
+    ok(/46 Empfänger mit 91 Buchungen/.test(frage) && /Anthropic/.test(frage) && /Kein Datum/.test(frage) && /Namen deiner Kategorien/.test(frage) && !rufe.length, 'Erst die Frage, was gesendet wird. Noch nichts gesendet');
+    await p.click('.ei-ki-namen summary'); await p.click('.ei-ki-namen .ei-ki-z >> nth=0'); await p.waitForTimeout(100);
+    ok(/45 Empfänger mit 89 Buchungen/.test(await p.innerText('#eiKi')), 'Einzelne Namen lassen sich vor dem Senden abwählen');
+    const nicht = await p.innerText('.ei-ki-namen .ei-ki-z >> nth=0'); await p.waitForTimeout(350);
+    await p.click('#eiKi [data-close]'); await p.waitForTimeout(250); await p.reload(); await p.waitForTimeout(700); await p.click('[data-act=eiKi]'); await p.waitForTimeout(450);
+    ok(/45 Empfänger mit 89 Buchungen/.test(await p.innerText('#eiKi')), 'Abgewählt bleibt abgewählt, auch nach neuem Laden');
+    antwort = 'aus'; await p.click('[data-kiholen]'); await p.waitForTimeout(500);
+    ok(/noch nicht eingerichtet/.test(await p.innerText('#eiKi')) && await offen() === 92, 'KI nicht bereit: klare Meldung, nichts geändert');
+    ok(rufe.length === 1 && !JSON.stringify(rufe).includes(nicht.split('\n')[0]), 'Abgewählter Name wird nicht gesendet'); await p.click('.ei-ki-namen summary'); await p.click('.ei-ki-namen .ei-ki-z >> nth=0');
+    antwort = 'ok'; rufe = []; await p.click('[data-kiholen]'); await p.waitForTimeout(900);
+    const text = JSON.stringify(rufe);
+    ok(rufe.length === 2 && rufe.every(x => x.groups.length <= 60) && !['Erika', 'geheim', 'Karte', '9.99', 'Umbuchung', heute].some(x => text.includes(x)), 'Zwei Pakete, ohne Personen, Zweck, Datum und genaue Beträge');
+    ok((await p.$$('#eiKi [data-kig]')).length === 45 && await offen() === 92, '45 Vorschläge als Liste, noch nichts übernommen');
+    ok(await p.$$eval('#eiKi .ei-ki-z, #eiKi button', l => l.every(x => x.getBoundingClientRect().height >= 44)) && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Zeilen und Knöpfe groß genug, nichts ragt hinaus');
+    ok(await p.$eval('[data-kinehmen]', n => { const r = n.getBoundingClientRect(); return r.bottom <= innerHeight && r.top > 0; }), 'Der Knopf zum Übernehmen ist ohne Scrollen da');
+    await p.click('#eiKi .ei-ki-z >> nth=0'); ok(/^44 übernehmen/.test(await p.innerText('[data-kinehmen]')), 'Häkchen weg: der Knopf zählt mit');
+    await p.mouse.click(160, 8); await p.waitForTimeout(300); ok(await p.$eval('#sheet', n => n.hidden), 'Tippen daneben schließt das Fenster');
+    await p.goto(url + '#heute'); await p.waitForTimeout(300); await p.goto(url + '#umsaetze/hinweis'); await p.waitForTimeout(500);
+    ok(/Vorschläge ansehen/.test(await p.innerText('[data-act=eiKi]')), 'Nach einem Seitenwechsel führt der Knopf zurück zu den Vorschlägen');
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450);
+    ok(/^44 übernehmen/.test(await p.innerText('[data-kinehmen]')) && rufe.length === 2, 'Fenster zu und wieder auf: Vorschläge und Häkchen sind noch da');
+    await p.$eval('[data-kinehmen]', n => { const r = n.getBoundingClientRect(); window.__o = [r.left + r.width / 2, r.top + r.height / 2]; }); const o = await p.evaluate(() => window.__o);
+    await p.mouse.click(...o); await p.waitForTimeout(130); await p.mouse.click(...o); await p.waitForTimeout(500);
+    ok(await p.$eval('#sheet', n => !n.hidden) && !!(await p.$('[data-kizurueck]')), 'Doppeltipp: „Rückgängig“ bleibt erreichbar');
+    ok(await offen() === 4 && /88 Buchungen einsortiert/.test(await p.innerText('#eiKi')) && /Noch 4 Buchungen/.test(await p.innerText('#eiKi')), 'Ein Tipp sortiert 88 Buchungen ein');
+    await p.click('#eiKi [data-close]'); await p.waitForTimeout(300); ok(/88 Buchungen einsortiert/.test(await p.innerText('#eiKarte')), 'Auch nach dem Schließen steht „Rückgängig“ auf der Karte');
+    await p.click('[data-act=eiKiZurueck]'); await p.waitForTimeout(400);
+    ok(await offen() === 92 && (await lies()).rules.length === MP.emptyState().rules.length, 'Rückgängig: alles wie vorher');
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); await p.click('[data-kiweg]'); await p.waitForTimeout(400);
+    ok(/Vorschläge holen/.test(await p.innerText('[data-act=eiKi]')) && await offen() === 92, 'Verwerfen: nichts geändert, neue Vorschläge sind möglich');
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); pause = 700; await p.click('[data-kiholen]'); await p.waitForTimeout(450); await p.click('#eiKi [data-close]'); await p.waitForTimeout(150);
+    const feld = '#view input[type=search], #view input[placeholder^=Suchen]'; await p.click(feld); await p.keyboard.type('Wund'); await p.waitForTimeout(1500); pause = 0;
+    ok(await p.$eval(feld, n => n.value === 'Wund' && document.activeElement === n) && /Vorschläge ansehen/.test(await p.innerText('[data-act=eiKi]')), 'Antwort kommt beim Tippen an: Text und Eingabe bleiben');
+    await p.click('[data-act=eiKi]'); await p.waitForTimeout(450);
+    ok(/^45 übernehmen/.test(await p.innerText('[data-kinehmen]')), 'Neue Runde liefert wieder 45 Vorschläge');
+    await p.click('[data-kinehmen]'); await p.waitForTimeout(450); await p.click('[data-kiselbst]'); await p.waitForTimeout(400);
+    ok(/Wohin gehört/.test(await p.innerText('#eiForm')), 'Danach geht es mit dem Rest von Hand weiter');
+    await p.click('#eiForm [data-close]'); await p.waitForTimeout(300);
+    ok(!(await p.$('[data-act=eiKi]')), 'Schon gefragte Namen werden nicht noch einmal gesendet');
     ok(!errs.length, 'Keine Skriptfehler ' + errs.join(' | ')); await b.close();
   }
   console.log(fails ? `${fails} FEHLER` : 'Kategorien ok'); process.exit(fails ? 1 : 0);

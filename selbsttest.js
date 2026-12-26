@@ -103,7 +103,7 @@
       await pruefe('Rechnen', 'rechnen', 'CentPilot rechnet ohne Fehler', () => { C = MP.compute(kopie(), undefined, bank); const f = [C.rest, C.daily, C.konto && C.konto.stand, C.daysLeft].filter(x => !Number.isFinite(x)).length; return f ? ['fehler', 'Eine Zahl auf „Heute“ ist ungültig.'] : ['ok', '']; });
       if (C) {
         await pruefe(G2, 'frisch', 'Buchungen sind aktuell', () => C.daysSinceTx > 7 ? ['warn', `Die neueste Buchung ist ${C.daysSinceTx > 900 ? 'nicht vorhanden' : C.daysSinceTx + ' Tage alt'}.`] : ['ok', '']);
-        await pruefe(G2, 'kategorien', 'Kategorien sind zugeordnet', () => { const n = C.uncategorized; return n > 15 ? ['warn', `${n} Buchungen haben noch keine Kategorie. In CentPilot: Umsätze, Hinweise, „Einsortieren“.`] : ['ok', n ? `${zahl(n, 'Buchung ist', 'Buchungen sind')} noch offen.` : '']; });
+        await pruefe(G2, 'kategorien', 'Kategorien sind zugeordnet', () => { const n = C.uncategorized, g = MP.offenGruende ? MP.offenGruende(C) : {}, warum = [[g.laden, 'unbekannte Namen'], [g.person, 'an Personen'], [g.dienst, 'PayPal & Co.'], [g.zweck, 'ohne Empfänger']].filter(x => x[0]).map(x => x.join(' ')).join(', '); return n > 15 ? ['warn', `${n} Buchungen ohne Kategorie${warum && ` (${warum})`}. In CentPilot: Umsätze, Hinweise, „Einsortieren“.`] : ['ok', n ? `${zahl(n, 'Buchung ist', 'Buchungen sind')} noch offen.` : '']; });
         await pruefe(G2, 'fixkosten', 'Fixkosten sind eingetragen', () => (S.recurring || []).some(r => r.name && +r.amount) ? ['ok', ''] : ['warn', 'Ohne Fixkosten sind Tagesbudget und Kaufcheck zu großzügig.']);
         await pruefe('Rechnen', 'kontostand', 'Kontostand auf „Heute“ = Summe deiner Konten', () => {
           if (!bank) return ['aus', 'Es gibt gerade keinen vollständigen Stand von der Bank.'];
@@ -144,7 +144,7 @@
       schritt('Fertig.', 1); $('lauf').hidden = true; $('app').src = 'about:blank'; $('handy').hidden = true; $('los').disabled = false; $('los').textContent = 'Noch einmal testen'; $('los').classList.add('z'); laeuft = false;
       const f = punkte.filter(p => p.status === 'fehler').length, a = punkte.filter(p => p.status === 'warn').length, o = punkte.filter(p => p.status === 'ok').length;
       $('erg').textContent = f ? `${zahl(f, 'Fehler', 'Fehler')} gefunden, ${o} von ${punkte.length} Punkten in Ordnung.` : a ? `Es läuft. ${zahl(a, 'Punkt solltest', 'Punkte solltest')} du dir ansehen.` : `Alles in Ordnung, ${o} Punkte geprüft.`;
-      $('fertig').hidden = false; $('kopst').textContent = 'Kopiert wird nur „geht“ oder „geht nicht“ je Punkt, keine Beträge.';
+      $('fertig').hidden = false; $('kopst').textContent = 'Kopiert wird „geht“ oder „geht nicht“ je Punkt, dazu Anzahlen. Keine Beträge, keine Namen.';
     }
   }
 
