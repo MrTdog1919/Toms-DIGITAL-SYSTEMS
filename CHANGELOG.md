@@ -1,5 +1,12 @@
 # Änderungen
 
+## 26.12.2026 – Weniger Buchungen ohne Kategorie, Vorschläge auf einen Tipp (v0.41.0)
+- **Ursache:** CentPilot erkennt Buchungen nur am Namen, und viele Namen fehlten: kurze Namen („dm“, „Jet“, „Action“), viele Ketten, Texte der Bank selbst (Währungstausch, Tagesgeld, Gebühren). Überweisungen „An …“ oder „To …“ landeten nach Vornamen in einer Gruppe. Nannte die Bank keinen Empfänger, merkte sich „Einsortieren“ nichts für künftige Buchungen. Alles behoben.
+- **Neu „Vorschläge holen“** (Umsätze → Hinweise, nur mit Gerätesync): Die KI schlägt für alle offenen Empfänger auf einmal Kategorien vor. Erst steht dort, was gesendet wird: nur Name und gerundeter Betrag, kein Datum, kein Verwendungszweck, kein Kontostand. Überweisungen „An …“ werden nie gesendet. Danach eine Liste mit Häkchen und ein Knopf für alle. Rückgängig möglich. Nutzt die vorhandene Funktion `ki-erkennung`, am Server ändert sich nichts.
+- **Tagesgeld und Währungstausch** zählen jetzt als Umbuchung, also weder als Ausgabe noch als Einnahme. Eigene Regeln und eigene Wahl gehen weiter vor.
+- **Prüf-Buchungen über 0 €** zählen nicht mehr als „ohne Kategorie“.
+- **Selbsttest** nennt den Grund: wie viele unbekannte Namen, Überweisungen an Personen, PayPal & Co. ohne Laden und Buchungen ohne Empfänger. Nur Anzahlen, keine Namen oder Beträge.
+
 ## 26.12.2026 – Kalender in die Zukunft, Kategorien aufräumen, kurzer Lösch-Hinweis (v0.40.0, Planen v0.15.0)
 - **Planen, Kalender:** Wischen oder ‹ › gleitet in die nächste Woche, „Monat“ zeigt den ganzen Monat, „Heute“ springt zurück. Bei „weniger Bewegung“ springt es ohne Gleiten.
 - **Ausblick darunter:** Termine, Aufgaben, feste Abgänge, Einnahmen und der geschätzte Kontostand am Ende des Zeitraums, mit Warnung vor Puffer oder Minus. Tippen auf einen Tag zeigt die Zahlungen dieses Tages. Reicht ein Jahr voraus. Alltagsausgaben sind mit dem Schnitt des Vormonats eingerechnet, wie auf „Ausblick“. Fehlen Fixkosten oder regelmäßige Einnahmen, steht dort kein Kontostand, sondern was fehlt.
