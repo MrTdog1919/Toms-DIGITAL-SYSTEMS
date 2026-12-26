@@ -89,6 +89,7 @@ if (mode === 'dev') {
   const A = 'Dev';
   run('Rechenkern + Verschlüsselung', 'node', ['test.js'], { area: A });
   run('Erkennung Abos & Fixkosten (Rechenkern)', 'node', ['tests/erkennung-test.js'], { area: A });
+  run('Lernende Verträge (Rechenkern)', 'node', ['tests/vertrag-lernen-test.js'], { area: A });
   // dev/ aus aktuellem Stand gebaut? (Build in Ruhe ausführen und nur vergleichen)
   const before = ['app.js', 'core.js', 'app.css'].map(f => sha(readFileSync(join(LIVE, 'dev', f), 'utf8')));
   run('dev/ ist frisch gebaut (build-dev)', 'node', ['tools/build-dev.mjs'], { area: A });
@@ -99,7 +100,7 @@ if (mode === 'dev') {
   await pageCheck(A, URL_, join(LIVE, 'dev'), ['app.js', 'core.js', 'app.css', 'sw.js']);
   const T = [['dev-test.js', [URL_], 'Start, Lesen ohne Zurückschreiben, Verschlüsselung'], ['quickfix-test.js', [URL_], 'Schnell-Fixes'],
     ['wartung-test.js', [URL_], 'Wartungsseite'], ['feature-test.js', [URL_, KEY], 'Buchungen, Abos, Kernfunktionen'],
-    ['home-test.js', [URL_, KEY], 'Startseite anpassen'], ['erkennung-test.js', [URL_, KEY], 'Erkennung + KI-Knopf (gespielt)'],
+    ['home-test.js', [URL_, KEY], 'Startseite anpassen'], ['erkennung-test.js', [URL_, KEY], 'Erkennung + KI-Knopf (gespielt)'], ['vertrag-lernen-test.js', [URL_, KEY], 'Lernende Verträge'],
     ['wissen-test.js', [URL_, KEY], 'Wissen'], ['suche-test.js', [URL_, KEY], 'Suche + Logos'], ['pilot-test.js', [URL_, KEY], 'Pilot (Assistent, offline)'],
     ['hinweise-test.js', [URL_, KEY], 'Proaktive Hinweise']];
   for (const [f, a, n] of T) run(n, 'node', ['tests/' + f, ...a], { area: A });

@@ -1,5 +1,17 @@
 # Änderungen
 
+## 26.12.2026 – Verträge: richtig zugeordnet und lernende Regeln (v0.43.0)
+- **Zuordnung repariert:** Miete, Strom, Handy oder Kfz unter eigenem Namen (z. B. „Meine Wohnung“) werden jetzt von selbst zugeordnet. Vorher hielt eine Standard-Regel sie fest, der Vertrag galt als überfällig und wurde doppelt abgezogen.
+- **Neuer Preis fragt nach:** Bucht derselbe Anbieter zur erwarteten Zeit einen anderen Betrag, steht dort „Neuer Preis: 75,00 € statt 60,00 €“ statt eines zweiten Vertrags. Auch der Abstand wird abgeglichen (eingetragen monatlich, gebucht vierteljährlich).
+- **PayPal nach Laden getrennt:** Ein Einkauf bei einem anderen Laden landet nicht mehr beim Abo. Nennt PayPal keinen Laden, wird nur bei genau gleichem Betrag zugeordnet.
+- **Lernende Regeln:** Aus den Buchungen, die du bestätigt hast, lernt CentPilot je Vertrag Empfänger, Abstand und übliche Beträge, auch schwankende. Das wird jedes Mal berechnet, nicht extra gespeichert, und gilt dadurch auf allen Geräten gleich. Im Eintrag steht, was gelernt wurde. Nach einer Bestätigung ordnet CentPilot nur genau gleiche Beträge zur gewohnten Zeit selbst zu, ab zwei auch ähnliche. Neue Empfänger werden nur vorgeschlagen. Hebst du die Bestätigung auf, löst sich auch, was daraus von selbst zugeordnet wurde.
+- **Schulden:** Neue Raten werden von selbst zugeordnet, ältere nie nachgetragen und eine bezahlte Schuld bekommt keine Rate mehr. Raten eines eingetragenen Kredits werden nicht mehr als zusätzlicher Vertrag vorgeschlagen.
+- **Zwei Geräte:** Was CentPilot selbst zuordnet, zählt nicht als Änderung von Hand. Beim Abgleich überschreibt es nichts, was du auf dem anderen Gerät geändert hast.
+- **Je Zeitraum nur eine Buchung:** Ein zusätzlicher Einkauf beim selben Anbieter bleibt eine normale Ausgabe. Nach einer Kündigung wird nichts mehr still zugeordnet.
+- **„Nein“ gilt auf allen Geräten** und auch bei leicht anderem Betrag. „Wieder anzeigen“ holt ausgeblendete Vorschläge zurück. Hebst du einen Bezug von Hand auf, kommt er nicht wieder.
+- **Neue Verträge:** Ein Vertrag mit Preiserhöhung oder schwankendem Betrag wird als ein Vertrag erkannt. Umbenennen geht beim Abgleich zweier Geräte nicht mehr verloren.
+- Neue Prüfung: `tests/vertrag-lernen-test.js`.
+
 ## 26.12.2026 – Den Rest auf einmal zuordnen (v0.42.0)
 - **Umsätze → Hinweise → „Mehrere auf einmal zuordnen“:** Alle Empfänger ohne Kategorie als Liste mit Häkchen. Ankreuzen, eine Kategorie wählen, fertig. Schnellwahl „Alle“, „Personen“, „PayPal & Co.“. Rückgängig nimmt Schritt für Schritt zurück. Alles bleibt auf dem Gerät.
 - Jede Schreibweise steht in einer eigenen Zeile. Die Zuordnung gilt nur für die vorhandenen Buchungen, es entstehen keine Regeln.

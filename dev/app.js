@@ -57,7 +57,7 @@ function save() {
 load();
 // Keine Beispieldaten mehr: alter Demo-Stand wird durch einen leeren Start ersetzt (Sync-Passwort bleibt)
 if (S.demo) { const tok = S.sync && S.sync.token; S = MP.emptyState(); S.welcome = true; if (tok) S.sync = { token: tok }; saveLocal(); }
-['goals', 'corrections', 'wishlist'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
+['goals', 'corrections', 'wishlist', 'vertragNein'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
 if (!S.deleted) S.deleted = {};
 S.settings = { ...MP.emptyState().settings, ...(S.settings || {}) }; // Migration: neue Einstellungen bekommen ihren Standardwert
 S.settings.testDate = '';
@@ -89,13 +89,14 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 
 let ui = { month: null, filter: 'alle', price: '', imp: null };
 let C;
-// ---------- Erkennung Abos & Fixkosten: deine Entscheidungen (je Gerät) ----------
-// no = abgelehnte Vorschläge, yes = bestätigte Merkmale (künftige Buchungen werden automatisch zugeordnet).
-// Hinweis für Live: diese Liste in S verschieben, damit sie zwischen Geräten mitsynchronisiert wird.
+// ---------- Erkennung Abos & Fixkosten: deine Entscheidungen auf diesem Gerät ----------
+// Gelernt wird aus den zugeordneten Buchungen selbst (MP.vertragsWissen), „Nein“ steht in S.vertragNein. Beides gilt auf allen Geräten.
+// Diese Kopie hilft nur, wenn ein anderer Stand die Zuordnungen oder das „Nein“ überschrieben hat:
+// no = abgelehnte Vorschläge (Kennung → id in S.vertragNein), yes = bestätigte Merkmale.
 const ERK_KEY = KEY + '.erkennung';
 function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) || '{}') || {}; return { no: x.no || {}, yes: Array.isArray(x.yes) ? x.yes : [], ki: x.ki || {}, nicht: x.nicht || {} }; } catch (e) { return { no: {}, yes: [], ki: {}, nicht: {} }; } }
 const ERK = erkLoad();
-function erkSave() { try { localStorage.setItem(ERK_KEY, JSON.stringify(ERK)); } catch (e) { } }
+function erkSave() { try { localStorage.setItem(ERK_KEY, JSON.stringify(ERK, (k, v) => k === 'war' ? undefined : v)); } catch (e) { } }
 let SUG = [];
 // ---------- Tarif (Free / Plus / Lifetime), vorbereitet, standardmäßig AUS ----------
 // Lizenz-Kern: license.js (CPL). Solange die Flags aus sind, ist alles frei wie bisher (CPL.can → true).
@@ -232,13 +233,16 @@ function route() {
   if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
   if (!('startTab' in S.settings)) S.settings = { ...MP.emptyState().settings, ...S.settings };
   if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
-  if (ERK.yes.length && MP.applyDetections(S, ERK.yes)) save();
+  try {
+    const nein = Object.keys(ERK.no).length ? MP.neinAbgleichen(S, ERK.no) : 0; if (nein) erkSave();
+    if (MP.applyDetections(S, ERK.yes) + nein) saveLocal(); // keine Änderung von Hand: Beim Abgleich gewinnt immer, was du auf einem anderen Gerät geändert hast
+  } catch (e) { console.error(e); }
   C = MP.compute(S, undefined, saldenStand());
   try {
     SUG = MP.detectRecurring(S, C.now, ERK.no);
     // KI-Vorschläge (falls schon einmal abgefragt): nur solange die Buchungen noch nicht zugeordnet sind
     const open = id => { const t = S.tx.find(y => y.id === id); return t && !t.ownRef; };
-    SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !ERK.no[k.sig] && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
+    SUG = SUG.concat(Object.values(ERK.ki).filter(k => k && k.sig && !MP.abgelehnt(S, k, ERK.no) && !SUG.some(x => x.key === k.key) && k.txIds.some(open)));
   } catch (e) { console.error(e); SUG = []; }
   $('#demoTag').hidden = !S.demo;
   const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute', ausblick: 'umsaetze', konten: 'umsaetze', vertraege: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
@@ -1805,7 +1809,8 @@ function todoList() {
       else if (a.missed && MP.dayNum(C.now) - MP.dayNum(a.deadline) <= 14) out.push({ lvl: 'warn', t: `${a.name}: Kündigungsfrist verpasst`, s: 'Neuere Verträge (ab März 2022) sind nach der Verlängerung meist monatlich kündbar. Im Vertrag nachsehen.', href: '#mehr/recurring' });
     });
   } catch (e) { console.error(e); }
-  if (SUG.length) out.push({ lvl: 'warn', t: `🤖 ${SUG.length} ${SUG.length === 1 ? 'Vorschlag' : 'Vorschläge'}: Abos & Fixkosten erkannt`, s: 'Prüfen und mit einem Tipp übernehmen', href: '#mehr/recurring' });
+  if (SUG.length === 1 && SUG[0].kind === 'preis') out.push({ lvl: 'warn', t: `${SUG[0].name}: neuer Preis?`, s: `${SUG[0].reason}. Prüfen und mit einem Tipp übernehmen`, href: '#mehr/recurring' });
+  else if (SUG.length) out.push({ lvl: 'warn', t: `🤖 ${SUG.length} ${SUG.length === 1 ? 'Vorschlag' : 'Vorschläge'}: Abos & Fixkosten erkannt`, s: 'Prüfen und mit einem Tipp übernehmen', href: '#mehr/recurring' });
   C.pots.filter(p => p.share > 1).forEach(p => out.push({ lvl: 'bad', t: `Topf ${p.name} überzogen`, s: `${fm0(p.spent - p.limit)} über Limit`, href: '#umsaetze' }));
   (S.syncStatus || []).forEach(b => {
     const left = b.valid_until ? Math.floor((Date.parse(b.valid_until) - Date.now()) / 864e5) : 999;
@@ -3931,22 +3936,39 @@ function aboSummary() {
   return `<div class="sumrow two"><div><span>Fixkosten + Abos pro Monat</span><b>${fm0(F.monthlyFixed)}</b></div><div><span>Abos pro Jahr</span><b>${fm0(F.yearlyAbos)}</b></div></div>
   <p class="note" style="margin:-4px 0 12px">${abos.length} laufende ${abos.length === 1 ? 'Abo' : 'Abos'}. Tippe auf einen Eintrag → <b>Kündigen</b>, dann schreibt CentPilot die Kündigung für dich.</p>`;
 }
+// Wortlaut je Art des Vorschlags: Titel, Zeilen darunter, Schild
+const ERK_ART = {
+  zuordnen: x => ({ t: 'Zuordnen: ' + x.name, s: [x.reason], chip: 'passt' }),
+  preis: x => ({ t: 'Neuer Preis: ' + x.name, s: [x.reason, x.txIds.length ? 'Übernehmen ändert den Betrag und ordnet die Buchung zu.' : 'Übernehmen ändert nur den Betrag im Eintrag.'], chip: 'ziemlich sicher' }),
+  abstand: x => ({ t: 'Anderer Abstand: ' + x.name, s: [x.reason, `Übernehmen stellt auf ${MP.IV_TXT[x.interval]} um${x.altBetrag ? ` und trägt ${fm(x.amount)} ein` : ''}.`], chip: 'ziemlich sicher' }),
+  neu: x => ({ t: x.name, s: [`${x.type} · ${MP.IV_TXT[x.interval]} · ${x.cat}`, x.reason], chip: 'ziemlich sicher' })
+};
+const erkSicher = () => SUG.filter(x => x.level === 'sicher');
 function erkBox() {
-  if (!SUG.length) return S.tx.length ? '<p class="note erk-none">🤖 Erkennung: gerade keine neuen Abos oder Fixkosten in deinen Umsätzen gefunden.</p>' + kiBox() : '';
-  const sure = SUG.filter(x => x.kind === 'zuordnen' || x.level === 'sicher');
+  const weg = new Set((S.vertragNein || []).map(n => n.sig || n.id)).size, wieder = weg ? `<p class="note erk-weg">${weg} ${weg === 1 ? 'Vorschlag' : 'Vorschläge'} mit „Nein“ ausgeblendet. <button type="button" class="linkbtn" data-act="erkWieder">Wieder anzeigen</button></p>` : '';
+  if (!SUG.length) return S.tx.length ? '<p class="note erk-none">🤖 Erkennung: gerade keine neuen Abos oder Fixkosten in deinen Umsätzen gefunden.</p>' + wieder + kiBox() : '';
+  const sure = erkSicher();
   const row = x => {
-    const z = x.kind === 'zuordnen';
-    return `<div class="li erk" data-sig="${esc(x.sig)}"><span class="main"><span class="t">${esc(z ? 'Zuordnen: ' + x.name : x.name)}</span>
-      <span class="s">${esc(z ? x.reason : `${x.type} · ${MP.IV_TXT[x.interval]} · ${x.cat}`)}</span>${z ? '' : `<span class="s">${esc(x.reason)}</span>`}
-      <span class="chip ${z || x.level === 'sicher' ? '' : 'warn'}">${z ? 'passt' : x.level === 'sicher' ? 'ziemlich sicher' : 'wahrscheinlich'}</span>${x.source === 'ki' ? ' <span class="chip">🤖 KI</span>' : ''}
-      <span class="erk-acts"><button type="button" class="btn" data-act="erkYes" data-arg="${esc(x.sig)}">Übernehmen</button>${z ? '' : `<button type="button" class="btn sec" data-act="erkEdit" data-arg="${esc(x.sig)}">Anpassen</button>`}<button type="button" class="btn sec" data-act="erkNo" data-arg="${esc(x.sig)}">Nein</button></span></span>
+    const a = ERK_ART[x.kind](x), sicher = x.level === 'sicher';
+    return `<div class="li erk" data-sig="${esc(x.sig)}"><span class="main"><span class="t">${esc(a.t)}</span>
+      ${a.s.map(z => `<span class="s">${esc(z)}</span>`).join('')}
+      <span class="chip ${sicher ? '' : 'warn'}">${sicher ? a.chip : 'wahrscheinlich'}</span>${x.source === 'ki' ? ' <span class="chip">🤖 KI</span>' : ''}
+      <span class="erk-acts"><button type="button" class="btn" data-act="erkYes" data-arg="${esc(x.sig)}">Übernehmen</button>${x.kind === 'neu' ? `<button type="button" class="btn sec" data-act="erkEdit" data-arg="${esc(x.sig)}">Anpassen</button>` : ''}<button type="button" class="btn sec" data-act="erkNo" data-arg="${esc(x.sig)}">Nein</button></span></span>
       <span class="amt">${fm(-x.amount)}</span></div>`;
   };
-  return `<h2 class="erk-h">🤖 Automatisch erkannt</h2><p class="note" style="margin-top:0">Aus deinen Umsätzen berechnet, nur auf diesem Gerät. Nichts wird übernommen, bevor du es bestätigst.</p>
+  return `<h2 class="erk-h">🤖 Automatisch erkannt</h2><p class="note" style="margin-top:0">Auf diesem Gerät aus deinen Umsätzen berechnet. Neue Verträge und Preise gelten erst, wenn du sie übernimmst. Passende Buchungen zu bestätigten Verträgen ordnet CentPilot selbst zu.</p>
   <div class="list">${SUG.map(row).join('')}</div>
   ${sure.length > 1 ? `<button type="button" class="btn sec full" data-act="erkAll" style="margin-bottom:16px">Alle sicheren übernehmen (${sure.length})</button>` : ''}
-  ${kiBox()}
+  ${wieder}${kiBox()}
   <h2>Deine Fixkosten & Abos</h2>`;
+}
+// Eine Zeile im Eintrag: Was hat CentPilot über diesen Vertrag gelernt?
+function gelerntText(name) {
+  const g = MP.vertragsWissen(S).get(name), n = g ? g.list.length : 0;
+  if (!n) return 'Noch keine Buchung zugeordnet. Sobald eine zugeordnet ist, lernt CentPilot Empfänger, Betrag und Abstand.';
+  const von = [...g.keys.keys()].map(k => { const t = g.list.filter(x => x.key === k).pop(); return `„${nice(t.payee || t.purpose || k).trim().slice(0, 34)}“`; });
+  const selbst = [...g.keys.values()].some(z => z > 0) && !(g.r && g.r.cancelled) && !(g.schuld && !(g.rest > 0));
+  return `Gelernt aus ${n} ${n === 1 ? 'Buchung' : 'Buchungen'}: ${n >= 3 && g.r ? (MP.IV_TXT[g.iv] || `alle ${g.iv} Monate`) + ', ' : ''}${g.schwankt ? `zwischen ${fm(g.min)} und ${fm(g.max)}` : `zuletzt ${fm(g.letzte.a)}`}${von.length ? `, Empfänger ${von.slice(0, 3).join(', ')}` : ''}.${selbst ? ' Passende neue Buchungen ordnet CentPilot selbst zu.' : ''}`;
 }
 // Optional: unklare Buchungen von der KI einordnen lassen (nur auf Knopfdruck, nur mit Sync-Passwort)
 function kiBox() {
@@ -3980,7 +4002,7 @@ async function kiCheck() {
   } catch (e) { toast(e.message); }
   finally { ui.kiBusy = false; route(); }
 }
-// Vorschlag übernehmen: Posten anlegen (falls neu), Buchungen zuordnen, Merkmal für künftige Buchungen merken
+// Vorschlag übernehmen: Posten anlegen (falls neu) oder anpassen, Buchungen zuordnen, Merkmal merken
 function erkTake(x, edit) {
   const m = MP.acceptDetection(S, x, edit);
   const rec = x.kind === 'neu' ? S.recurring.find(r => r.name === m.name) : null;
@@ -3989,28 +4011,35 @@ function erkTake(x, edit) {
   return m;
 }
 function erkUndo(marks) {
-  marks.forEach(m => {
-    ERK.yes = ERK.yes.filter(y => y !== m);
-    if (m.rec) S.recurring = S.recurring.filter(r => r.id !== m.rec.id);
-    S.tx.forEach(t => { if (t.ownRef === m.name && t.mt >= m.ts - 1000 && MP.payeeKey(t) === m.key) { t.ownRef = ''; t.mt = Date.now(); } });
-  });
+  marks.slice().reverse().forEach(m => { ERK.yes = ERK.yes.filter(y => y !== m); MP.undoDetection(S, m); });
   erkSave(); refresh(); toast('Rückgängig gemacht');
+}
+// „Nein“ gilt auf allen Geräten: in S.vertragNein, dazu eine Kopie auf diesem Gerät
+function erkNein(x) {
+  const n = MP.ablehnen(S, x); ERK.no[x.sig] = n.id; erkSave(); refresh();
+  toast('Ausgeblendet', () => { erkNeinWeg([n]); refresh(); });
+}
+function erkNeinWeg(list) {
+  const ids = new Set(list.map(n => n.id)), sigs = new Set(list.map(n => n.sig));
+  list.forEach(n => tomb(n.id)); S.vertragNein = (S.vertragNein || []).filter(n => !ids.has(n.id));
+  Object.keys(ERK.no).forEach(k => { if (sigs.has(k) || ids.has(ERK.no[k])) delete ERK.no[k]; }); erkSave();
 }
 function erkForget(rec) { if (!rec) return; ERK.yes = ERK.yes.filter(m => !(m.rec && m.rec.id === rec.id) && m.name !== rec.name); erkSave(); }
 function erkAct(a, arg) {
   const x = SUG.find(y => y.sig === arg);
   if (a === 'erkAll') {
-    const list = SUG.filter(y => y.kind === 'zuordnen' || y.level === 'sicher');
+    const list = erkSicher();
     const marks = list.map(y => { if (y.source === 'ki') delete ERK.ki[y.sig]; return erkTake(y); });
     refresh(); toast(`${marks.length} übernommen ✓`, () => erkUndo(marks)); return;
   }
+  if (a === 'erkWieder') { erkNeinWeg(S.vertragNein.slice()); refresh(); toast('Wieder da ✓'); return; }
   if (a === 'erkKiAsk') { ui.kiAsk = true; route(); return; }
   if (a === 'erkKiNo') { ui.kiAsk = false; route(); return; }
   if (a === 'erkKiGo') { ui.kiAsk = false; kiCheck(); return; }
   if (!x) return;
   if (x.source === 'ki' && (a === 'erkYes' || a === 'erkNo')) { delete ERK.ki[x.sig]; erkSave(); }
-  if (a === 'erkYes') { const m = erkTake(x); refresh(); toast(x.kind === 'neu' ? `„${m.name}“ angelegt und ${x.txIds.length} ${x.txIds.length === 1 ? 'Buchung' : 'Buchungen'} zugeordnet ✓` : `${x.txIds.length} zugeordnet zu „${m.name}“ ✓`, () => erkUndo([m])); }
-  if (a === 'erkNo') { ERK.no[x.sig] = Date.now(); erkSave(); route(); toast('Ausgeblendet', () => { delete ERK.no[x.sig]; erkSave(); route(); }); }
+  if (a === 'erkYes') { const m = erkTake(x); refresh(); toast(x.kind === 'neu' ? `„${m.name}“ angelegt und ${x.txIds.length} ${x.txIds.length === 1 ? 'Buchung' : 'Buchungen'} zugeordnet ✓` : x.kind === 'preis' ? `„${m.name}“ kostet jetzt ${fm(x.amount)} ✓` : x.kind === 'abstand' ? `„${m.name}“ läuft jetzt ${MP.IV_TXT[x.interval]} ✓` : `${x.txIds.length} zugeordnet zu „${m.name}“ ✓`, () => erkUndo([m])); }
+  if (a === 'erkNo') erkNein(x);
   if (a === 'erkEdit') entSheet('recurring', -1, { name: x.name, type: x.type, cat: x.cat, amount: x.amount, interval: x.interval, first: x.first, _erk: x });
 }
 // ---------- Einstellungen: oben das Wichtigste, darunter eingeklappte Gruppen. Jede Änderung speichert sofort. ----------
@@ -4364,7 +4393,7 @@ function viewMore(sub) {
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.42.0) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.43.0) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -4688,6 +4717,8 @@ function txSheet(t) {
       if (!a) { toast('Bitte einen Betrag eingeben.'); return; }
       const rec = { ...(isNew ? {} : t), id: t.id || MP.uid(), date: f.date || C.now, payee: f.payee.trim(), purpose: t.purpose || '', amount: MP.round2(a * sign), ownCat: f.ownCat, ownRef: f.ownRef, note: f.note.trim(), mood: sign < 0 ? (t.mood || '') : '', mt: Date.now() };
       delete rec.quick;
+      // Von dir geändert: Den alten Bezug ordnet CentPilot dieser Buchung nicht noch einmal zu, den neuen darf es wieder
+      if (!isNew && rec.ownRef !== (t.ownRef || '')) { rec.nichtRef = [...new Set([...(t.nichtRef || []), t.ownRef])].filter(n => n && n !== rec.ownRef); if (!rec.nichtRef.length) delete rec.nichtRef; delete rec.refAuto; }
       let planMsg = '';
       if (canRepeat && monthly && sign > 0) {
         // Regelmäßige Einnahme anlegen (oder vorhandene gleichen Namens nutzen) und diesen Eingang damit verknüpfen
@@ -4918,7 +4949,7 @@ function entSheet(kind, idx, preset) {
   const E = ENT[kind]; const isNew = idx < 0;
   const { _erk, ...pre } = preset || {};
   const obj = isNew ? { ...E.blank(), ...pre } : S[kind][idx];
-  const html = `<h2>${E.title}: ${isNew ? 'neu' : 'bearbeiten'}</h2><form id="entForm">${E.fields().map(fd => field(fd, fd[0] === 'active' ? String(obj.active !== false) : obj[fd[0]])).join('')}
+  const html = `<h2>${E.title}: ${isNew ? 'neu' : 'bearbeiten'}</h2>${(kind === 'recurring' || kind === 'debts') && !isNew ? `<p class="note gelernt">${esc(gelerntText(obj.name))}</p>` : ''}<form id="entForm">${E.fields().map(fd => field(fd, fd[0] === 'active' ? String(obj.active !== false) : obj[fd[0]])).join('')}
     <div class="acts">${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div>
     ${kind === 'recurring' && !isNew && !obj.cancelled ? '<button type="button" class="btn sec full" data-kuend style="margin-top:8px">✉️ Kündigen …</button>' : ''}</form>`;
   openSheet(html, root => {
@@ -4938,7 +4969,9 @@ function entSheet(kind, idx, preset) {
       if (!out[nameKey]) { toast('Bitte einen Namen eingeben.'); return; }
       if (kind !== 'rules' && kind !== 'categories') { if (!out.id) out.id = MP.uid(); out.mt = Date.now(); }
       if (!isNew && obj.name && out.name !== obj.name && (kind === 'recurring' || kind === 'debts' || kind === 'incomes')) {
-        S.rules.forEach(r => { if (r.ref === obj.name) r.ref = out.name; }); S.tx.forEach(t => { if (t.ownRef === obj.name) t.ownRef = out.name; });
+        S.rules.forEach(r => { if (r.ref === obj.name) r.ref = out.name; }); const um = Date.now();
+        S.tx.forEach(t => { if (t.ownRef === obj.name) { t.ownRef = out.name; t.mt = um; } if ((t.nichtRef || []).includes(obj.name)) { t.nichtRef = t.nichtRef.map(n => n === obj.name ? out.name : n); t.mt = um; } });
+        (S.vertragNein || []).forEach(n => { if (n.name === obj.name) { n.name = out.name; n.mt = um; } });
       }
       if (!isNew && kind === 'categories' && out.name !== obj.name) {
         S.rules.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); S.tx.forEach(t => { if (t.ownCat === obj.name) t.ownCat = out.name; }); S.recurring.forEach(r => { if (r.cat === obj.name) r.cat = out.name; }); (S.incomes || []).forEach(r => { if (r.cat === obj.name) r.cat = out.name; });

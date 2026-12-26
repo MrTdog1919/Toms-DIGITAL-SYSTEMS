@@ -71,7 +71,7 @@ const MP = (() => {
       settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '', calm: false, round: false, confirmDel: true, undoSec: 10, loeschSec: 2, startTab: 'heute' },
       categories: CATS.map(c => ({ ...c })),
       rules: RULES.map(r => ({ ...r })),
-      recurring: [], incomes: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], deleted: {},
+      recurring: [], incomes: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], vertragNein: [], deleted: {},
     };
   }
 
@@ -504,12 +504,15 @@ const MP = (() => {
   const VARIABLE_CATS = ['Lebensmittel', 'Drogerie', 'Mobilität', 'Essen gehen', 'Freizeit', 'Shopping', 'Kleidung'];
   const NOISE = /\b(gmbh|ag|se|kg|co|ltd|inc|llc|eu|sarl|s\.a\.r\.l|bv|b\.v|ug|ohg|e\.?v|deutschland|germany|europe|payments?|services?|digital|online|com|de|www|sagt danke|lastschrift|kartenzahlung|sepa|rechnung|rg|nr|kd|kunde|zahlung|ref|mandat)\b/g;
   const fold = s => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
-  // Empfänger bereinigen: "NETFLIX.COM 123" → "netflix", "PAYPAL *SPOTIFY" → "spotify"
+  // Empfänger bereinigen: "NETFLIX.COM 123" → "netflix", "PAYPAL *SPOTIFY" → "spotify", „…/PP.1234.PP/. Netflix, Ihr Einkauf bei Netflix“ → "netflix"
+  const PP_NR = /\bpp\W*\d+\W*pp\b/, PP_TEXT = /\bpp\W*\d+\W*pp\b|\b(ihr einkauf( bei)?|abbuchung( vom)?|pay ?pal([- ]konto)?|konto|lastschrift)\b/g;
   function payeeKey(t) {
-    let p = fold(t.payee);
-    const via = /^(paypal|pp\.|klarna|google pay|apple pay|sumup|stripe)/.test(p);
-    if (via) { const star = p.split('*')[1]; p = star ? star : fold(t.purpose); }
-    if (!p.trim()) p = fold(t.purpose);
+    let p = fold(t.payee).trim() || fold(t.purpose);
+    const dienst = DIENST.test(p);
+    if (dienst || /^(google|apple) pay/.test(p)) {
+      const laden = fold(dienst ? ladenGanz(t) : (t.payee || '').split('*')[1]).trim();
+      p = laden || (fold(t.purpose).replace(PP_TEXT, ' ').replace(/[\d\W]+/g, ' ').trim() ? fold(t.purpose).replace(PP_TEXT, ' ') : p.split(/\W/)[0]); // Laden unbekannt: Name des Dienstes
+    }
     p = p.replace(/\.(com|de|net|eu|io)\b/g, ' ').replace(/[^a-z0-9&+ ]+/g, ' ').replace(NOISE, ' ').replace(/\b\d[\d ]*\b/g, ' ').replace(/\s+/g, ' ').trim();
     return p.split(' ').filter(w => w.length > 1).slice(0, 2).join(' ');
   }
@@ -532,43 +535,187 @@ const MP = (() => {
   }
   const near = (a, b) => Math.abs(a - b) <= Math.max(1, 0.15 * Math.max(a, b));
   const nameHit = (rName, key) => { const n = fold(rName).replace(/[^a-z0-9 ]+/g, ' '); return key.split(' ').some(w => w.length > 2 && n.includes(w)) || n.split(' ').some(w => w.length > 3 && key.includes(w)); };
-  const detSig = s => `${s.kind}|${s.key}|${s.interval || 0}|${Math.round(s.amount)}|${s.kind === 'zuordnen' ? s.name : ''}`;
+  const detSig = s => `${s.kind}|${s.key}|${s.interval || 0}|${Math.round(s.amount)}|${s.kind === 'neu' ? '' : s.name}`;
+
+  // ---------- Gelernt aus deinen Zuordnungen (v0.43.0) ----------
+  // CentPilot lernt je Vertrag aus den Buchungen, die ihm zugeordnet sind: Namen des Empfängers, Abstand, übliche Beträge.
+  // Das wird jedes Mal aus den Buchungen berechnet und nirgends extra gespeichert. Darum gilt es auf allen Geräten gleich
+  // und ist sofort vergessen, wenn du eine Zuordnung zurücknimmst.
+  // Beträge und Namen lehren nur Buchungen, die du bestätigt hast. Was CentPilot selbst zugeordnet hat (refAuto), zählt nur für den Zeitpunkt.
+  // Sonst würde sich ein kleiner Irrtum Schritt für Schritt vergrößern.
+  const TAGE = 30.44;
+  const fenster = iv => ({ 1: 8, 3: 12, 6: 17, 12: 22 })[iv] || 6 + 2 * iv; // so viele Tage darf eine Buchung neben dem erwarteten Tag liegen
+  const allgemeinKey = k => ALLGEMEIN.test(k); // „paypal“ ohne Laden: Der Name sagt nichts, also muss der Betrag genau stimmen
+  // Alle Ausgaben für Erkennen und Lernen: Kategorie, Kurzname, Bezug nur, wenn es den Eintrag wirklich gibt
+  // (Standard-Regeln wie „MIETE“ nennen einen Bezug, auch wenn dein Eintrag anders heißt). o = die gespeicherte Buchung.
+  function ausgaben(state) {
+    const namen = new Set([...(state.recurring || []), ...(state.debts || [])].map(r => r.name).filter(Boolean));
+    const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount) && +t.amount <= -0.5).map(t => ({ ...t, amount: +t.amount, ...classify(state, t), o: t }));
+    markTransfers(state, tx);
+    return tx.filter(t => !t.transfer).map(t => ({ ...t, a: -t.amount, d: dayNum(t.date), key: payeeKey(t), ref: namen.has(t.ref) ? t.ref : '' }));
+  }
+  const naechste = (list, d) => list.reduce((m, x) => !m || Math.abs(x.d - d) < Math.abs(m.d - d) ? x : m, null);
+  const frei = (g, d, dazu = []) => { const n = naechste(dazu.length ? [...g.list, ...dazu] : g.list, d); return !n || Math.abs(n.d - d) >= 0.6 * TAGE * g.iv; }; // je Zeitraum nur eine Buchung
+  // Kommt die Buchung ungefähr dann, wenn sie dran ist? (ein oder mehrere Abstände neben der nächsten bekannten Buchung)
+  const versatz = (g, t) => { const n = naechste(g.list, t.d); if (!n) return { tage: 0, k: 1 }; const tage = Math.abs(t.d - n.d), k = Math.max(1, Math.round(tage / (TAGE * g.iv))); return { tage: Math.abs(tage - k * TAGE * g.iv), k }; };
+  const imTakt = (g, t) => { const v = versatz(g, t); return v.tage <= fenster(g.iv) + 2 * (v.k - 1); };
+  const gleich = (a, b) => Math.abs(a - b) < 0.005;
+  const genau = (g, t) => { const n = naechste(g.fest, t.d); return !!n && gleich(n.a, t.a); };
+  function wissenRechnen(g) {
+    g.list.sort((x, y) => x.d - y.d);
+    const n = new Map(); g.list.forEach(t => n.set(t.key, (n.get(t.key) || 0) + 1));
+    const haupt = [...n.keys()].sort((x, y) => n.get(y) - n.get(x))[0] || '', hl = g.list.filter(t => t.key === haupt);
+    const f = g.r && hl.length >= 3 ? findInterval([...new Set(hl.map(t => t.date))]) : null;
+    g.iv = f && f.allSingle ? f.iv : (g.r && +g.r.interval) || 1;
+    // keys = Empfänger → wie viele Buchungen du bestätigt hast (0 = nur durch eine Regel oder von selbst zugeordnet).
+    // Weitere Namen zählen nur, wenn sie an die Stelle einer Buchung treten. Ein falsch zugeordneter Einkauf im selben Monat lehrt nichts.
+    g.keys = new Map();
+    g.list.forEach(t => { if (!t.key || t.key !== haupt && hl.some(x => Math.abs(x.d - t.d) < 0.6 * TAGE * g.iv)) return; g.keys.set(t.key, (g.keys.get(t.key) || 0) + (t.o.ownRef === g.name && !t.o.refAuto ? 1 : 0)); });
+    const l = g.list.filter(t => g.keys.has(t.key)); g.fest = l.filter(t => !t.o.refAuto);
+    const a = g.fest.slice(-6).map(t => t.a), wechsel = a.filter((x, i) => i && Math.abs(x - a[i - 1]) > Math.max(1, 0.03 * x)).length;
+    g.letzte = l[l.length - 1] || null;
+    g.schwankt = a.length >= 3 && wechsel >= 2 && wechsel > (a.length - 1) / 2;
+    g.min = Math.min(...a); g.max = Math.max(...a);
+    g.schnitt = round2(a.reduce((x, y) => x + y, 0) / (a.length || 1));
+    if (g.schuld) g.rest = round2((+g.schuld.principal || 0) - g.list.reduce((x, t) => x + t.a, 0));
+    return g;
+  }
+  function vertragsWissen(state, tx = ausgaben(state)) {
+    const W = new Map(), neu = (e, r) => { if (e.name) W.set(e.name, { name: e.name, r, schuld: r ? null : e, list: [], merk: [] }); };
+    (state.debts || []).forEach(d => neu(d, null));
+    (state.recurring || []).forEach(r => neu(r, r));
+    tx.forEach(t => { if (t.ref) W.get(t.ref).list.push(t); });
+    W.forEach(wissenRechnen);
+    return W;
+  }
+  const nichtDas = (t, name) => (t.o.nichtRef || []).includes(name); // du hast diese Zuordnung aufgehoben
+  function betragPasst(g, t) {
+    const n = naechste(g.fest, t.d), m = g.merk.filter(x => x.key === t.key);
+    if (allgemeinKey(t.key)) return [...g.fest, ...m].some(x => gleich(x.a, t.a));
+    return !!n && near(n.a, t.a) || m.some(x => near(x.a, t.a)) || !!(g.letzte && g.r && t.d > g.letzte.d && near(Math.abs(+g.r.amount || 0), t.a)) || g.schwankt && t.a >= 0.85 * g.min && t.a <= 1.15 * g.max;
+  }
+  // Schulden: Jede Zuordnung senkt den Restbetrag. Darum nur Raten ab der ersten Rate und nur, solange noch etwas offen ist.
+  const schuldPasst = (g, t) => !g.schuld || g.rest > 0.005 && t.a <= g.rest + 0.005 && (!g.schuld.firstRate || t.d >= dayNum(g.schuld.firstRate) - 5);
+  // Darf CentPilot ohne Rückfrage zuordnen? Nur bei einem Empfänger, den du bestätigt hast.
+  // Zwei Bestätigungen: ähnlicher Betrag zur gewohnten Zeit, oder genau gleicher Betrag. Eine: nur genau gleicher Betrag zur gewohnten Zeit.
+  function stillPasst(g, t) {
+    if (nichtDas(t, g.name) || g.r && g.r.cancelled && t.date > g.r.cancelled || !frei(g, t.d) || !betragPasst(g, t) || !schuldPasst(g, t)) return false;
+    if (g.schuld && !(g.fest.length && t.d > g.fest[0].d)) return false; // alte Raten nie von selbst nachtragen
+    const n = g.keys.get(t.key) || 0;
+    return n === 1 ? genau(g, t) && imTakt(g, t) : genau(g, t) || imTakt(g, t);
+  }
+
+  // ---------- „Nein“ merken: gilt für diesen Empfänger und ähnliche Beträge, auf allen Geräten (state.vertragNein) ----------
+  const neinPasst = (n, s) => n.kind === s.kind && (n.key === s.key || n.key === 'pp pp' && !!s.pp) && (s.kind === 'neu' || n.name === s.name)
+    && (s.kind === 'abstand' ? +n.interval === +s.interval : s.kind === 'preis' ? Math.abs(n.amount - s.amount) <= Math.max(1, 0.05 * s.amount) : near(n.amount, s.amount));
+  const abgelehnt = (state, s, declined = {}) => !!declined[s.sig || detSig(s)] || (state.vertragNein || []).some(n => neinPasst(n, s));
+  function ablehnen(state, s, id = uid()) {
+    const n = { id, sig: s.sig, kind: s.kind, key: s.key, name: s.kind === 'neu' ? '' : s.name, interval: +s.interval || 0, amount: round2(s.amount), mt: Date.now() };
+    (state.vertragNein = state.vertragNein || []).push(n);
+    return n;
+  }
+  // „Nein“ aus älteren Versionen lag nur auf dem Gerät (no = { Kennung: Zeit oder id }). Übernimmt es in den gemeinsamen Stand
+  // und vergisst hier, was auf dem anderen Gerät wieder eingeblendet wurde. Gibt die Zahl der Änderungen zurück.
+  function neinAbgleichen(state, no) {
+    let n = 0;
+    Object.keys(no || {}).forEach(sig => {
+      const id = typeof no[sig] === 'string' ? no[sig] : 'vn_' + sig, [kind, key, interval, amount, name] = sig.split('|');
+      if (state.deleted && state.deleted[id]) { delete no[sig]; n++; return; }
+      if (!kind || !(+amount > 0) || (state.vertragNein || []).some(x => x.id === id || x.sig === sig)) return;
+      ablehnen(state, { sig, kind, key, name, interval, amount: +amount }, id); n++;
+    });
+    return n;
+  }
+
+  // Vorschläge zu Verträgen, die du schon hast: anderer Abstand, neuer Preis, neuer Name.
+  function vertragAenderungen(W, offen, now, ok) {
+    const out = [], weg = new Set(), vor = s => { s.sig = detSig(s); if (!ok(s)) return false; out.push(s); s.txIds.forEach(id => weg.add(id)); return true; };
+    const eur = x => x.toFixed(2).replace('.', ',') + ' €';
+    W.forEach(g => {
+      const r = g.r, l = g.letzte; if (!r || !l || r.cancelled && r.cancelled < now) return;
+      const eigene = offen.filter(t => g.keys.has(t.key) && !allgemeinKey(t.key) && !nichtDas(t, g.name)), evIv = +r.interval || 1, betrag = Math.abs(+r.amount || 0);
+      const ueblich = g.schwankt ? g.schnitt : l.a, veraltet = g.schwankt ? betrag < 0.85 * g.min || betrag > 1.15 * g.max : Math.abs(l.a - betrag) >= Math.max(1, 0.05 * betrag); // stimmt der eingetragene Betrag noch?
+      const basis = { key: l.key, name: g.name, last: l.date, score: 88 };
+      // Abstand: gebucht wird anders, als eingetragen ist
+      // Erst mit den passenden Beträgen, sonst mit allen ähnlich großen. Zählt nur, wenn alle zusammen genau einen Abstand ergeben.
+      for (const p of [eigene.filter(t => betragPasst(g, t)), eigene.filter(t => t.a >= 0.5 * l.a && t.a <= 2 * l.a)]) {
+        const tage = [...new Set([...g.list.filter(t => g.keys.has(t.key)), ...p].map(t => t.date))].sort(), f = tage.length >= 2 ? findInterval(tage) : null;
+        if (f && f.allSingle && f.iv !== evIv && (f.iv > evIv || tage.length >= 3) && vor({ ...basis, kind: 'abstand', interval: f.iv, alt: evIv, amount: ueblich, altBetrag: veraltet ? betrag || 0.01 : 0, first: tage[0], count: tage.length, txIds: p.map(t => t.id), level: tage.length >= 3 ? 'sicher' : 'wahrscheinlich',
+          reason: `Gebucht wird ${IV_TXT[f.iv]}, eingetragen ist ${IV_TXT[evIv] || `alle ${evIv} Monate`}` })) return;
+      }
+      // Neuer Preis: genau zur erwarteten Zeit kommt vom selben Empfänger ein anderer Betrag (schwankt er ohnehin, nur zuordnen)
+      const e = k => l.d + k * TAGE * g.iv, imFenster = (t, k) => Math.abs(t.d - e(k)) <= fenster(g.iv) + 2 * (k - 1);
+      const anders = eigene.filter(t => t.d > l.d && !betragPasst(g, t) && t.a >= 0.4 * (betrag || l.a) && t.a <= 2.5 * (betrag || l.a));
+      for (const k of [1, 2]) {
+        // Kommen mehrere infrage, zählt die, auf die im gleichen Abstand ähnliche Beträge folgen
+        const folge = t => [1, 2].filter(j => eigene.some(x => near(x.a, t.a) && Math.abs(x.d - t.d - j * TAGE * g.iv) <= fenster(g.iv))).length;
+        const da = anders.filter(t => imFenster(t, k)).map(t => ({ t, n: folge(t) })).sort((x, y) => y.n - x.n); if (!da.length) continue;
+        const { t, n } = da[0], fremd = eigene.filter(x => x.d > l.d + 0.3 * TAGE * g.iv && x.d < e(k) + 0.7 * TAGE * g.iv && !near(x.a, t.a)).length;
+        if ((da.length === 1 || n > da[1].n) && (n || fremd <= 1) && vor({ ...basis, kind: g.schwankt ? 'zuordnen' : 'preis', interval: evIv, alt: betrag, amount: round2(t.a), last: t.date, count: 1, txIds: [t.id], level: !g.schwankt && g.fest.length >= 2 && (n || !fremd) ? 'sicher' : 'wahrscheinlich',
+          reason: g.schwankt ? `Zur erwarteten Zeit, ungewohnter Betrag: ${eur(t.a)}, sonst ${eur(g.min)} bis ${eur(g.max)}` : `${eur(t.a)} statt ${eur(betrag || l.a)}` })) { eigene.forEach(x => { if (x.d > t.d && near(x.a, t.a)) weg.add(x.id); }); return; }
+        break;
+      }
+      // Eintrag veraltet: Die Buchungen sind zugeordnet, aber dein Eintrag nennt noch den alten Betrag
+      const v = g.list[g.list.length - 2];
+      if (betrag && veraltet && (g.schwankt || g.iv >= 3 || v && gleich(v.a, l.a))
+        && vor({ ...basis, kind: 'preis', interval: evIv, alt: betrag, amount: round2(ueblich), count: 0, txIds: [], level: 'sicher', reason: `Abgebucht werden ${g.schwankt ? 'im Schnitt ' : ''}${eur(ueblich)}, eingetragen sind ${eur(betrag)}` })) return;
+      // Neuer Name: gleicher Betrag auf den Cent, erwarteter Tag, und der Empfänger ist vorher nie aufgetaucht
+      if (g.list.length < 2) return;
+      const neu = offen.filter(t => t.key && !g.keys.has(t.key) && !allgemeinKey(t.key) && Math.abs(t.a - l.a) < 0.005 && Math.abs(t.d - e(1)) <= 7 && !nichtDas(t, g.name) && !offen.some(x => x.key === t.key && x.d <= l.d));
+      if (neu.length === 1) vor({ ...basis, kind: 'zuordnen', key: neu[0].key, interval: evIv, amount: neu[0].a, last: neu[0].date, count: 1, txIds: [neu[0].id], score: 70, level: 'wahrscheinlich',
+        reason: `Gleicher Betrag zur erwarteten Zeit, neuer Empfänger „${(neu[0].payee || neu[0].purpose || '').trim().slice(0, 40)}“` });
+    });
+    return { out, weg };
+  }
+  // Alle Buchungen eines Empfängers als ein Vertrag, obwohl die Beträge auseinanderliegen: Preis gestiegen (nacheinander) oder schwankend (Strom, Wasser).
+  // Zwei Verträge beim selben Anbieter bleiben getrennt, wenn jeder für sich regelmäßig ist und kaum schwankt.
+  function einVertrag(list, clusters) {
+    if (clusters.length < 2 || list.length < 3 || allgemeinKey(list[0].key)) return null;
+    const l = list.slice().sort((x, y) => x.d - y.d), tage = [...new Set(l.map(t => t.date))]; if (tage.length < l.length) return null;
+    const f = findInterval(tage), a = l.map(t => t.a), min = Math.min(...a), max = Math.max(...a); if (!f || !f.allSingle || max > 2.5 * min) return null;
+    const c = clusters.map(x => x.slice().sort((p, q) => p.d - q.d)).sort((p, q) => p[0].d - q[0].d);
+    if (c.length <= 3 && c.every((x, i) => (i === c.length - 1 || x.length >= 2) && (!i || c[i - 1][c[i - 1].length - 1].d < x[0].d))) return { art: 'preis', min, max };
+    const eigen = c.every(x => x.length >= 2 && (findInterval(x.map(t => t.date)) || {}).allSingle && Math.max(...x.map(t => t.a)) <= 1.1 * Math.min(...x.map(t => t.a)));
+    return l.length >= 4 && !eigen ? { art: 'schwankt', min, max } : null;
+  }
 
   function detectRecurring(state, now = today(state), declined = {}) {
-    const tx = state.tx.filter(t => t.date && Number.isFinite(+t.amount) && +t.amount <= -0.5)
-      .map(t => ({ ...t, amount: +t.amount, ...classify(state, t) }));
-    markTransfers(state, tx);
+    const tx = ausgaben(state), W = vertragsWissen(state, tx), ok = s => !abgelehnt(state, s, declined);
+    const alleOffen = tx.filter(t => !t.ref), { out, weg } = vertragAenderungen(W, alleOffen, now, ok);
     const groups = {};
-    tx.filter(t => !t.transfer).forEach(t => { const k = payeeKey(t); if (k) (groups[k] = groups[k] || []).push(t); });
+    alleOffen.forEach(t => { if (t.key && !weg.has(t.id)) (groups[t.key] = groups[t.key] || []).push(t); });
     const rec = (state.recurring || []).filter(r => r.name && !(r.cancelled && r.cancelled < now));
-    const refNames = new Set([...(state.recurring || []).map(r => r.name), ...(state.debts || []).map(d => d.name)]);
-    const out = [];
     Object.keys(groups).forEach(key => {
       // Beträge bündeln: ähnliche Beträge (±15 %, mind. 1 €) gehören zusammen (z. B. Preiserhöhung)
-      const list = groups[key].sort((a, b) => -a.amount - -b.amount);
-      const clusters = [];
-      list.forEach(t => { const c = clusters[clusters.length - 1]; if (c && near(-c[0].amount, -t.amount)) c.push(t); else clusters.push([t]); });
+      const list = groups[key].sort((a, b) => a.a - b.a), bekannt = [...W.values()].filter(g => g.keys.has(key));
+      let clusters = [], ganz = null;
+      list.forEach(t => { const c = clusters[clusters.length - 1]; if (c && near(c[0].a, t.a)) c.push(t); else clusters.push([t]); });
+      if (!bekannt.length) { ganz = einVertrag(list, clusters); if (ganz) clusters = [list.slice()]; }
       clusters.forEach(cl => {
         cl.sort((a, b) => a.date < b.date ? -1 : 1);
-        const last = cl[cl.length - 1], amount = -last.amount;
-        const open = cl.filter(t => !(t.ref && refNames.has(t.ref))); // Bezug ohne angelegten Eintrag (z. B. Standard-Regel „MIETE“) gilt als offen
-        if (!open.length) return; // alles schon zugeordnet
-        const hay = fold(cl.map(t => t.payee + ' ' + t.purpose).join(' '));
-        const brand = BRANDS.find(b => b[0].test(hay));
-        // 1) Gehört zu etwas, das du schon angelegt hast? → zuordnen
-        const known = cl.find(t => t.ref && refNames.has(t.ref));
-        const target = known ? rec.find(r => r.name === known.ref) || { name: known.ref }
-          : rec.find(r => near(Math.abs(+r.amount || 0), amount) && (nameHit(r.name, key) || (brand && brand[1] && fold(r.name).includes(fold(brand[1]).split(/[ /+]/)[0]))));
-        if (target) {
-          const s = { kind: 'zuordnen', key, name: target.name, amount, interval: +target.interval || 0, count: open.length, txIds: open.map(t => t.id), last: last.date, score: 90,
-            reason: `${open.length} ${open.length === 1 ? 'Buchung passt' : 'Buchungen passen'} zu „${target.name}“` };
-          s.sig = detSig(s); if (!declined[s.sig]) out.push(s);
-          return;
+        const last = cl[cl.length - 1], hay = fold(cl.map(t => t.payee + ' ' + t.purpose).join(' '));
+        const brand = BRANDS.find(b => b[0].test(hay)), pp = PP_NR.test(hay);
+        const markeHit = r => !!(brand && brand[1] && fold(r.name).includes(fold(brand[1]).split(/[ /+]/)[0]));
+        // 1) Gehört zu etwas, das du schon angelegt hast? → zuordnen. Höchstens eine Buchung je Zeitraum, was darüber hinausgeht, ist ein normaler Einkauf.
+        const klar = (g, t) => genau(g, t) || imTakt(g, t);
+        const plaetze = (g, passt) => [...cl.filter(t => klar(g, t)), ...cl.filter(t => !klar(g, t))].reduce((m, t) => { if (passt(t) && !nichtDas(t, g.name) && frei(g, t.d, m) && !(g.schuld && m.reduce((a, x) => a + x.a, t.a) > g.rest + 0.005)) m.push(t); return m; }, []);
+        const ziele = [
+          ...bekannt.filter(g => !g.r || rec.includes(g.r)).map(g => ({ g, l: plaetze(g, t => betragPasst(g, t) && schuldPasst(g, t)) })).map(z => ({ ...z, sicher: !z.g.schuld && z.l.every(t => klar(z.g, t)) && (z.g.fest.filter(t => t.key === key).length >= 2 || z.l.every(t => genau(z.g, t))) })),
+          ...rec.map(r => W.get(r.name)).filter(g => !g.keys.has(key) && near(Math.abs(+g.r.amount || 0), last.a) && (nameHit(g.name, key) || markeHit(g.r))).map(g => ({ g, l: plaetze(g, () => true), sicher: !g.list.length && !cl.some(t => nichtDas(t, g.name)) })),
+          // Eingetragene Schuld ohne Buchungen, Rate auf den Cent gleich: fragen statt einen zweiten Eintrag vorschlagen
+          ...[...W.values()].filter(g => g.schuld && !g.list.length && gleich(+g.schuld.rate || 0, last.a)).map(g => ({ g, l: plaetze(g, t => gleich(t.a, last.a) && schuldPasst(g, t)) })).filter(z => z.l.length >= 2 || nameHit(z.g.name, key)),
+        ];
+        for (const z of ziele) {
+          const n = z.l.length; if (!n) continue;
+          const s = { kind: 'zuordnen', key, pp, name: z.g.name, amount: last.a, interval: (z.g.r && +z.g.r.interval) || 0, count: n, txIds: z.l.map(t => t.id), last: last.date, score: z.sicher ? 90 : 60, level: z.sicher ? 'sicher' : 'wahrscheinlich',
+            reason: `${n} ${n === 1 ? 'Buchung' : 'Buchungen'} von „${prettyName(key)}“ ${n === 1 ? 'passt' : 'passen'} zu „${z.g.name}“${z.sicher ? '' : z.g.schuld ? '. Danach sinkt der Restbetrag' : z.g.keys.has(key) ? ' (ähnlicher Betrag, ungewohnter Tag)' : ' (ähnlicher Name und Betrag)'}` };
+          s.sig = detSig(s); if (ok(s)) { out.push(s); return; }
         }
+        // Raten einer eingetragenen Schuld (auch die vor der ersten eingetragenen Rate) sind kein zusätzlicher Vertrag, sonst wird doppelt abgezogen
+        if ([...W.values()].some(g => g.schuld && (g.keys.has(key) || nameHit(g.name, key)) && near(+g.schuld.rate || 0, last.a) && (g.rest > 0.005 || g.letzte && last.d <= g.letzte.d))) return;
         // 2) Neues Abo / neue Fixkosten?
-        if (cl.length < 2) return;
         const dates = [...new Set(cl.map(t => t.date))].sort();
-        if (dates.length < 2) return;
+        if (dates.length < (bekannt.length ? 3 : 2)) return; // beim selben Empfänger gibt es schon einen Vertrag: erst bei klarem Rhythmus ein zweiter
         const f = findInterval(dates);
         if (!f) return;
         const nextDue = addMonths(last.date, f.iv);
@@ -576,7 +723,14 @@ const MP = (() => {
         if (dayNum(now) > dayNum(addMonths(last.date, 2 * f.iv)) + 10) return; // lange nichts mehr → vermutlich beendet
         const variable = VARIABLE_CATS.includes(cl[0].cat) && !brand;
         const aboWord = ABO_WORDS.test(hay);
-        const exact = cl.every(t => t.amount === cl[0].amount);
+        const exact = cl.every(t => t.a === cl[0].a), amount = ganz && ganz.art === 'schwankt' ? cl.slice(-6).reduce((a, t) => a + t.a, 0) / Math.min(6, cl.length) : last.a;
+        // Eintrag von Hand mit anderem Abstand, aber gleichen Kosten im Jahr (240 € jährlich eingetragen, 60 € im Vierteljahr gebucht)
+        const anders = rec.find(r => !W.get(r.name).list.length && (+r.interval || 1) !== f.iv && near(12 * Math.abs(+r.amount || 0) / (+r.interval || 1), 12 * amount / f.iv) && (nameHit(r.name, key) || markeHit(r)));
+        if (anders) {
+          const alt = +anders.interval || 1, s = { kind: 'abstand', key, pp, name: anders.name, interval: f.iv, alt, altBetrag: Math.abs(+anders.amount || 0), amount: round2(amount), first: cl[0].date, last: last.date, count: dates.length, txIds: cl.map(t => t.id), score: 85,
+            level: dates.length >= 3 ? 'sicher' : 'wahrscheinlich', reason: `Gebucht wird ${IV_TXT[f.iv]}, eingetragen ist ${IV_TXT[alt] || `alle ${alt} Monate`}` };
+          s.sig = detSig(s); if (ok(s)) { out.push(s); return; }
+        }
         let score = dates.length >= 5 ? 85 : dates.length === 4 ? 75 : dates.length === 3 ? 65 : 45;
         if (f.allSingle) score += 10; else score -= 5 * f.missed;
         if (brand || aboWord) score += 10;
@@ -589,21 +743,23 @@ const MP = (() => {
         const catOk = c => c && c !== 'Unkategorisiert' && (state.categories || []).some(x => x.name === c && x.type === 'out');
         const cat = brand && catOk(brand[3]) ? brand[3] : catOk(cl[0].cat) ? cl[0].cat : type === 'Abo' && catOk('Streaming & Abos') ? 'Streaming & Abos' : 'Sonstige Ausgaben';
         const name = brand && brand[1] ? brand[1] : prettyName(key);
-        const why = [`${dates.length}× ${IV_TXT[f.iv]}`, exact ? 'immer gleicher Betrag' : 'ähnlicher Betrag'];
+        const rund = x => Math.round(x).toLocaleString('de-DE');
+        const why = [`${dates.length}× ${IV_TXT[f.iv]}`, exact ? 'immer gleicher Betrag' : ganz && ganz.art === 'schwankt' ? `Betrag schwankt zwischen ${rund(ganz.min)} € und ${rund(ganz.max)} €, eingetragen wird der Schnitt` : ganz ? 'Preis hat sich geändert' : 'ähnlicher Betrag'];
         if (brand || aboWord) why.push('typischer Abo-/Vertragsname');
         if (stale) why.push(`zuletzt am ${last.date.split('-').reverse().join('.')} – evtl. gekündigt?`);
-        const s = { kind: 'neu', key, name, type, cat, amount: round2(amount), interval: f.iv, first: cl[0].date, last: last.date, next: nextDue, count: dates.length,
-          txIds: open.map(t => t.id), score, level: score >= 75 ? 'sicher' : 'wahrscheinlich', stale, reason: why.join(' · ') };
-        s.sig = detSig(s); if (!declined[s.sig]) out.push(s);
+        const s = { kind: 'neu', key, pp, name, type, cat, amount: round2(amount), interval: f.iv, first: cl[0].date, last: last.date, next: nextDue, count: dates.length,
+          txIds: cl.map(t => t.id), score, level: score >= 75 ? 'sicher' : 'wahrscheinlich', stale, reason: why.join(' · ') };
+        s.sig = detSig(s); if (ok(s)) out.push(s);
       });
     });
-    return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'zuordnen' ? -1 : 1) || b.score - a.score || b.amount - a.amount);
+    const rang = { zuordnen: 0, preis: 1, abstand: 2, neu: 3 };
+    return out.sort((a, b) => rang[a.kind] - rang[b.kind] || b.score - a.score || b.amount - a.amount);
   }
 
-  // Vorschlag übernehmen: legt den Posten an (falls neu) und ordnet die Buchungen zu.
-  // Gibt das „Merkmal“ zurück, mit dem künftige Buchungen automatisch zugeordnet werden.
+  // Vorschlag übernehmen: legt den Posten an (neu) oder passt ihn an (preis, abstand) und ordnet die Buchungen zu.
+  // Gibt das „Merkmal“ zurück: damit lässt sich alles zurücknehmen, und es hilft, falls die Zuordnungen auf dem Gerät fehlen.
   function acceptDetection(state, s, edit = {}) {
-    let name = s.name;
+    let name = s.name, alt = null;
     if (s.kind === 'neu') {
       const r = { id: uid(), name: edit.name || s.name, type: edit.type || s.type, cat: edit.cat || s.cat, amount: round2(edit.amount || s.amount), interval: +(edit.interval || s.interval),
         first: edit.first || s.first, cancelled: edit.cancelled || '', auto: true, mt: Date.now() };
@@ -611,24 +767,56 @@ const MP = (() => {
       if (edit.contact) r.contact = edit.contact;
       let n = 2; while (state.recurring.some(x => x.name === r.name)) r.name = `${edit.name || s.name} ${n++}`;
       state.recurring.push(r); name = r.name;
+    } else if (s.kind === 'preis' || s.kind === 'abstand') {
+      const r = state.recurring.find(x => x.name === name);
+      if (r) {
+        alt = { amount: r.amount, interval: r.interval, first: r.first };
+        if (s.kind === 'preis' || s.altBetrag) r.amount = s.amount;
+        if (s.kind === 'abstand') { r.interval = s.interval; r.first = s.first; }
+        r.mt = Date.now();
+      }
     }
-    const ids = new Set(s.txIds);
-    state.tx.forEach(t => { if (ids.has(t.id) && !t.ownRef) { t.ownRef = name; t.mt = Date.now(); } });
-    return { key: s.key, amount: s.kind === 'neu' ? round2(edit.amount || s.amount) : s.amount, name, ts: Date.now() };
+    const ids = new Set(s.txIds), da = new Set([...state.recurring, ...(state.debts || []), ...(state.incomes || [])].map(x => x.name));
+    const war = []; // [id, Bezug davor] für „Rückgängig“
+    state.tx.forEach(t => { if (ids.has(t.id) && !(t.ownRef && da.has(t.ownRef))) { war.push([t.id, t.ownRef || '']); t.ownRef = name; delete t.refAuto; t.mt = Date.now(); } });
+    return { key: s.key, amount: s.amount, name, ts: Date.now(), kind: s.kind, war, ...(s.kind === 'neu' ? { amount: round2(edit.amount || s.amount) } : {}), ...(alt ? { alt } : {}) };
   }
-  // Bestätigte Merkmale anwenden: neue Bankbuchungen mit gleichem Empfänger und ähnlichem Betrag automatisch zuordnen.
-  // Fehlt ein bestätigter Posten (z. B. weil ein neuer Stand vom anderen Gerät die Kopie ersetzt hat), wird er
-  // wiederhergestellt – außer er wurde gelöscht. Gibt die Zahl der Änderungen zurück.
+  // Übernommenes zurücknehmen (Rückgängig). Was CentPilot danach selbst zugeordnet hat, wird gelöst und beim nächsten applyDetections neu geprüft.
+  function undoDetection(state, m) {
+    if (m.rec) state.recurring = state.recurring.filter(r => r.id !== m.rec.id);
+    if (m.alt) { const r = state.recurring.find(x => x.name === m.name); if (r) { Object.assign(r, m.alt); r.mt = Date.now(); } }
+    const war = new Map(m.war || []);
+    state.tx.forEach(t => { if (t.ownRef === m.name && (war.has(t.id) || t.refAuto)) { if (war.has(t.id)) t.mt = Date.now(); t.ownRef = war.get(t.id) || ''; delete t.refAuto; } });
+  }
+  // Gelerntes anwenden: Buchungen von selbst zuordnen, wenn stillPasst() zustimmt. Kommen dabei Schulden und etwas anderes infrage, wird gefragt.
+  // Nach einer Kündigung wird nichts mehr zugeordnet, damit eine Abbuchung danach auffällt.
+  // Das ist keine Änderung von Hand: refAuto = 1, mt bleibt gleich. So gewinnt beim Abgleich immer, was du auf einem anderen Gerät geändert hast.
+  // marks = auf diesem Gerät bestätigte Merkmale. Sie helfen nur, wenn ein anderer Stand die Kopie ersetzt hat und dem Vertrag
+  // die bestätigten Buchungen fehlen. Fehlt der Posten selbst, wird er wiederhergestellt, außer er wurde gelöscht. Gibt die Zahl der Änderungen zurück.
   function applyDetections(state, marks) {
     let n = 0;
     (marks || []).forEach(m => {
       if (m.rec && !state.recurring.some(r => r.id === m.rec.id || r.name === m.name) && !(state.deleted && state.deleted[m.rec.id])) { state.recurring.push({ ...m.rec, name: m.name }); n++; }
-      if (!state.recurring.some(r => r.name === m.name) && !(state.debts || []).some(d => d.name === m.name)) return;
-      state.tx.forEach(t => {
-        if (t.ownRef || !(+t.amount < 0) || !t.date) return;
-        if (classify(state, t).ref) return;
-        if (payeeKey(t) === m.key && near(-t.amount, m.amount)) { t.ownRef = m.name; t.mt = Date.now(); n++; }
-      });
+    });
+    // Selbst Zugeordnetes hält nur, solange der Vertrag da ist und du diesen Empfänger dort bestätigt hast
+    const verknuepft = state.tx.filter(t => t.ownRef);
+    if (verknuepft.some(t => t.refAuto)) {
+      const namen = new Set([...(state.recurring || []), ...(state.debts || [])].map(r => r.name)), belegt = new Set(verknuepft.filter(t => !t.refAuto).map(t => t.ownRef + '|' + payeeKey(t)));
+      (marks || []).forEach(m => { if (!state.tx.some(t => (t.nichtRef || []).includes(m.name) && payeeKey(t) === m.key)) belegt.add(m.name + '|' + m.key); });
+      verknuepft.forEach(t => { if (t.refAuto && !(namen.has(t.ownRef) && belegt.has(t.ownRef + '|' + payeeKey(t)))) { t.ownRef = ''; delete t.refAuto; n++; } });
+    }
+    const tx = ausgaben(state), W = vertragsWissen(state, tx), offen = tx.filter(t => !t.ref && !t.ownRef && t.key).sort((a, b) => a.d - b.d);
+    if (!offen.length) return n;
+    const je = new Map(), merke = (k, g) => je.set(k, (je.get(k) || new Set()).add(g));
+    W.forEach(g => g.keys.forEach((zahl, k) => { if (zahl) merke(k, g); }));
+    (marks || []).forEach(m => { const g = W.get(m.name); if (g && m.key && !g.keys.get(m.key) && !tx.some(t => t.key === m.key && nichtDas(t, m.name))) { g.merk.push({ key: m.key, a: +m.amount }); merke(m.key, g); } });
+    // Erst vorwärts, dann rückwärts durch die Zeit
+    for (const l of [offen, offen.slice().reverse()]) l.forEach(t => {
+      if (t.ref) return;
+      const da = [...(je.get(t.key) || [])].filter(g => stillPasst(g, t)); if (!da.length || da.length > 1 && da.some(g => g.schuld)) return;
+      const ab = g => Math.abs((naechste(g.fest, t.d) || g.merk[0] || t).a - t.a), g = da.sort((x, y) => ab(x) - ab(y) || versatz(x, t).tage - versatz(y, t).tage)[0]; // gleicher Betrag: der Vertrag, der an dem Tag dran ist
+      t.o.ownRef = t.ref = g.name; t.o.refAuto = 1; n++;
+      g.list.push(t); wissenRechnen(g);
     });
     return n;
   }
@@ -734,13 +922,9 @@ const MP = (() => {
   function kiCandidates(state, now = today(state), sugg = [], declined = {}, max = 60) {
     const since = addMonths(now, -13);
     const taken = new Set(sugg.map(s => s.key));
-    const groups = {};
-    state.tx.filter(t => t.date && t.date >= since && +t.amount <= -0.5 && !t.ownRef).forEach(t => {
-      const c = classify(state, t); if (c.ref) return;
-      const k = payeeKey(t); if (!k || taken.has(k)) return;
-      (groups[k] = groups[k] || []).push(t);
-    });
-    return Object.keys(groups).filter(k => groups[k].length >= 2 && !Object.keys(declined).some(sig => sig.split('|')[1] === k))
+    const groups = {}, nein = new Set([...Object.keys(declined).map(sig => sig.split('|')[1]), ...(state.vertragNein || []).map(n => n.key)]);
+    ausgaben(state).filter(t => t.date >= since && !t.ref).forEach(t => { if (t.key && !taken.has(t.key)) (groups[t.key] = groups[t.key] || []).push(t); });
+    return Object.keys(groups).filter(k => groups[k].length >= 2 && !nein.has(k))
       .sort((a, b) => groups[b].length - groups[a].length).slice(0, max)
       .map(k => {
         const list = groups[k].sort((a, b) => a.date < b.date ? -1 : 1).slice(-12);
@@ -916,7 +1100,7 @@ const MP = (() => {
     Object.keys(state).forEach(k => { if (!LOCAL_ONLY.includes(k)) out[k] = state[k]; });
     return out;
   }
-  const LISTS = ['tx', 'recurring', 'incomes', 'debts', 'wishlist', 'corrections', 'goals'];
+  const LISTS = ['tx', 'recurring', 'incomes', 'debts', 'wishlist', 'corrections', 'goals', 'vertragNein'];
   // local/remote = geteilte Teile. Ergebnis = zusammengeführter geteilter Stand.
   function mergeState(local, remote) {
     if (!remote) return local;
@@ -1123,7 +1307,7 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, applyDetections, payeeKey, ohneKategorie, offenGruende, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
