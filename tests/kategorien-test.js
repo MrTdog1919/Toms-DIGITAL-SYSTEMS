@@ -285,6 +285,24 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     ok(await offen() === 1 && /2 Buchungen → Freizeit/.test(await form()), 'Rückgängig nimmt den letzten, der frühere bleibt wählbar');
     await p.click('#emForm [data-emundo]'); await p.waitForTimeout(500);
     ok(await offen() === 3 && !(await p.$('#emForm [data-emundo]')), 'Zweites Rückgängig: alles wie vorher');
+    // Testmodus (v0.45.6): Es steht dabei, dass Zuordnungen in der Kopie bleiben. In der echten App steht davon nichts.
+    const test = KEY !== 'moneypilot.v1', hinweis = /bleibt in der Test-Kopie\. Deine echten Buchungen ändern sich nicht/;
+    ok(hinweis.test(await p.innerText('#eiKarte')) === test, test ? 'Test-Kopie: Hinweis auf der Karte' : 'Echte App: kein Hinweis auf eine Test-Kopie');
+    if (test) ok(await p.$eval('#eiKarte a.em-link', n => n.getAttribute('href')) === '../#umsaetze/hinweis', 'CP Dev: Weg zur Haupt-App');
+    else {
+      await p.goto(url + 'wartung.html'); st.tx = [...Array(4).keys()].map(i => tx('Zauberbude ' + 'ABCD'[i] + 'x', '', -7, { date: heute })); st.sync = { token: 'test-token', lastPull: Date.now() }; st.cloudVer = 1; antwort = 'ok'; pause = 0;
+      await p.evaluate(s => { for (const k of ['moneypilot.v1', 'centpilot.dev.v1']) localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem('centpilot.testmodus', 'an'); }, st);
+      await p.goto(url + '#umsaetze/hinweis'); await p.waitForTimeout(700);
+      const echt = () => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('moneypilot.v1')); return s.tx.filter(t => t.ownCat).length + s.rules.length; }), vorher = await echt();
+      ok(hinweis.test(await p.innerText('#eiKarte')), 'Testmodus: Hinweis auf der Karte');
+      ok(await p.$eval('#eiKarte [data-act=testAus]', n => n.getBoundingClientRect().height >= 44) && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Testmodus: Knopf groß genug, nichts ragt hinaus');
+      await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); ok(hinweis.test(await ki()), 'Testmodus: Hinweis, bevor die KI gefragt wird');
+      await p.click('[data-kiholen]'); await p.waitForTimeout(600); await p.click('[data-kinehmen]'); await p.waitForTimeout(500);
+      ok(/einsortiert/.test(await ki()) && hinweis.test(await ki()) && await echt() === vorher, 'Testmodus: Hinweis nach dem Übernehmen, echte Buchungen unverändert');
+      await p.click('[data-kizurueck]'); await p.waitForTimeout(500); await p.click('#eiKi [data-close]'); await p.waitForTimeout(400);
+      await p.click('#eiKarte [data-act=testAus]'); await p.waitForTimeout(1200);
+      ok(await p.evaluate(() => location.hash === '#umsaetze/hinweis' && !localStorage.getItem('centpilot.testmodus')) && !hinweis.test(await p.innerText('#eiKarte')), 'Testmodus beenden führt zurück zu den echten Buchungen');
+    }
     ok(!errs.length, 'Keine Skriptfehler ' + errs.join(' | ')); await b.close();
   }
   console.log(fails ? `${fails} FEHLER` : 'Kategorien ok'); process.exit(fails ? 1 : 0);

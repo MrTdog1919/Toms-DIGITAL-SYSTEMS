@@ -1,5 +1,11 @@
 # Änderungen
 
+## 27.12.2026 – Einsortieren im Testmodus: klar sagen, wo es landet (v0.45.6)
+- **Anlass:** Zuordnungen im Testmodus bleiben in der Test-Kopie, die echten Buchungen behalten ihre Lücken. Beim Einsortieren stand das nirgends.
+- **Hinweis dort, wo zugeordnet wird:** Auf der Karte „Buchungen ohne Kategorie“, vor der Frage an die KI und nach dem Übernehmen. „Testmodus beenden“ steht direkt daneben und führt zurück zur selben Karte mit den echten Buchungen.
+- **Selbsttest:** Zählt er in der Test-Kopie, steht „Test-Kopie“ vor der Zahl. So werden zwei verschiedene Stände nicht verwechselt.
+- Rechenkern, Server und Daten bleiben unverändert. Ohne Testmodus ändert sich nichts.
+
 ## 27.12.2026 - Smart Home in der Haupt-App (v0.45.4)
 - Smart Home separat vom normalen Finanzmodus erreichbar. Kein automatischer Zugriff und keine Beispielgeräte beim Start; Demo nur ausdrücklich auswählbar. Verbinden zunächst lesend, echte Geräteänderungen nur nach Sitzungsfreigabe. Die Freunde-Beta bleibt ausgeschlossen; DEV bleibt im bisherigen Testmodus.
 
