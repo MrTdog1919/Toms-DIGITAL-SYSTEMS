@@ -763,6 +763,7 @@ function viewToday() {
   ${ui.homeEdit ? '' : viewChoice()}
   ${wiederDa()}
   ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length, einstieg: ui.homeEdit || start ? '' : ewAngebot() + profilAngebot() || asLageHtml() })}
+  ${!ui.homeEdit && pjAvailable() ? '<div class="pj-shortcuts"><a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a></div>' : ''}
   ${S.settings.calm && !ui.homeEdit ? '<div class="acts"><button class="btn sec" data-act="calmBack">Zurück zur ruhigen Ansicht</button></div>' : ''}`;
 }
 
@@ -2152,6 +2153,8 @@ const HELP = [
 // Oben auf „Heute“ und als 🔍 oben rechts auf jeder Seite. Findet Buchungen, Fixkosten/Abos, Einnahmen, Schulden, Ziele,
 // Limits, Regeln, Notizen, Hilfe und Seiten der App. Läuft nur auf diesem Gerät (offline), schickt nichts weg.
 const PAGES = [
+  ['App installieren', '#mehr/installieren', '📲', 'app installieren homescreen iphone android home bildschirm download web app'],
+  ...(DEV && !window.CP_FREUND ? [['Projekt-Cockpit', '#mehr/projekte', '🎯', 'projekt projekte ideen ideenparkplatz priorität fokus blockiert fertig']] : []),
   ['Einrichtungsassistent', '#mehr/einstellungen', '🧭', 'einrichtung einrichtungsassistent ersteinrichtung assistent profil ziele neu zusammenstellen startseite design adhs'],
   ['Einstellungen', '#mehr/einstellungen', '⚙️', 'startkontostand stichtag puffer ruhig runden kontostand korrektur einstellung titelbild hintergrundbild bild'],
   ['Schriftgröße', '#mehr/einstellungen/schrift', '🔠', 'schrift schriftgröße text größer lesen lupe'],
@@ -4286,33 +4289,67 @@ function bindLab() {
 }
 // ---------- Smart Home (nur Testmodus): keine Finanzdaten, keine automatische Geräteaktion ----------
 const shAvailable = () => DEV && !window.CP_FREUND && !!window.CPSmartHome;
-const sh = { client: window.CPSmartHome?.create({ appOrigin: location.origin }), devices: [], mode: 'demo', busy: false, note: '' };
+const sh = { client: window.CPSmartHome?.create({ appOrigin: location.origin }), devices: [], mode: 'demo', busy: false, note: '', draft:null };
+const shConfigKey = () => KEY + '.sh-config';
+function shConfig() {
+  try {
+    const x=JSON.parse(localStorage.getItem(shConfigKey()) || 'null');
+    return x ? {url:CPSmartHome.origin(x.url, location.origin),entities:CPSmartHome.ids(x.entities).join(', '),remember:true} : null;
+  } catch(e) { return null; }
+}
+function shForget() { try{localStorage.removeItem(shConfigKey());}catch(e){return false;} sh.draft=null; return true; }
+const SH_COLORS = [['Cyan',[0,213,255]],['Magenta',[255,0,255]],['Weiß',[255,255,255]]];
+function shExtras(d, allowed) {
+  const valid=allowed && ['on','off'].includes(d.state) && !sh.busy;
+  const colors=d.color ? `<div class="sh-extra"><span class="small mut">Farbe (schaltet das Licht ein)</span><div class="acts">${SH_COLORS.map(([n,c],i)=>`<button type="button" class="btn sec" data-sh-color="${i}" data-sh-extra-id="${esc(d.id)}" ${valid?'':'disabled'}>${n}</button>`).join('')}</div></div>` : '';
+  const presets=d.presets?.length ? `<div class="sh-extra"><span class="small mut">Modus: ${esc(d.preset || 'nicht gemeldet')}${d.state!=='on'?' · erst einschalten':''}</span><div class="acts">${d.presets.map((m,i)=>`<button type="button" class="btn sec" data-sh-preset="${i}" data-sh-extra-id="${esc(d.id)}" ${valid&&d.state==='on'&&m!==d.preset?'':'disabled'}>${esc(m)}</button>`).join('')}</div></div>` : '';
+  return colors+presets;
+}
 function shRender() {
   if (!shAvailable()) return viewMore();
   if (!sh.devices.length && sh.mode === 'demo') sh.devices = CPSmartHome.demo();
-  const reell = sh.mode === 'live', canWrite = !reell || sh.client.writesEnabled();
+  const reell = sh.mode === 'live', canWrite = !reell || sh.client.writesEnabled(), cfg=sh.draft || shConfig() || {url:'',entities:'',remember:false};
   return `<h1>Smart Home</h1><div class="card sh-command"><b>JARVIS · Command Center</b><p class="small">${reell ? 'Mit Home Assistant verbunden · echte Geräte' : 'Demo · keine echten Geräteaktionen'}</p><p class="small">Licht, Luftreiniger und gezielt freigegebene Schalter. Keine Kamera-Bilder, Anwesenheits- oder Finanzdaten im Sync.</p></div>
   <div role="status" aria-live="polite" class="small">${esc(sh.note)}</div>
-  ${sh.devices.map(d => `<div class="card sh-device"><b>${esc(d.name)}</b><p class="small mut">${esc(d.id)} · ${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''}>Ausschalten</button></div></div>`).join('')}
-  ${reell ? `<div class="card"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : `<details class="card" ${sh.busy ? 'open' : ''}><summary><b>Eigenes Home Assistant verbinden</b></summary><p class="small">Nur eine vertrauenswürdige HTTPS-Verbindung verwenden. Die Adresse und der Token werden nicht gespeichert oder synchronisiert. Die Verbindung endet beim Neuladen oder Trennen.</p><form id="shConnect"><label class="f"><span>Home-Assistant-Adresse (HTTPS)</span><input name="url" type="url" required placeholder="https://home.example.invalid" autocomplete="off"></label><label class="f"><span>Home-Assistant-Zugangstoken</span><input name="token" type="password" required autocomplete="off" spellcheck="false"></label><label class="f"><span>Ausgewählte Entitäten (max. 20)</span><textarea name="entities" required rows="3" placeholder="light.wohnzimmer, fan.luftreiniger" spellcheck="false"></textarea></label><p class="small mut">Entitäts-IDs findest du in Home Assistant unter Einstellungen → Geräte & Dienste → Entitäten. Nutze ein separates Benutzerkonto ohne Administratorrechte. Keine Kamera- oder Sicherheitsfunktionen ohne Prüfung.</p><button class="btn full"${sh.busy ? ' disabled' : ''}>${sh.busy ? 'Verbindung wird geprüft …' : 'Nur lesend verbinden'}</button></form></details>`}
+  ${sh.devices.map(d => `<div class="card sh-device"><b>${esc(d.name)}</b><p class="small mut">${esc(d.id)} · ${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
+  ${reell ? `<div class="card"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : `<details class="card" ${sh.busy ? 'open' : ''}><summary><b>Eigenes Home Assistant verbinden</b></summary><p class="small">Erst über dein privates Netzwerk (z. B. Tailscale) mit Home Assistant verbinden und dort anmelden. Nur eine vertrauenswürdige HTTPS-Adresse verwenden. Der Zugangstoken bleibt ausschließlich im Arbeitsspeicher; die Verbindung endet beim Neuladen oder Trennen.</p><form id="shConnect"><label class="f"><span>Home-Assistant-Adresse (HTTPS)</span><input name="url" type="url" required placeholder="https://home.example.invalid" autocomplete="off" value="${esc(cfg.url)}"></label><label class="f"><span>Home-Assistant-Zugangstoken</span><input name="token" type="password" required autocomplete="off" spellcheck="false"></label><label class="f"><span>Ausgewählte Entitäten (max. 20)</span><textarea name="entities" required rows="3" placeholder="light.wohnzimmer, fan.luftreiniger" spellcheck="false">${esc(cfg.entities)}</textarea></label><p class="small mut">Entitäts-IDs findest du in Home Assistant unter Einstellungen → Geräte & Dienste → Entitäten. Nutze ein separates Benutzerkonto ohne Administratorrechte; die Berechtigungen liegen in Home Assistant. Den Zugangstoken erstellt man im eigenen Benutzerprofil unter Sicherheit. Kopiere ihn nur hierher, widerrufe ihn in Home Assistant, sobald du ihn nicht mehr brauchst. Kamera, Mikrofon und Anwesenheit werden nicht eingebunden.</p><label class="f"><span><input type="checkbox" name="remember" ${cfg.remember?'checked':''}> Adresse und ausgewählte IDs nur auf diesem Gerät merken (kein Token, kein Sync)</span></label><p class="small mut">Keine automatische Verbindung; bei jedem Start ist ein neuer manueller Zugriff nötig.</p><button class="btn full"${sh.busy ? ' disabled' : ''}>${sh.busy ? 'Verbindung wird geprüft …' : 'Nur lesend verbinden'}</button></form>${shConfig() ? '<button type="button" class="btn sec full" id="shForget">Gespeicherte Einstellungen vergessen</button>' : ''}</details>`}
   <p class="note">Testfunktion · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
 }
 function shUpdate() { if (location.hash === '#mehr/smarthome') route(); }
-function shDisconnect() { sh.client.disconnect(); sh.mode = 'demo'; sh.devices = CPSmartHome.demo(); sh.busy = false; sh.note = 'Getrennt. Es werden nur Beispieldaten angezeigt.'; shUpdate(); }
+function shDisconnect() { sh.client.disconnect(); sh.mode = 'demo'; sh.devices = CPSmartHome.demo(); sh.busy = false; sh.draft=null; sh.note = 'Getrennt. Es werden nur Beispieldaten angezeigt.'; shUpdate(); }
 function shBind() {
   if (!shAvailable()) return;
   const form = $('#shConnect');
   if (form) form.onsubmit = async e => {
     e.preventDefault(); if (sh.busy) return;
     const f = new FormData(form), token = String(f.get('token') || ''); form.elements.token.value = '';
+    sh.draft={url:String(f.get('url')||''),entities:String(f.get('entities')||''),remember:f.get('remember')==='on'};
     sh.busy = true; sh.note = 'Verbindung wird geprüft …'; shUpdate();
-    try { sh.devices = await sh.client.connect({ url: String(f.get('url')), token, entities: String(f.get('entities')) }); sh.mode = 'live'; sh.note = 'Verbunden · noch keine Echtsteuerung.'; }
+    try { sh.devices = await sh.client.connect({ url: sh.draft.url, token, entities: sh.draft.entities }); sh.mode = 'live'; sh.note = 'Verbunden · noch keine Echtsteuerung.';
+      try { if(sh.draft.remember) localStorage.setItem(shConfigKey(),JSON.stringify({url:CPSmartHome.origin(sh.draft.url,location.origin),entities:CPSmartHome.ids(sh.draft.entities).join(', ')})); else localStorage.removeItem(shConfigKey()); } catch(e) { sh.note+=' Einstellungen konnten nicht gespeichert werden.'; }
+    }
     catch (e) { sh.note = e.message; }
     finally { sh.busy = false; shUpdate(); }
   };
+  const forget=$('#shForget'); if(forget) forget.onclick=()=>{ if(shForget()){ sh.note='Gespeicherte Adresse und IDs vergessen.';shUpdate(); }else toast('Einstellungen konnten nicht gelöscht werden.'); };
   const enable = $('#shEnable'); if (enable) enable.onclick = () => { if (confirm('Echte Geräteänderungen für diese Sitzung zulassen? Die Finanzdaten bleiben unverändert.')) { sh.client.enableWrites(); sh.note = 'Echtsteuerung freigegeben.'; shUpdate(); } };
   const refresh = $('#shRefresh'); if (refresh) refresh.onclick = async () => { if (sh.busy) return; sh.busy = true; shUpdate(); try { sh.devices = await sh.client.refresh(); sh.note = 'Status aktualisiert.'; } catch (e) { if (sh.mode === 'live') sh.note = e.message; } finally { sh.busy = false; shUpdate(); } };
   const disconnect = $('#shDisconnect'); if (disconnect) disconnect.onclick = shDisconnect;
+  $('#view').querySelectorAll('[data-sh-extra-id]').forEach(button=>button.onclick=async()=>{
+    if(sh.busy)return;
+    const d=sh.devices.find(x=>x.id===button.dataset.shExtraId), isColor=button.hasAttribute('data-sh-color');
+    if(!d)return;
+    const color=isColor?SH_COLORS[+button.dataset.shColor]?.[1]:null, mode=isColor?null:d.presets?.[+button.dataset.shPreset];
+    if(isColor?!d.color||!color:!mode||d.state!=='on')return;
+    if(sh.mode==='demo'){ if(isColor){d.state='on';d.rgb=color.slice();}else d.preset=mode;sh.note='Demo geändert · kein echtes Gerät.';shUpdate();return; }
+    if(!sh.client.writesEnabled())return;
+    sh.busy=true;sh.note='Befehl wird geprüft …';shUpdate();
+    try{
+      const actual=isColor?await sh.client.setColor(d.id,color):await sh.client.setPreset(d.id,mode);
+      if(sh.mode==='live'){sh.devices=sh.devices.map(x=>x.id===d.id?actual:x);const match=isColor?actual.state==='on'&&actual.rgb?.every((n,i)=>n===color[i]):actual.preset===mode;sh.note=match?'Gerätestatus bestätigt.':'Befehl gesendet, Einstellung nicht exakt bestätigt. Bitte aktualisieren.';}
+    }catch(e){if(sh.mode==='live'){sh.devices=sh.devices.map(x=>x.id===d.id?{...d,state:'unknown'}:x);sh.note=e.message+' Bitte Status prüfen.';}}
+    finally{sh.busy=false;shUpdate();}
+  });
   $('#view').querySelectorAll('[data-sh-id]').forEach(button => { button.onclick = async () => {
     if (sh.busy) return; const { shId: id, shState: target } = button.dataset;
     const device = sh.devices.find(d => d.id === id); if (!device) return;
@@ -4326,8 +4363,118 @@ function shBind() {
   }; });
 }
 
+
+// Projekt-Cockpit (Testmodus): getrennte, lokale Planung, keine KI-/Bank-/Geräteaktionen.
+// Keine Beispieldaten, keine automatische Übernahme von Aufgaben, kein Sync.
+const pjAvailable = () => DEV && !window.CP_FREUND;
+const pjKey = () => KEY + '.projekte' + (S.demo ? '.demo' : '');
+const PJ_STATES = { active: 'Aktiv', blocked: 'Blockiert', parked: 'Ideenparkplatz', done: 'Abgeschlossen' };
+const pjOngoing = p => p.status === 'active' || p.status === 'blocked';
+const pjStr = (x, n) => typeof x === 'string' ? x.trim().slice(0, n) : '';
+function pjRead() {
+  try {
+    const d = JSON.parse(localStorage.getItem(pjKey()) || '[]');
+    return Array.isArray(d) ? d.filter(x => x && typeof x.id === 'string' && Object.hasOwn(PJ_STATES, x.status) && pjStr(x.title, 80)).slice(0,100)
+      .map(x => ({ id: pjStr(x.id, 80), title: pjStr(x.title,80), next: pjStr(x.next,160), status:x.status })) : [];
+  } catch (e) { return []; }
+}
+function pjSave(list) {
+  try { localStorage.setItem(pjKey(), JSON.stringify(list)); return true; }
+  catch (e) { toast('Nicht gespeichert. Gerätespeicher prüfen.'); return false; }
+}
+let pjEdit = '';
+function pjView() {
+  const list = pjRead(), ongoing = list.filter(pjOngoing), used = ongoing.length;
+  const next = ongoing.find(p => p.status === 'active' && p.next);
+  const edit = list.find(p => p.id === pjEdit);
+  const options = Object.entries(PJ_STATES).map(([v,t]) => `<option value="${v}" ${v === (edit ? edit.status : 'parked') ? 'selected' : ''}>${t}</option>`).join('');
+  const card = x => `<article class="card pj-project"><div class="pj-title"><b>${esc(x.title)}</b><span class="pj-status ${x.status}">${PJ_STATES[x.status]}</span></div>
+    ${x.next ? `<p><span class="mut small">${x.status === 'blocked' ? 'Blocker / nächster Schritt' : 'Nächster Schritt'}</span><br>${esc(x.next)}</p>` : '<p class="mut small">Noch kein nächster Schritt.</p>'}
+    <div class="pj-actions"><button type="button" class="btn sec" data-pj-edit="${esc(x.id)}">Bearbeiten</button>
+    ${x.status === 'active' || x.status === 'blocked' ? `<button type="button" class="btn sec" data-pj-set="parked" data-pj-id="${esc(x.id)}">Pausieren</button><button type="button" class="btn" data-pj-set="done" data-pj-id="${esc(x.id)}">Fertig</button>` : x.status === 'parked' ? `<button type="button" class="btn" data-pj-set="active" data-pj-id="${esc(x.id)}" ${used >= 3 ? 'disabled' : ''}>Aktivieren</button>` : `<button type="button" class="btn sec" data-pj-set="parked" data-pj-id="${esc(x.id)}">Zurücklegen</button>`}
+    </div></article>`;
+  return `<div class="pj-page"><h1>Projekt-Cockpit</h1>
+    <div class="card pj-hero"><span class="mut small">Dein Fokus · nur auf diesem Gerät</span>
+      <div class="pj-meter" aria-label="${used} von 3 laufenden Projekten">${[0,1,2].map(n => `<i class="${used > n ? 'on' : ''}"></i>`).join('')}<b>${used}/3</b></div>
+      <h2>${next ? esc(next.title) : used ? 'Erst einen kleinen nächsten Schritt festlegen' : 'Platz für einen guten Plan'}</h2>
+      <p>${next ? esc(next.next) : 'Maximal drei laufende Projekte. Neue Ideen warten, bis Platz da ist.'}</p>
+      <p class="small">Aktive und blockierte Projekte zählen. Nichts wird automatisch begonnen.</p>
+    </div>
+    <nav class="pj-shortcuts" aria-label="Schnellzugriff">
+      <a class="btn sec" href="#heute">Finanzen</a><a class="btn sec" href="#planen">Tagesplan</a><a class="btn sec" href="#mehr/fokus">Fokus-Timer</a>
+      ${shAvailable() ? '<a class="btn sec" href="#mehr/smarthome">Smart Home</a>' : ''}
+    </nav>
+    <h2>Laufend <span class="mut small">(${used})</span></h2>
+    ${ongoing.length ? ongoing.map(card).join('') : '<p class="card small">Noch kein Projekt aktiv. Ideen kannst du unten sammeln.</p>'}
+    <form class="card pj-form" id="pjForm"><h2>${edit ? 'Projekt bearbeiten' : 'Neue Idee festhalten'}</h2>
+      <label class="f"><span>Name</span><input id="pjTitle" name="title" maxlength="80" required value="${esc(edit ? edit.title : '')}" placeholder="z. B. Nebenprojekt" autocomplete="off"></label>
+      <label class="f"><span>Nächster konkreter Schritt (optional)</span><input name="next" maxlength="160" value="${esc(edit ? edit.next : '')}" placeholder="z. B. Drei Testpersonen finden" autocomplete="off"></label>
+      <label class="f"><span>Status</span><select name="status">${options}</select></label>
+      <div class="pj-actions"><button class="btn" type="submit">Speichern</button>${edit ? '<button class="btn sec" type="button" id="pjCancel">Abbrechen</button><button class="btn sec" type="button" id="pjDelete">Löschen</button>' : ''}</div>
+      <p class="small" id="pjError" role="status"></p></form>
+    <h2>Ideenparkplatz <span class="mut small">(${list.filter(p=>p.status==='parked').length})</span></h2>
+    ${list.filter(p=>p.status==='parked').map(card).join('') || '<p class="card small">Hier ist noch nichts geparkt.</p>'}
+    <details class="card pj-details"><summary><b>Abgeschlossen (${list.filter(p=>p.status==='done').length})</b></summary>${list.filter(p=>p.status==='done').map(card).join('') || '<p class="small">Noch kein Abschluss.</p>'}</details>
+    <div class="card"><p class="small">Das Cockpit ist im Testmodus. Projekte liegen getrennt vom Finanzbestand auf diesem Gerät. Sie sind nicht im Finanz-Backup und werden nicht synchronisiert. Die Textübersicht lässt sich separat sichern.</p>
+      <button class="btn sec" id="pjExport" type="button">Projektübersicht als Text speichern</button></div>
+    </div>`;
+}
+function pjBind() {
+  if (!pjAvailable() || !$('#pjForm')) return;
+  const form = $('#pjForm');
+  form.onsubmit = e => {
+    e.preventDefault(); const f = new FormData(form), list = pjRead(), p = list.find(x=>x.id===pjEdit);
+    const title = pjStr(f.get('title'),80), next = pjStr(f.get('next'),160), status = f.get('status');
+    if (!title || !Object.hasOwn(PJ_STATES,status)) { $('#pjError').textContent='Bitte Namen und Status eingeben.'; return; }
+    if (!p && list.length >= 100) { $('#pjError').textContent='100 Projekte gespeichert. Bitte erst ein altes Projekt löschen.'; return; }
+    if (pjOngoing({status}) && list.filter(x => x.id !== pjEdit && pjOngoing(x)).length >= 3) { $('#pjError').textContent='Schon drei Projekte laufen. Pausiere oder beende erst eines.'; return; }
+    const value = { id:p ? p.id : Date.now().toString(36)+'-'+Math.random().toString(36).slice(2), title,next,status };
+    const updated = p ? list.map(x=>x.id===p.id ? value : x) : list.concat(value);
+    if (pjSave(updated)) { pjEdit=''; route(); toast('Projekt gespeichert.'); }
+  };
+  document.querySelectorAll('[data-pj-edit]').forEach(b=>b.onclick=()=>{ pjEdit=b.dataset.pjEdit; route(); $('#pjTitle')?.focus(); });
+  document.querySelectorAll('[data-pj-set]').forEach(b=>b.onclick=()=>{
+    const list=pjRead(), p=list.find(x=>x.id===b.dataset.pjId), status=b.dataset.pjSet;
+    if (!p || !Object.hasOwn(PJ_STATES,status)) return;
+    if (pjOngoing({status}) && list.filter(x=>x.id!==p.id && pjOngoing(x)).length>=3) { toast('Drei Projekte laufen bereits.'); return; }
+    if (pjSave(list.map(x=>x.id===p.id ? {...x,status} : x))) { pjEdit=''; route(); toast(status==='done' ? 'Abgeschlossen. Gut gemacht!' : 'Status gespeichert.'); }
+  });
+  if ($('#pjCancel')) $('#pjCancel').onclick=()=>{ pjEdit='';route(); };
+  if ($('#pjDelete')) $('#pjDelete').onclick=()=>{
+    if (!confirm('Dieses Projekt auf diesem Gerät löschen?')) return;
+    if (pjSave(pjRead().filter(x=>x.id!==pjEdit))) { pjEdit=''; route(); toast('Projekt gelöscht.'); }
+  };
+  $('#pjExport').onclick=()=>{
+    const body = ['CentPilot · Projektübersicht', MP.localToday(), ...pjRead().map(x=>PJ_STATES[x.status]+': '+x.title+(x.next?'\nNächster Schritt: '+x.next:''))].join('\n\n');
+    const blob = URL.createObjectURL(new Blob([body], {type:'text/plain;charset=utf-8'})), el=document.createElement('a');
+    el.href=blob; el.download='CentPilot-Projekte-'+MP.localToday()+'.txt'; document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(blob),4000);
+  };
+}
+
+// Installationshilfe für die vorhandene PWA. Native App und Home-Bildschirm unterscheiden.
+let cpInstallEvent = null;
+const cpInstalled = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || !!window.Capacitor?.isNativePlatform?.();
+window.addEventListener('beforeinstallprompt', e=>{ e.preventDefault(); cpInstallEvent=e; if(location.hash==='#mehr/installieren') route(); });
+window.addEventListener('appinstalled', ()=>{ cpInstallEvent=null; if(location.hash==='#mehr/installieren') route(); });
+function cpInstallView() {
+  const installed=cpInstalled(), ios=/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  return `<h1>App installieren</h1><div class="card pj-hero"><h2>${installed?'Du nutzt CentPilot bereits als App':'CentPilot direkt auf dem Startbildschirm'}</h2>
+    <p>Die Web-App ist kostenlos installierbar und kann nach dem ersten Laden auch offline genutzt werden. Das ist keine App-Store-Installation.</p></div>
+    ${installed ? '' : cpInstallEvent ? '<div class="card"><button class="btn full" type="button" id="cpInstall">Jetzt installieren</button></div>' : ''}
+    ${!installed ? `<div class="card"><h2>${ios?'iPhone / iPad':'iPhone / iPad und Android'}</h2>
+    <ol><li>Diese CentPilot-Adresse in Safari öffnen.</li><li>Teilen antippen, „Zum Home-Bildschirm“ wählen.</li><li>Bei Bedarf „Als Web-App öffnen“ aktivieren, dann hinzufügen.</li></ol>
+    ${ios?'':'<p>Auf Android in Chrome: Menü ⋮ → „App installieren“ oder „Zum Startbildschirm hinzufügen“. Auf dem PC findest du das Installationssymbol bzw. die Option im Browsermenü.</p>'}</div>` : ''}
+    <div class="card"><h2>Deine Daten</h2><p>Die Installation verschiebt keine Daten automatisch zwischen Browsern oder Geräten. Vor einem Wechsel unter Mehr → Daten ein Backup sichern; den optionalen Gerätesync nur mit eigenem Sync-Passwort einrichten.</p><a class="btn sec" href="#mehr/daten">Zu Daten & Backup</a></div>
+    <p class="note">Eine native iOS-App benötigt eine Apple-Signierung. Die Web-App braucht weder einen Apple-Entwicklervertrag noch einen zusätzlichen Kauf.</p>`;
+}
+function cpInstallBind() {
+  const b=$('#cpInstall'); if (!b) return;
+  b.onclick=async()=>{ const e=cpInstallEvent; if(!e)return; cpInstallEvent=null;try{ await e.prompt(); const r=await e.userChoice;toast(r.outcome==='accepted'?'Installation bestätigt.':'Installation nicht bestätigt.'); }catch(err){toast('Bitte das Browsermenü nutzen.');}route(); };
+}
 function viewMore(sub) {
   if (sub === 'smarthome') return shAvailable() ? shRender() : viewMore();
+  if (sub === 'projekte') return pjAvailable() ? pjView() : viewMore();
+  if (sub === 'installieren') return cpInstallView();
   if (sub && ENT[sub]) {
     const E = ENT[sub], arr = S[sub];
     return `<div class="h1row"><h1>${E.title}</h1><button class="btn ent-neu" data-act="entNew" data-arg="${sub}">+ Neu</button></div><p class="mut small">${E.hint}</p>
@@ -4445,9 +4592,10 @@ function viewMore(sub) {
     <div class="acts"><button type="button" class="btn" data-act="mkHinweisWeg">Gut so</button><button type="button" class="btn sec" data-act="mkVorher">Alles wie vorher</button></div></div>` : '';
   return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
+  ${!mk.edit ? `<nav class="pj-shortcuts" aria-label="Zusätzliche Funktionen">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.45.2) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.45.3) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5498,6 +5646,8 @@ function bindFeedback() {
 // ---------- Ereignisse ----------
 function bind(v, sub) {
   const view = $('#view');
+  if (v === 'mehr' && sub === 'projekte') pjBind(); else pjEdit = '';
+  if (v === 'mehr' && sub === 'installieren') cpInstallBind();
   tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99m)
   if (v === 'mehr' && sub === 'smarthome') shBind();
   if (v === 'mehr' && sub === 'verbindungen') bindDienste();

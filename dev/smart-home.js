@@ -21,8 +21,16 @@
     return entries;
   }
   const safeState = value => SAFE_STATES.has(value) ? value : 'unknown';
-  const mapState = (id, value) => ({ id, name: String(value?.attributes?.friendly_name || id).slice(0, 100), state: safeState(value?.state) });
-  const demo = () => [{ id: 'light.beispiel_wohnzimmer', name: 'Beispiel-Licht', state: 'on' }, { id: 'fan.beispiel_luftreiniger', name: 'Beispiel-Luftreiniger', state: 'off' }];
+  const rgb = v => Array.isArray(v) && v.length===3 && v.every(n=>Number.isInteger(n) && n>=0 && n<=255);
+  const preset = v => typeof v==='string' && v.length>0 && v.length<=80;
+  function mapState(id, value) {
+    const a=value?.attributes || {}, light=id.startsWith('light.'), fan=id.startsWith('fan.');
+    return { id,name:String(a.friendly_name || id).slice(0,100),state:safeState(value?.state),
+      ...(light && Array.isArray(a.supported_color_modes) && a.supported_color_modes.some(m=>['hs','xy','rgb','rgbw','rgbww'].includes(m)) ? { color:true, rgb:rgb(a.rgb_color)?a.rgb_color.slice():null } : {}),
+      ...(fan && Array.isArray(a.preset_modes) ? { presets:[...new Set(a.preset_modes.filter(preset))].slice(0,20), preset:preset(a.preset_mode)?a.preset_mode:null } : {})
+    };
+  }
+  const demo = () => [{ id: 'light.beispiel_wohnzimmer', name: 'Beispiel-Licht', state: 'on', color:true, rgb:[255,255,255] }, { id: 'fan.beispiel_luftreiniger', name: 'Beispiel-Luftreiniger', state: 'off', presets:['auto','low','high'], preset:null }];
   // The token is held solely in an in-memory closure. Never put it in a URL, storage, state backup, log or sync.
   function create({ fetcher = (...args) => fetch(...args), appOrigin = '', timeoutMs = 8000 } = {}) {
     let connection = null;
@@ -90,7 +98,23 @@
       // Do not report a physical change unless the state can be retrieved again.
       return read(id, session);
     }
-    return { connect, disconnect, refresh, set, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
+    async function setColor(id, color) {
+      const session=connection;
+      if(!session || !writes || !session.ids.includes(id) || !id.startsWith('light.') || !rgb(color)) throw new Error('Farbsteuerung nicht freigegeben oder Farbe ungültig.');
+      const before=await read(id,session);
+      if(!before.color || !['on','off'].includes(before.state)) throw new Error('Diese Leuchte meldet keine verfügbare Farbsteuerung.');
+      await request(session,'/api/services/light/turn_on',{entity_id:id,rgb_color:color.slice()});
+      return read(id,session);
+    }
+    async function setPreset(id, mode) {
+      const session=connection;
+      if(!session || !writes || !session.ids.includes(id) || !id.startsWith('fan.') || !preset(mode)) throw new Error('Modus-Steuerung nicht freigegeben oder Modus ungültig.');
+      const before=await read(id,session);
+      if(before.state!=='on' || !before.presets?.includes(mode)) throw new Error('Bitte erst einschalten und einen verfügbaren Modus wählen.');
+      await request(session,'/api/services/fan/set_preset_mode',{entity_id:id,preset_mode:mode});
+      return read(id,session);
+    }
+    return { connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
   }
   return { origin, ids, create, demo };
 });

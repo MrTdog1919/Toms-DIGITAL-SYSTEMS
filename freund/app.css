@@ -1613,5 +1613,29 @@ html.testmodus details:has(#shConnect)[open]>summary {margin-bottom:12px}
   html:not(.fs-gross):not(.fs-sehrgross) .tiles.mk .tile.mkt {aspect-ratio:auto;height:180px}
 }
 
+/* Projekt-Cockpit und Installation: lokal, ruhige CentPilot-Designsprache, klare Touch-Ziele. */
+.pj-shortcuts,.pj-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.pj-shortcuts .btn,.pj-actions .btn{flex:1 1 124px;min-height:44px;margin:0;text-align:center;justify-content:center}
+.pj-page .pj-hero,.pj-hero{border:1px solid var(--line);border-radius:var(--r)}
+.pj-page .pj-hero{background:var(--zone);color:var(--zoneInk);border-color:var(--zoneLine)}
+.pj-page .pj-hero .mut,.pj-page .pj-hero .small{color:var(--zoneMut)}
+.pj-page .pj-hero h2{color:inherit;margin-top:12px;overflow-wrap:anywhere}
+.pj-page .pj-hero p{overflow-wrap:anywhere}
+.pj-meter{display:flex;align-items:center;gap:8px;margin:12px 0}
+.pj-meter i{height:8px;min-width:0;flex:1;background:var(--zoneLine);border-radius:8px}
+.pj-meter i.on{background:var(--flieger)}
+.pj-meter b{font-variant-numeric:tabular-nums;color:var(--zoneInk)}
+.pj-project{overflow-wrap:anywhere;border:1px solid var(--line)}
+.pj-title{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.pj-title b{min-width:0;overflow-wrap:anywhere}
+.pj-status{font-size:.77em;padding:4px 8px;border-radius:20px;border:1px solid var(--line);color:var(--mut);background:var(--card2)}
+.pj-status.active{color:var(--accInk);background:var(--soft)}
+.pj-details>summary{min-height:44px;cursor:pointer;line-height:2.5}
+.pj-form #pjError:empty{display:none}
+.pj-form #pjError{color:var(--ink);font-weight:600}
+@media(min-width:900px){html #view:has(.pj-page){max-width:calc(760px / var(--fs,1))}}
+
+.sh-extra{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.sh-extra .acts{margin-top:8px}.sh-extra .btn{min-height:44px}
+
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}
