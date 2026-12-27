@@ -854,7 +854,7 @@ html.tab-ohne-text .tabs a svg{height:34px}
 .hsearch+.hset{margin-left:0}
 #searchBtn{margin-right:-2px}
 .top-in>b{transition:opacity .2s;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
-.top-in>b.seite{animation:kopfIn .25s ease}
+.top-in>b.seite{animation:kopfIn .16s ease}
 @keyframes kopfIn{from{opacity:0;transform:translateY(6px)}}
 .hsearch[hidden]{display:none}
 /* Fühlbares Antippen */
@@ -863,14 +863,14 @@ html.tab-ohne-text .tabs a svg{height:34px}
 a.li:active,button.li:active{background:var(--soft)}
 .tabs a:active svg{transform:scale(.9)}
 /* Leiste: aktiver Bereich hüpft kurz */
-.tabs a.on svg{animation:tabPop .35s cubic-bezier(.3,1.6,.5,1)}
-.tabs a.ki.on .kib{animation:tabPop .35s cubic-bezier(.3,1.6,.5,1)}
+.tabs a.on svg{animation:tabPop .18s ease-out}
+.tabs a.ki.on .kib{animation:tabPop .18s ease-out}
 @keyframes tabPop{0%{transform:scale(.82)}100%{transform:scale(1)}}
 /* Hinweise und Fenster */
-.toast:not([hidden]){animation:toastIn .28s cubic-bezier(.2,.8,.2,1)}
+.toast:not([hidden]){animation:toastIn .18s cubic-bezier(.2,.8,.2,1)}
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,14px) scale(.96)}to{opacity:1;transform:translate(-50%,0)}}
 .sheet:not([hidden]) .sheet-bg{animation:fadeIn .2s ease}
-.sheet-card{animation:sheetUp .32s cubic-bezier(.2,.9,.25,1.05)}
+.sheet-card{animation:sheetUp .22s ease-out}
 @keyframes sheetUp{from{transform:translateY(60%);opacity:.4}}
 @keyframes fadeIn{from{opacity:0}}
 /* Wisch-Anzeige: zeigt beim Wischen, wohin es geht */
@@ -1717,6 +1717,60 @@ html:not(.kontrast) .day-apps a{background:linear-gradient(125deg,color-mix(in s
 .basket .acts .btn{flex:1 1 auto;width:auto;min-width:0;padding-inline:10px}
 .basket .acts{margin:0}
 .basket [hidden]{display:none!important}
+
+/* Gemeinsame Bedienung der Alltagsbereiche */
+.day-switch:not([hidden]){display:flex;flex:none;margin-left:auto;gap:2px}
+.day-switch a{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;gap:6px;padding:0 10px;text-decoration:none;color:var(--ink);background:var(--card);border-radius:var(--r2);border:1px solid var(--line)}
+.day-switch span{font-size:21px;line-height:1}
+.day-switch small{font-weight:600;font-size:.82em}
+.with-switch{gap:5px}
+.with-switch .hsearch,.with-switch .hsearch+.hset{margin:0;flex:0 0 44px}
+.with-switch .back{min-width:44px;max-width:32%;overflow:hidden}
+.with-switch .back span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.with-switch .back svg{flex:none}
+.with-switch .tag{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:740px){
+  .day-switch small{display:none}
+  .day-switch a{padding:0}
+  .with-switch .back{max-width:calc(100% - 202px)}
+}
+@media(max-width:374px){
+  .with-switch{gap:2px}
+  .with-switch>.logo{display:none}
+  .with-switch>.tag.dev{flex:none;margin-left:0;padding-inline:4px}
+  .with-switch:has(>.tag.dev)>.back{max-width:44px}
+  .with-switch:has(>.tag.dev)>.back span{display:none}
+  .with-switch:has(>.tag.dev):has(>.back:not([hidden])) .day-switch a:nth-child(3){display:none}
+  .with-switch .back{padding-right:2px}
+}
+.daily-title{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+.daily-title span{font-size:26px;display:grid;place-items:center;background:var(--card);width:48px;height:48px;flex:none;border-radius:var(--r2)}
+html:not(.kontrast) #view .sh-command{background:var(--card);color:var(--ink);border-color:var(--line);border-radius:var(--r-z)}
+html:not(.kontrast) #view .sh-command p{color:var(--mut)}
+html:not(.kontrast) #view .sh-command .sh-status{color:var(--accInk)}
+.basketLink{flex-wrap:wrap;gap:8px}
+.basketLink small{margin-left:auto;color:var(--mut);font-weight:500}
+.basketLink i{margin-left:0}
+.basketItem{min-height:54px}
+.basketItem span:last-child{color:var(--accInk)}
+.basketItem:disabled span:last-child{color:var(--mut)}
+.day-apps a{position:relative}
+.day-apps a::after{content:'›';position:absolute;top:12px;right:15px;font-size:22px;color:var(--ink);opacity:.66}
+.day-apps a small{font-variant-numeric:tabular-nums}
+.day-apps a,.day-switch a,.basketLink,.basketItem,.day-eye{touch-action:manipulation}
+:is(.day-apps a,.day-switch a,.basketLink,.basketItem,.day-eye):focus-visible{outline:3px solid var(--accInk);outline-offset:2px}
+:is(.day-apps a,.day-switch a,.basketLink,.basketItem:enabled,.day-eye):active{box-shadow:inset 0 0 0 2px var(--accInk)}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.wenig-bewegung) :is(.day-apps a,.day-switch a,.basketLink,.basketItem,.day-eye){transition:transform .14s ease-out}
+  html:not(.wenig-bewegung):not(.anim-dezent) :is(.day-apps a,.day-switch a,.basketLink,.basketItem:enabled,.day-eye):active{transform:scale(.975)}
+}
+@media(prefers-reduced-motion:reduce){
+  html :is(.btn,.tile,.mkt,.hb>a,.chip,.pchip,.tabs a,.schnell-b):active,html .tabs a:active svg{transform:none}
+}
+html.wenig-bewegung :is(.btn,.tile,.mkt,.hb>a,.chip,.pchip,.tabs a,.schnell-b):active,html.wenig-bewegung .tabs a:active svg{transform:none}
+/* Ein horizontaler Zug in der App darf auch bei deaktivierten Gesten nicht
+   im Browserverlauf vor- oder zurückspringen. Vertikales Scrollen bleibt frei. */
+html{overscroll-behavior-x:contain}
 
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}

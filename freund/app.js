@@ -252,6 +252,7 @@ function route() {
   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
   kiBridgeSet(v === 'ki' || v === 'baukasten');
   updateBack();
+  daySwitch(v, sub);
   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
   catch (e) { console.error(e); errMerken(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
   symbole($('#view')); cockpit(v); kopfTitel(); kopfGross(); betraegeMaskieren($('#view'));
@@ -273,7 +274,7 @@ function cockpit(v) {
 // Ohne Verlauf (direkt geöffnet) führt Zurück zur übergeordneten Seite (Unterseite → Mehr → Heute).
 const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
 const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten' || v === 'vertraege') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
-const BACK_LABEL = { '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche', '#konten': 'Konten', '#vertraege': 'Verträge' };
+const BACK_LABEL = { '#planen/aufgaben': 'Aufgaben', '#mehr/einkauf': 'Einkauf', '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche', '#konten': 'Konten', '#vertraege': 'Verträge' };
 const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub] = h.slice(1).split('/'); if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
 // Richtung für die Seiten-Animation: +1 = tiefer/nach rechts, -1 = zurück/nach links
 const tabIdx = h => tabsAktiv().indexOf(hashOf(h).slice(1));
@@ -286,13 +287,22 @@ function richtung(von, nach) {
 let navIdx = (history.state && history.state.mp) || 0; // Position im eigenen Verlauf (0 = Einstieg)
 let navDir = 0;
 const scrollMem = {};
+const returnLink = new Map();
 const tabScroll = {}; // Bereiche merken sich, wo du warst (10 Minuten lang)
 function afterNav(keepScroll) {
   ui.showAll = false; route();
   const ts = tabScroll[hashOf(location.hash)];
   const y = keepScroll ? scrollMem[navIdx + location.hash] : (ts && Date.now() - ts.t < 600000 && GER.scrollMerken !== false ? ts.y : 0);
   window.scrollTo(0, y || 0);
-  const d = navDir; navDir = 0; if (d) seitenAnim(d);
+  const d = navDir; navDir = 0;
+  if (d) {
+    if ($('#sheet').hidden && !$('#view').contains(document.activeElement)) {
+      const target = keepScroll && d < 0 && returnLink.get(navIdx);
+      const origin = target && [...document.querySelectorAll('.day-apps a,.basketLink,.day-switch a,.tabs a')].find(a=>a.hash===target);
+      (origin || $('#view')).focus({preventScroll:true});
+    }
+    seitenAnim(d);
+  }
 }
 function nav(h, replace) {
   h = hashOf(h);
@@ -328,7 +338,10 @@ window.addEventListener('popstate', () => {
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#"]');
   if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
-  e.preventDefault(); nav(a.getAttribute('href'));
+  e.preventDefault();
+  if (a.matches('.day-apps a,.basketLink,.day-switch a,.tabs a')) returnLink.set(navIdx,a.hash);
+  else returnLink.delete(navIdx);
+  nav(a.getAttribute('href'));
 });
 $('#backBtn').addEventListener('click', () => goBack());
 $('#searchBtn').addEventListener('click', () => searchSheet());
@@ -351,6 +364,30 @@ function kopfGross() {
 }
 // „Mehr anzeigen“ auf Heute bleibt offen, solange die App läuft
 document.addEventListener('toggle', e => { if (e.target.id === 'todayMore') ui.todayMore = e.target.open; }, true);
+// Haupttabs bleiben fest. Nur die dort fehlenden Ziele ergänzen.
+function daySwitch(v, sub) {
+  const bar = $('#daySwitch');
+  const enabled = !S.welcome && (['planen','umsaetze','ausblick','konten'].includes(v) ||
+    (v === 'mehr' && shAvailable() && ['einkauf','smarthome'].includes(sub)));
+  const links = [];
+  if (enabled) {
+    if (v !== 'planen') links.push(['#planen/aufgaben','✅','Aufgaben']);
+    if (shAvailable()) links.push(['#mehr/einkauf','🛒','Einkauf'],['#mehr/smarthome','🏡','Smart Home']);
+  }
+  const back = $('#backBtn').hidden ? '' : history.state?.from || parentOf(location.hash);
+  const html = links.filter(([hash])=>hash!==location.hash && hash!==back)
+    .map(([hash,icon,title])=>`<a href="${hash}" aria-label="${title}" title="${title}"><span aria-hidden="true">${icon}</span><small>${title}</small></a>`).join('');
+  if (bar.dataset.links !== html) {
+    bar.innerHTML = html;
+    bar.dataset.links = html;
+  }
+  bar.hidden = !html;
+  $('.top-in').classList.toggle('with-switch', !!html);
+  for (const a of document.querySelectorAll('.tabs a')) {
+    if (a.classList.contains('on')) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  }
+}
 function updateBack() {
   const st = history.state || {}, p = navIdx > 0 && st.from ? st.from : parentOf(location.hash), b = $('#backBtn');
   const zeig = !!p && GER.zurueckTaste !== false && !/^#(planen|ki|umsaetze|mehr)(\?.*)?$/.test(location.hash); // P2 (24.12.2026): auf den Hauptbereichen kein Zurück-Pfeil
@@ -386,17 +423,20 @@ window.addEventListener('touchend', swEnd); window.addEventListener('touchcancel
 // Stufe je Gerät: voll · dezent · aus. Systemeinstellung „Bewegung reduzieren“ gilt immer.
 const animStufe = () => (GER.bewegung || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) ? 'aus' : (GER.anim === 'dezent' ? 'dezent' : 'voll');
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
+let pageMotion;
 function seitenAnim(dir) {
-  const st = animStufe(), v = $('#view'); if (st === 'aus' || !v || !v.animate) return;
-  // Feste Ebenen (Planen-Rahmen, Titelbild) dürfen nicht mitrutschen: dort nur einblenden
-  const fest = v.querySelector('.lo-frame');
-  const dx = fest ? 0 : dir * (st === 'dezent' ? 14 : 42);
-  try { v.animate([{ transform: `translateX(${dx}px)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: st === 'dezent' ? 170 : 260, easing: EASE }); } catch (e) { }
-  if (st !== 'voll' || fest) return;
-  // Karten nacheinander sanft herein (höchstens 8, danach sofort da)
-  const els = [...v.querySelectorAll(':scope > .card, :scope > section, :scope > .hb-grid > .hb, :scope > .mk-grid > *, :scope > .list, :scope > details')].slice(0, 8);
-  els.forEach((el, i) => { try { el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 280, delay: 60 + i * 40, easing: EASE, fill: 'backwards' }); } catch (e) { } });
+  pageMotion?.cancel();
+  const st = animStufe(), view = $('#view');
+  if (st === 'aus' || !view?.animate) return;
+  // Keine Transformationsfläche um fest positionierte Inhalte erzeugen.
+  const fade = st === 'dezent' || view.querySelector('.lo-frame');
+  const from = fade ? {opacity:.84} : {opacity:.78, transform:`translateX(${dir*10}px)`};
+  pageMotion = view.animate([from, {opacity:1, transform:'none'}],
+    {duration:fade ? 130 : 190, easing:EASE});
 }
+window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change',e=>{
+  if (e.matches) pageMotion?.cancel();
+});
 const fuehlen = () => { if (GER.vibration !== false && navigator.vibrate) try { navigator.vibrate(8); } catch (e) { } };
 
 // ---------- Wischgesten (Dev-Patch 99l) ----------
@@ -584,7 +624,7 @@ const ico = e => ICO[e] ? `<svg class="ico" viewBox="0 0 24 24" aria-hidden="tru
 // Klarer Kurs (v0.39.0): Emojis der Oberfläche einheitlich als Linien-Symbol zeigen. Nur Bedienelemente und Überschriften der App,
 // nie Texte, die du oder die KI geschrieben habt (Notizen, Chat, Buchungen).
 const SYM_ORT = '.gi,.gt,.setcard b,.setrow b,.tg-ic,.ti,.dv-ic,.bk-ic,.si,.hb-name,button,summary,legend,h1,h2,h3,label.btn,a.btn,.tg-wetter,.card>b,.tb-set>b,.set-t,.kc-info>summary,a.linkplain,#testKarte b,#umzugKarte b,#umzugVor b';
-const SYM_NIE = '.li .t,.kc-msg,.bk-msg,.kc-log,.bk-log,input,textarea,.calm,[contenteditable]';
+const SYM_NIE = '.daily-title,.basketItem,.li .t,.kc-msg,.bk-msg,.kc-log,.bk-log,input,textarea,.calm,[contenteditable]';
 const SYM_RE = new RegExp('^\\s*(' + Object.keys(ICO).sort((a, b) => b.length - a.length).map(k => k.replace(/\uFE0F/g, '') + '\\uFE0F?').join('|') + ')\\s*');
 const SYM_KEY = {}; Object.keys(ICO).forEach(k => { SYM_KEY[k.replace(/\uFE0F/g, '')] = k; });
 function symbole(root) {
@@ -1600,14 +1640,17 @@ function homeBlock(id, size, x) {
 function dayWidgets() {
   const day = meinTag();
   const due = planenLesen()?.tasks.filter(t => !t.done && t.due === C.now).length;
+  const next = day.termine.find(t=>t.von && t.von >= nowHHMM());
+  const schedule = next ? 'Ab ' + next.von : day.termine.length ? day.termine.length + (day.termine.length === 1 ? ' Termin' : ' Termine') : 'Kalender öffnen';
+  const shopping = basket?.api.connected() ? (basket.stale ? 'Stand prüfen' : basket.rows.filter(i=>!i.done).length + ' offen') : 'Öffnen';
   const tile = (href, icon, name, hint, color) =>
     `<a href="#${href}" class="day-${color}" aria-label="${name}, ${hint}"><span aria-hidden="true">${icon}</span><b>${name}</b><small>${hint}</small></a>`;
   return `<nav class="day-apps" aria-label="Mein Alltag">
-    ${tile('planen', `<i class="day-date">${Number(C.now.slice(-2))}</i>`, 'Tagesplan', day.termine.length ? day.termine.length === 1 ? '1 Termin' : day.termine.length + ' Termine' : 'Kalender öffnen', 'blue')}
+    ${tile('planen', `<i class="day-date">${Number(C.now.slice(-2))}</i>`, 'Tagesplan', esc(schedule), 'blue')}
     ${tile('planen/aufgaben', '✅', 'Aufgaben', due ? due + ' heute fällig' : 'Liste öffnen', 'green')}
     ${shAvailable() ? tile('mehr/smarthome', '🏡', 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('mehr/goals', '🎯', 'Sparziele', 'Ziele ansehen', 'orange')}
     ${!window.CP_FREUND ? tile('ki', '✨', 'KI', 'Frage stellen', 'purple') : tile('umsaetze', '💳', 'Umsätze', 'Buchungen', 'purple')}
-  </nav>${shAvailable() ? '<a class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">🛒</span> Einkaufsliste <i aria-hidden="true">›</i></a>' : ''}`;
+  </nav>${shAvailable() ? `<a class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">🛒</span> Einkaufsliste <small>${shopping}</small><i aria-hidden="true">›</i></a>` : ''}`;
 }
 
 function homeGrid(x) {
@@ -4317,7 +4360,7 @@ function forgetBasket() {
 }
 function basketView() {
   if (basket && !basket.api.connected()) forgetBasket();
-  const title = '<h1>🛒 Einkaufsliste</h1>';
+  const title = '<h1 class="daily-title"><span aria-hidden="true">🛒</span> Einkaufsliste</h1>';
   if (!basket) return title + `<form class="card basket" id="basketConnect" autocomplete="off">
     <b>Alexa über Home Assistant</b>
     <p class="small">In Home Assistant unter Alexa Devices deine Einkaufsliste suchen und die Entitäts-ID übernehmen.</p>
@@ -4353,14 +4396,24 @@ function basketPaint() {
   $('#basketAdd button').disabled = busy || stale;
   $('#basketInfo').textContent = note;
   const open = rows.filter(i=>!i.done);
+  const list = $('#basketRows');
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.buy : null;
   const html = `<h2>Offen · ${open.length}</h2>` + open.map((i,n)=>`
-    <button class="card basketItem" data-buy="${n}" ${write && !busy && !stale ? '' : 'disabled'} aria-label="${esc(i.name)} abhaken">
+    <button class="card basketItem" data-buy="${n}" ${write && !stale ? '' : 'disabled'} aria-label="${esc(i.name)} abhaken">
       <span aria-hidden="true">${basketIcon(i.name)}</span><b>${esc(i.name)}</b><span aria-hidden="true">○</span></button>`).join('')
     + `<h2>Erledigt · ${rows.length-open.length}</h2>` + rows.filter(i=>i.done).map(i=>`<div class="card">✓ ${esc(i.name)}</div>`).join('');
-  if ($('#basketRows').innerHTML !== html) $('#basketRows').innerHTML = html;
+  list.setAttribute('aria-busy',String(busy));
+  if (list.rendered !== html) {
+    list.innerHTML = html;
+    list.rendered = html;
+    if (focused != null) {
+      const next = list.querySelectorAll('button:not(:disabled)');
+      (next[Math.min(+focused,next.length-1)] || $('#basketRefresh')).focus({preventScroll:true});
+    }
+  }
   $('#basketRows').onclick = e => {
     const button = e.target.closest('[data-buy]');
-    if (button && !button.disabled) basketRun('complete',open[button.dataset.buy].uid);
+    if (button && !button.disabled && !basket.busy) basketRun('complete',open[button.dataset.buy].uid);
   };
 }
 async function basketRun(method='read', value) {
@@ -4440,7 +4493,7 @@ function shRender() {
   if (!shAvailable()) return viewMore();
   if (!sh.devices.length && sh.mode === 'demo') sh.devices = CPSmartHome.demo();
   const reell = sh.mode === 'live', isDemo=sh.mode==='demo', canWrite = isDemo || (reell && sh.client.writesEnabled()), cfg=sh.draft || shConfig() || {url:'',entities:'',remember:false};
-  return `<h1>Smart Home</h1><div class="card sh-command"><b>JARVIS · Command Center</b><p class="sh-status" data-mode="${sh.mode}">${reell ? 'Mit Home Assistant verbunden · echte Geräte' : isDemo ? 'Demo · keine echten Geräteaktionen' : 'Nicht verbunden · keine Geräteaktionen'}</p><p class="small sh-privacy">Licht, Luftreiniger und Schalter. Privat, getrennt von Finanzdaten. Keine Kamera, kein Mikrofon, keine Anwesenheitsdaten.</p></div>
+  return `<h1 class="daily-title"><span aria-hidden="true">🏡</span> Smart Home</h1><div class="card sh-command"><p class="sh-status" data-mode="${sh.mode}">${reell ? 'Mit Home Assistant verbunden · echte Geräte' : isDemo ? 'Demo · keine echten Geräteaktionen' : 'Nicht verbunden · keine Geräteaktionen'}</p><p class="small sh-privacy">Licht, Luftreiniger und Schalter. Privat, getrennt von Finanzdaten. Keine Kamera, kein Mikrofon, keine Anwesenheitsdaten.</p></div>
   <div role="status" aria-live="polite" class="small sh-note">${esc(sh.note)}</div>
 
   ${reell ? `<div class="card sh-session"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : ''}
@@ -4732,7 +4785,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.46.1) · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.46.2) · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5900,7 +5953,7 @@ function bind(v, sub) {
     if (a === 'viewPick') { S.settings.viewChosen = true; S.settings.calm = arg === 'calm'; ui.showAll = false; refresh(); toast(arg === 'calm' ? 'Ruhig-Modus an ✓' : 'Alles wird angezeigt ✓'); return; }
     if (a === 'todoZurueck') { todoAusSpeichern({}); route(); toast('Alle Hinweise wieder da ✓'); return; }
     if (a === 'wiederOk') { ui.wiederWeg = true; route(); return; }
-    if (a === 'privacyToggle') return verbergenUmschalten();
+    if (a === 'privacyToggle') { verbergenUmschalten(); $('.day-eye')?.focus({preventScroll:true}); return; }
     if (a === 'calmOn') { S.settings.calm = true; S.settings.viewChosen = true; ui.showAll = false; refresh(); toast('Ruhig-Modus an. Nur noch das Wichtigste.'); }
     if (a === 'calmOff') { S.settings.calm = false; ui.showAll = false; refresh(); toast('Ruhig-Modus aus. Alles wird angezeigt.'); }
     if (a === 'showAll') { ui.showAll = true; route(); }
