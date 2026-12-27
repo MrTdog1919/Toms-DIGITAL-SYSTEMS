@@ -1,5 +1,10 @@
 # Änderungen
 
+## 27.12.2026 – Projekt-Cockpit / App installieren (v0.45.3)
+- Testmodus: persönliche Projekte mit maximal drei laufenden Vorhaben, Blocker, nächsten Schritten, Ideenparkplatz und Abschluss; schnelle Wege zu Finanzen, Tagesplan, Fokus-Timer und Smart Home. Projekte bleiben lokal, getrennt von Finanzdaten, mit eigenem Text-Export.
+- Smart Home (Testmodus): Verbindungsdaten optional lokal merken, ohne Token; Farbauswahl und Lüfter-Modi nur bei gemeldeter Geräteunterstützung, Demo bleibt getrennt.
+- Installationshilfe für CentPilot als Web-App (iPhone, Android, PC), mit Hinweis auf native Signierung und Datensicherung. Kein neuer Server, keine Kosten.
+
 ## 27.12.2026 – Klarer Kurs / Anthrazit (v0.45.2)
 - Ruhige Anthrazit-/Cyan-Flächen, Konto- und Tagesbudget-Hierarchie, klar markierter Navigationszustand, dezentere Mehr-Kacheln, sichtbare Formulargrenzen und Fokus.
 - Auf großen Bildschirmen zentrierter Inhalt und feste Leiste unten; Smart Home erhält dieselbe visuelle Sprache. Alle Seiten, Plätze, Einstellungen und Funktionen bleiben.

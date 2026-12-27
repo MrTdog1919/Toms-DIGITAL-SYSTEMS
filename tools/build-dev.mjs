@@ -5,9 +5,10 @@
 // dev/ bleibt, bis Tom es ausdrücklich abschaltet (docs/projekt/EINE-APP.md).
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dev = path.join(root, 'dev');
 // Dev-Funktionen, die noch nicht live sind, liegen als Patch in tools/dev-patches/*.patch.
 // Sie werden hier auf eine Kopie der Hauptordner-Dateien angewendet; der Hauptordner (Live) bleibt unverändert.

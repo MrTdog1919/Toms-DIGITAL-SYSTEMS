@@ -10,14 +10,14 @@ const URL = process.argv[2] || 'http://localhost:8000/';
     const p = await ctx.newPage(), errors = [], calls = [];
     p.on('pageerror', e => errors.push(e.message));
     p.on('dialog', d => d.accept());
-    let state = 'off';
+    let state = 'off', color = [0,0,0];
     await ctx.route('https://home.example.invalid/**', async r => {
       const q = r.request(), path = new global.URL(q.url()).pathname;
       const headers = { 'access-control-allow-origin': new global.URL(URL).origin, 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
       calls.push({ method: q.method(), path, token: q.headers().authorization, body: q.postData() });
-      if (q.method() === 'POST') { state = path.endsWith('turn_on') ? 'on' : 'off'; return r.fulfill({ json: [], headers }); }
-      return r.fulfill({ json: { entity_id: 'light.test', state, attributes: { friendly_name: 'Testlicht' } }, headers });
+      if (q.method() === 'POST') { state = path.endsWith('turn_on') ? 'on' : 'off'; if(q.postDataJSON().rgb_color)color=q.postDataJSON().rgb_color; return r.fulfill({ json: [], headers }); }
+      return r.fulfill({ json: { entity_id: 'light.test', state, attributes: { friendly_name: 'Testlicht', supported_color_modes:['rgb'],rgb_color:color } }, headers });
     });
     await p.goto(URL);
     await p.evaluate(() => {
@@ -37,6 +37,7 @@ const URL = process.argv[2] || 'http://localhost:8000/';
     await p.locator('#shConnect [name=url]').fill('https://home.example.invalid');
     await p.locator('#shConnect [name=token]').fill('fake-token');
     await p.locator('#shConnect [name=entities]').fill('light.test');
+    await p.locator('#shConnect [name=remember]').check();
     await p.locator('#shConnect button').click();
     await p.locator('#shEnable').waitFor();
     assert.equal(await p.locator('[data-sh-id="light.test"][data-sh-state=on]').isDisabled(), true);
@@ -49,9 +50,18 @@ const URL = process.argv[2] || 'http://localhost:8000/';
     assert.deepEqual(JSON.parse(calls[2].body), { entity_id: 'light.test' });
     assert.ok(calls.every(x => x.token === 'Bearer fake-token'));
     assert.equal(await p.evaluate(() => JSON.stringify(localStorage).includes('fake-token') || JSON.stringify(sessionStorage).includes('fake-token')), false);
+    await p.locator('[data-sh-extra-id="light.test"][data-sh-color="1"]').click();
+    await p.locator('[role=status]', {hasText:'Gerätestatus bestätigt'}).waitFor();
+    assert.deepEqual(JSON.parse(calls.filter(x=>x.method==='POST').at(-1).body),{entity_id:'light.test',rgb_color:[255,0,255]});
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('centpilot.dev.v1.sh-config')).entities),'light.test');
     await p.locator('#shDisconnect').click();
     await p.locator('details:has(#shConnect)').waitFor();
     assert.equal(await p.locator('[name=token]').inputValue(), '');
+    assert.equal(await p.locator('[name=url]').inputValue(),'https://home.example.invalid');
+    await p.locator('details:has(#shConnect) summary').click();
+    await p.locator('#shForget').click();
+    assert.equal(await p.evaluate(()=>localStorage.getItem('centpilot.dev.v1.sh-config')),null);
+    assert.equal(await p.evaluate(()=>JSON.stringify(localStorage).includes('fake-token') || JSON.stringify(sessionStorage).includes('fake-token')),false);
     assert.deepEqual(errors, [], 'no JS errors');
     console.log('PASS Smart Home UI: DEV-only, demo, read-only, explicit writes, confirmed state, disconnect, no stored token');
   } finally { await b.close(); }

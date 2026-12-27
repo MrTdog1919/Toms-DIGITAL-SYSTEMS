@@ -70,6 +70,9 @@ jobs:
           U=http://localhost:8000/
           node tests/start-test.js $U
           node tests/smart-home-ui-test.js $U
+          node tests/personal-cockpit-test.js $U
+          node tests/personal-cockpit-test.js ${U}dev/
+          node tests/personal-cockpit-test.js ${U}freund/
           node tests/quickfix-test.js $U moneypilot.v1
           node tests/wartung-test.js $U moneypilot.v1
           node tests/feature-test.js $U moneypilot.v1
