@@ -143,7 +143,7 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
     ok(/Zauberbude/.test(await p.innerText('#eiForm')), 'Überspringen geht weiter, ohne etwas zu ändern');
     await p.click('#eiForm [data-ei="Freizeit"]'); await p.waitForTimeout(250);
     ok(await offen() === 2 && /Fertig für jetzt/.test(await p.innerText('#sheet')), 'Am Ende: klare Schlussmeldung mit dem Rest');
-    await p.click('#sheet [data-close]'); await p.waitForTimeout(300);
+    await p.click('#sheet .acts [data-close]'); await p.waitForTimeout(300);
     ok(/2 Buchungen ohne Kategorie/.test(await p.innerText('#eiKarte')), 'Karte zeigt den neuen Stand');
     // Vorschläge der KI (nachgestellte Antwort, es geht nichts nach außen)
     ok(!(await p.$('[data-act=eiKi]')), 'Ohne Gerätesync kein Knopf „Vorschläge holen“');
@@ -296,6 +296,15 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
       const echt = () => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('moneypilot.v1')); return s.tx.filter(t => t.ownCat).length + s.rules.length; }), vorher = await echt();
       ok(hinweis.test(await p.innerText('#eiKarte')), 'Testmodus: Hinweis auf der Karte');
       ok(await p.$eval('#eiKarte [data-act=testAus]', n => n.getBoundingClientRect().height >= 44) && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Testmodus: Knopf groß genug, nichts ragt hinaus');
+      // Alles von Hand zugeordnet: Schlussmeldung und Karte sagen, dass es nur die Kopie ist
+      await p.click('[data-act=mehrfach]'); await p.waitForTimeout(500); await p.click('#emForm [data-emwahl=alle]'); await p.click('#emForm [data-emweiter]'); await p.waitForTimeout(500); await p.click('#emForm [data-emkat="Freizeit"]'); await p.waitForTimeout(500);
+      ok(/Alles zugeordnet/.test(await form()) && hinweis.test(await form()) && !!await p.$('#emForm [data-act=testAus]'), 'Testmodus: „Alles zugeordnet“ mit Hinweis und Weg hinaus');
+      await p.click('#emForm [data-close]'); await p.waitForTimeout(400); ok(hinweis.test(await p.innerText('#eiKarte')) && !!await p.$('#eiKarte [data-act=testAus]') && await echt() === vorher, 'Testmodus: Karte behält den Hinweis, auch wenn nichts mehr offen ist');
+      await p.click('[data-act=mehrZurueck]'); await p.waitForTimeout(400); await p.click('[data-act=einsortieren]'); await p.waitForTimeout(450);
+      for (let i = 0; i < 4; i++) { await p.click('#eiForm [data-ei="Shopping"]'); await p.waitForTimeout(450); }
+      ok(/Fertig für jetzt/.test(await p.innerText('#eiForm')) && hinweis.test(await p.innerText('#eiForm')), 'Testmodus: „Einsortieren“ endet mit dem Hinweis');
+      for (let i = 0; i < 4 && await p.$('#eiForm [data-eizurueck]'); i++) { await p.click('#eiForm [data-eizurueck]'); await p.waitForTimeout(450); }
+      await p.evaluate(s => localStorage.setItem('centpilot.dev.v1', JSON.stringify(s)), st); await p.reload(); await p.waitForTimeout(700);
       await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); ok(hinweis.test(await ki()), 'Testmodus: Hinweis, bevor die KI gefragt wird');
       await p.click('[data-kiholen]'); await p.waitForTimeout(600); await p.click('[data-kinehmen]'); await p.waitForTimeout(500);
       ok(/einsortiert/.test(await ki()) && hinweis.test(await ki()) && await echt() === vorher, 'Testmodus: Hinweis nach dem Übernehmen, echte Buchungen unverändert');

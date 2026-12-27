@@ -2,9 +2,12 @@
 
 ## 27.12.2026 – Einsortieren im Testmodus: klar sagen, wo es landet (v0.45.6)
 - **Anlass:** Zuordnungen im Testmodus bleiben in der Test-Kopie, die echten Buchungen behalten ihre Lücken. Beim Einsortieren stand das nirgends.
-- **Hinweis dort, wo zugeordnet wird:** Auf der Karte „Buchungen ohne Kategorie“, vor der Frage an die KI und nach dem Übernehmen. „Testmodus beenden“ steht direkt daneben und führt zurück zur selben Karte mit den echten Buchungen.
-- **Selbsttest:** Zählt er in der Test-Kopie, steht „Test-Kopie“ vor der Zahl. So werden zwei verschiedene Stände nicht verwechselt.
+- **Hinweis dort, wo zugeordnet wird:** Auf der Karte „Buchungen ohne Kategorie“, vor der Frage an die KI und am Schluss jedes Wegs. „Testmodus beenden“ steht daneben und führt zurück zur selben Karte mit den echten Buchungen.
+- **Selbsttest:** Zählt er in der Test-Kopie, steht „Test-Kopie“ vor der Zahl. So werden zwei verschiedene Stände nicht verwechselt. Das kopierte Ergebnis trägt jetzt die Zeit des Tests, nicht die des Kopierens, und lange Texte werden erst nach 200 statt 160 Zeichen gekürzt.
 - Rechenkern, Server und Daten bleiben unverändert. Ohne Testmodus ändert sich nichts.
+
+## 27.12.2026 – iPhone-Design (v0.45.5)
+- Kompaktere Startseite mit unveränderten Finanzwerten; Smart Home direkt im Schnellzugriff unter Mehr. Private Einrichtung vor Demo, Schaltfreigabe vor Geräteübersicht, klarer Textstatus neben Geräten. Persönliche Designs, hohe Kontraste und Schriftgrößen bleiben erhalten.
 
 ## 27.12.2026 - Smart Home in der Haupt-App (v0.45.4)
 - Smart Home separat vom normalen Finanzmodus erreichbar. Kein automatischer Zugriff und keine Beispielgeräte beim Start; Demo nur ausdrücklich auswählbar. Verbinden zunächst lesend, echte Geräteänderungen nur nach Sitzungsfreigabe. Die Freunde-Beta bleibt ausgeschlossen; DEV bleibt im bisherigen Testmodus.

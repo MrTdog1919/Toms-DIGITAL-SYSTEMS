@@ -14,7 +14,7 @@
   const TAG = 864e5, STD = 36e5;
   const les = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const zahl = (n, eins, viele) => n + ' ' + (n === 1 ? eins : viele);
-  let app = new URLSearchParams(location.search).get('app') === 'dev' ? 'dev' : 'live', punkte = [], version = '', laeuft = false;
+  let app = new URLSearchParams(location.search).get('app') === 'dev' ? 'dev' : 'live', punkte = [], version = '', ende = '', laeuft = false;
 
   const zeigeApp = () => document.querySelectorAll('[data-app]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.app === app)));
   function schritt(t, anteil) { $('schritt').textContent = t; if (anteil !== undefined) $('bal').style.width = Math.round(anteil * 100) + '%'; }
@@ -145,16 +145,16 @@
       await pruefe(G3, 'unveraendert', 'Der Test hat nichts verändert', () => { const nach = les(K), kern = x => { const o = MP.sharedPart(x); delete o.mt; return JSON.stringify(o); }; return kern(stand0) === kern(nach) ? ['ok', ''] : nach.cloudVer !== stand0.cloudVer || (nach.tx || []).length !== (stand0.tx || []).length ? ['ok', 'Nebenbei kam ein normaler Abgleich an.'] : ['warn', 'Beim Öffnen der Seiten hat CentPilot etwas gespeichert.']; });
     } catch (e) { punkt('Alle Seiten', 'abbruch', 'Der Test ist nicht bis zum Ende gelaufen', 'fehler', String((e && e.message) || e).slice(0, 140) + '.');
     } finally {
-      schritt('Fertig.', 1); $('lauf').hidden = true; $('app').src = 'about:blank'; $('handy').hidden = true; $('los').disabled = false; $('los').textContent = 'Noch einmal testen'; $('los').classList.add('z'); laeuft = false;
+      ende = new Date().toISOString(); schritt('Fertig.', 1); $('lauf').hidden = true; $('app').src = 'about:blank'; $('handy').hidden = true; $('los').disabled = false; $('los').textContent = 'Noch einmal testen'; $('los').classList.add('z'); laeuft = false;
       const f = punkte.filter(p => p.status === 'fehler').length, a = punkte.filter(p => p.status === 'warn').length, o = punkte.filter(p => p.status === 'ok').length;
       $('erg').textContent = f ? `${zahl(f, 'Fehler', 'Fehler')} gefunden, ${o} von ${punkte.length} Punkten in Ordnung.` : a ? `Es läuft. ${zahl(a, 'Punkt solltest', 'Punkte solltest')} du dir ansehen.` : `Alles in Ordnung, ${o} Punkte geprüft.`;
       $('fertig').hidden = false; $('kopst').textContent = 'Kopiert wird „geht“ oder „geht nicht“ je Punkt, dazu Anzahlen. Keine Beträge, keine Namen.';
     }
   }
 
-  function ergebnis() { // CPT1.<base64 von JSON>: a=App, v=Version, z=Zeit, g=Gerät, p=[[id, gruppe, name, status, text]]
+  function ergebnis() { // CPT1.<base64 von JSON>: a=App, v=Version, z=Ende des Tests, g=Gerät, p=[[id, gruppe, name, status, text]]
     const u = navigator.userAgent, g = /iPhone|iPad/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : 'PC';
-    const j = JSON.stringify({ a: app, v: version, z: new Date().toISOString(), g, p: punkte.map(p => [p.id, p.gruppe, p.name, p.status, p.text.slice(0, 160)]) });
+    const j = JSON.stringify({ a: app, v: version, z: ende || new Date().toISOString(), g, p: punkte.map(p => [p.id, p.gruppe, p.name, p.status, p.text.slice(0, 200)]) });
     return 'CPT1.' + btoa(String.fromCharCode(...new TextEncoder().encode(j)));
   }
   async function kopieren() {
