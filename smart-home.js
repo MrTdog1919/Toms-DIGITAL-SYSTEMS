@@ -53,11 +53,11 @@
         } catch (_) { throw new Error('Home Assistant nicht erreichbar. HTTPS, Netzwerk und CORS prüfen.'); }
         if (session !== connection) throw new Error('Verbindung getrennt.');
         if (!response.ok) {
-          if (response.status === 401 || response.status === 403) throw new Error('Zugriff abgelehnt. Token oder Geräteberechtigung prüfen.');
+          if (response.status === 401 || response.status === 403) throw Object.assign(new Error('Zugriff abgelehnt. Token oder Geräteberechtigung prüfen.'), {auth:true});
           if (response.status === 404) throw new Error('Entität oder Dienst nicht gefunden.');
           throw new Error('Home Assistant meldet einen Fehler (' + response.status + ').');
         }
-        if (body) return; // service responses can include unrelated state changes; never read/cache them
+        if (body && path !== '/api/services/todo/get_items?return_response') return; // service responses can include unrelated state changes; never read/cache them
         try { const data = await response.json(); if (session !== connection) throw new Error(); return data; }
         catch (_) { throw new Error('Keine gültige Home-Assistant-Antwort.'); }
       } finally { clearTimeout(handle); inflight.delete(ctl); }
@@ -114,7 +114,67 @@
       await request(session,'/api/services/fan/set_preset_mode',{entity_id:id,preset_mode:mode});
       return read(id,session);
     }
-    return { connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
+    // A list-only connection never queries devices. A shared session keeps its
+    // original device permissions, independently of this list's write grant.
+    function shopping({ entity, url, token }) {
+      if (!/^todo\.[a-z0-9_]{1,100}$/.test(entity) || typeof entity !== 'string') throw new Error('Bitte genau eine todo.-Entität auswählen.');
+      const own = !connection;
+      if (own) {
+        const base = origin(url, appOrigin);
+        if (typeof token !== 'string' || !token.trim() || /\s/.test(token.trim())) throw new Error('HA-Zugangstoken fehlt.');
+        connection = {base, token: token.trim(), ids: []};
+      }
+      const session = connection;
+      let active = true, allowed = false, busy = false, items = null;
+      const connected = () => active && session === connection;
+      const close = () => {
+        if (own && connected()) disconnect();
+        active = allowed = false;
+        items = null;
+      };
+      const check = () => { if (!connected()) throw new Error('Liste getrennt.'); };
+      const key = s => s.trim().replace(/\s+/g,' ').normalize().toLocaleLowerCase('de');
+      async function readList() {
+        check();
+        const result = await request(session, '/api/services/todo/get_items?return_response', {entity_id:entity});
+        check();
+        const rows = result?.service_response?.[entity]?.items;
+        if (!Array.isArray(rows) || !rows.every(r => typeof r?.summary === 'string' && typeof r.uid === 'string' && r.uid &&
+          ['needs_action','completed'].includes(r.status)) || new Set(rows.map(r=>r.uid)).size !== rows.length)
+          throw new Error('Ungültige Listenantwort. Bitte Entität prüfen.');
+        items = rows.map(r=>({uid:r.uid, name:r.summary, done:r.status==='completed'}));
+      }
+      async function run(action, value) {
+        check();
+        if (busy) throw new Error('Aktualisierung läuft.');
+        busy = true;
+        try {
+          if (action) {
+            if (!allowed || !items) throw new Error('Erst aktualisieren und Schreiben freigeben.');
+            const add = action === 'add';
+            if (add && (!value.trim() || value.length > 150)) throw new Error('Bitte einen Artikel eingeben.');
+            await readList();
+            check();
+            if (add && items.some(i=>!i.done && key(i.name)===key(value))) throw new Error('Schon auf der Liste.');
+            if (!add && !items.some(i=>i.uid===value && !i.done)) throw new Error('Artikel nicht mehr offen.');
+            items = null;
+            await request(session, '/api/services/todo/' + (add ? 'add_item' : 'update_item'),
+              {entity_id:entity,item:add ? value.trim() : value,...(add ? {} : {status:'completed'})});
+            await readList();
+            if (!items.some(i=>add ? !i.done && key(i.name)===key(value) : i.uid===value && i.done))
+              throw new Error('Änderung noch nicht bestätigt. Bitte aktualisieren.');
+          } else await readList();
+          return items.map(i=>({...i}));
+        } catch (err) {
+          items = null;
+          if (err.auth) close();
+          throw err;
+        } finally { busy = false; }
+      }
+      return { connected, close, entity, allow:()=>{check(); allowed=true;}, writable:()=>connected() && allowed,
+        read:()=>run(), add:name=>run('add',name), complete:uid=>run('complete',uid) };
+    }
+    return { shopping, connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
   }
   return { origin, ids, create, demo };
 });

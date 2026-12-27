@@ -1,5 +1,10 @@
 # Änderungen
 
+## 27.12.2026 – Einkaufsliste über Home Assistant (v0.46.1, Feature-Branch)
+- Heute → Einkaufsliste → genau eine todo.-Entität der Alexa-Devices-Integration angeben. Bestehende HA-Sitzung nutzen oder ausschließlich die Liste über HTTPS verbinden. Token und Liste bleiben im Arbeitsspeicher. Keine Amazon-Anmeldung in CentPilot.
+- Zunächst nur lesen. Nach ausdrücklicher Listenfreigabe für diese Sitzung Artikel hinzufügen oder per UID abhaken. Keine Gerätefreigabe, keine Löschfunktion. Freunde-Beta ohne Zugriff.
+- Manuell oder minütlich bei sichtbarer Liste aktualisieren. Vor Änderungen neu lesen und danach bestätigen. Bei Fehlern keine automatische Wiederholung der Änderung. Vor einem erneuten Versuch den Stand prüfen. Keine Offline-Warteschlange.
+- Synthetische Tests mit `node tests/shopping-test.js` und `node tests/shopping-ui-test.js http://localhost:8000/`. Kein Live-Schreibtest.
 ## 27.12.2026 – Heute mit Alltagskacheln (v0.46.0, Entwurf)
 - Kontostand und Tagesbudget haben eigene Symbole. Die Augentaste nutzt die bisherige Einstellung zum Verbergen der Beträge.
 - Tagesplan mit aktuellem Kalendertag, Aufgaben mit Fälligkeitszahl, Smart Home mit Verbindungsstatus und KI öffnen direkt aus Heute. Die Freunde-Beta bietet stattdessen Sparziele und Umsätze für die beiden gesperrten Bereiche.
