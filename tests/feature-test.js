@@ -55,8 +55,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
       + ((await p.$('.tiles.mk a[href="#mehr/profil"], .mk-weitere a[href="#mehr/profil"]')) ? 1 : 0) // Dev-Patch 99zi: Kachel „Profil“
       + ((await p.$('.tiles.mk a[href="#mehr/assistent"], .mk-weitere a[href="#mehr/assistent"]')) ? 1 : 0) // v0.32.0: Kachel „Assistent“
       + ((await p.$('.tiles.mk a[href="#mehr/unterwegs"], .mk-weitere a[href="#mehr/unterwegs"]')) ? 1 : 0) // v0.35.0: Kachel „Unterwegs“
-      + (KEY === 'centpilot.dev.v1' ? 1 : 0); // v0.43.3: Smart Home nur im Testmodus
-    ok(!!(await p.$('.tiles.mk a[href="#mehr/smarthome"], .mk-weitere a[href="#mehr/smarthome"]')) === (KEY === 'centpilot.dev.v1'), 'Smart-Home-Kachel ausschließlich im Testmodus');
+      + (KEY !== 'centpilot.freund.v1' ? 1 : 0); // Smart Home freiwillig in Haupt-App und Dev, nicht in Freunde-Beta
+    ok(!!(await p.$('.tiles.mk a[href="#mehr/smarthome"], .mk-weitere a[href="#mehr/smarthome"]')) === (KEY !== 'centpilot.freund.v1'), 'Smart-Home-Kachel in Haupt-App/Dev, nicht in Freunde-Beta');
     ok((await p.$$('.tiles.mk .tile')).length + (await p.$$('.mk-weitere a')).length === nTiles + zus && !(await p.$('#view .list a.li')), `Mehr: ${nTiles + zus} quadratische Kacheln, keine Unterliste`);
     const bx = await (await p.$('.tiles.mk .tile')).boundingBox(); ok(Math.abs(bx.width - bx.height) < 2, 'Mehr-Kachel ist quadratisch');
   } else ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);

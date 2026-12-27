@@ -1,5 +1,8 @@
 # Änderungen
 
+## 27.12.2026 - Smart Home in der Haupt-App (v0.45.4)
+- Smart Home separat vom normalen Finanzmodus erreichbar. Kein automatischer Zugriff und keine Beispielgeräte beim Start; Demo nur ausdrücklich auswählbar. Verbinden zunächst lesend, echte Geräteänderungen nur nach Sitzungsfreigabe. Die Freunde-Beta bleibt ausgeschlossen; DEV bleibt im bisherigen Testmodus.
+
 ## 27.12.2026 – Projekt-Cockpit / App installieren (v0.45.3)
 - Testmodus: persönliche Projekte mit maximal drei laufenden Vorhaben, Blocker, nächsten Schritten, Ideenparkplatz und Abschluss; schnelle Wege zu Finanzen, Tagesplan, Fokus-Timer und Smart Home. Projekte bleiben lokal, getrennt von Finanzdaten, mit eigenem Text-Export.
 - Smart Home (Testmodus): Verbindungsdaten optional lokal merken, ohne Token; Farbauswahl und Lüfter-Modi nur bei gemeldeter Geräteunterstützung, Demo bleibt getrennt.
