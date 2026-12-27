@@ -164,9 +164,9 @@ function gerLoad() {
 }
 let GER = gerLoad();
 // Dunkel nach Uhrzeit (Dev-Patch 99o): z. B. 20–7 Uhr dunkel, sonst hell
-function themaJetzt() {
-  if (GER.theme !== 'zeit') return GER.theme;
-  const h = new Date().getHours(), von = +GER.dunkelVon, bis = +GER.dunkelBis;
+function themaJetzt(device=GER) {
+  if (device.theme !== 'zeit') return device.theme;
+  const h = new Date().getHours(), von = +device.dunkelVon, bis = +device.dunkelBis;
   const dunkel = von > bis ? (h >= von || h < bis) : (h >= von && h < bis);
   return dunkel ? 'dunkel' : 'hell';
 }
@@ -182,19 +182,19 @@ function tabsAnwenden() {
   nav.style.gridTemplateColumns = `repeat(${an.length},1fr)`;
 }
 function gerSave() { try { localStorage.setItem(GER_KEY, JSON.stringify(GER)); } catch (e) { } }
-function gerApply() {
+function gerApply(device=GER) {
   const h = document.documentElement;
   h.dataset.kernstamm = '1'; // Kennzeichen „feste Plätze“ (Dev-Patch 99zh), nur für Tests
-  h.classList.toggle('fs-gross', GER.fs === 'gross'); h.classList.toggle('fs-sehrgross', GER.fs === 'sehrgross');
-  h.classList.toggle('kontrast', !!GER.kontrast); h.classList.toggle('wenig-bewegung', !!GER.bewegung); h.classList.toggle('kein-rot', !!GER.keinRot);
-  const th = themaJetzt(); if (th === 'auto') delete h.dataset.theme; else h.dataset.theme = th === 'hell' ? 'light' : 'dark';
-  h.classList.toggle('verbergen', !!GER.verbergen);
+  h.classList.toggle('fs-gross', device.fs === 'gross'); h.classList.toggle('fs-sehrgross', device.fs === 'sehrgross');
+  h.classList.toggle('kontrast', !!device.kontrast); h.classList.toggle('wenig-bewegung', !!device.bewegung); h.classList.toggle('kein-rot', !!device.keinRot);
+  const th = themaJetzt(device); if (th === 'auto') delete h.dataset.theme; else h.dataset.theme = th === 'hell' ? 'light' : 'dark';
+  h.classList.toggle('verbergen', !!device.verbergen);
   tabsAnwenden();
-  if (GER.akzent === 'blau') delete h.dataset.akzent; else h.dataset.akzent = GER.akzent;
-  h.classList.toggle('dichte-kompakt', GER.dichte === 'kompakt'); h.classList.toggle('dichte-luftig', GER.dichte === 'luftig');
-  h.classList.toggle('ecken-eckig', GER.ecken === 'eckig'); h.classList.toggle('ecken-sehrrund', GER.ecken === 'sehrrund');
-  h.classList.toggle('anim-dezent', GER.anim === 'dezent'); h.classList.toggle('tab-ohne-text', GER.tabText === false);
-  const sb = document.getElementById('setBtn'); if (sb) sb.hidden = GER.einstellKnopf === false;
+  if (device.akzent === 'blau') delete h.dataset.akzent; else h.dataset.akzent = device.akzent;
+  h.classList.toggle('dichte-kompakt', device.dichte === 'kompakt'); h.classList.toggle('dichte-luftig', device.dichte === 'luftig');
+  h.classList.toggle('ecken-eckig', device.ecken === 'eckig'); h.classList.toggle('ecken-sehrrund', device.ecken === 'sehrrund');
+  h.classList.toggle('anim-dezent', device.anim === 'dezent'); h.classList.toggle('tab-ohne-text', device.tabText === false);
+  const sb = document.getElementById('setBtn'); if (sb) sb.hidden = device.einstellKnopf === false;
 }
 document.documentElement.classList.toggle('testmodus', DEV);
 { const b = document.querySelector('.top-in>b'); if (DEV && b && !document.querySelector('.tag.dev')) b.insertAdjacentHTML('afterend', '<a class="tag dev" href="#mehr/daten" aria-label="Testmodus ist an. Zum Beenden">TEST</a>'); }
@@ -4133,6 +4133,7 @@ function viewSettings() {
   const st = S.settings, g = GER, lo = logosOn(), undo = st.undoSec === 20 ? 20 : 10;
   const moneyOpen = !st.startDate || (ui.setOpen && ui.setOpen.konto);
   return `<div class="h1row"><h1>Einstellungen</h1><button type="button" class="pill ew-knopf" data-act="einrichten" title="Ziele, Startseite, Bereiche und Design in wenigen Schritten">🧭 Einrichtung</button></div>
+  <button class="guideLink" data-act="guide"><strong>🎨 Stil & Karten</strong><b>Live-Vorschau →</b></button>
   <input id="setQ" class="search" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen" value="${esc(ui.setQ || '')}" autocomplete="off">
     <p id="setNone" class="empty card" hidden>Nichts gefunden. Probier ein anderes Wort.</p>
   <details class="card setgrp set-main" data-grp="konto" data-k="kontostand stichtag startkontostand puffer sicherheitspuffer start geld" ${moneyOpen ? 'open' : ''}>
@@ -4612,11 +4613,54 @@ function shConfig() {
 }
 function shForget() { sh.setupNotice=''; try{localStorage.removeItem(shConfigKey());}catch(e){return false;} sh.draft=null; return true; }
 const SH_COLORS = [['Cyan',[0,213,255]],['Magenta',[255,0,255]],['Weiß',[255,255,255]]];
+function shFollow(){
+  if(!shAvailable())return;
+  if(document.hidden||location.hash!=='#mehr/smarthome'||!sh.auth||sh.mode!=='live'||!sh.devices.length){
+    sh.client.pause();sh.stream='';return;
+  }
+  sh.client.watch((status,rows)=>{
+    sh.stream=status;
+    if($('#shStream'))$('#shStream').textContent=status;
+    if(!rows.length)return;
+    sh.devices=sh.devices.map(d=>rows.find(x=>x.id===d.id)||d);
+    if(sh.busy||sh.dragging)return;
+    const controls=()=>[...document.querySelectorAll('.sh-device button,.sh-device input')];
+    const pos=controls().indexOf(document.activeElement), y=scrollY;
+    shUpdate();
+    controls()[pos]?.focus({preventScroll:true});
+    window.scrollTo({top:y,behavior:'instant'});
+  });
+}
+document.addEventListener('visibilitychange',shFollow);
+function bindLevels(){
+  for(const input of document.querySelectorAll('[data-level]')){
+    input.onpointerdown=()=>{sh.dragging=true;};
+    input.onpointerup=input.onpointercancel=input.onblur=()=>{sh.dragging=false;};
+    input.oninput=()=>{input.previousElementSibling.textContent=input.value+' %';};
+    input.onchange=async()=>{
+      sh.dragging=false;
+      const id=input.dataset.level,value=Number(input.value), d=sh.devices.find(x=>x.id===id);
+      if(!d||sh.busy||input.disabled)return;
+      if(sh.mode==='demo'){d.level=value;shUpdate();return;}
+      const auth=sh.auth;
+      sh.busy=true;sh.note='Prüfe Wert …';shUpdate();
+      try{
+        const actual=await sh.client.setLevel(id,value);
+        if(sh.mode!=='live'||auth!==sh.auth)return;
+        sh.devices=sh.devices.map(x=>x.id===id?actual:x);
+        sh.note=actual.state==='on'&&actual.level===value?'Wert bestätigt.':'Abweichender Wert gemeldet.';
+      }catch(err){
+        if(sh.mode==='live'&&auth===sh.auth){sh.note=err.message;sh.devices=sh.devices.map(x=>x.id===id?{...x,state:'unknown'}:x);}
+      }finally{if(auth===sh.auth){sh.busy=false;shUpdate();}}
+    };
+  }
+}
 function shExtras(d, allowed) {
   const valid=allowed && ['on','off'].includes(d.state) && !sh.busy;
   const colors=d.color ? `<div class="sh-extra"><span class="small mut">Farbe (schaltet das Licht ein)</span><div class="acts">${SH_COLORS.map(([n,c],i)=>`<button type="button" class="btn sec" data-sh-color="${i}" data-sh-extra-id="${esc(d.id)}" ${valid?'':'disabled'}>${n}</button>`).join('')}</div></div>` : '';
   const presets=d.presets?.length ? `<div class="sh-extra"><span class="small mut">Modus: ${esc(d.preset || 'nicht gemeldet')}${d.state!=='on'?' · erst einschalten':''}</span><div class="acts">${d.presets.map((m,i)=>`<button type="button" class="btn sec" data-sh-preset="${i}" data-sh-extra-id="${esc(d.id)}" ${valid&&d.state==='on'&&m!==d.preset?'':'disabled'}>${esc(m)}</button>`).join('')}</div></div>` : '';
-  return colors+presets;
+  const level=d.level===undefined?'':`<label class="shLevel">${d.id.startsWith('fan.')?'Tempo':'Helligkeit'} <output>${d.level} %</output><input aria-label="${esc(d.name)} · ${d.id.startsWith('fan.')?'Tempo':'Helligkeit'}" type="range" min="1" max="100" data-level="${esc(d.id)}" value="${d.level}" ${valid&&d.state==='on'?'':'disabled'}></label>`;
+  return level+colors+presets;
 }
 function shRender() {
   if (!shAvailable()) return viewMore();
@@ -4626,18 +4670,19 @@ function shRender() {
   return `<h1 class="daily-title"><span aria-hidden="true">🏡</span> Smart Home</h1><div class="card sh-command"><p class="sh-status" data-mode="${sh.mode}">${reell ? (sh.devices.length?'Mit Home Assistant verbunden · echte Geräte':'Einkaufsliste verbunden') : isDemo ? 'Demo · keine echten Geräteaktionen' : sh.client.listOrigin() ? 'Einkauf verbunden · Geräte ausstehend' : 'Nicht verbunden · keine Geräteaktionen'}</p><p class="small sh-privacy">Licht, Luftreiniger und Schalter. Privat, getrennt von Finanzdaten. Keine Kamera, kein Mikrofon, keine Anwesenheitsdaten.</p></div>
   <div role="status" aria-live="polite" class="small sh-note">${esc(sh.setupNotice || sh.note)}</div>
 
+  ${reell && sh.devices.length ? `<p id="shStream" role="status">${sh.auth ? sh.stream || 'Verbinde …' : 'Manuell aktualisieren'}</p>` : ''}
   ${sh.auth && basket ? '<a href="#mehr/einkauf" class="btn full">🛒 Einkaufsliste öffnen</a>' : ''}
   ${reell && !sh.devices.length ? '<button class="btn sec full" id="shDisconnect">Trennen</button>' : reell ? `<div class="card sh-session"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : ''}
-  ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b>${esc(d.name)}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
+  ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b><span aria-hidden="true">${d.id.startsWith('light.')?'💡':d.id.startsWith('fan.')?'🌀':'🔌'}</span> ${esc(d.name)}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
   ${!reell ? shSetup(cfg, isDemo) : ''}
   ${!DEV && !reell ? `<div class="acts">${isDemo ? '<button type="button" class="btn sec" id="shEndDemo">Demo beenden</button>' : '<button type="button" class="btn sec" id="shTryDemo">Demo ausprobieren</button>'}</div>` : ''}
   <p class="note">${DEV ? 'Testfunktion' : 'Private Geräteverbindung · Finanzmodus unverändert'} · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
 }
 function shUpdate() { if (location.hash === '#mehr/smarthome') route(); }
-function shDisconnect() { sh.auth=null; sh.choices=null; forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.proposal=''; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
+function shDisconnect() { sh.stream='';sh.dragging=false;sh.auth=null; sh.choices=null; forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.proposal=''; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
 function shBind() {
   if (!shAvailable()) return;
-  shBindLogin();
+  shBindLogin();bindLevels();
   const tryDemo=$('#shTryDemo'); if(tryDemo) tryDemo.onclick=()=>{ if(sh.busy)return;forgetBasket(); sh.client.disconnect();sh.proposal='';sh.setupNotice='';sh.mode='demo';sh.devices=CPSmartHome.demo();sh.note='Nur Beispieldaten · keine Geräteverbindung.';shUpdate(); };
   const endDemo=$('#shEndDemo'); if(endDemo) endDemo.onclick=()=>{ if(sh.busy)return;shDisconnect(); };
   const form = $('#shConnect');
@@ -4895,7 +4940,7 @@ function viewMore(sub) {
       ${errLesen().slice(0, 5).map(x => `<p class="small"><b>${esc(x.m)}</b><br>${esc(x.at.replace('T', ' '))} UTC · ${esc(x.seite)} · v${esc(x.v)}${x.n > 1 ? ` · ${+x.n}×` : ''}</p>`).join('') || '<p class="small">Keine Fehler. 👍</p>'}
       ${errLesen().length ? '<div class="acts"><button type="button" class="btn sec" data-act="errKopie">Zum Melden kopieren</button><button type="button" class="btn sec" data-act="errWeg">Leeren</button></div>' : ''}</details>
     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
-      <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
+      <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Ohne Vorschau starten</button></div></div>`;
   }
   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['profil', 'Profil', profilSub()], ['konto', 'Konto', kontoAn() ? (KONTO.current() ? 'Angemeldet: ' + KONTO.current().email : 'Anmelden für Plus auf allen Geräten') : 'Vorbereitet, noch aus'], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['rueckmeldung', 'Rückmeldung', 'Idee, Fehler oder Lob an Tom'], ['daten', 'Daten', 'Backup, neu starten']];
@@ -4946,7 +4991,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Entwickler-Version (Stand v0.46.4) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Entwickler-Version (Stand v0.46.5) · liest deine echten Daten, schreibt nichts zurück · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5889,9 +5934,11 @@ function freundServerZeile() {
 }
 function welcomeFreund() {
   openSheet(`<h2>Willkommen zur CentPilot Beta 👋</h2>
+    <button class="guideLink" data-w="style"><strong>🎨 Stil & Karten</strong><b>Mit Vorschau einrichten →</b></button>
     <p>Schön, dass du testest. So läuft es:</p>
     <ul class="small"><li><b>Deine Daten bleiben auf deinem Gerät.</b> Du kannst sofort loslegen.</li><li><b>Bankabruf</b> richtest du später selbst ein (Mehr → Sync &amp; Bank, etwa 30 Minuten, mit Anleitung). Bis dahin geht der CSV-Import aus dem Online-Banking.</li><li><b>Fehler oder Ideen?</b> Mehr → Feedback geht direkt an Tom.</li></ul>
     <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Los geht's</button></div>`, root => {
+    root.querySelector('[data-w=style]').onclick=()=>appearanceGuide(true);
     root.querySelector('[data-w=setup]').onclick = () => setupSheet();
   });
 }
@@ -6000,6 +6047,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'projekte') pjBind(); else pjEdit = '';
   if (v === 'mehr' && sub === 'installieren') cpInstallBind();
   tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99m)
+  shFollow();
   if (v === 'mehr' && sub === 'smarthome') shBind();
   if (v === 'mehr' && sub === 'einkauf' && shAvailable()) basketBind();
   if (v === 'mehr' && sub === 'verbindungen') bindDienste();
@@ -6031,6 +6079,7 @@ function bind(v, sub) {
     if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
     if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
     if (a === 'tbAus') { tbSet(''); route(); toastWeg('Titelbild entfernt'); return; }
+    if (a === 'guide') { appearanceGuide(); return; }
     if (a === 'einrichten') { einrichten(); return; }
     if (a === 'profilNein') { try { localStorage.setItem(PROFIL_NEIN_KEY, '1'); } catch (e) { } route(); toast('Okay. Du findest es unter Mehr → Profil.'); return; }
     if (a === 'profilErst') { profilErst(); return; }
@@ -6665,12 +6714,88 @@ async function boot() {
 }
 
 // ---------- Ersteinrichtung ----------
+// Device-only preview. The existing device and home settings remain authoritative.
+function appearanceGuide(first=false) {
+  const modal=document.createElement('dialog');
+  const draft={...GER}, initial=homeLoad(), hidden=new Set(initial.hidden);
+  const samples={budget:['Budget','24 € frei'],tag:['Mein Tag','09:30 Kaffee'],todo:['Aufgaben','2 offen'],goals:['Sparziele','65 %']};
+  const keys=Object.keys(samples), changes=new Set();
+  let step=1, size='', cardsChanged=false;
+  modal.className='cpGuide';
+  modal.setAttribute('aria-labelledby','guideTitle');
+  document.body.append(modal);
+  function exit(save){
+    if(save){
+      for(const key of changes)GER[key]=draft[key];
+      if(changes.size)gerSave();
+      if(cardsChanged){
+        const items=initial.items.map(row=>row.slice());
+        for(const id of keys){
+          if(hidden.has(id))continue;
+          let row=items.find(([k])=>k===id);
+          if(!row){row=[id,'l'];items.push(row);}
+          if(size)row[1]=size;
+        }
+        homeSave({items,hidden:[...hidden]});
+      }
+    }
+    modal.close();modal.remove();gerApply();
+    if(first)setupSheet();else if(save)route();
+  }
+  function group(key,label,values){
+    return `<fieldset><legend>${label}</legend><div>${Object.entries(values).map(([id,title])=>
+      `<button data-opt="${key}" data-choice="${id}">${key==='akzent'?'<i class="'+id+'"></i>':''}${title}</button>`).join('')}</div></fieldset>`;
+  }
+  function paint(){
+    gerApply(draft);
+    modal.querySelectorAll('[data-opt]').forEach(b=>{
+      const {opt,choice}=b.dataset;
+      b.setAttribute('aria-pressed',opt==='tile'?!hidden.has(choice):opt==='size'?size===choice:draft[opt]===choice);
+    });
+    const view=modal.querySelector('section');
+    view.getAnimations().forEach(a=>a.cancel());
+    const visible=keys.filter(id=>!hidden.has(id));
+    view.innerHTML='<small>HEUTE · BEISPIEL</small>'+visible.map(id=>{
+      const small=(size||initial.items.find(([k])=>k===id)?.[1])==='s';
+      return `<div class="${small?'mini':'wide'}"><span>${HB[id][1]} ${samples[id][0]}</span><b>${samples[id][1]}</b></div>`;
+    }).join('')+(visible.length?'':'<small>Alle vier Karten ausgeblendet</small>');
+    if(!draft.bewegung&&!GER.bewegung&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      view.animate([{opacity:.75,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:draft.anim==='dezent'?120:190});
+  }
+  function page(){
+    modal.innerHTML=`<header><b>${step} von 2 · CentPilot</b><button data-do="exit">${first?'Überspringen':'Abbrechen'}</button></header>
+      <h2 tabindex="-1" id="guideTitle">${step===1?'Dein Stil':'Deine Heute-Karten'}</h2>
+      <section aria-live="polite"></section>
+      ${step===1?group('theme','Darstellung',{auto:'◐ System',hell:'☀️ Hell',dunkel:'🌙 Dunkel',...(draft.theme==='zeit'?{zeit:'Uhrzeit'}:{})})+
+        group('akzent','Akzentfarbe',AKZENT_TXT)+group('anim','Bewegung',{voll:'Ein',dezent:'Dezent',aus:'Aus'}):
+        group('size','Kartengröße',{s:'▦ Klein',l:'▤ Groß'})+group('tile','Auf Heute anzeigen',Object.fromEntries(keys.map(k=>[k,HB[k][1]+' '+samples[k][0]])))}
+      <footer>${step===2?'<button data-do="back">Zurück</button>':''}<button class="btn" data-do="next">${step===1?'Weiter →':'Übernehmen'}</button></footer>`;
+    paint();modal.scrollTop=0;modal.querySelector('h2').focus({preventScroll:true});
+  }
+  modal.onkeydown=e=>e.stopPropagation();
+  modal.oncancel=e=>{e.preventDefault();exit(false);};
+  modal.onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    const {opt,choice,do:action}=b.dataset;
+    if(action==='exit')return exit(false);
+    if(action==='next'&&step===2)return exit(true);
+    if(action){step=action==='back'?1:2;return page();}
+    if(opt==='tile'){hidden.has(choice)?hidden.delete(choice):hidden.add(choice);cardsChanged=true;}
+    else if(opt==='size'){size=choice;cardsChanged=true;}
+    else{
+      changes.add(opt);draft[opt]=choice;
+      if(opt==='anim'){changes.add('bewegung');draft.bewegung=choice==='aus';}
+    }
+    paint();
+  };
+  modal.showModal();page();
+}
 function welcome() {
   if (window.CP_FREUND) return welcomeFreund();
   openSheet(`<h2>Willkommen bei CentPilot 👋</h2>
-    <p>Dein Geld auf einen Blick, ohne Tabellen:</p>
-    <ul class="small"><li><b>Tagesbudget:</b> so viel kannst du heute ausgeben.</li><li><b>Kaufcheck:</b> Ja, Knapp oder Nein in Sekunden.</li><li><b>Zu erledigen:</b> nur das, was wirklich ansteht.</li></ul>
-    <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Neu einrichten</button><button class="btn sec" data-w="link">Schon auf einem anderen Gerät eingerichtet</button></div>`, root => {
+    <button class="guideLink" data-w="style"><strong>🎨 Dein Stil, deine Karten</strong><span>☀️ Hell　🌙 Dunkel　📆 Heute</span><b>Mit Vorschau einrichten →</b></button>
+    <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Ohne Vorschau starten</button><button class="btn sec" data-w="link">Schon auf einem anderen Gerät eingerichtet</button></div>`, root => {
+    root.querySelector('[data-w=style]').onclick=()=>appearanceGuide(true);
     root.querySelector('[data-w=setup]').onclick = () => setupSheet();
     root.querySelector('[data-w=link]').onclick = () => linkSheet();
   });
