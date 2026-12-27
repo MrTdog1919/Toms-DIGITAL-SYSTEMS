@@ -5,7 +5,7 @@ const URL = process.argv[2] || 'http://localhost:8000/';
 (async () => {
   const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   try {
-    const ctx = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+    const ctx = await b.newContext({ ...devices['iPhone 13'], ...(process.env.HOME_SHOTS?{viewport:{width:393,height:852}}:{}), serviceWorkers: 'block' });
     await ctx.route('**/*supabase.co/**', r => r.abort());
     const p = await ctx.newPage(), errors = [], calls = [];
     p.on('pageerror', e => errors.push(e.message));
@@ -38,6 +38,24 @@ const URL = process.argv[2] || 'http://localhost:8000/';
     assert.ok(await p.locator('#shConnect').evaluate(e=>e.compareDocumentPosition(document.querySelector('#shTryDemo')) & Node.DOCUMENT_POSITION_FOLLOWING));
     const financeBefore=await p.evaluate(()=>localStorage.getItem('moneypilot.v1'));
     await p.locator('#shTryDemo').click();
+    const light=p.locator('[data-level]').first();
+    assert.equal(await light.inputValue(),'72');
+    await light.press('ArrowRight');
+    assert.equal(await light.inputValue(),'73');
+    const fan=p.locator('[data-level]').last();
+    assert.ok(await fan.isDisabled());
+    await p.locator('[data-sh-id="fan.beispiel_luftreiniger"][data-sh-state="on"]').click();
+    await fan.press('ArrowRight');
+    assert.equal(await fan.inputValue(),'41');
+    if(process.env.HOME_SHOTS){
+      for(const colorScheme of ['light','dark']){
+        await p.emulateMedia({colorScheme});
+        await p.waitForTimeout(400);
+        await p.evaluate(()=>window.scrollTo({top:document.querySelector('.sh-device').getBoundingClientRect().top+scrollY-80,behavior:'instant'}));
+        await p.waitForTimeout(250);
+        await p.screenshot({path:process.env.HOME_SHOTS+'/demo-'+colorScheme+'.png'});
+      }
+    }
     await p.locator('[data-sh-id="light.beispiel_wohnzimmer"][data-sh-state="off"]').click();
     assert.equal(calls.length, 0, 'demo does not contact HA');
     await p.locator('#shEndDemo').click();

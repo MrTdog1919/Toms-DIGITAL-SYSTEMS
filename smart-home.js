@@ -45,6 +45,8 @@
   function mapState(id, value) {
     const a=value?.attributes || {}, light=id.startsWith('light.'), fan=id.startsWith('fan.');
     return { id,name:String(a.friendly_name || id).slice(0,100),state:safeState(value?.state),
+      ...(light && Number.isInteger(a.brightness) && a.brightness>=0 && a.brightness<=255 && Array.isArray(a.supported_color_modes) && a.supported_color_modes.some(m=>['brightness','color_temp','hs','xy','rgb','rgbw','rgbww','white'].includes(m)) ? {level:Math.round(a.brightness*100/255)} : {}),
+      ...(fan && (a.supported_features&1) && Number.isInteger(a.percentage) && a.percentage>=0 && a.percentage<=100 ? {level:a.percentage} : {}),
       ...(light && Array.isArray(a.supported_color_modes) && a.supported_color_modes.some(m=>['hs','xy','rgb','rgbw','rgbww'].includes(m)) ? { color:true, rgb:rgb(a.rgb_color)?a.rgb_color.slice():null } : {}),
       ...(fan && Array.isArray(a.preset_modes) ? { presets:[...new Set(a.preset_modes.filter(preset))].slice(0,20), preset:preset(a.preset_mode)?a.preset_mode:null } : {})
     };
@@ -137,7 +139,7 @@
       };
     });
   }
-  const demo = () => [{ id: 'light.beispiel_wohnzimmer', name: 'Beispiel-Licht', state: 'on', color:true, rgb:[255,255,255] }, { id: 'fan.beispiel_luftreiniger', name: 'Beispiel-Luftreiniger', state: 'off', presets:['auto','low','high'], preset:null }];
+  const demo = () => [{ id: 'light.beispiel_wohnzimmer', name: 'Beispiel-Licht', state: 'on', level:72, color:true, rgb:[255,255,255] }, { id: 'fan.beispiel_luftreiniger', name: 'Beispiel-Luftreiniger', state: 'off', level:40, presets:['auto','low','high'], preset:null }];
   // The token is held solely in an in-memory closure. Never put it in a URL, storage, state backup, log or sync.
   function create({ fetcher = (...args) => fetch(...args), appOrigin = '', timeoutMs = 8000 } = {}) {
     let connection = null;
@@ -203,7 +205,96 @@
       writes=false;
       return selected.length ? refresh() : [];
     }
+    // HA handles EVENT_STATE_CHANGED server-side with an entity_ids filter.
+    // Socket payloads are invalidations only. Verify every value via the selected device.
+    let stop=null;
+    function watch(report) {
+      const session=connection;
+      if(stop || !session?.flow || !session.ids.length)return;
+      let socket, retry, deadline, heartbeat, batch, attempts=0, epoch=0;
+      function release(){
+        ++epoch;
+        clearTimeout(retry);clearTimeout(deadline);clearInterval(heartbeat);clearTimeout(batch);
+        if(socket){
+          socket.onclose=socket.onerror=socket.onmessage=null;
+          socket.close();socket=null;
+        }
+      }
+      stop=()=>{release();stop=null;};
+      function open(){
+        if(connection!==session)return;
+        if(session.flow.until<=Date.now())return expire();
+        const generation=++epoch, dirty=new Set();
+        let phase=0, ping=1, reading=false, queued=false;
+        function lost(){
+          if(generation!==epoch)return;
+          release();
+          const delay=Math.min(30,2**Math.min(5,attempts++));
+          retry=setTimeout(open,delay*1000);
+          report('Offline · letzter Stand · neuer Versuch in '+delay+' s',[]);
+        }
+        function queue(){
+          if(queued||reading||!dirty.size)return;
+          queued=true;
+          batch=setTimeout(async()=>{
+            queued=false;reading=true;
+            const ids=[...dirty];dirty.clear();
+            try{
+              const rows=await Promise.all(ids.map(id=>read(id,session)));
+              if(generation!==epoch)return;
+              attempts=0;
+              report('Live',rows);
+              reading=false;queue();
+            }catch{lost();}
+          },120);
+        }
+        report(attempts?'Verbinde erneut …':'Verbinde …',[]);
+        try{socket=new WebSocket(session.base.replace(/^https:/,'wss:')+'/api/websocket');}
+        catch{return lost();}
+        const send=m=>socket.send(JSON.stringify(m));
+        socket.onerror=socket.onclose=lost;
+        deadline=setTimeout(lost,12000);
+        socket.onmessage=event=>{
+          if(generation!==epoch)return;
+          try{
+            const m=JSON.parse(event.data);
+            if(m.type==='auth_invalid')return expire();
+            if(!phase&&m.type==='auth_required'){
+              phase++;send({type:'auth',access_token:session.token});
+            }else if(phase===1&&m.type==='auth_ok'){
+              phase++;send({id:1,type:'subscribe_entities',entity_ids:session.ids});
+            }else if(phase===2&&m.type==='result'&&m.id===1&&m.success===true)phase++;
+            else if(phase>=3&&m.id===1&&m.type==='event'&&m.event){
+              if(phase===3){
+                phase++;clearTimeout(deadline);
+                for(const id of session.ids)dirty.add(id);
+                heartbeat=setInterval(()=>{
+                  try{send({type:'ping',id:++ping});deadline=setTimeout(lost,10000);}catch{lost();}
+                },25000);
+              }else{
+                const {a={},c={},r=[]}=m.event;
+                for(const id of session.ids)if(Object.hasOwn(a,id)||Object.hasOwn(c,id)||r.includes(id))dirty.add(id);
+              }
+              queue();
+            }else if(phase===4&&m.type==='pong'&&m.id===ping)clearTimeout(deadline);
+            else lost();
+          }catch{lost();}
+        };
+      }
+      open();
+    }
+    async function setLevel(id,value){
+      const session=connection;
+      if(!writes||!session?.ids.includes(id)||!Number.isInteger(value)||value<1||value>100)throw new Error('Regler nicht freigegeben.');
+      const before=await read(id,session);
+      if(before.state!=='on'||before.level===undefined||!writes||session!==connection)throw new Error('Regler nicht verfügbar.');
+      const light=id.startsWith('light.');
+      await request(session,'/api/services/'+(light?'light/turn_on':'fan/set_percentage'),
+        {entity_id:id,...(light?{brightness_pct:value}:{percentage:value})});
+      return read(id,session);
+    }
     function disconnect() {
+      stop?.();
       stopLogin();
       for (const ctl of inflight) ctl.abort();
       inflight = new Set();
@@ -361,7 +452,7 @@
       return { connected, close, entity, allow:()=>{check(); allowed=true;}, writable:()=>connected() && allowed,
         read:()=>run(), add:name=>run('add',name), complete:uid=>run('complete',uid) };
     }
-    return { login, select, hasLogin:()=>!!oauth, checkExpiry:()=>{if(oauth?.until<=Date.now())expire();}, listOrigin: () => connection && !connection.ids.length ? connection.base : null, readSelected, shopping, connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
+    return { watch, pause:()=>stop?.(), setLevel, login, select, hasLogin:()=>!!oauth, checkExpiry:()=>{if(oauth?.until<=Date.now())expire();}, listOrigin: () => connection && !connection.ids.length ? connection.base : null, readSelected, shopping, connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
   }
   return { oauthAvailable, origin, ids, create, demo, setupLink, setupFromHash };
 });

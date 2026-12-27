@@ -4613,11 +4613,54 @@ function shConfig() {
 }
 function shForget() { sh.setupNotice=''; try{localStorage.removeItem(shConfigKey());}catch(e){return false;} sh.draft=null; return true; }
 const SH_COLORS = [['Cyan',[0,213,255]],['Magenta',[255,0,255]],['Weiß',[255,255,255]]];
+function shFollow(){
+  if(!shAvailable())return;
+  if(document.hidden||location.hash!=='#mehr/smarthome'||!sh.auth||sh.mode!=='live'||!sh.devices.length){
+    sh.client.pause();sh.stream='';return;
+  }
+  sh.client.watch((status,rows)=>{
+    sh.stream=status;
+    if($('#shStream'))$('#shStream').textContent=status;
+    if(!rows.length)return;
+    sh.devices=sh.devices.map(d=>rows.find(x=>x.id===d.id)||d);
+    if(sh.busy||sh.dragging)return;
+    const controls=()=>[...document.querySelectorAll('.sh-device button,.sh-device input')];
+    const pos=controls().indexOf(document.activeElement), y=scrollY;
+    shUpdate();
+    controls()[pos]?.focus({preventScroll:true});
+    window.scrollTo({top:y,behavior:'instant'});
+  });
+}
+document.addEventListener('visibilitychange',shFollow);
+function bindLevels(){
+  for(const input of document.querySelectorAll('[data-level]')){
+    input.onpointerdown=()=>{sh.dragging=true;};
+    input.onpointerup=input.onpointercancel=input.onblur=()=>{sh.dragging=false;};
+    input.oninput=()=>{input.previousElementSibling.textContent=input.value+' %';};
+    input.onchange=async()=>{
+      sh.dragging=false;
+      const id=input.dataset.level,value=Number(input.value), d=sh.devices.find(x=>x.id===id);
+      if(!d||sh.busy||input.disabled)return;
+      if(sh.mode==='demo'){d.level=value;shUpdate();return;}
+      const auth=sh.auth;
+      sh.busy=true;sh.note='Prüfe Wert …';shUpdate();
+      try{
+        const actual=await sh.client.setLevel(id,value);
+        if(sh.mode!=='live'||auth!==sh.auth)return;
+        sh.devices=sh.devices.map(x=>x.id===id?actual:x);
+        sh.note=actual.state==='on'&&actual.level===value?'Wert bestätigt.':'Abweichender Wert gemeldet.';
+      }catch(err){
+        if(sh.mode==='live'&&auth===sh.auth){sh.note=err.message;sh.devices=sh.devices.map(x=>x.id===id?{...x,state:'unknown'}:x);}
+      }finally{if(auth===sh.auth){sh.busy=false;shUpdate();}}
+    };
+  }
+}
 function shExtras(d, allowed) {
   const valid=allowed && ['on','off'].includes(d.state) && !sh.busy;
   const colors=d.color ? `<div class="sh-extra"><span class="small mut">Farbe (schaltet das Licht ein)</span><div class="acts">${SH_COLORS.map(([n,c],i)=>`<button type="button" class="btn sec" data-sh-color="${i}" data-sh-extra-id="${esc(d.id)}" ${valid?'':'disabled'}>${n}</button>`).join('')}</div></div>` : '';
   const presets=d.presets?.length ? `<div class="sh-extra"><span class="small mut">Modus: ${esc(d.preset || 'nicht gemeldet')}${d.state!=='on'?' · erst einschalten':''}</span><div class="acts">${d.presets.map((m,i)=>`<button type="button" class="btn sec" data-sh-preset="${i}" data-sh-extra-id="${esc(d.id)}" ${valid&&d.state==='on'&&m!==d.preset?'':'disabled'}>${esc(m)}</button>`).join('')}</div></div>` : '';
-  return colors+presets;
+  const level=d.level===undefined?'':`<label class="shLevel">${d.id.startsWith('fan.')?'Tempo':'Helligkeit'} <output>${d.level} %</output><input aria-label="${esc(d.name)} · ${d.id.startsWith('fan.')?'Tempo':'Helligkeit'}" type="range" min="1" max="100" data-level="${esc(d.id)}" value="${d.level}" ${valid&&d.state==='on'?'':'disabled'}></label>`;
+  return level+colors+presets;
 }
 function shRender() {
   if (!shAvailable()) return viewMore();
@@ -4627,18 +4670,19 @@ function shRender() {
   return `<h1 class="daily-title"><span aria-hidden="true">🏡</span> Smart Home</h1><div class="card sh-command"><p class="sh-status" data-mode="${sh.mode}">${reell ? (sh.devices.length?'Mit Home Assistant verbunden · echte Geräte':'Einkaufsliste verbunden') : isDemo ? 'Demo · keine echten Geräteaktionen' : sh.client.listOrigin() ? 'Einkauf verbunden · Geräte ausstehend' : 'Nicht verbunden · keine Geräteaktionen'}</p><p class="small sh-privacy">Licht, Luftreiniger und Schalter. Privat, getrennt von Finanzdaten. Keine Kamera, kein Mikrofon, keine Anwesenheitsdaten.</p></div>
   <div role="status" aria-live="polite" class="small sh-note">${esc(sh.setupNotice || sh.note)}</div>
 
+  ${reell && sh.devices.length ? `<p id="shStream" role="status">${sh.auth ? sh.stream || 'Verbinde …' : 'Manuell aktualisieren'}</p>` : ''}
   ${sh.auth && basket ? '<a href="#mehr/einkauf" class="btn full">🛒 Einkaufsliste öffnen</a>' : ''}
   ${reell && !sh.devices.length ? '<button class="btn sec full" id="shDisconnect">Trennen</button>' : reell ? `<div class="card sh-session"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : ''}
-  ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b>${esc(d.name)}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
+  ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b><span aria-hidden="true">${d.id.startsWith('light.')?'💡':d.id.startsWith('fan.')?'🌀':'🔌'}</span> ${esc(d.name)}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
   ${!reell ? shSetup(cfg, isDemo) : ''}
   ${!DEV && !reell ? `<div class="acts">${isDemo ? '<button type="button" class="btn sec" id="shEndDemo">Demo beenden</button>' : '<button type="button" class="btn sec" id="shTryDemo">Demo ausprobieren</button>'}</div>` : ''}
   <p class="note">${DEV ? 'Testfunktion' : 'Private Geräteverbindung · Finanzmodus unverändert'} · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
 }
 function shUpdate() { if (location.hash === '#mehr/smarthome') route(); }
-function shDisconnect() { sh.auth=null; sh.choices=null; forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.proposal=''; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
+function shDisconnect() { sh.stream='';sh.dragging=false;sh.auth=null; sh.choices=null; forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.proposal=''; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
 function shBind() {
   if (!shAvailable()) return;
-  shBindLogin();
+  shBindLogin();bindLevels();
   const tryDemo=$('#shTryDemo'); if(tryDemo) tryDemo.onclick=()=>{ if(sh.busy)return;forgetBasket(); sh.client.disconnect();sh.proposal='';sh.setupNotice='';sh.mode='demo';sh.devices=CPSmartHome.demo();sh.note='Nur Beispieldaten · keine Geräteverbindung.';shUpdate(); };
   const endDemo=$('#shEndDemo'); if(endDemo) endDemo.onclick=()=>{ if(sh.busy)return;shDisconnect(); };
   const form = $('#shConnect');
@@ -5890,6 +5934,7 @@ function freundServerZeile() {
 }
 function welcomeFreund() {
   openSheet(`<h2>Willkommen zur CentPilot Beta 👋</h2>
+    <button class="guideLink" data-w="style"><strong>🎨 Stil & Karten</strong><b>Mit Vorschau einrichten →</b></button>
     <p>Schön, dass du testest. So läuft es:</p>
     <ul class="small"><li><b>Deine Daten bleiben auf deinem Gerät.</b> Du kannst sofort loslegen.</li><li><b>Bankabruf</b> richtest du später selbst ein (Mehr → Sync &amp; Bank, etwa 30 Minuten, mit Anleitung). Bis dahin geht der CSV-Import aus dem Online-Banking.</li><li><b>Fehler oder Ideen?</b> Mehr → Feedback geht direkt an Tom.</li></ul>
     <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Los geht's</button></div>`, root => {
@@ -6002,6 +6047,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'projekte') pjBind(); else pjEdit = '';
   if (v === 'mehr' && sub === 'installieren') cpInstallBind();
   tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99m)
+  shFollow();
   if (v === 'mehr' && sub === 'smarthome') shBind();
   if (v === 'mehr' && sub === 'einkauf' && shAvailable()) basketBind();
   if (v === 'mehr' && sub === 'verbindungen') bindDienste();

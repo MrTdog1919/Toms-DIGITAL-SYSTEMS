@@ -1802,3 +1802,9 @@ dialog.cpGuide{margin:auto;width:min(95vw,450px);max-height:93dvh;overflow:auto;
 .cpGuide section div{display:flex;gap:4px;flex-wrap:wrap;justify-content:space-between;padding:8px;background:var(--card);border-radius:12px}
 .cpGuide section .mini{flex-direction:column}
 @media(prefers-reduced-motion:reduce){.cpGuide,.cpGuide *{animation:none!important;transition:none!important}}
+.shLevel{display:block;padding-top:12px;font-weight:600}
+.shLevel output{float:right;color:var(--accInk)}
+.shLevel input{display:block;width:100%;height:44px;accent-color:var(--acc);touch-action:pan-y}
+.sh-device-title b span{font-size:1.45em}
+.sh-device:has([data-state=on]){background:linear-gradient(125deg,var(--soft),var(--card) 58%)}
+#shStream{font-weight:600;color:var(--accInk)}

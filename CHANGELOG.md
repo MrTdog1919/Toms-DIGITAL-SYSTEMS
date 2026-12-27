@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.46.5 · Neuer Kandidat auf Basis von 37abe616
+
+- Willkommen → Mit Vorschau einrichten oder Einstellungen → Stil & Karten. Zwei Schritte für System, Hell, Dunkel, sechs Akzente, Bewegung und vier Heute-Karten. Die Vorschau verwendet Beispieldaten. Erst Übernehmen speichert die Auswahl. Überspringen, Abbrechen und Escape verwerfen den Entwurf.
+- Private HA-Browseranmeldung wie in 0.46.4. Während Smart Home sichtbar ist, verarbeitet HA über subscribe_entities mit entity_ids nur die ausgewählten state_changed-Ereignisse. Der Browser liest die betroffenen Geräte einzeln zurück, auch nach Wiederverbindung. Heartbeat und Wiederverbindungsabstände von 1 bis 30 Sekunden. Die manuelle Token-Variante aktualisiert weiterhin auf Nachfrage.
+- Helligkeit und Lüftertempo bei unterstützten eingeschalteten Geräten, getrennte Schaltfreigabe und Rücklesen nach Befehlen. Keine automatische Steuerung.
+- Lokale Prüfungen mit simulierten Daten über tests/guide-rebuild-test.js, tests/ha-login-test.js und tests/smart-home-test.js. Echte Geräte und iOS bleiben ungeprüft.
+
 ## v0.46.4 · Home Assistant in Safari (lokaler Entwurf, ersetzt den Entwurf 0.46.3)
 
 - Heute → Smart Home → eigene HTTPS-Adresse prüfen oder eingeben → „Mit Home Assistant anmelden“. Anmeldung und Zustimmung im neuen HA-Tab. Zurück in CentPilot Geräte und optional eine Liste markieren und „Auswahl lesen“ wählen. Keine Geräte-IDs eintippen. Manuelle Einrichtung bleibt als Alternative verfügbar.

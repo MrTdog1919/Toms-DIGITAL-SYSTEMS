@@ -1779,6 +1779,35 @@ html{overscroll-behavior-x:contain}
 #shPick label{display:flex;gap:12px;align-items:center;min-height:56px;cursor:pointer;overflow-wrap:anywhere}
 #shPick input{width:22px;height:22px;flex:none}
 #shPick small{display:block;font-size:.8em;opacity:.8}
+.guideLink,dialog.cpGuide{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:24px;padding:16px}
+.guideLink{display:grid;text-align:left;font:inherit;width:100%;gap:12px;background:linear-gradient(120deg,var(--soft),var(--card));margin:8px 0 16px}
+.guideLink b,.cpGuide header,.cpGuide section b{color:var(--accInk)}
+dialog.cpGuide{margin:auto;width:min(95vw,450px);max-height:93dvh;overflow:auto;overscroll-behavior:contain}
+.cpGuide::backdrop{background:#10142180;backdrop-filter:blur(8px)}
+.cpGuide header,.cpGuide footer,.cpGuide fieldset div{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.cpGuide h2{margin:5px 0 14px}
+.cpGuide fieldset{border:0;min-width:0;padding:0;margin:12px 0}
+.cpGuide legend{margin-bottom:6px;font-weight:650}
+.cpGuide button{min-height:44px;cursor:pointer;flex:1}
+.cpGuide button:not(.btn){font:inherit;font-size:.9em;padding:6px;color:inherit;background:var(--card2);border:2px solid transparent;border-radius:14px}
+.cpGuide header button{flex:none}
+.cpGuide button[aria-pressed=true]{border-color:var(--accInk);background:var(--soft);color:var(--accInk);font-weight:bold}
+.cpGuide button:focus-visible,.guideLink:focus-visible{outline:3px solid var(--accInk);outline-offset:2px}
+.cpGuide [data-opt=akzent]{flex-basis:30%}
+.cpGuide [data-opt=tile]{flex-basis:45%}
+.cpGuide i{display:inline-block;width:12px;height:12px;margin-right:5px;border-radius:50%;background:#3478eb}
+.cpGuide .salbei{background:#529e78}.cpGuide .violett{background:#8b7cf6}.cpGuide .rosa{background:#e55997}.cpGuide .orange{background:#de7522}.cpGuide .tuerkis{background:#0dacab}
+.cpGuide section{background:var(--soft);padding:10px;border-radius:20px;display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:.86em;overflow-wrap:anywhere}
+.cpGuide small,.cpGuide .wide{grid-column:1/-1}
+.cpGuide section div{display:flex;gap:4px;flex-wrap:wrap;justify-content:space-between;padding:8px;background:var(--card);border-radius:12px}
+.cpGuide section .mini{flex-direction:column}
+@media(prefers-reduced-motion:reduce){.cpGuide,.cpGuide *{animation:none!important;transition:none!important}}
+.shLevel{display:block;padding-top:12px;font-weight:600}
+.shLevel output{float:right;color:var(--accInk)}
+.shLevel input{display:block;width:100%;height:44px;accent-color:var(--acc);touch-action:pan-y}
+.sh-device-title b span{font-size:1.45em}
+.sh-device:has([data-state=on]){background:linear-gradient(125deg,var(--soft),var(--card) 58%)}
+#shStream{font-weight:600;color:var(--accInk)}
 
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}

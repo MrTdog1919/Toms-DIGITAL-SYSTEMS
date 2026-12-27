@@ -45,5 +45,24 @@ const SH = require('../smart-home.js');
   assert.deepEqual((await d.setColor('light.color',[255,0,255])).rgb,[255,0,255]);assert.equal((await d.setPreset('fan.purifier','auto')).preset,'auto');
   assert.deepEqual(calls2.filter(x=>x.method==='POST').map(x=>[x.path,JSON.parse(x.body)]),[['/api/services/light/turn_on',{entity_id:'light.color',rgb_color:[255,0,255]}],['/api/services/fan/set_preset_mode',{entity_id:'fan.purifier',preset_mode:'auto'}]]);
   d.disconnect();await assert.rejects(d.setPreset('fan.purifier','low'),/freigegeben/);
+  // Synthetic services deliberately ignore requests. Only readback may set the value.
+  const posts=[];
+  const level=SH.create({fetcher:async(url,opts)=>{
+    if(opts.method==='POST'){posts.push([new URL(url).pathname,JSON.parse(opts.body)]);return {ok:true};}
+    const id=new URL(url).pathname.split('/').pop();
+    const attributes=id==='light.room'?{supported_color_modes:['brightness'],brightness:102}:
+      id==='fan.room'?{supported_features:1,percentage:25}:{};
+    return {ok:true,json:async()=>({entity_id:id,state:'on',attributes})};
+  }});
+  await level.connect({url:base,token:'fake',entities:'light.room fan.room switch.plug'});
+  await assert.rejects(level.setLevel('light.room',90));
+  level.enableWrites();
+  for(const [id,v] of [['switch.plug',20],['camera.test',10],['light.foreign',45],['fan.room',101],['fan.room',-1]])
+    await assert.rejects(level.setLevel(id,v));
+  assert.equal((await level.setLevel('light.room',90)).level,40);
+  assert.equal((await level.setLevel('fan.room',70)).level,25);
+  assert.deepEqual(posts,[['/api/services/light/turn_on',{entity_id:'light.room',brightness_pct:90}],
+    ['/api/services/fan/set_percentage',{entity_id:'fan.room',percentage:70}]]);
+  level.disconnect();
   console.log('Smart Home: URL, Allowlist, Demo, Read-only, opt-in, service calls, confirmed state, failures and disconnect passed.');
 })().catch(e=>{console.error(e);process.exit(1);});
