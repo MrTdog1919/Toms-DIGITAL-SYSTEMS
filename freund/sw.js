@@ -1,10 +1,15 @@
 // CentPilot Service Worker: App läuft offline. Version erhöhen, wenn sich Dateien ändern.
-const V = 'cp-freund-0.46.3-freund.202612271750';
+const V = 'cp-freund-0.46.4-freund.202612271810';
 const FILES = ['./', 'index.html', 'app.css', 'wissen-db.js', 'core.js', 'license.js', 'profil.js', 'assistent.js', 'smart-home.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/logo.svg', 'fonts/b612-700.woff2', 'lifeos/core.js', 'wartung.html'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== 'cp-logos').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // Never forward or cache the OAuth query. The callback document runs before any app code.
+  if (new URL(e.request.url).pathname.endsWith('/ha-callback.html')) {
+    e.respondWith(fetch(new URL('ha-callback.html',self.registration.scope),{cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'}));
+    return;
+  }
   // Authentifizierte API-Anfragen (u.a. Smart Home) nie über Cache oder Offline-Fallback führen.
   if (e.request.headers.has('authorization') && new URL(e.request.url).origin !== self.location.origin) return;
   // Firmenlogos: einmal laden, dann dauerhaft aus dem Gerätespeicher (kein erneutes Nachfragen beim Anbieter)

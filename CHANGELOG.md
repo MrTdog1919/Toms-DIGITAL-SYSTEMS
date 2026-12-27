@@ -1,5 +1,13 @@
 # Änderungen
 
+## v0.46.4 · Home Assistant in Safari (lokaler Entwurf, ersetzt den Entwurf 0.46.3)
+
+- Heute → Smart Home → eigene HTTPS-Adresse prüfen oder eingeben → „Mit Home Assistant anmelden“. Anmeldung und Zustimmung im neuen HA-Tab. Zurück in CentPilot Geräte und optional eine Liste markieren und „Auswahl lesen“ wählen. Keine Geräte-IDs eintippen. Manuelle Einrichtung bleibt als Alternative verfügbar.
+- Nur die Haupt-App am festgelegten GitHub-Pages-Pfad unterstützt diesen Ablauf. Erfordert vertrauenswürdiges TLS, erreichbare private Adresse (privates IPv4-Netz, CGNAT, .local, .home.arpa oder .ts.net), Pop-ups und BroadcastChannel im selben Browserkontext. Der Server muss die App-Origin für API-Anfragen erlauben. Kein Proxy. Das Namensformat allein garantiert keinen vertrauenswürdigen Server.
+- [HA Auth API](https://contributors.home-assistant.io/core/internals/auth-api/), Authorization Code mit PKCE S256, einmaliger Zufallswert und separater Rückrufseite. HA übergibt den kurzlebigen Code in der Rückruf-URL. Der aktive neue Service Worker entfernt die Parameter vor dem Netzabruf, die Seite ersetzt die URL sofort. Ohne aktiven Worker kann der Hostingserver den Code sehen. Keine Tokens in URLs oder Webspeicher. Trennen, Seitenwechsel aus der App oder Ablauf beenden die Sitzung. Widerruf am Server nach Möglichkeit, keine automatische Verlängerung.
+- Ein HA-Konto mit möglichst wenigen Rechten verwenden. HA erteilt die Rechte des Kontos. Die Auswahl begrenzt die App, nicht die serverseitigen Kontorechte. Die gefilterte WebSocket-Abfrage empfängt zum Auswählen Zustandsdaten der Bereiche light, fan, switch und todo. Bei switch erscheinen nur Steckdosen mit Geräteklasse outlet. Keine Kamera- oder Mikrofon-Domänen. Schalten und Listenschreiben bleiben separat gesperrt.
+- Isolierter Test mit Playwright über `node tests/ha-login-test.js`. Keine Prüfung mit echten Zugangsdaten, iOS oder realen Geräten. Vor Freigabe Safari-Tabwechsel, Serverkompatibilität, CORS und TLS separat prüfen.
+
 ## Smart Home auf dem iPhone (v0.46.3, lokaler Entwurf)
 - Heute → Smart Home. Bestehende Geräteverbindung direkt öffnen. Bei laufender Einkaufssitzung am selben Server und gemerkter Geräteauswahl genügt „Nur lesend verbinden“. Schalten erfordert weiterhin eine gesonderte Sitzungsfreigabe.
 - Neuer privater Einrichtungslink für die Haupt-App. Die Option „Privaten Einrichtungslink kopieren“ übernimmt nur die HTTPS-Serveradresse. Beispiel mit reservierter Testadresse:

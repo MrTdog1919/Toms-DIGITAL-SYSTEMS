@@ -4363,6 +4363,7 @@ function forgetBasket() {
 function basketView() {
   if (basket && !basket.api.connected()) forgetBasket();
   const title = '<h1 class="daily-title"><span aria-hidden="true">🛒</span> Einkaufsliste</h1>';
+  if (!basket && sh.auth) return title+'<p>Zur Listenauswahl in Smart Home anmelden. Eine bestehende Verbindung zuerst trennen.</p><a class="btn full" href="#mehr/smarthome">🏡 Smart Home öffnen</a>';
   if (!basket) return title + `<form class="card basket" id="basketConnect" autocomplete="off">
     <b>Alexa über Home Assistant</b>
     <p class="small">In Home Assistant unter Alexa Devices deine Einkaufsliste suchen und die Entitäts-ID übernehmen.</p>
@@ -4457,7 +4458,11 @@ function basketBind() {
     };
     return;
   }
-  $('#basketClose').onclick = () => { forgetBasket(); route(); };
+  if (!basket) return;
+  $('#basketClose').onclick = () => {
+    if(sh.auth && !sh.devices.length) shEndLogin();
+    else {forgetBasket(); route();}
+  };
   $('#basketRefresh').onclick = () => basketRun();
   $('#basketAllow').onclick = () => {
     if (confirm('Nur für diese Sitzung Artikel auf ' + basket.api.entity + ' hinzufügen und abhaken?')) {
@@ -4496,12 +4501,85 @@ function shSetupLink() {
     sh.setupNotice = 'Link ungültig. Bitte nur die HTTPS-Adresse verwenden.';
   }
 }
+function shLoginView(url) {
+  return `<form class="card sh-quick" id="shLogin" method="dialog">
+    <h2>Home Assistant</h2>
+    <label class="f"><span>Dein privater Server</span><input type="url" name="server" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://home.local:8123" value="${esc(url)}"></label>
+    <button class="btn full">Mit Home Assistant anmelden</button>
+    <p class="small mut">Anmeldung direkt auf deinem Server. Danach wählst du Geräte und Liste aus. Beim Neuladen endet die Sitzung.</p>
+  </form>`;
+}
+function shPickView() {
+  const icons={light:'💡',switch:'🔌',fan:'🌀',todo:'🛒'};
+  const rows=sh.choices;
+  return `<h1 class="daily-title">🏡 Smart Home</h1><section class="card sh-quick">
+    <h2>${rows ? 'Was möchtest du sehen?' : 'Anmeldung läuft …'}</h2>
+    <p role="status">${esc(sh.note)}</p>
+    ${rows?.length ? `<form id="shPick" method="dialog">
+      <p class="small mut">Bis zu 20 Geräte und eine Liste. Schalten und Schreiben bleiben gesperrt.</p>
+      ${rows.map(({id,name})=>`<label><input type="${id.startsWith('todo.')?'radio':'checkbox'}" name="${id.startsWith('todo.')?'list':'device'}" value="${esc(id)}">
+        <span aria-hidden="true">${icons[id.split('.')[0]]}</span><span>${esc(name)}<small>${esc(id)}</small></span></label>`).join('')}
+      <button class="btn full" ${sh.busy?'disabled':''}>Auswahl lesen</button></form>` : ''}
+    <button class="btn sec full" id="shDisconnect">Abbrechen</button></section>`;
+}
+function shEndLogin() {
+  if (!sh.choices && !sh.auth) return;
+  shDisconnect();
+  if (location.hash==='#mehr/einkauf') route();
+}
+window.addEventListener('pagehide',shEndLogin);
+document.addEventListener('visibilitychange',()=>sh.client?.checkExpiry());
+function shBindLogin() {
+  const login=$('#shLogin'), pick=$('#shPick');
+  if (login) login.onsubmit=async e=>{
+    e.preventDefault();
+    if(sh.busy)return;
+    const url=login.elements.server.value.trim();
+    const attempt=sh.auth={};
+    sh.busy=true;
+    sh.setupNotice='';
+    sh.note='Bitte im neuen Tab anmelden und hierher zurückkehren.';
+    try {
+      const pending=sh.client.login(url,shEndLogin);
+      shUpdate();
+      const choices=await pending;
+      if (attempt!==sh.auth) return;
+      sh.draft={url,entities:'',remember:false};
+      sh.choices=choices;
+      sh.note=choices.length?'':'Keine passenden Geräte oder Listen gefunden.';
+    } catch(err) {
+      if(attempt===sh.auth){sh.auth=null;sh.note=err.message;}
+    } finally {
+      if(!sh.auth || attempt===sh.auth){sh.busy=false;shUpdate();}
+    }
+  };
+  if (pick) pick.onsubmit=async e=>{
+    e.preventDefault();
+    if(sh.busy)return;
+    const attempt=sh.auth, data=new FormData(pick);
+    sh.busy=true;
+    try {
+      const todo=data.get('list');
+      const devices=await sh.client.select(data.getAll('device'),todo);
+      if(attempt!==sh.auth)return;
+      if(todo) basket={api:sh.client.shopping({entity:todo}),rows:[],busy:false,stale:true,note:''};
+      sh.devices=devices; sh.mode='live'; sh.choices=null; sh.note='Nur Lesen aktiv.';
+    } catch(err) {
+      if(attempt===sh.auth){
+        if(sh.client.connected()) shDisconnect();
+        sh.note=err.message;
+      }
+    } finally {
+      if(attempt===sh.auth){sh.busy=false;shUpdate();}
+    }
+  };
+}
 function shSetup(cfg, isDemo) {
   const saved = shConfig();
   const shared = !DEV && sh.client.listOrigin();
   if (sh.proposal && !shared && !saved && !isDemo) return `<section class="card sh-quick">
     <h2>Dein Home Assistant?</h2><b class="sh-origin">${esc(sh.proposal)}</b>
-    <p>Vergleiche die Adresse mit deinem eigenen Server. Erst danach deinen Zugangstoken eingeben.</p>
+    <p>Vergleiche die Adresse mit deinem eigenen Server. Melde dich nur bei deinem eigenen Server an.</p>
     <button class="btn full" id="shAccept">Adresse übernehmen</button>
     <button class="btn sec full" id="shReject">Selbst eingeben</button></section>`;
   const known = shared || cfg.url;
@@ -4510,8 +4588,9 @@ function shSetup(cfg, isDemo) {
   const address = shared ? '' : `<label class="f"><span>Home-Assistant-Adresse (HTTPS)</span><input name="url" type="url" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://home.example.invalid" value="${esc(cfg.url)}"></label>`;
   const fields = address + `<label class="f"><span>Geräte-IDs · maximal 20</span><textarea name="entities" required rows="2" placeholder="light.wohnzimmer, fan.luftreiniger" autocapitalize="none" spellcheck="false">${esc(selected)}</textarea></label>
     <label class="f"><span><input type="checkbox" name="remember" ${cfg.remember && cfg.url===known?'checked':''}> Adresse und IDs auf diesem Gerät merken</span></label>`;
-  return `<details class="card sh-connect-card" ${sh.busy || !isDemo ? 'open' : ''}>
-    <summary><b>${shared?'Einkaufssitzung nutzen':quick?'Wieder verbinden':'Home Assistant einrichten'}</b></summary>
+  const auth=!DEV && !isDemo && !shared && CPSmartHome.oauthAvailable();
+  return `${auth?shLoginView(known):''}<details class="card sh-connect-card" ${sh.busy || (!isDemo&&!auth) ? 'open' : ''}>
+    <summary><b>${auth?'Manuell mit Token':shared?'Einkaufssitzung nutzen':quick?'Wieder verbinden':'Home Assistant einrichten'}</b></summary>
     <form id="shConnect" method="dialog" autocomplete="off">
       ${quick || shared ? `<b class="sh-origin">${esc(known)}</b>` : ''}
       ${quick ? `<details class="sh-selection"><summary>Geräte prüfen · ${CPSmartHome.ids(selected).length} ausgewählt</summary>${fields}</details>` : fields}
@@ -4542,21 +4621,24 @@ function shExtras(d, allowed) {
 }
 function shRender() {
   if (!shAvailable()) return viewMore();
+  if(sh.auth && sh.mode!=='live') return shPickView();
   if (!sh.devices.length && sh.mode === 'demo') sh.devices = CPSmartHome.demo();
   const reell = sh.mode === 'live', isDemo=sh.mode==='demo', canWrite = isDemo || (reell && sh.client.writesEnabled()), cfg=sh.draft || shConfig() || {url:'',entities:'',remember:false};
-  return `<h1 class="daily-title"><span aria-hidden="true">🏡</span> Smart Home</h1><div class="card sh-command"><p class="sh-status" data-mode="${sh.mode}">${reell ? 'Mit Home Assistant verbunden · echte Geräte' : isDemo ? 'Demo · keine echten Geräteaktionen' : sh.client.listOrigin() ? 'Einkauf verbunden · Geräte ausstehend' : 'Nicht verbunden · keine Geräteaktionen'}</p><p class="small sh-privacy">Licht, Luftreiniger und Schalter. Privat, getrennt von Finanzdaten. Keine Kamera, kein Mikrofon, keine Anwesenheitsdaten.</p></div>
+  return `<h1 class="daily-title"><span aria-hidden="true">🏡</span> Smart Home</h1><div class="card sh-command"><p class="sh-status" data-mode="${sh.mode}">${reell ? (sh.devices.length?'Mit Home Assistant verbunden · echte Geräte':'Einkaufsliste verbunden') : isDemo ? 'Demo · keine echten Geräteaktionen' : sh.client.listOrigin() ? 'Einkauf verbunden · Geräte ausstehend' : 'Nicht verbunden · keine Geräteaktionen'}</p><p class="small sh-privacy">Licht, Luftreiniger und Schalter. Privat, getrennt von Finanzdaten. Keine Kamera, kein Mikrofon, keine Anwesenheitsdaten.</p></div>
   <div role="status" aria-live="polite" class="small sh-note">${esc(sh.setupNotice || sh.note)}</div>
 
-  ${reell ? `<div class="card sh-session"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : ''}
+  ${sh.auth && basket ? '<a href="#mehr/einkauf" class="btn full">🛒 Einkaufsliste öffnen</a>' : ''}
+  ${reell && !sh.devices.length ? '<button class="btn sec full" id="shDisconnect">Trennen</button>' : reell ? `<div class="card sh-session"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : ''}
   ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b>${esc(d.name)}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
   ${!reell ? shSetup(cfg, isDemo) : ''}
   ${!DEV && !reell ? `<div class="acts">${isDemo ? '<button type="button" class="btn sec" id="shEndDemo">Demo beenden</button>' : '<button type="button" class="btn sec" id="shTryDemo">Demo ausprobieren</button>'}</div>` : ''}
   <p class="note">${DEV ? 'Testfunktion' : 'Private Geräteverbindung · Finanzmodus unverändert'} · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
 }
 function shUpdate() { if (location.hash === '#mehr/smarthome') route(); }
-function shDisconnect() { forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.proposal=''; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
+function shDisconnect() { sh.auth=null; sh.choices=null; forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.proposal=''; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
 function shBind() {
   if (!shAvailable()) return;
+  shBindLogin();
   const tryDemo=$('#shTryDemo'); if(tryDemo) tryDemo.onclick=()=>{ if(sh.busy)return;forgetBasket(); sh.client.disconnect();sh.proposal='';sh.setupNotice='';sh.mode='demo';sh.devices=CPSmartHome.demo();sh.note='Nur Beispieldaten · keine Geräteverbindung.';shUpdate(); };
   const endDemo=$('#shEndDemo'); if(endDemo) endDemo.onclick=()=>{ if(sh.busy)return;shDisconnect(); };
   const form = $('#shConnect');
@@ -4865,7 +4947,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.46.3) · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.46.4) · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

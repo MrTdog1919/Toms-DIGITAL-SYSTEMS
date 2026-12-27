@@ -1776,6 +1776,9 @@ html{overscroll-behavior-x:contain}
 .sh-quick button,.sh-connect-card .btn{min-height:44px;margin-top:8px;white-space:normal}
 .sh-selection summary{padding:12px 0;color:var(--accInk);min-height:44px}
 .sh-connect-card #shConnect{margin-top:10px}
+#shPick label{display:flex;gap:12px;align-items:center;min-height:56px;cursor:pointer;overflow-wrap:anywhere}
+#shPick input{width:22px;height:22px;flex:none}
+#shPick small{display:block;font-size:.8em;opacity:.8}
 
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}

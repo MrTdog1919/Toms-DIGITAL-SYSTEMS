@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CentPilot · Home Assistant</title>
+<script>
+(() => {
+  const input = new URL(location.href);
+  history.replaceState(null,'',location.pathname);
+  const q = input.searchParams, state = q.get('state');
+  if (location.href !== 'https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/ha-callback.html' || input.hash || window !== top ||
+      q.getAll('state').length !== 1 || !/^[\da-f]{64}$/.test(state)) return;
+  const valid = q.getAll('code').length === 1 && !q.has('error') &&
+    [...q.keys()].every(k=>k==='code'||k==='state');
+  const channel = new BroadcastChannel('centpilot-ha-' + state);
+  channel.postMessage({callback:location.href,state,code:valid ? q.get('code') : null});
+  channel.close();
+  setTimeout(()=>window.close(),150);
+})();
+</script>
+</head>
+<body>Zurück zum ursprünglichen CentPilot-Tab wechseln. Dieses Fenster kann geschlossen werden.</body>
+</html>
