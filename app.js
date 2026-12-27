@@ -164,9 +164,9 @@ function gerLoad() {
 }
 let GER = gerLoad();
 // Dunkel nach Uhrzeit (Dev-Patch 99o): z. B. 20–7 Uhr dunkel, sonst hell
-function themaJetzt() {
-  if (GER.theme !== 'zeit') return GER.theme;
-  const h = new Date().getHours(), von = +GER.dunkelVon, bis = +GER.dunkelBis;
+function themaJetzt(device=GER) {
+  if (device.theme !== 'zeit') return device.theme;
+  const h = new Date().getHours(), von = +device.dunkelVon, bis = +device.dunkelBis;
   const dunkel = von > bis ? (h >= von || h < bis) : (h >= von && h < bis);
   return dunkel ? 'dunkel' : 'hell';
 }
@@ -182,19 +182,19 @@ function tabsAnwenden() {
   nav.style.gridTemplateColumns = `repeat(${an.length},1fr)`;
 }
 function gerSave() { try { localStorage.setItem(GER_KEY, JSON.stringify(GER)); } catch (e) { } }
-function gerApply() {
+function gerApply(device=GER) {
   const h = document.documentElement;
   h.dataset.kernstamm = '1'; // Kennzeichen „feste Plätze“ (Dev-Patch 99zh), nur für Tests
-  h.classList.toggle('fs-gross', GER.fs === 'gross'); h.classList.toggle('fs-sehrgross', GER.fs === 'sehrgross');
-  h.classList.toggle('kontrast', !!GER.kontrast); h.classList.toggle('wenig-bewegung', !!GER.bewegung); h.classList.toggle('kein-rot', !!GER.keinRot);
-  const th = themaJetzt(); if (th === 'auto') delete h.dataset.theme; else h.dataset.theme = th === 'hell' ? 'light' : 'dark';
-  h.classList.toggle('verbergen', !!GER.verbergen);
+  h.classList.toggle('fs-gross', device.fs === 'gross'); h.classList.toggle('fs-sehrgross', device.fs === 'sehrgross');
+  h.classList.toggle('kontrast', !!device.kontrast); h.classList.toggle('wenig-bewegung', !!device.bewegung); h.classList.toggle('kein-rot', !!device.keinRot);
+  const th = themaJetzt(device); if (th === 'auto') delete h.dataset.theme; else h.dataset.theme = th === 'hell' ? 'light' : 'dark';
+  h.classList.toggle('verbergen', !!device.verbergen);
   tabsAnwenden();
-  if (GER.akzent === 'blau') delete h.dataset.akzent; else h.dataset.akzent = GER.akzent;
-  h.classList.toggle('dichte-kompakt', GER.dichte === 'kompakt'); h.classList.toggle('dichte-luftig', GER.dichte === 'luftig');
-  h.classList.toggle('ecken-eckig', GER.ecken === 'eckig'); h.classList.toggle('ecken-sehrrund', GER.ecken === 'sehrrund');
-  h.classList.toggle('anim-dezent', GER.anim === 'dezent'); h.classList.toggle('tab-ohne-text', GER.tabText === false);
-  const sb = document.getElementById('setBtn'); if (sb) sb.hidden = GER.einstellKnopf === false;
+  if (device.akzent === 'blau') delete h.dataset.akzent; else h.dataset.akzent = device.akzent;
+  h.classList.toggle('dichte-kompakt', device.dichte === 'kompakt'); h.classList.toggle('dichte-luftig', device.dichte === 'luftig');
+  h.classList.toggle('ecken-eckig', device.ecken === 'eckig'); h.classList.toggle('ecken-sehrrund', device.ecken === 'sehrrund');
+  h.classList.toggle('anim-dezent', device.anim === 'dezent'); h.classList.toggle('tab-ohne-text', device.tabText === false);
+  const sb = document.getElementById('setBtn'); if (sb) sb.hidden = device.einstellKnopf === false;
 }
 document.documentElement.classList.toggle('testmodus', DEV);
 { const b = document.querySelector('.top-in>b'); if (DEV && b && !document.querySelector('.tag.dev')) b.insertAdjacentHTML('afterend', '<a class="tag dev" href="#mehr/daten" aria-label="Testmodus ist an. Zum Beenden">TEST</a>'); }
@@ -4133,6 +4133,7 @@ function viewSettings() {
   const st = S.settings, g = GER, lo = logosOn(), undo = st.undoSec === 20 ? 20 : 10;
   const moneyOpen = !st.startDate || (ui.setOpen && ui.setOpen.konto);
   return `<div class="h1row"><h1>Einstellungen</h1><button type="button" class="pill ew-knopf" data-act="einrichten" title="Ziele, Startseite, Bereiche und Design in wenigen Schritten">🧭 Einrichtung</button></div>
+  <button class="guideLink" data-act="guide"><strong>🎨 Stil & Karten</strong><b>Live-Vorschau →</b></button>
   <input id="setQ" class="search" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen" value="${esc(ui.setQ || '')}" autocomplete="off">
     <p id="setNone" class="empty card" hidden>Nichts gefunden. Probier ein anderes Wort.</p>
   <details class="card setgrp set-main" data-grp="konto" data-k="kontostand stichtag startkontostand puffer sicherheitspuffer start geld" ${moneyOpen ? 'open' : ''}>
@@ -4895,7 +4896,7 @@ function viewMore(sub) {
       ${errLesen().slice(0, 5).map(x => `<p class="small"><b>${esc(x.m)}</b><br>${esc(x.at.replace('T', ' '))} UTC · ${esc(x.seite)} · v${esc(x.v)}${x.n > 1 ? ` · ${+x.n}×` : ''}</p>`).join('') || '<p class="small">Keine Fehler. 👍</p>'}
       ${errLesen().length ? '<div class="acts"><button type="button" class="btn sec" data-act="errKopie">Zum Melden kopieren</button><button type="button" class="btn sec" data-act="errWeg">Leeren</button></div>' : ''}</details>
     <div class="card"><p><b>Neu starten</b></p><p class="mut small">Löscht alle Umsätze und Einträge. Kategorien und Regeln bleiben als Vorlage.</p>
-      <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Neu einrichten</button></div></div>`;
+      <div class="acts" id="resetActs"><button class="btn sec" data-act="resetAsk">Ohne Vorschau starten</button></div></div>`;
   }
   const items = [['recurring', 'Fixkosten & Abos', `${S.recurring.length} Einträge`], ['incomes', 'Regelmäßige Einnahmen', `${(S.incomes || []).length ? (S.incomes || []).length + ' Einträge' : 'Gehalt & Co. planen'}`], ['goals', 'Sparziele', `${(S.goals || []).length} Ziele`], ['debts', 'Schulden', `${S.debts.length} Einträge`], ['categories', 'Kategorien & Limits', `${S.categories.length} Kategorien`],
     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['profil', 'Profil', profilSub()], ['konto', 'Konto', kontoAn() ? (KONTO.current() ? 'Angemeldet: ' + KONTO.current().email : 'Anmelden für Plus auf allen Geräten') : 'Vorbereitet, noch aus'], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['rueckmeldung', 'Rückmeldung', 'Idee, Fehler oder Lob an Tom'], ['daten', 'Daten', 'Backup, neu starten']];
@@ -4946,7 +4947,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.4 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.5 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5892,6 +5893,7 @@ function welcomeFreund() {
     <p>Schön, dass du testest. So läuft es:</p>
     <ul class="small"><li><b>Deine Daten bleiben auf deinem Gerät.</b> Du kannst sofort loslegen.</li><li><b>Bankabruf</b> richtest du später selbst ein (Mehr → Sync &amp; Bank, etwa 30 Minuten, mit Anleitung). Bis dahin geht der CSV-Import aus dem Online-Banking.</li><li><b>Fehler oder Ideen?</b> Mehr → Feedback geht direkt an Tom.</li></ul>
     <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Los geht's</button></div>`, root => {
+    root.querySelector('[data-w=style]').onclick=()=>appearanceGuide(true);
     root.querySelector('[data-w=setup]').onclick = () => setupSheet();
   });
 }
@@ -6031,6 +6033,7 @@ function bind(v, sub) {
     if (a === 'labCancel') { labFetch(`/api/quantum/jobs/${encodeURIComponent(arg)}/cancel`, {}).then(() => toast('Abgebrochen ✓'), e => toast(e.message)).then(labCloudLoad); return; }
     if (a === 'labQ') { const i = $('#labAsk input[name=q]'); if (i) { i.value = arg; $('#labAsk').requestSubmit(); } return; }
     if (a === 'tbAus') { tbSet(''); route(); toastWeg('Titelbild entfernt'); return; }
+    if (a === 'guide') { appearanceGuide(); return; }
     if (a === 'einrichten') { einrichten(); return; }
     if (a === 'profilNein') { try { localStorage.setItem(PROFIL_NEIN_KEY, '1'); } catch (e) { } route(); toast('Okay. Du findest es unter Mehr → Profil.'); return; }
     if (a === 'profilErst') { profilErst(); return; }
@@ -6665,12 +6668,88 @@ async function boot() {
 }
 
 // ---------- Ersteinrichtung ----------
+// Device-only preview. The existing device and home settings remain authoritative.
+function appearanceGuide(first=false) {
+  const modal=document.createElement('dialog');
+  const draft={...GER}, initial=homeLoad(), hidden=new Set(initial.hidden);
+  const samples={budget:['Budget','24 € frei'],tag:['Mein Tag','09:30 Kaffee'],todo:['Aufgaben','2 offen'],goals:['Sparziele','65 %']};
+  const keys=Object.keys(samples), changes=new Set();
+  let step=1, size='', cardsChanged=false;
+  modal.className='cpGuide';
+  modal.setAttribute('aria-labelledby','guideTitle');
+  document.body.append(modal);
+  function exit(save){
+    if(save){
+      for(const key of changes)GER[key]=draft[key];
+      if(changes.size)gerSave();
+      if(cardsChanged){
+        const items=initial.items.map(row=>row.slice());
+        for(const id of keys){
+          if(hidden.has(id))continue;
+          let row=items.find(([k])=>k===id);
+          if(!row){row=[id,'l'];items.push(row);}
+          if(size)row[1]=size;
+        }
+        homeSave({items,hidden:[...hidden]});
+      }
+    }
+    modal.close();modal.remove();gerApply();
+    if(first)setupSheet();else if(save)route();
+  }
+  function group(key,label,values){
+    return `<fieldset><legend>${label}</legend><div>${Object.entries(values).map(([id,title])=>
+      `<button data-opt="${key}" data-choice="${id}">${key==='akzent'?'<i class="'+id+'"></i>':''}${title}</button>`).join('')}</div></fieldset>`;
+  }
+  function paint(){
+    gerApply(draft);
+    modal.querySelectorAll('[data-opt]').forEach(b=>{
+      const {opt,choice}=b.dataset;
+      b.setAttribute('aria-pressed',opt==='tile'?!hidden.has(choice):opt==='size'?size===choice:draft[opt]===choice);
+    });
+    const view=modal.querySelector('section');
+    view.getAnimations().forEach(a=>a.cancel());
+    const visible=keys.filter(id=>!hidden.has(id));
+    view.innerHTML='<small>HEUTE · BEISPIEL</small>'+visible.map(id=>{
+      const small=(size||initial.items.find(([k])=>k===id)?.[1])==='s';
+      return `<div class="${small?'mini':'wide'}"><span>${HB[id][1]} ${samples[id][0]}</span><b>${samples[id][1]}</b></div>`;
+    }).join('')+(visible.length?'':'<small>Alle vier Karten ausgeblendet</small>');
+    if(!draft.bewegung&&!GER.bewegung&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      view.animate([{opacity:.75,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:draft.anim==='dezent'?120:190});
+  }
+  function page(){
+    modal.innerHTML=`<header><b>${step} von 2 · CentPilot</b><button data-do="exit">${first?'Überspringen':'Abbrechen'}</button></header>
+      <h2 tabindex="-1" id="guideTitle">${step===1?'Dein Stil':'Deine Heute-Karten'}</h2>
+      <section aria-live="polite"></section>
+      ${step===1?group('theme','Darstellung',{auto:'◐ System',hell:'☀️ Hell',dunkel:'🌙 Dunkel',...(draft.theme==='zeit'?{zeit:'Uhrzeit'}:{})})+
+        group('akzent','Akzentfarbe',AKZENT_TXT)+group('anim','Bewegung',{voll:'Ein',dezent:'Dezent',aus:'Aus'}):
+        group('size','Kartengröße',{s:'▦ Klein',l:'▤ Groß'})+group('tile','Auf Heute anzeigen',Object.fromEntries(keys.map(k=>[k,HB[k][1]+' '+samples[k][0]])))}
+      <footer>${step===2?'<button data-do="back">Zurück</button>':''}<button class="btn" data-do="next">${step===1?'Weiter →':'Übernehmen'}</button></footer>`;
+    paint();modal.scrollTop=0;modal.querySelector('h2').focus({preventScroll:true});
+  }
+  modal.onkeydown=e=>e.stopPropagation();
+  modal.oncancel=e=>{e.preventDefault();exit(false);};
+  modal.onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    const {opt,choice,do:action}=b.dataset;
+    if(action==='exit')return exit(false);
+    if(action==='next'&&step===2)return exit(true);
+    if(action){step=action==='back'?1:2;return page();}
+    if(opt==='tile'){hidden.has(choice)?hidden.delete(choice):hidden.add(choice);cardsChanged=true;}
+    else if(opt==='size'){size=choice;cardsChanged=true;}
+    else{
+      changes.add(opt);draft[opt]=choice;
+      if(opt==='anim'){changes.add('bewegung');draft.bewegung=choice==='aus';}
+    }
+    paint();
+  };
+  modal.showModal();page();
+}
 function welcome() {
   if (window.CP_FREUND) return welcomeFreund();
   openSheet(`<h2>Willkommen bei CentPilot 👋</h2>
-    <p>Dein Geld auf einen Blick, ohne Tabellen:</p>
-    <ul class="small"><li><b>Tagesbudget:</b> so viel kannst du heute ausgeben.</li><li><b>Kaufcheck:</b> Ja, Knapp oder Nein in Sekunden.</li><li><b>Zu erledigen:</b> nur das, was wirklich ansteht.</li></ul>
-    <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Neu einrichten</button><button class="btn sec" data-w="link">Schon auf einem anderen Gerät eingerichtet</button></div>`, root => {
+    <button class="guideLink" data-w="style"><strong>🎨 Dein Stil, deine Karten</strong><span>☀️ Hell　🌙 Dunkel　📆 Heute</span><b>Mit Vorschau einrichten →</b></button>
+    <div class="acts" style="flex-direction:column"><button class="btn" data-w="setup">Ohne Vorschau starten</button><button class="btn sec" data-w="link">Schon auf einem anderen Gerät eingerichtet</button></div>`, root => {
+    root.querySelector('[data-w=style]').onclick=()=>appearanceGuide(true);
     root.querySelector('[data-w=setup]').onclick = () => setupSheet();
     root.querySelector('[data-w=link]').onclick = () => linkSheet();
   });
