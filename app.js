@@ -6740,7 +6740,12 @@ function appearanceGuide(first=false) {
       }
     }
     modal.close();modal.remove();gerApply();
-    if(first)setupSheet();else if(save)route();
+    if(first)setupSheet();
+    else if(save){
+      route();
+      // route() replaces the trigger that dialog.close() just focused.
+      $('#view [data-act="guide"]')?.focus({preventScroll:true});
+    }
   }
   function group(key,label,values){
     return `<fieldset><legend>${label}</legend><div>${Object.entries(values).map(([id,title])=>
