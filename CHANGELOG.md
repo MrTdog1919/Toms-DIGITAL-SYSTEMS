@@ -1,5 +1,12 @@
 # Änderungen
 
+## 27.12.2026 – Direkte Wege im Alltag (v0.46.2, Vorschau)
+- Die Kopfzeile ergänzt kontextabhängig Aufgaben, Einkauf und Smart Home. Aktuelles Ziel, Rückweg und vorhandene Planer-Navigation bleiben frei von doppelten Links. Die fünf Tabplätze bleiben erhalten.
+- Heute zeigt die nächste Uhrzeit und die Anzahl offener Artikel einer verbundenen Liste aus dem vorhandenen Sitzungsstand. Keine zusätzlichen Abfragen.
+- Ein abbrechbarer Übergang pro Seitenwechsel (190 ms, dezent oder Planer 130 ms) ersetzt die gestaffelte Animation. Reduzierte Bewegung schaltet ihn aus. Tastaturfokus kehrt nach Zurück zur auslösenden Kachel zurück.
+- Einkaufszeilen bleiben bei unveränderten Ergebnissen erhalten. Nach dem Abhaken wandert der Tastaturfokus zur nächsten offenen Zeile.
+- Browserprüfung mit synthetischen Daten und Touch-Emulation über `node tests/dynamic-alltag-test.js http://localhost:8000/`. Geprüft werden 320, 390, 393 und 1280 CSS-Pixel, beide Farbschemata, Standard und Großschrift mit Kontrast sowie Bewegungsoptionen.
+
 ## 27.12.2026 – Einkaufsliste über Home Assistant (v0.46.1, Feature-Branch)
 - Heute → Einkaufsliste → genau eine todo.-Entität der Alexa-Devices-Integration angeben. Bestehende HA-Sitzung nutzen oder ausschließlich die Liste über HTTPS verbinden. Token und Liste bleiben im Arbeitsspeicher. Keine Amazon-Anmeldung in CentPilot.
 - Zunächst nur lesen. Nach ausdrücklicher Listenfreigabe für diese Sitzung Artikel hinzufügen oder per UID abhaken. Keine Gerätefreigabe, keine Löschfunktion. Freunde-Beta ohne Zugriff.
