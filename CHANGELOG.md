@@ -1,9 +1,9 @@
 # Änderungen
 
-## 27.12.2026 – Klarer Kurs / Anthrazit (nur Dev-Studie, v0.45.1)
+## 27.12.2026 – Klarer Kurs / Anthrazit (v0.45.2)
 - Ruhige Anthrazit-/Cyan-Flächen, Konto- und Tagesbudget-Hierarchie, klar markierter Navigationszustand, dezentere Mehr-Kacheln, sichtbare Formulargrenzen und Fokus.
 - Auf großen Bildschirmen zentrierter Inhalt und feste Leiste unten; Smart Home erhält dieselbe visuelle Sprache. Alle Seiten, Plätze, Einstellungen und Funktionen bleiben.
-- Nur über Dev-Patch; Live, Freunde-Beta, Rechenkern und Daten bleiben unverändert.
+- Einheitliches Design in Haupt-App, DEV und Freunde-Beta; Rechenkern, Datenschutz und Daten bleiben unverändert.
 
 ## 26.12.2026 – Smart Home (Testmodus, v0.45.1)
 - JARVIS-Gerätesteuerung mit Demo und optionaler direkter HTTPS-Verbindung zu Home Assistant. Zugangstoken bleiben im Arbeitsspeicher; echte Steuerung erfordert eine getrennte Freigabe pro Sitzung.
