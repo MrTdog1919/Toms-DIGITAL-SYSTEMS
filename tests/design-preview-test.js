@@ -10,7 +10,7 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
   const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   try {
     for (const [name, profile] of [
-      ['iPhone SE', devices['iPhone SE']], ['iPhone 13', devices['iPhone 13']],
+      ['iPhone SE', devices['iPhone SE']], ['iPhone 13', devices['iPhone 13']], ['iPhone 15 Pro', {...devices['iPhone 13'], viewport:{width:393,height:852}}],
       ['Ultrawide', { viewport: { width: 2560, height: 1080 } }]
     ]) {
       const ctx = await b.newContext({ ...profile, colorScheme: 'dark', reducedMotion: 'reduce', serviceWorkers: 'block' });
@@ -50,6 +50,9 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
           assert.equal(await p.locator('html').evaluate(x => x.scrollWidth > x.clientWidth + 1), false, name + ' overflow ' + hash);
           assert.ok(await p.locator('#view').evaluate(x => x.getBoundingClientRect().width <= 960.5), name + ' Lesebreite ' + hash);
         }
+        await open('#mehr');
+        assert.equal(await p.locator('.cp-quick .cp-home-link').count(),beta?0:1);
+        if (!beta) { assert.ok(await p.locator('.cp-quick .cp-home-link').evaluate(e=>e.getBoundingClientRect().height>=44)); await open('#mehr/smarthome'); }
         if (!dev && !beta) { assert.ok(await p.locator('.sh-command').innerText().then(x=>x.includes('Nicht verbunden'))); assert.equal(await p.locator('[data-sh-id]').count(),0); assert.equal(await p.locator('[name=token]').count(),1); }
         if (dev) {
           assert.ok(await p.locator('.sh-command').innerText().then(x => x.includes('Demo')));
