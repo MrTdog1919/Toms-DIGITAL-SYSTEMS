@@ -1636,3 +1636,41 @@ html details:has(#shConnect)[open]>summary {margin-bottom:12px}
 @media(min-width:900px){html #view:has(.pj-page){max-width:calc(760px / var(--fs,1))}}
 
 .sh-extra{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.sh-extra .acts{margin-top:8px}.sh-extra .btn{min-height:44px}
+
+/* iPhone-first refinement: shorter first screen, accessible quick access, clear device state.
+   Existing theme, high contrast, font size, data and fixed navigation slots stay intact. */
+html .cp-quick {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px;margin:12px 0 18px}
+html .cp-quick {align-items:stretch}
+html .pj-shortcuts.cp-quick>a.btn {display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;line-height:1.25;padding:10px 12px}
+html:not(.kontrast) .cp-quick .cp-home-link {background:var(--soft);border-color:var(--accInk);color:var(--accInk)}
+html .cp-quick .cp-home-link svg {width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
+html .cp-quick .cp-install {font-size:.875em}
+html .sh-command .sh-status {display:inline-flex;align-items:center;gap:8px;border:1px solid currentColor;padding:5px 9px;border-radius:20px;font-size:.81em;font-weight:650;margin:2px 0 10px}
+html .sh-status::before {content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+html:not(.kontrast) .sh-command .sh-status[data-mode=live] {color:var(--flieger)}
+html .sh-command .sh-privacy {line-height:1.45;margin:0}
+html .sh-connect-card>summary {display:flex;align-items:center;gap:10px}
+html .sh-setup-help {padding:8px 0;margin:6px 0 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+html .sh-setup-help>summary {min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px;color:var(--accInk);cursor:pointer}
+html .sh-setup-help p {margin:0 0 10px}
+html .sh-note:empty {display:none}
+html .sh-note:not(:empty) {padding:10px 12px;margin:0 0 12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--card)}
+html .sh-device-title {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+html .sh-device-title>b {min-width:0;overflow-wrap:anywhere;font-size:1.06em}
+html .sh-device-state {font-size:.82em;font-weight:650;border:1px solid currentColor;border-radius:20px;padding:4px 9px;white-space:nowrap}
+html:not(.kontrast) .sh-device-state[data-state=on] {background:var(--soft);color:var(--accInk)}
+html .sh-device .sh-id {font-size:.77em;margin:4px 0 0}
+html .sh-session {border:1px solid var(--line);margin-bottom:12px}
+html .sh-session .acts {gap:8px}
+html .sh-session .acts .btn {min-height:44px;flex:1 1 124px}
+html .sh-session .acts #shEnable {flex-basis:100%}
+@media (max-width:600px) {
+  html:not(.fs-gross):not(.fs-sehrgross) .greet-row {padding-top:4px}
+  html.cockpit:not(.fs-gross):not(.fs-sehrgross) .h1row {padding-top:0;padding-bottom:7px}
+  html.cockpit:not(.fs-gross):not(.fs-sehrgross) #view .hero {padding-bottom:14px}
+  html:not(.fs-gross):not(.fs-sehrgross) .hero .hero-konto {padding-bottom:8px;margin-bottom:0}
+  html:not(.fs-gross):not(.fs-sehrgross) .hero .big {font-size:clamp(39px,12vw,54px);line-height:1.05}
+  html:not(.fs-gross):not(.fs-sehrgross) .hero .meter {margin-top:14px}
+  html:not(.kontrast) .tabs {box-shadow:0 -4px 18px #00000012}
+  html .tabs a {min-height:52px}
+}
