@@ -1,5 +1,13 @@
 # Änderungen
 
+## Smart Home auf dem iPhone (v0.46.3, lokaler Entwurf)
+- Heute → Smart Home. Bestehende Geräteverbindung direkt öffnen. Bei laufender Einkaufssitzung am selben Server und gemerkter Geräteauswahl genügt „Nur lesend verbinden“. Schalten erfordert weiterhin eine gesonderte Sitzungsfreigabe.
+- Neuer privater Einrichtungslink für die Haupt-App. Die Option „Privaten Einrichtungslink kopieren“ übernimmt nur die HTTPS-Serveradresse. Beispiel mit reservierter Testadresse:
+  `https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/#mehr/smarthome?ha=https%3A%2F%2Fhome.example.invalid`
+- Der Servername ist für alle sichtbar, die den Link erhalten. Adresse vor Übernahme mit der eigenen HA-Installation vergleichen. Der Link ist kein Anmeldeschlüssel. Er löst keine HA-Anfrage aus und überschreibt keine gemerkte Adresse. Bei abweichender Adresse zuerst die alte Auswahl bewusst vergessen.
+- Erstmalig Server prüfen, Geräte-IDs und HA-Token eingeben. Optional Adresse und IDs auf diesem Gerät merken. Nach Trennen oder Neuladen ist ohne bestehende Sitzung erneut ein Token nötig. Keine OAuth-Anmeldung. HTTPS, Erreichbarkeit vom iPhone und CORS für den App-Ursprung müssen bereits funktionieren.
+- Test mit simulierten Antworten über `node tests/ha-quickstart-test.js http://localhost:8000/`.
+
 ## 27.12.2026 – Direkte Wege im Alltag (v0.46.2, Vorschau)
 - Die Kopfzeile ergänzt kontextabhängig Aufgaben, Einkauf und Smart Home. Aktuelles Ziel, Rückweg und vorhandene Planer-Navigation bleiben frei von doppelten Links. Die fünf Tabplätze bleiben erhalten.
 - Heute zeigt die nächste Uhrzeit und die Anzahl offener Artikel einer verbundenen Liste aus dem vorhandenen Sitzungsstand. Keine zusätzlichen Abfragen.

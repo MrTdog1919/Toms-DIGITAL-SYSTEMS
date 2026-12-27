@@ -15,6 +15,25 @@
     }
     return url.origin;
   }
+  // Accept a single bare HTTPS origin, never a URL containing credentials or a path.
+  function setupOrigin(value, appOrigin) {
+    if (typeof value !== 'string' || !/^https:\/\/[a-z0-9.-]+(?::[0-9]{1,5})?\/?$/i.test(value))
+      throw new Error('Nur die HTTPS-Serveradresse ohne Pfad oder Zugangsdaten verwenden.');
+    const base = origin(value, appOrigin);
+    if (base !== value.toLowerCase().replace(/\/$/, '').replace(/:443$/, ''))
+      throw new Error('Bitte die vollständige Serveradresse prüfen.');
+    return base;
+  }
+  function setupLink(value, appURL) {
+    const app = new URL(appURL);
+    if (app.protocol !== 'https:' && !(app.protocol === 'http:' && ['localhost','127.0.0.1'].includes(app.hostname))) throw new Error('Link in der Web-App erstellen.');
+    return app.origin + app.pathname + '#mehr/smarthome?ha=' + encodeURIComponent(setupOrigin(value, app.origin));
+  }
+  function setupFromHash(hash, appOrigin) {
+    const match = /^#mehr\/smarthome\?ha=([^&#?]+)$/.exec(hash);
+    if (!match) throw new Error('Ungültiger Einrichtungslink.');
+    return setupOrigin(decodeURIComponent(match[1]), appOrigin);
+  }
   function ids(value) {
     const entries = [...new Set(String(value).split(/[\s,;]+/).filter(Boolean))];
     if (!entries.length || entries.length > 20 || entries.some(e => !ENTITY.test(e))) throw new Error('Bitte 1–20 Entitäten mit light., fan. oder switch. eingeben.');
@@ -87,6 +106,22 @@
         return result;
       } catch (e) { if (connection === session) disconnect(); throw e; }
     }
+    // Explicitly extend a list-only session on its original server. No device writes.
+    async function readSelected(entities) {
+      const session = connection;
+      if (!session || session.ids.length) throw new Error('Keine Listensitzung verfügbar.');
+      const selected = ids(entities);
+      session.ids = selected;
+      writes = false;
+      try {
+        const result = await refresh();
+        if (!result.some(e=>!e.error)) throw new Error(result[0]?.error || 'Keine Entität erreichbar.');
+        return result;
+      } catch (e) {
+        session.ids = [];
+        throw e;
+      }
+    }
     function enableWrites() { if (!connection) throw new Error('Nicht verbunden.'); writes = true; }
     async function set(id, state) {
       const session = connection;
@@ -128,7 +163,7 @@
       let active = true, allowed = false, busy = false, items = null;
       const connected = () => active && session === connection;
       const close = () => {
-        if (own && connected()) disconnect();
+        if (own && connected() && !session.ids.length) disconnect();
         active = allowed = false;
         items = null;
       };
@@ -174,7 +209,7 @@
       return { connected, close, entity, allow:()=>{check(); allowed=true;}, writable:()=>connected() && allowed,
         read:()=>run(), add:name=>run('add',name), complete:uid=>run('complete',uid) };
     }
-    return { shopping, connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
+    return { listOrigin: () => connection && !connection.ids.length ? connection.base : null, readSelected, shopping, connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
   }
-  return { origin, ids, create, demo };
+  return { origin, ids, create, demo, setupLink, setupFromHash };
 });
