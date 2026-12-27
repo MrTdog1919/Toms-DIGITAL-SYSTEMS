@@ -1771,3 +1771,11 @@ html.wenig-bewegung :is(.btn,.tile,.mkt,.hb>a,.chip,.pchip,.tabs a,.schnell-b):a
 /* Ein horizontaler Zug in der App darf auch bei deaktivierten Gesten nicht
    im Browserverlauf vor- oder zurückspringen. Vertikales Scrollen bleibt frei. */
 html{overscroll-behavior-x:contain}
+.sh-origin{display:block;padding:12px;background:var(--bg);color:var(--ink);border-radius:var(--r2);overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
+.sh-quick h2{margin-top:0}
+.sh-quick button,.sh-connect-card .btn{min-height:44px;margin-top:8px;white-space:normal}
+.sh-selection summary{padding:12px 0;color:var(--accInk);min-height:44px}
+.sh-connect-card #shConnect{margin-top:10px}
+#shPick label{display:flex;gap:12px;align-items:center;min-height:56px;cursor:pointer;overflow-wrap:anywhere}
+#shPick input{width:22px;height:22px;flex:none}
+#shPick small{display:block;font-size:.8em;opacity:.8}

@@ -15,6 +15,25 @@
     }
     return url.origin;
   }
+  // Accept a single bare HTTPS origin, never a URL containing credentials or a path.
+  function setupOrigin(value, appOrigin) {
+    if (typeof value !== 'string' || !/^https:\/\/[a-z0-9.-]+(?::[0-9]{1,5})?\/?$/i.test(value))
+      throw new Error('Nur die HTTPS-Serveradresse ohne Pfad oder Zugangsdaten verwenden.');
+    const base = origin(value, appOrigin);
+    if (base !== value.toLowerCase().replace(/\/$/, '').replace(/:443$/, ''))
+      throw new Error('Bitte die vollständige Serveradresse prüfen.');
+    return base;
+  }
+  function setupLink(value, appURL) {
+    const app = new URL(appURL);
+    if (app.protocol !== 'https:' && !(app.protocol === 'http:' && ['localhost','127.0.0.1'].includes(app.hostname))) throw new Error('Link in der Web-App erstellen.');
+    return app.origin + app.pathname + '#mehr/smarthome?ha=' + encodeURIComponent(setupOrigin(value, app.origin));
+  }
+  function setupFromHash(hash, appOrigin) {
+    const match = /^#mehr\/smarthome\?ha=([^&#?]+)$/.exec(hash);
+    if (!match) throw new Error('Ungültiger Einrichtungslink.');
+    return setupOrigin(decodeURIComponent(match[1]), appOrigin);
+  }
   function ids(value) {
     const entries = [...new Set(String(value).split(/[\s,;]+/).filter(Boolean))];
     if (!entries.length || entries.length > 20 || entries.some(e => !ENTITY.test(e))) throw new Error('Bitte 1–20 Entitäten mit light., fan. oder switch. eingeben.');
@@ -30,19 +49,169 @@
       ...(fan && Array.isArray(a.preset_modes) ? { presets:[...new Set(a.preset_modes.filter(preset))].slice(0,20), preset:preset(a.preset_mode)?a.preset_mode:null } : {})
     };
   }
+  // Only the installed main site can initiate a login. No credentials in storage.
+  const clientID = 'https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/';
+  const callback = clientID + 'ha-callback.html';
+  function privateBase(value) {
+    const base = setupOrigin(value.trim(),new URL(clientID).origin);
+    const h = new URL(base).hostname;
+    if (!/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[789]\d|1[01]\d|12[0-7])\.)\d+(?:\.\d+){1,2}$/.test(h)
+        && !/^[a-z0-9][a-z0-9.-]*\.(?:local|home\.arpa|ts\.net)$/.test(h))
+      throw new Error('Bitte eine private HTTPS-Adresse verwenden, etwa im Heimnetz oder über Tailscale.');
+    return base;
+  }
+  const oauthAvailable = () => typeof location !== 'undefined' &&
+    [clientID,clientID+'index.html'].includes(location.origin+location.pathname) &&
+    window===window.top && !!window.crypto?.subtle && !!window.BroadcastChannel;
+  const authError = () => new Error('Anmeldung fehlgeschlagen. Server, Netzwerk und Freigabe prüfen.');
+  const randomHex = () => Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+  function authorize(base,signal) {
+    const state=randomHex(), verifier=randomHex();
+    const popup=window.open('about:blank','_blank');
+    if (!popup) throw new Error('Anmeldefenster blockiert. Bitte in Safari erlauben.');
+    popup.opener=null;
+    const channel=new BroadcastChannel('centpilot-ha-'+state);
+    return new Promise((resolve,reject)=>{
+      let ended=false;
+      const timer=setTimeout(()=>end(),180000);
+      let closed=false;
+      const poll=setInterval(()=>{ if (closed) end(); else closed=popup.closed; },1000);
+      function end(code) {
+        if (ended) return;
+        ended=true;
+        clearTimeout(timer); clearInterval(poll); channel.close();
+        signal.removeEventListener('abort',cancel);
+        try { popup.close(); } catch {}
+        if (code) resolve(new URLSearchParams({grant_type:'authorization_code',client_id:clientID,code,code_verifier:verifier}));
+        else reject(new Error('Anmeldung abgebrochen oder abgelaufen.'));
+      }
+      function cancel(){end();}
+      signal.addEventListener('abort',cancel,{once:true});
+      channel.onmessage=({origin,data})=>{
+        if (origin!==location.origin || data?.callback!==callback || data.state!==state ||
+            typeof data.code!=='string' || !/^[a-zA-Z0-9._~-]{1,1024}$/.test(data.code)) return end();
+        end(data.code);
+      };
+      crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)).then(bytes=>{
+        if (ended) return;
+        const challenge=btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+        const params=new URLSearchParams({client_id:clientID,redirect_uri:callback,response_type:'code',state,
+          code_challenge:challenge,code_challenge_method:'S256'});
+        popup.location.replace(base+'/auth/authorize?'+params);
+      }).catch(cancel);
+    });
+  }
+  // HA filters the initial snapshot on the server. Never fall back to get_states.
+  function discover(base,token,signal) {
+    return new Promise((resolve,reject)=>{
+      const ws=new WebSocket(base.replace(/^https:/,'wss:')+'/api/websocket');
+      let phase=0;
+      const fail=()=>finish(null);
+      function finish(rows) {
+        signal.removeEventListener('abort',fail);
+        ws.onmessage=ws.onerror=ws.onclose=null;
+        ws.close();
+        if (rows) resolve(rows); else reject(authError());
+      }
+      signal.addEventListener('abort',fail,{once:true});
+      ws.onerror=ws.onclose=fail;
+      ws.onmessage=e=>{
+        try {
+          const m=JSON.parse(e.data);
+          if (phase===0 && m.type==='auth_required') {
+            phase=1; ws.send(JSON.stringify({type:'auth',access_token:token}));
+          } else if (phase===1 && m.type==='auth_ok') {
+            phase=2; ws.send(JSON.stringify({id:1,type:'subscribe_entities',include:{domains:['light','switch','fan','todo']}}));
+          } else if (phase===2 && m.id===1 && m.type==='result' && m.success) phase=3;
+          else if (phase===3 && m.id===1 && m.type==='event' && m.event?.a) {
+            const rows=[];
+            for (const [id,state] of Object.entries(m.event.a)) {
+              if (!ENTITY.test(id) && !/^todo\.[a-z0-9_]{1,100}$/.test(id)) continue;
+              const a=state.a || {};
+              if (id.startsWith('switch.') && a.device_class!=='outlet') continue;
+              rows.push({id,name:String(a.friendly_name||id).slice(0,100)});
+            }
+            finish(rows);
+          } else fail();
+        } catch {fail();}
+      };
+    });
+  }
   const demo = () => [{ id: 'light.beispiel_wohnzimmer', name: 'Beispiel-Licht', state: 'on', color:true, rgb:[255,255,255] }, { id: 'fan.beispiel_luftreiniger', name: 'Beispiel-Luftreiniger', state: 'off', presets:['auto','low','high'], preset:null }];
   // The token is held solely in an in-memory closure. Never put it in a URL, storage, state backup, log or sync.
   function create({ fetcher = (...args) => fetch(...args), appOrigin = '', timeoutMs = 8000 } = {}) {
     let connection = null;
     let writes = false;
     let inflight = new Set();
+    let oauth=null;
+    function stopLogin() {
+      const flow=oauth;
+      oauth=null;
+      if (!flow) return;
+      flow.controller.abort();
+      clearTimeout(flow.timer);
+      if (flow.refresh) {
+        const body=new URLSearchParams({token:flow.refresh});
+        fetcher(flow.base+'/auth/revoke',{method:'POST',body,redirect:'error',cache:'no-store',
+          credentials:'omit',referrerPolicy:'no-referrer',keepalive:true}).catch(()=>{});
+      }
+      flow.refresh=flow.access='';
+    }
+    function expire() {
+      const notify=oauth?.expired;
+      disconnect();
+      notify?.();
+    }
+    async function login(url,expired) {
+      if (!oauthAvailable() || connection || oauth) throw authError();
+      const base=privateBase(url);
+      const flow={base,controller:new AbortController(),expired};
+      oauth=flow;
+      const {signal}=flow.controller;
+      let timeout;
+      try {
+        const body=await authorize(base,signal);
+        signal.throwIfAborted();
+        timeout=setTimeout(()=>flow.controller.abort(),timeoutMs*2);
+        const res=await fetcher(base+'/auth/token',{method:'POST',body,signal,credentials:'omit',
+          redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'});
+        if (!res.ok) throw authError();
+        const result=await res.json();
+        signal.throwIfAborted();
+        if (typeof result.access_token!=='string'||!result.access_token||!Number.isFinite(result.expires_in)||
+            result.expires_in<=0 || result.token_type?.toLowerCase()!=='bearer') throw authError();
+        flow.refresh=typeof result.refresh_token==='string'?result.refresh_token:'';
+        flow.access=result.access_token;
+        flow.until=Date.now()+Math.min(86400,result.expires_in)*1000;
+        flow.timer=setTimeout(expire,flow.until-Date.now());
+        const rows=await discover(base,flow.access,signal);
+        signal.throwIfAborted();
+        flow.available=new Set(rows.map(r=>r.id));
+        return rows;
+      } catch (e) {
+        if (oauth===flow) stopLogin();
+        throw timeout ? authError() : new Error('Anmeldung abgebrochen oder blockiert. In Safari erneut öffnen.');
+      } finally {clearTimeout(timeout);}
+    }
+    async function select(devices,todo) {
+      const flow=oauth;
+      if (!flow?.available || connection || flow.until<=Date.now()) throw authError();
+      const selected=devices.length ? ids(devices.join(',')) : [];
+      if ((!selected.length&&!todo)||selected.some(id=>!flow.available.has(id))||
+          (todo && (!todo.startsWith('todo.') || !flow.available.has(todo)))) throw new Error('Bitte Geräte oder eine Liste auswählen.');
+      connection={base:flow.base,token:flow.access,ids:selected,flow,todo};
+      writes=false;
+      return selected.length ? refresh() : [];
+    }
     function disconnect() {
+      stopLogin();
       for (const ctl of inflight) ctl.abort();
       inflight = new Set();
       connection = null;
       writes = false;
     }
     async function request(session, path, body) {
+      if (session?.flow && session===connection && session.flow.until<=Date.now()) expire();
       if (session !== connection) throw new Error('Verbindung getrennt.');
       const ctl = new AbortController(); inflight.add(ctl);
       const handle = setTimeout(() => ctl.abort(), timeoutMs);
@@ -53,6 +222,7 @@
         } catch (_) { throw new Error('Home Assistant nicht erreichbar. HTTPS, Netzwerk und CORS prüfen.'); }
         if (session !== connection) throw new Error('Verbindung getrennt.');
         if (!response.ok) {
+          if (session.flow && response.status===401) expire();
           if (response.status === 401 || response.status === 403) throw Object.assign(new Error('Zugriff abgelehnt. Token oder Geräteberechtigung prüfen.'), {auth:true});
           if (response.status === 404) throw new Error('Entität oder Dienst nicht gefunden.');
           throw new Error('Home Assistant meldet einen Fehler (' + response.status + ').');
@@ -87,6 +257,22 @@
         return result;
       } catch (e) { if (connection === session) disconnect(); throw e; }
     }
+    // Explicitly extend a list-only session on its original server. No device writes.
+    async function readSelected(entities) {
+      const session = connection;
+      if (!session || session.flow || session.ids.length) throw new Error('Keine Listensitzung verfügbar.');
+      const selected = ids(entities);
+      session.ids = selected;
+      writes = false;
+      try {
+        const result = await refresh();
+        if (!result.some(e=>!e.error)) throw new Error(result[0]?.error || 'Keine Entität erreichbar.');
+        return result;
+      } catch (e) {
+        session.ids = [];
+        throw e;
+      }
+    }
     function enableWrites() { if (!connection) throw new Error('Nicht verbunden.'); writes = true; }
     async function set(id, state) {
       const session = connection;
@@ -118,6 +304,7 @@
     // original device permissions, independently of this list's write grant.
     function shopping({ entity, url, token }) {
       if (!/^todo\.[a-z0-9_]{1,100}$/.test(entity) || typeof entity !== 'string') throw new Error('Bitte genau eine todo.-Entität auswählen.');
+      if (connection?.flow && entity!==connection.todo) throw new Error('Liste nicht ausgewählt.');
       const own = !connection;
       if (own) {
         const base = origin(url, appOrigin);
@@ -128,7 +315,7 @@
       let active = true, allowed = false, busy = false, items = null;
       const connected = () => active && session === connection;
       const close = () => {
-        if (own && connected()) disconnect();
+        if (own && connected() && !session.ids.length) disconnect();
         active = allowed = false;
         items = null;
       };
@@ -174,7 +361,7 @@
       return { connected, close, entity, allow:()=>{check(); allowed=true;}, writable:()=>connected() && allowed,
         read:()=>run(), add:name=>run('add',name), complete:uid=>run('complete',uid) };
     }
-    return { shopping, connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
+    return { login, select, hasLogin:()=>!!oauth, checkExpiry:()=>{if(oauth?.until<=Date.now())expire();}, listOrigin: () => connection && !connection.ids.length ? connection.base : null, readSelected, shopping, connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
   }
-  return { origin, ids, create, demo };
+  return { oauthAvailable, origin, ids, create, demo, setupLink, setupFromHash };
 });
