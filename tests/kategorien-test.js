@@ -299,7 +299,7 @@ const kat = (payee, purpose, amount) => MP.classify(MP.emptyState(), tx(payee, p
       await p.click('[data-act=eiKi]'); await p.waitForTimeout(450); ok(hinweis.test(await ki()), 'Testmodus: Hinweis, bevor die KI gefragt wird');
       await p.click('[data-kiholen]'); await p.waitForTimeout(600); await p.click('[data-kinehmen]'); await p.waitForTimeout(500);
       ok(/einsortiert/.test(await ki()) && hinweis.test(await ki()) && await echt() === vorher, 'Testmodus: Hinweis nach dem Übernehmen, echte Buchungen unverändert');
-      await p.click('[data-kizurueck]'); await p.waitForTimeout(500); await p.click('#eiKi [data-close]'); await p.waitForTimeout(400);
+      await p.click('[data-kizurueck]'); await p.waitForTimeout(500); await p.click('[data-kiweg]'); await p.waitForTimeout(400);
       await p.click('#eiKarte [data-act=testAus]'); await p.waitForTimeout(1200);
       ok(await p.evaluate(() => location.hash === '#umsaetze/hinweis' && !localStorage.getItem('centpilot.testmodus')) && !hinweis.test(await p.innerText('#eiKarte')), 'Testmodus beenden führt zurück zu den echten Buchungen');
     }
