@@ -1702,6 +1702,21 @@ html:not(.kontrast) .day-apps a{background:linear-gradient(125deg,color-mix(in s
 @media(min-width:700px){.day-apps{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:370px){.day-apps a{padding:12px}.fs-sehrgross .day-apps{grid-template-columns:1fr}}
 .day-date{display:inline-grid;place-items:center;vertical-align:middle;background:white;color:#171719;font:700 20px/1 system-ui;width:36px;height:37px;border-top:9px solid #e53a40;border-radius:8px;box-shadow:0 1px 3px #0002}
+.basketLink{grid-column:1/-1;display:flex;align-items:center;gap:12px;background:var(--card);color:var(--ink);text-decoration:none;padding:10px 16px;border-radius:var(--r-z);font-weight:700;overflow-wrap:anywhere}
+.basketLink span,.basketLink i,.basketItem span{font-size:1.8em;font-style:normal}
+.basketLink i{margin-left:auto}
+.basket,.basket label,.basket form:not([hidden]){display:grid;gap:12px;overflow-wrap:anywhere}
+.basket label{gap:5px}
+.basket input,.basket .btn{width:100%;min-height:46px}
+.basketItem{display:flex;width:100%;align-items:center;gap:12px;text-align:left;margin:0}
+.basketItem span:last-child{margin-left:auto}
+.basketItem:disabled{opacity:1;color:var(--ink)}
+.basket [role=status]{font-size:.9em;color:var(--mut)}
+.kontrast .basketLink{border:2px solid currentColor}
+.basket input{border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;background:var(--bg);color:var(--ink)}
+.basket .acts .btn{flex:1 1 auto;width:auto;min-width:0;padding-inline:10px}
+.basket .acts{margin:0}
+.basket [hidden]{display:none!important}
 
 /* Freunde-Beta */
 .tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}

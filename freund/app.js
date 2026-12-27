@@ -1607,7 +1607,7 @@ function dayWidgets() {
     ${tile('planen/aufgaben', '✅', 'Aufgaben', due ? due + ' heute fällig' : 'Liste öffnen', 'green')}
     ${shAvailable() ? tile('mehr/smarthome', '🏡', 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('mehr/goals', '🎯', 'Sparziele', 'Ziele ansehen', 'orange')}
     ${!window.CP_FREUND ? tile('ki', '✨', 'KI', 'Frage stellen', 'purple') : tile('umsaetze', '💳', 'Umsätze', 'Buchungen', 'purple')}
-  </nav>`;
+  </nav>${shAvailable() ? '<a class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">🛒</span> Einkaufsliste <i aria-hidden="true">›</i></a>' : ''}`;
 }
 
 function homeGrid(x) {
@@ -4308,6 +4308,120 @@ function bindLab() {
 const shAvailable = () => !window.CP_FREUND && !!window.CPSmartHome;
 const sh = { client: window.CPSmartHome?.create({ appOrigin: location.origin }), devices: [], mode: DEV ? 'demo' : 'offline', busy: false, note: '', draft:null };
 const shConfigKey = () => KEY + '.sh-config';
+// Einkauf bleibt vollständig im Arbeitsspeicher. Keine Kopie im Finanzstatus.
+let basket = null;
+const basketVisible = () => location.hash === '#mehr/einkauf' && !document.hidden && !!$('#basketRows');
+function forgetBasket() {
+  basket?.api.close();
+  basket = null;
+}
+function basketView() {
+  if (basket && !basket.api.connected()) forgetBasket();
+  const title = '<h1>🛒 Einkaufsliste</h1>';
+  if (!basket) return title + `<form class="card basket" id="basketConnect" autocomplete="off">
+    <b>Alexa über Home Assistant</b>
+    <p class="small">In Home Assistant unter Alexa Devices deine Einkaufsliste suchen und die Entitäts-ID übernehmen.</p>
+    ${sh.client.connected() ? '<p>Bestehende Home-Assistant-Sitzung nutzen</p>' : `
+      <label>Home Assistant<input type="url" name="url" placeholder="https://…" required></label>
+      <label>HA-Zugangstoken<input type="password" name="token" autocomplete="new-password" required></label>`}
+    <label>Liste<input name="entity" placeholder="todo.…" autocapitalize="none" spellcheck="false" required></label>
+    <button class="btn" ${sh.busy ? 'disabled' : ''}>Liste lesen</button>
+    <span role="status" id="basketInfo">Nur für diese Sitzung. Keine Amazon-Anmeldedaten eingeben.</span>
+    </form>`;
+  return title + `<section class="basket card">
+    <b>${esc(basket.api.entity)}</b>
+    <div class="acts"><button id="basketRefresh" class="btn sec">↻ Aktualisieren</button>
+    <button class="btn sec" id="basketClose">Trennen</button></div>
+    <span id="basketInfo" role="status"></span>
+    <button id="basketAllow" class="btn">Schreiben freigeben</button>
+    <form id="basketAdd"><label>Artikel<input maxlength="150" name="item" autocomplete="off" required placeholder="z. B. Milch"></label>
+    <button class="btn">＋ Hinzufügen</button></form></section>
+    <div id="basketRows" class="basket"></div>`;
+}
+function basketIcon(name) {
+  const icons = [[/milch/i,'🥛'],[/brot|brötchen/i,'🍞'],[/apfel|äpfel/i,'🍎'],[/banane/i,'🍌'],[/tomate/i,'🍅'],[/käse/i,'🧀'],[/kaffee/i,'☕'],[/eier/i,'🥚']];
+  return icons.find(([pattern])=>pattern.test(name))?.[1] || '🛍️';
+}
+function basketPaint() {
+  if (!basketVisible() || !basket) return;
+  const {api, rows, busy, note, stale} = basket;
+  const write = api.writable();
+  $('#basketRefresh').disabled = busy;
+  $('#basketAllow').hidden = write;
+  $('#basketAllow').disabled = busy || stale;
+  $('#basketAdd').hidden = !write;
+  $('#basketAdd button').disabled = busy || stale;
+  $('#basketInfo').textContent = note;
+  const open = rows.filter(i=>!i.done);
+  const html = `<h2>Offen · ${open.length}</h2>` + open.map((i,n)=>`
+    <button class="card basketItem" data-buy="${n}" ${write && !busy && !stale ? '' : 'disabled'} aria-label="${esc(i.name)} abhaken">
+      <span aria-hidden="true">${basketIcon(i.name)}</span><b>${esc(i.name)}</b><span aria-hidden="true">○</span></button>`).join('')
+    + `<h2>Erledigt · ${rows.length-open.length}</h2>` + rows.filter(i=>i.done).map(i=>`<div class="card">✓ ${esc(i.name)}</div>`).join('');
+  if ($('#basketRows').innerHTML !== html) $('#basketRows').innerHTML = html;
+  $('#basketRows').onclick = e => {
+    const button = e.target.closest('[data-buy]');
+    if (button && !button.disabled) basketRun('complete',open[button.dataset.buy].uid);
+  };
+}
+async function basketRun(method='read', value) {
+  const b = basket;
+  if (!b || b.busy || !basketVisible()) return;
+  if (!b.api.connected()) { forgetBasket(); route(); return; }
+  b.busy = true;
+  b.note = 'Liste wird geprüft …';
+  basketPaint();
+  try {
+    b.rows = await b.api[method](value);
+    b.stale = false;
+    b.note = (b.api.writable() ? 'Schreiben aktiv' : 'Nur lesen') + ' · Stand ' + nowHHMM();
+    if (method === 'add' && b === basket && $('#basketAdd input')?.value.trim() === value) $('#basketAdd').reset();
+  } catch (e) {
+    b.stale = true;
+    b.note = e.message + ' Stand unbestätigt. Bitte aktualisieren.';
+  } finally {
+    b.busy = false;
+    if (basket === b && basketVisible()) {
+      if (!b.api.connected()) { forgetBasket(); route(); $('#basketInfo').textContent = b.note; }
+      else basketPaint();
+    }
+  }
+}
+function basketBind() {
+  const form = $('#basketConnect');
+  if (form) {
+    form.onsubmit = e => {
+      e.preventDefault();
+      const cfg = Object.fromEntries(new FormData(form));
+      if (form.elements.token) form.elements.token.value = '';
+      try {
+        if (sh.busy || !!cfg.url === sh.client.connected()) throw new Error('Sitzung geändert. Bitte neu öffnen.');
+        const api = sh.client.shopping({...cfg, entity:cfg.entity.trim()});
+        basket = {api,rows:[],busy:false,stale:true,note:''};
+        route();
+      } catch (err) { $('#basketInfo').textContent = err.message; }
+    };
+    return;
+  }
+  $('#basketClose').onclick = () => { forgetBasket(); route(); };
+  $('#basketRefresh').onclick = () => basketRun();
+  $('#basketAllow').onclick = () => {
+    if (confirm('Nur für diese Sitzung Artikel auf ' + basket.api.entity + ' hinzufügen und abhaken?')) {
+      basket.api.allow();
+      basket.note = 'Schreiben aktiv · nur diese Liste';
+      basketPaint();
+    }
+  };
+  $('#basketAdd').onsubmit = e => {
+    e.preventDefault();
+    const name = e.target.elements.namedItem('item').value.trim();
+    if (name && basket.api.writable() && !basket.stale) basketRun('add',name);
+  };
+  basketPaint();
+  basketRun();
+}
+setInterval(()=>{ if (basketVisible() && !basket?.stale) basketRun(); },60000);
+document.addEventListener('visibilitychange',()=>{ if (basketVisible() && !basket?.stale) basketRun(); });
+
 function shConfig() {
   try {
     const x=JSON.parse(localStorage.getItem(shConfigKey()) || 'null');
@@ -4336,10 +4450,10 @@ function shRender() {
   <p class="note">${DEV ? 'Testfunktion' : 'Private Geräteverbindung · Finanzmodus unverändert'} · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
 }
 function shUpdate() { if (location.hash === '#mehr/smarthome') route(); }
-function shDisconnect() { sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
+function shDisconnect() { forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
 function shBind() {
   if (!shAvailable()) return;
-  const tryDemo=$('#shTryDemo'); if(tryDemo) tryDemo.onclick=()=>{ if(sh.busy)return;sh.client.disconnect();sh.mode='demo';sh.devices=CPSmartHome.demo();sh.note='Nur Beispieldaten · keine Geräteverbindung.';shUpdate(); };
+  const tryDemo=$('#shTryDemo'); if(tryDemo) tryDemo.onclick=()=>{ if(sh.busy)return;forgetBasket(); sh.client.disconnect();sh.mode='demo';sh.devices=CPSmartHome.demo();sh.note='Nur Beispieldaten · keine Geräteverbindung.';shUpdate(); };
   const endDemo=$('#shEndDemo'); if(endDemo) endDemo.onclick=()=>{ if(sh.busy)return;shDisconnect(); };
   const form = $('#shConnect');
   if (form) form.onsubmit = async e => {
@@ -4347,7 +4461,7 @@ function shBind() {
     const f = new FormData(form), token = String(f.get('token') || ''); form.elements.token.value = '';
     sh.draft={url:String(f.get('url')||''),entities:String(f.get('entities')||''),remember:f.get('remember')==='on'};
     sh.busy = true; sh.note = 'Verbindung wird geprüft …'; shUpdate();
-    try { sh.devices = await sh.client.connect({ url: sh.draft.url, token, entities: sh.draft.entities }); sh.mode = 'live'; sh.note = 'Verbunden · noch keine Echtsteuerung.';
+    try { forgetBasket(); sh.devices = await sh.client.connect({ url: sh.draft.url, token, entities: sh.draft.entities }); sh.mode = 'live'; sh.note = 'Verbunden · noch keine Echtsteuerung.';
       try { if(sh.draft.remember) localStorage.setItem(shConfigKey(),JSON.stringify({url:CPSmartHome.origin(sh.draft.url,location.origin),entities:CPSmartHome.ids(sh.draft.entities).join(', ')})); else localStorage.removeItem(shConfigKey()); } catch(e) { sh.note+=' Einstellungen konnten nicht gespeichert werden.'; }
     }
     catch (e) { sh.note = e.message; }
@@ -4494,6 +4608,7 @@ function cpInstallBind() {
   b.onclick=async()=>{ const e=cpInstallEvent; if(!e)return; cpInstallEvent=null;try{ await e.prompt(); const r=await e.userChoice;toast(r.outcome==='accepted'?'Installation bestätigt.':'Installation nicht bestätigt.'); }catch(err){toast('Bitte das Browsermenü nutzen.');}route(); };
 }
 function viewMore(sub) {
+  if (sub === 'einkauf' && shAvailable()) return basketView();
   if (sub === 'smarthome') return shAvailable() ? shRender() : viewMore();
   if (sub === 'projekte') return pjAvailable() ? pjView() : viewMore();
   if (sub === 'installieren') return cpInstallView();
@@ -4617,7 +4732,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot Beta (Stand v0.46.0) · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot Beta (Stand v0.46.1) · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5674,6 +5789,7 @@ function bind(v, sub) {
   if (v === 'mehr' && sub === 'installieren') cpInstallBind();
   tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99m)
   if (v === 'mehr' && sub === 'smarthome') shBind();
+  if (v === 'mehr' && sub === 'einkauf' && shAvailable()) basketBind();
   if (v === 'mehr' && sub === 'verbindungen') bindDienste();
   if (v === 'mehr' && sub === 'kochen') bindKochen();
   if (v === 'mehr' && sub === 'unterwegs') bindUnterwegs();
