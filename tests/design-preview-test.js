@@ -41,7 +41,19 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
         assert.equal(await p.locator('html').getAttribute('data-akzent'), theme.akzent || null);
         assert.equal(await p.locator('html').getAttribute('data-theme'), theme.theme === 'hell' ? 'light' : 'dark');
         const colors = await p.locator('html').evaluate(h => [getComputedStyle(h).getPropertyValue('--bg').trim(), getComputedStyle(h).getPropertyValue('--accInk').trim()]);
-        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#151a22','#8ee4f1']);
+        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#080f17','#7ce6ee']);
+        // Studio: visible redesign while preserving the navigation, settings and data.
+        assert.ok(await p.locator('.hero .big').count(), name + ' daily budget');
+        if (await p.locator('.hero-konto').count()) {
+          assert.ok(await p.locator('.hero .big').evaluate(e => e.compareDocumentPosition(document.querySelector('.hero-konto')) & Node.DOCUMENT_POSITION_FOLLOWING), name + ' daily budget before balance');
+        }
+        if (!theme.kontrast) {
+          const studio = await p.locator('.hero').evaluate(e => ({background:getComputedStyle(e).backgroundImage, left:e.getBoundingClientRect().left}));
+          assert.ok(studio.background.includes('gradient'), name + ' Studio finance card');
+          assert.ok(studio.left > 0, name + ' separate finance card');
+          const tab = await p.locator('.tabs a.on svg').evaluate(e => getComputedStyle(e).backgroundColor);
+          assert.notEqual(tab, 'rgba(0, 0, 0, 0)', name + ' visible active tab');
+        }
         const buy = p.locator('#price');
         await buy.fill('5');
         await p.locator('#verdict').waitFor();

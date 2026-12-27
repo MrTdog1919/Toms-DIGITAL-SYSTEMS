@@ -1,5 +1,8 @@
 # Änderungen
 
+## 27.12.2026 - CentPilot Studio (v0.45.6)
+- Sichtbares Redesign: eigenstaendige Finanzkarte, neue Kopf- und Tab-Leiste, Karten und Smart-Home-Optik. Daten, Einstellungen, Funktionen und Navigation bleiben erhalten.
+
 ## 27.12.2026 – iPhone-Design (v0.45.5)
 - Kompaktere Startseite mit unveränderten Finanzwerten; Smart Home direkt im Schnellzugriff unter Mehr. Private Einrichtung vor Demo, Schaltfreigabe vor Geräteübersicht, klarer Textstatus neben Geräten. Persönliche Designs, hohe Kontraste und Schriftgrößen bleiben erhalten.
 

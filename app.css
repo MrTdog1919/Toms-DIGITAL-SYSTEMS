@@ -1674,3 +1674,162 @@ html .sh-session .acts #shEnable {flex-basis:100%}
   html:not(.kontrast) .tabs {box-shadow:0 -4px 18px #00000012}
   html .tabs a {min-height:52px}
 }
+
+/* CentPilot Studio — a visual redesign, not a feature change.
+   Still respects the user's palette, text size, high contrast, compact mode,
+   background photo and corner preferences. No web fonts or motion added. */
+html {
+  --studio-depth: color-mix(in srgb,var(--card) 90%,var(--acc) 10%);
+  --studio-edge: color-mix(in srgb,var(--line) 75%,var(--acc) 25%);
+  --studio-shadow: 0 7px 22px #080f2020;
+}
+html:not(.kontrast) .top,
+html.cockpit:not(.kontrast) .top {
+  color:var(--ink); background:var(--card); border-bottom:1px solid var(--line);
+  box-shadow:0 2px 12px #080f200c;
+}
+html:not(.kontrast) .top-in>b:not(.seite) {font-weight:850;letter-spacing:-.045em;color:var(--ink)}
+html:not(.kontrast) .top .hsearch,html:not(.kontrast) .top .hset {background:var(--fill);color:var(--ink);border:1px solid var(--line);border-radius:14px}
+html:not(.kontrast) .top .back {color:var(--accInk)}
+html:not(.kontrast) .top :focus-visible {outline-color:var(--accInk)}
+html:not(.kontrast) .top .logo {width:30px;height:30px;border-radius:10px}
+html.cockpit:not(.kontrast):not(.cp-bg) .greet-row,
+html.cockpit:not(.kontrast):not(.cp-bg) .h1row {
+  background:transparent;color:var(--ink);margin-inline:0;padding-inline:0;
+}
+html.cockpit:not(.kontrast):not(.cp-bg) .greet-row {margin-top:0;padding-top:0}
+html.cockpit:not(.kontrast):not(.cp-bg) .greet {color:var(--mut);font-weight:650}
+html.cockpit:not(.kontrast):not(.cp-bg) .h1row h1 {color:var(--ink);letter-spacing:-.04em}
+html.cockpit:not(.kontrast):not(.cp-bg) .greet-row .pill {background:var(--card);color:var(--accInk);border-color:var(--line)}
+/* Floating finance panel: the balance and daily amount remain exactly the same data. */
+html.cockpit:not(.kontrast):not(.cp-bg) #view .hero {
+  margin-inline:0;padding-inline:20px;padding-top:16px;padding-bottom:17px;
+  border:1px solid color-mix(in srgb,var(--flieger) 45%,var(--zone));
+  border-radius:var(--r-z);box-shadow:0 9px 24px #080f2030;
+  background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--zone) 72%,var(--acc) 28%),transparent 65%),linear-gradient(145deg,var(--zone),color-mix(in srgb,var(--zone) 78%,#081323))!important;
+}
+html:not(.ecken-eckig):not(.kontrast) {--r-z:24px;--r:19px;--r2:13px}
+html:not(.kontrast) .hero .hero-konto {border-bottom:1px solid #ffffff3d}
+html:not(.kontrast) .hero .big {color:var(--zoneInk);font-weight:800;letter-spacing:-.055em}
+html:not(.kontrast) .hero .lbl {font-weight:600;letter-spacing:.01em}
+html:not(.kontrast) .hero .hero-konto b {font-weight:750}
+html:not(.kontrast) .hero .meter {height:8px;background:#ffffff24}
+html:not(.kontrast) .hero .lamp {border:1px solid #ffffff38;background:#00000024}
+html:not(.kontrast):not(.cp-bg) .card:not(.hero):not(.sh-command):not(.pj-hero),
+html:not(.kontrast):not(.cp-bg) .list,
+html:not(.kontrast):not(.cp-bg) .tiles.mk:not(.edit) .tile.mkt {
+  border:1px solid var(--studio-edge);box-shadow:var(--studio-shadow);
+}
+html:not(.kontrast) .btn:not(.sec):not(.dang):not(.linkbtn) {
+  box-shadow:0 2px 0 #00000018,inset 0 1px 0 #ffffff35;font-weight:750
+}
+html:not(.kontrast) .btn.sec {background:var(--card);border-color:var(--studio-edge)}
+html:not(.kontrast) .f input:not([type=checkbox]):not([type=radio]),html:not(.kontrast) .f select,html:not(.kontrast) .f textarea {background:var(--card);border-color:var(--studio-edge)}
+html:not(.kontrast) .f input:focus,html:not(.kontrast) .f select:focus,html:not(.kontrast) .f textarea:focus {border-color:var(--accInk)}
+/* Visual bento dashboard: illustrations remain, but are contained in an accent panel. */
+html:not(.kontrast) .tiles.mk:not(.edit) .tile.mkt {
+  background:linear-gradient(155deg,var(--studio-depth),var(--card) 70%); overflow:hidden;
+}
+html:not(.kontrast) .tiles.mk:not(.edit) .mk-bild {
+  background:linear-gradient(140deg,var(--soft),var(--studio-depth));margin:6px 6px 0;
+  border:1px solid var(--studio-edge);
+}
+html:not(.kontrast) .mk-txt {text-align:left;padding-left:9px;padding-right:7px;align-items:flex-start}
+html:not(.kontrast) .mk-bereich {border-left:4px solid var(--acc);padding-left:10px;letter-spacing:-.025em}
+html:not(.kontrast) .cp-quick .cp-home-link {background:var(--zone);color:var(--zoneInk);border-color:var(--flieger)}
+html:not(.kontrast) .cp-quick .cp-home-link svg {color:var(--flieger)}
+/* Dock: strong selected tab, still five unchanged destinations.
+   Keep the same screen bottom and safe-area insets, even with text scaling. */
+html:not(.kontrast) .tabs {
+  border:1px solid var(--studio-edge);border-radius:22px 22px 0 0;
+  background:var(--card);box-shadow:0 -8px 26px #080f2025;
+}
+html:not(.kontrast) .tabs a.on {color:var(--accInk)}
+html:not(.kontrast) .tabs a.on:not(.ki) svg {color:var(--zoneInk);background:var(--zone);box-shadow:none}
+html:not(.kontrast) .tabs a.ki .kib {border-radius:12px;background:var(--soft);box-shadow:none}
+html:not(.kontrast) .tabs a.ki.on .kib {background:var(--zone);color:var(--zoneInk);box-shadow:none}
+html.ecken-eckig:not(.kontrast) .tabs {border-radius:8px 8px 0 0}
+html.ecken-eckig:not(.kontrast) .top .hsearch,html.ecken-eckig:not(.kontrast) .top .hset {border-radius:6px}
+html:not(.kontrast) .sh-command {
+  background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--zone) 68%,var(--acc) 32%),transparent 80%),var(--zone);
+  border:1px solid var(--flieger);box-shadow:0 6px 22px #080f2029;
+}
+html:not(.kontrast) .sh-device-title {padding-bottom:10px;border-bottom:1px solid var(--line)}
+html:not(.kontrast) .sh-device-state[data-state=on] {background:var(--soft);color:var(--accInk)}
+html:not(.kontrast) .sumrow {background:var(--card);border:1px solid var(--studio-edge);box-shadow:var(--studio-shadow)}
+html:not(.kontrast) .sumrow div:first-child {background:var(--studio-depth)}
+@media(display-mode:standalone) {
+  html:not(.kontrast) .top,html.cockpit:not(.kontrast) .top {background:linear-gradient(#151a22 0 env(safe-area-inset-top,0px),var(--card) env(safe-area-inset-top,0px))}
+}
+@media (max-width:360px) {
+  html.cockpit:not(.kontrast):not(.cp-bg) #view .hero {padding-inline:14px}
+  html:not(.kontrast) .tiles.mk:not(.edit) .mk-bild {margin:4px 4px 0}
+  html:not(.kontrast) .mk-txt {padding-left:6px;padding-right:6px}
+}
+
+/* Studio hierarchy: the actual daily spending limit is the first amount.
+   The linked balance remains visible in its own inset area. The DOM follows
+   the same reading order as the screen, including for assistive technology. */
+html {--zahl:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif}
+html:not(.kontrast) .hero .hero-konto {
+  margin:8px 0 0;padding:12px 10px 0;border:0;border-top:1px solid #ffffff3d;
+  border-radius:0;min-height:44px;
+}
+html:not(.kontrast) .hero .hero-konto .lbl {font-weight:550}
+html:not(.kontrast) .hero .big {font-size:clamp(47px,13vw,68px);font-weight:800;letter-spacing:-.06em}
+html.fs-gross .hero .big,html.fs-sehrgross .hero .big {font-size:clamp(39px,12vw,54px)}
+html:not(.kontrast) .tabs a.on:not(.ki) svg {color:#05212a;background:var(--acc)}
+html:not(.kontrast) .tabs a.ki.on .kib {color:#05212a;background:var(--acc)}
+html:not(.kontrast) .tabs a.on:not(.ki) {font-weight:750}
+html:not(.kontrast) .sh-command b {font-weight:800}
+html:not(.kontrast):not(.cp-bg) .hgrid>.hb:first-child .hero {border-top:3px solid var(--flieger)}
+@media(max-width:360px) {
+  html:not(.kontrast) .hero .hero-konto {padding-inline:0;gap:6px}
+}
+
+/* Studio default palettes. Custom accent themes and contrast mode keep
+   their existing colors. Deliberately new palette for the default design. */
+html:not(.kontrast):not([data-akzent]) {
+ --bg:#edf3f7;--card:#ffffff;--card2:#e1edf3;--ink:#132635;--mut:#506578;
+ --line:#c8dbe5;--acc:#18c3d6;--accInk:#00677d;--soft:#d9f3f5;
+ --fill:#e2edf2;--fillInk:#183747;--zone:#102b3c;--zoneInk:#f6fcff;
+ --zoneMut:#c5e1e9;--zoneLine:#ffffff38;--flieger:#76edf1;
+}
+html:not(.kontrast):not([data-akzent])[data-theme=dark] {
+ --bg:#080f17;--card:#121f2b;--card2:#162b38;--ink:#f2f8fb;--mut:#a8c1cf;
+ --line:#2a4353;--acc:#27deeb;--accInk:#7ce6ee;--soft:#153743;
+ --fill:#1b3140;--fillInk:#e4f3fa;--zone:#102b3c;--zoneInk:#f6fcff;
+ --zoneMut:#c5e1e9;--zoneLine:#ffffff38;--flieger:#76edf1;
+}
+@media (prefers-color-scheme:dark) {
+ html:not(.kontrast):not([data-akzent]):not([data-theme=light]) {
+  --bg:#080f17;--card:#121f2b;--card2:#162b38;--ink:#f2f8fb;--mut:#a8c1cf;
+  --line:#2a4353;--acc:#27deeb;--accInk:#7ce6ee;--soft:#153743;
+  --fill:#1b3140;--fillInk:#e4f3fa;--zone:#102b3c;--zoneInk:#f6fcff;
+  --zoneMut:#c5e1e9;--zoneLine:#ffffff38;--flieger:#76edf1;
+ }
+}
+html:not(.kontrast) .hero .hero-konto {
+  background:#00000025;border:1px solid #ffffff24;
+  padding:10px 12px;border-radius:var(--r2);
+}
+html:not(.kontrast) .hero .big {color:var(--flieger)}
+html:not(.kontrast) .hero .big {text-shadow:none}
+html:not(.kontrast) .hero .lbl {text-transform:none}
+html:not(.kontrast) .top-in>b:not(.seite) {font-size:21px}
+html:not(.kontrast) .tiles.mk:not(.edit) .tile.mkt {
+  background:var(--card);border:1px solid var(--studio-edge);
+}
+html:not(.kontrast) .tiles.mk:not(.edit) .mk-bild {
+  background:var(--soft);border:0;border-radius:var(--r2);
+  margin:8px 8px 0;align-self:start;max-width:68px;width:calc(100% - 16px);
+}
+html:not(.kontrast) .tiles.mk:not(.edit) .mk-bild svg {max-width:70%;max-height:70%}
+html:not(.kontrast) .tile.mkt .mk-txt {justify-content:flex-start;min-height:42px}
+html:not(.kontrast) .tiles.mk:not(.edit) .mkt b {font-weight:750}
+html:not(.kontrast) .sumrow div:first-child {background:var(--soft)}
+html:not(.kontrast) .sh-command {background:linear-gradient(135deg,var(--zone),color-mix(in srgb,var(--zone) 78%,var(--acc) 22%))}
+@media(max-width:360px) {
+  html:not(.kontrast) .hero .hero-konto {padding:8px}
+  html:not(.kontrast) .tiles.mk:not(.edit) .mk-bild {margin:6px 6px 0;width:calc(100% - 12px)}
+}
