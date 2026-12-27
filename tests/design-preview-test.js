@@ -39,7 +39,7 @@ if (!['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('Nur mit
         assert.equal(await p.locator('html').getAttribute('data-akzent'), theme.akzent || null);
         assert.equal(await p.locator('html').getAttribute('data-theme'), theme.theme === 'hell' ? 'light' : 'dark');
         const colors = await p.locator('html').evaluate(h => [getComputedStyle(h).getPropertyValue('--bg').trim(), getComputedStyle(h).getPropertyValue('--accInk').trim()]);
-        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#131a21','#8ee4f1']);
+        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#151a22','#8ee4f1']);
         const buy = p.locator('#price');
         await buy.fill('5');
         await p.locator('#verdict').waitFor();
