@@ -1587,20 +1587,20 @@ html :is(button,a,input,select,textarea,summary):focus-visible {
 html.cockpit .hero :focus-visible,
 html.cockpit .top :focus-visible {outline-color:var(--flieger)}
 /* Smart Home bleibt im bestehenden Testmodus; Status und Freigabe bleiben Text. */
-html.testmodus:not(.kontrast) .sh-command {
+html:not(.kontrast) .sh-command {
   background:var(--zone);color:var(--zoneInk);border:1px solid var(--zoneLine);border-radius:var(--r);
 }
-html.testmodus:not(.kontrast) .sh-command b {color:var(--flieger);font-size:18px;display:block;margin-bottom:8px}
-html.testmodus:not(.kontrast) .sh-command p {color:var(--zoneMut)}
-html.testmodus .sh-command p:last-child {margin:0}
-html.testmodus .sh-device {padding:16px;border-radius:var(--r)}
-html.testmodus:not(.kontrast) .sh-device {border:1px solid var(--line)}
-html.testmodus .sh-device>b {font-size:17px}
-html.testmodus .sh-device .acts {margin-top:12px;gap:8px}
-html.testmodus .sh-device button {flex:1 1 130px}
-html.testmodus .sh-device button:disabled {opacity:.72}
-html.testmodus details:has(#shConnect)>summary {min-height:44px;cursor:pointer}
-html.testmodus details:has(#shConnect)[open]>summary {margin-bottom:12px}
+html:not(.kontrast) .sh-command b {color:var(--flieger);font-size:18px;display:block;margin-bottom:8px}
+html:not(.kontrast) .sh-command p {color:var(--zoneMut)}
+html .sh-command p:last-child {margin:0}
+html .sh-device {padding:16px;border-radius:var(--r)}
+html:not(.kontrast) .sh-device {border:1px solid var(--line)}
+html .sh-device>b {font-size:17px}
+html .sh-device .acts {margin-top:12px;gap:8px}
+html .sh-device button {flex:1 1 130px}
+html .sh-device button:disabled {opacity:.72}
+html details:has(#shConnect)>summary {min-height:44px;cursor:pointer}
+html details:has(#shConnect)[open]>summary {margin-bottom:12px}
 /* Desktop: Inhalt bleibt zentriert, Hauptmenü weiterhin unten. Nicht auf Ultrawide strecken. */
 @media (min-width:900px) {
   html #view:has(#homeGrid),html #view:has(.mk-head,.sh-command) {max-width:calc(960px / var(--fs,1))}

@@ -45,11 +45,12 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
         const buy = p.locator('#price');
         await buy.fill('5');
         await p.locator('#verdict').waitFor();
-        for (const hash of ['#heute','#mehr','#mehr/einstellungen', ...(dev ? ['#mehr/smarthome'] : [])]) {
+        for (const hash of ['#heute','#mehr','#mehr/einstellungen', ...(!beta ? ['#mehr/smarthome'] : [])]) {
           await open(hash);
           assert.equal(await p.locator('html').evaluate(x => x.scrollWidth > x.clientWidth + 1), false, name + ' overflow ' + hash);
           assert.ok(await p.locator('#view').evaluate(x => x.getBoundingClientRect().width <= 960.5), name + ' Lesebreite ' + hash);
         }
+        if (!dev && !beta) { assert.ok(await p.locator('.sh-command').innerText().then(x=>x.includes('Nicht verbunden'))); assert.equal(await p.locator('[data-sh-id]').count(),0); assert.equal(await p.locator('[name=token]').count(),1); }
         if (dev) {
           assert.ok(await p.locator('.sh-command').innerText().then(x => x.includes('Demo')));
           assert.equal(await p.locator('[name=token]').count(), 1);
@@ -59,7 +60,7 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
       }
       assert.deepEqual(errors, [], name + ': keine JS-Fehler');
       await ctx.close();
-      console.log('PASS ' + name + ': hell/dunkel, Salbei+Kontrast, feste Plätze, Layout, Kaufcheck, Smart Home Demo (nur DEV)');
+      console.log('PASS ' + name + ': hell/dunkel, Salbei+Kontrast, feste Plätze, Layout, Kaufcheck, Smart Home Haupt-App offline, DEV-Demo, Beta ohne');
     }
   } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
