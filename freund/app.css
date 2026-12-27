@@ -1808,9 +1808,6 @@ dialog.cpGuide{margin:auto;width:min(95vw,450px);max-height:93dvh;overflow:auto;
 .sh-device-title b span{font-size:1.45em}
 .sh-device:has([data-state=on]){background:linear-gradient(125deg,var(--soft),var(--card) 58%)}
 #shStream{font-weight:600;color:var(--accInk)}
-
-/* Freunde-Beta */
-.tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}
 /* Short phones: keep both settings actions visible without a second tall card. */
 @media (max-height: 680px) and (max-width: 480px) {
   #view > .guideLink[data-act="guide"] {
@@ -1822,3 +1819,6 @@ dialog.cpGuide{margin:auto;width:min(95vw,450px);max-height:93dvh;overflow:auto;
   }
   #view > .guideLink[data-act="guide"] ~ .setgrp > summary {min-height:48px}
 }
+
+/* Freunde-Beta */
+.tag.dev{background:#00A6E8;color:#151A22;font-weight:700;margin-left:8px}
