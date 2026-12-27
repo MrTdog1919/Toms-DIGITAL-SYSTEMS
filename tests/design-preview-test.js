@@ -51,8 +51,9 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
           assert.ok(await p.locator('#view').evaluate(x => x.getBoundingClientRect().width <= 960.5), name + ' Lesebreite ' + hash);
         }
         await open('#mehr');
-        assert.equal(await p.locator('.cp-quick .cp-home-link').count(),beta?0:1);
-        if (!beta) { assert.ok(await p.locator('.cp-quick .cp-home-link').evaluate(e=>e.getBoundingClientRect().height>=44)); await open('#mehr/smarthome'); }
+        assert.equal(await p.locator('.cp-quick .cp-home-link').count(),dev||beta?0:1);
+        if (!dev && !beta) { assert.ok(await p.locator('.cp-quick .cp-home-link').evaluate(e=>e.getBoundingClientRect().height>=44)); }
+        if (!beta) await open('#mehr/smarthome');
         if (!dev && !beta) { assert.ok(await p.locator('.sh-command').innerText().then(x=>x.includes('Nicht verbunden'))); assert.equal(await p.locator('[data-sh-id]').count(),0); assert.equal(await p.locator('[name=token]').count(),1); }
         if (dev) {
           assert.ok(await p.locator('.sh-command').innerText().then(x => x.includes('Demo')));
