@@ -1808,3 +1808,14 @@ dialog.cpGuide{margin:auto;width:min(95vw,450px);max-height:93dvh;overflow:auto;
 .sh-device-title b span{font-size:1.45em}
 .sh-device:has([data-state=on]){background:linear-gradient(125deg,var(--soft),var(--card) 58%)}
 #shStream{font-weight:600;color:var(--accInk)}
+/* Short phones: keep both settings actions visible without a second tall card. */
+@media (max-height: 680px) and (max-width: 480px) {
+  #view > .guideLink[data-act="guide"] {
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+    min-height:48px;padding:6px 10px;gap:4px 8px;margin:0 0 8px;border-radius:16px;
+  }
+  #view > .guideLink[data-act="guide"] ~ .setgrp {
+    padding-block:4px;margin-bottom:6px;
+  }
+  #view > .guideLink[data-act="guide"] ~ .setgrp > summary {min-height:48px}
+}
