@@ -1,6 +1,6 @@
 # Änderungen
 
-## Geplante Folgeänderung: Smart Home in der Haupt-App
+## 27.12.2026 - Smart Home in der Haupt-App (v0.45.4)
 - Smart Home separat vom normalen Finanzmodus erreichbar. Kein automatischer Zugriff und keine Beispielgeräte beim Start; Demo nur ausdrücklich auswählbar. Verbinden zunächst lesend, echte Geräteänderungen nur nach Sitzungsfreigabe. Die Freunde-Beta bleibt ausgeschlossen; DEV bleibt im bisherigen Testmodus.
 
 ## 27.12.2026 – Projekt-Cockpit / App installieren (v0.45.3)
