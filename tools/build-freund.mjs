@@ -1,6 +1,6 @@
 // Baut die Freunde-Beta nach freund/ (Adresse …/Toms-DIGITAL-SYSTEMS/freund/).
 // Aufruf: node tools/build-freund.mjs
-// Gleiche Funktionen wie Dev (ausser *.dev-only.patch: nur interne Vorschau), aber:
+// Gleiche Funktionen wie Dev (alle tools/dev-patches/*.patch), aber:
 //  - eigener Speicher (centpilot.freund.v1), Schreiben/Bank verbinden ist erlaubt, aber nur über den EIGENEN Supabase-Server des Testers
 //  - window.CP_FREUND schaltet frei: Willkommen, Einrichtungs-Assistent (Mehr → Sync & Bank), „Feedback an Tom“, kein Baukasten/Verbindungen
 //  - kein Zugang zu Toms Server: SYNC_URL zeigt ohne eigenen Server auf eine ungültige Adresse (siehe Dev-Patch 99s), Planen hat keinen Geräte-Abgleich
@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const out = path.join(root, 'freund');
 const patchDir = path.join(root, 'tools/dev-patches');
-const patches = fs.existsSync(patchDir) ? fs.readdirSync(patchDir).filter(f => f.endsWith('.patch') && !f.endsWith('.dev-only.patch')).sort() : [];
+const patches = fs.existsSync(patchDir) ? fs.readdirSync(patchDir).filter(f => f.endsWith('.patch')).sort() : [];
 const src = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-freund-'));
 for (const f of ['app.js', 'app.css', 'core.js', 'wissen-db.js', 'index.html', 'sw.js', 'manifest.webmanifest', 'wartung.html', 'wartung.json']) fs.copyFileSync(path.join(root, f), path.join(src, f));
 for (const p of patches) {

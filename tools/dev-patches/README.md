@@ -1,1 +1,1 @@
-Neue Dev-Funktionen kommen jetzt direkt in den Hauptordner (Dev = Live, 15.12.2026). Ausnahme: explizit nur intern freigegebene Vorschauen liegen als *.dev-only.patch hier; build-dev.mjs wendet sie an, build-freund.mjs nicht. Die Live-App bleibt unverändert.
+Neue Dev-Funktionen kommen jetzt direkt in den Hauptordner (Dev = Live, 15.12.2026). Dieser Ordner bleibt leer.

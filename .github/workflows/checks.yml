@@ -188,6 +188,8 @@ jobs:
           node tests/freund-test.js http://localhost:8000/freund/
           node tests/design-test.js $U centpilot.dev.v1
           node tests/design-preview-test.js $U
+          node tests/design-preview-test.js http://localhost:8000/
+          node tests/design-preview-test.js http://localhost:8000/freund/
           node tests/design-planen-test.js $U centpilot.dev.v1
           node tests/assistent-test.js $U centpilot.dev.v1
           node tests/gespraech-test.js $U centpilot.dev.v1

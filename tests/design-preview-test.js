@@ -1,9 +1,11 @@
-// Dev-only visual regression smoke test. All requests outside localhost blocked.
+// Visual regression smoke test for the shared design across app versions. All requests outside localhost blocked.
 // node tests/design-preview-test.js http://localhost:8000/dev/
 const { chromium, devices } = require('playwright');
 const assert = require('node:assert/strict');
 const url = new URL(process.argv[2] || 'http://localhost:8000/dev/');
 if (!['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('Nur mit lokalem Testserver ausführen.');
+const dev = url.pathname.endsWith('/dev/'), beta = url.pathname.endsWith('/freund/');
+const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilot.v1';
 (async () => {
   const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   try {
@@ -16,11 +18,11 @@ if (!['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('Nur mit
       const p = await ctx.newPage(), errors = [];
       p.on('pageerror', e => errors.push(e.message));
       await p.goto(url.href);
-      await p.evaluate(() => {
+      await p.evaluate(k => {
         const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true;
-        s.betaSince = Date.now(); s.settings.viewChosen = true;
-        localStorage.setItem('centpilot.dev.v1', JSON.stringify(s));
-      });
+        s.betaSince = Date.now(); s.settings.viewChosen = true; s.settings.calm = false;
+        localStorage.setItem(k, JSON.stringify(s));
+      }, key);
       const open = async hash => {
         await p.evaluate(h => { location.hash = h; }, hash);
         await p.waitForTimeout(350);
@@ -28,12 +30,12 @@ if (!['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('Nur mit
       for (const theme of [
         {theme:'dunkel'}, {theme:'hell'}, {theme:'dunkel', akzent:'salbei', kontrast:true, fs:'gross', ecken:'eckig', bewegung:true, mehrSpalten:'2'}
       ]) {
-        await p.evaluate(g => localStorage.setItem('centpilot.dev.v1.geraet', JSON.stringify(g)), theme);
+        await p.evaluate(({k,g}) => localStorage.setItem(k + '.geraet', JSON.stringify(g)), {k:key,g:theme});
         await p.reload();
         await open('#heute');
         await p.locator('#homeGrid').waitFor();
         const nav = await p.locator('.tabs a').evaluateAll(nodes => nodes.map(n => [n.dataset.v, n.hidden]));
-        assert.deepEqual(nav, ['heute','planen','ki','umsaetze','mehr'].map(n => [n,false]), name + ': fünf feste Plätze');
+        assert.deepEqual(nav, ['heute','planen','ki','umsaetze','mehr'].map(n => [n,beta && n === 'ki']), name + ': fünf feste Plätze');
         assert.equal(await p.locator('.tabs .on').getAttribute('data-v'), 'heute');
         assert.equal(await p.locator('html').evaluate(x => x.classList.contains('kontrast')), !!theme.kontrast);
         assert.equal(await p.locator('html').getAttribute('data-akzent'), theme.akzent || null);
@@ -43,19 +45,21 @@ if (!['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('Nur mit
         const buy = p.locator('#price');
         await buy.fill('5');
         await p.locator('#verdict').waitFor();
-        for (const hash of ['#heute','#mehr','#mehr/einstellungen','#mehr/smarthome']) {
+        for (const hash of ['#heute','#mehr','#mehr/einstellungen', ...(dev ? ['#mehr/smarthome'] : [])]) {
           await open(hash);
           assert.equal(await p.locator('html').evaluate(x => x.scrollWidth > x.clientWidth + 1), false, name + ' overflow ' + hash);
           assert.ok(await p.locator('#view').evaluate(x => x.getBoundingClientRect().width <= 960.5), name + ' Lesebreite ' + hash);
         }
-        assert.ok(await p.locator('.sh-command').innerText().then(x => x.includes('Demo')));
-        assert.equal(await p.locator('[name=token]').count(), 1);
-        await p.locator('[data-sh-id="light.beispiel_wohnzimmer"][data-sh-state="off"]').click();
-        assert.ok(await p.locator('.sh-device').first().innerText().then(x => x.includes('Aus')));
+        if (dev) {
+          assert.ok(await p.locator('.sh-command').innerText().then(x => x.includes('Demo')));
+          assert.equal(await p.locator('[name=token]').count(), 1);
+          await p.locator('[data-sh-id="light.beispiel_wohnzimmer"][data-sh-state="off"]').click();
+          assert.ok(await p.locator('.sh-device').first().innerText().then(x => x.includes('Aus')));
+        }
       }
       assert.deepEqual(errors, [], name + ': keine JS-Fehler');
       await ctx.close();
-      console.log('PASS ' + name + ': hell/dunkel, Salbei+Kontrast, feste Plätze, Layout, Kaufcheck, Smart Home Demo');
+      console.log('PASS ' + name + ': hell/dunkel, Salbei+Kontrast, feste Plätze, Layout, Kaufcheck, Smart Home Demo (nur DEV)');
     }
   } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
