@@ -170,7 +170,7 @@ function themaJetzt() {
   const dunkel = von > bis ? (h >= von || h < bis) : (h >= von && h < bis);
   return dunkel ? 'dunkel' : 'hell';
 }
-setInterval(() => { if (GER.theme === 'zeit') { const vor = document.documentElement.dataset.theme; gerApply(); if (vor !== document.documentElement.dataset.theme && location.hash === '#planen') route(); } }, 60000);
+setInterval(() => { if (GER.theme === 'zeit') { const vor = document.documentElement.dataset.theme; gerApply(); if (vor !== document.documentElement.dataset.theme && location.hash.split('/')[0] === '#planen') route(); } }, 60000);
 // Leiste unten anpassen: Planen und KI lassen sich ausblenden (Heute, Umsätze, Mehr bleiben immer)
 // Kernstamm (Dev-Patch 99zh): Die Leiste unten hat IMMER diese fünf Plätze in dieser Reihenfolge. Nichts wird ausgeblendet, getauscht oder verschoben.
 const TABS_FEST = ['heute', 'planen', 'ki', 'umsaetze', 'mehr'];
@@ -747,9 +747,9 @@ function viewToday() {
   const mIn = mT.filter(t => t.amount > 0).reduce((x, t) => x + t.amount, 0), mOut = -mT.filter(t => t.amount < 0).reduce((x, t) => x + t.amount, 0);
   // Kontostand (v0.38.3): mit Bankabruf genau die Summe der Seite „Konten“, sonst gerechnet. Ist die Bank verbunden, aber (noch) keine vollständige Summe da, steht „geschätzt“ dabei.
   const bankAn = !!(S.sync && S.sync.token), kAlt = C.konto.vonBank ? saldenAlt() : '', kArt = kAlt || (bankAn && !C.konto.vonBank && (S.syncStatus || []).length ? 'geschätzt' : '');
-  const konto = C.tx.length || C.konto.vonBank ? `<a class="hero-konto" href="${bankAn ? '#konten' : '#umsaetze'}" aria-label="Kontostand ${fm0(C.konto.stand)}${C.konto.vonBank ? ', Summe deiner Konten' : ''}${kArt ? ', ' + kArt : ''}, ${bankAn ? 'Konten öffnen' : 'Umsätze öffnen'}"><span class="lbl">Kontostand${kArt ? ` <small>(${kArt})</small>` : ''}${bankAn ? ' ›' : ''}</span><b>${fm0(C.konto.stand)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
+  const konto = C.tx.length || C.konto.vonBank ? `<a class="hero-konto" href="${bankAn ? '#konten' : '#umsaetze'}" aria-label="Kontostand ${fm0(C.konto.stand)}${C.konto.vonBank ? ', Summe deiner Konten' : ''}${kArt ? ', ' + kArt : ''}, ${bankAn ? 'Konten öffnen' : 'Umsätze öffnen'}"><span class="lbl"><span aria-hidden="true">💳</span> Kontostand${kArt ? ` <small>(${kArt})</small>` : ''}${bankAn ? ' ›' : ''}</span><b>${fm0(C.konto.stand)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
   const hero = start ? startHtml() : `<section class="hero" aria-label="Tagesbudget">${konto}
-    <div><div class="lbl">Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
+    <div><div class="lbl"><span aria-hidden="true">🪙</span> Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
     <div class="meter" title="Balken = ausgegeben, Flieger = heute im Monat"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${Math.min(97, Math.max(3, C.monthGone * 100)).toFixed(1)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 11.5l7 2.5z"/><path class="h" d="M21 3L10 14l3.5 7z"/></svg></b></div>
     <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span><a class="hero-aus" href="#ausblick">Ausblick ›</a></div>
@@ -758,7 +758,7 @@ function viewToday() {
   // ADHS-Leitfaden (v0.36.0): oben eine ruhige Zeile (Gruß + Ruhig), dann der Tag als Überschrift, dann sofort die Geldzahl.
   // Hinweis- und Einstiegskarten kommen erst nach der Geldzahl (W3C COGA 4.3.4: das Wichtigste zuerst).
   const ruhig = S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>';
-  return `${ui.homeEdit ? '' : `<div class="greet-row"><p class="greet">${gruss()}</p>${ruhig}</div>`}
+  return `${ui.homeEdit ? '' : `<div class="greet-row"><p class="greet">${gruss()}</p><button class="day-eye" data-act="privacyToggle" aria-label="Beträge verbergen" aria-pressed="${!!GER.verbergen}"><span aria-hidden="true">${GER.verbergen ? '🙈' : '👁️'}</span></button>${ruhig}</div>`}
   <div class="h1row"><h1 class="h1-tag">${C.light === 'red' && !start ? 'Heute lieber nichts kaufen' : tagTitel()}</h1></div>
   ${ui.homeEdit ? '' : viewChoice()}
   ${wiederDa()}
@@ -858,7 +858,7 @@ async function saldenHolen(force, neu) { // neu: nur Konten, zu denen Umsätze d
   C = MP.compute(S, undefined, saldenStand());
   kontenNeu();
   if (zeigt() !== vorher && /^#?(heute|ausblick)?$/.test(location.hash) && !ui.homeEdit && !busy() && $('#sheet').hidden) route(); // neuer Kontostand: Heute und Ausblick sofort nachrechnen
-  else if (location.hash === '#planen') geldNachPlanen();
+  else if (location.hash.split('/')[0] === '#planen') geldNachPlanen();
 }
 function viewKonten() {
   const hat = !!(S.sync && S.sync.token), d = saldenLesen(), grund = hat && !profilOk('bank') ? profilFehlt('bank') : ko.err;
@@ -1596,6 +1596,19 @@ function homeBlock(id, size, x) {
   }
   return '';
 }
+function dayWidgets() {
+  const day = meinTag();
+  const due = planenLesen()?.tasks.filter(t => !t.done && t.due === C.now).length;
+  const tile = (href, icon, name, hint, color) =>
+    `<a href="#${href}" class="day-${color}" aria-label="${name}, ${hint}"><span aria-hidden="true">${icon}</span><b>${name}</b><small>${hint}</small></a>`;
+  return `<nav class="day-apps" aria-label="Mein Alltag">
+    ${tile('planen', `<i class="day-date">${Number(C.now.slice(-2))}</i>`, 'Tagesplan', day.termine.length ? day.termine.length === 1 ? '1 Termin' : day.termine.length + ' Termine' : 'Kalender öffnen', 'blue')}
+    ${tile('planen/aufgaben', '✅', 'Aufgaben', due ? due + ' heute fällig' : 'Liste öffnen', 'green')}
+    ${shAvailable() ? tile('mehr/smarthome', '🏡', 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('mehr/goals', '🎯', 'Sparziele', 'Ziele ansehen', 'orange')}
+    ${!window.CP_FREUND ? tile('ki', '✨', 'KI', 'Frage stellen', 'purple') : tile('umsaetze', '💳', 'Umsätze', 'Buchungen', 'purple')}
+  </nav>`;
+}
+
 function homeGrid(x) {
   const L = homeLoad(), ed = ui.homeEdit, open = ui.homeOpen || {};
   const cell = ([id, size]) => {
@@ -1618,6 +1631,7 @@ function homeGrid(x) {
     const bi = Math.max(top.findIndex(i => i[0] === 'budget'), top.findIndex(i => i[0] === 'tag'));
     zellen.splice(bi + 1, 0, `<div class="hb-einstieg">${x.einstieg}</div>`);
   }
+  if (!ed && !S.settings.calm) zellen.splice(top[0]?.[0] === 'budget' ? 1 : 0, 0, dayWidgets());
   let html = `<div class="hgrid${ed ? ' editing' : ''}" id="homeGrid">${zellen.join('')}</div>`;
   if (!ed && restNames.length) html += `<details class="more today-more" id="todayMore" ${ui.todayMore ? 'open' : ''}><summary>Mehr anzeigen <small>${esc(restNames.join(', '))}</small></summary><div class="hgrid">${restHtml}</div></details>`;
   if (!ed) return html + `<div class="hb-entry"><button type="button" class="linkbtn" data-act="hbEdit">✏️ Startseite anpassen</button></div>`;
@@ -3823,13 +3837,13 @@ async function gcalToPlanen() {
   fr.contentWindow.postMessage({ type: 'cp-gcal', events: ev, bis: MP.addDays(C.now, GCAL_TAGE) }, loTarget());
 }
 // Planen (Life OS) als eigener Tab. Bereichs-Navigation oben, das „+“ von CentPilot legt dort an
-function viewPlanen() {
+function viewPlanen(sub) {
   const q = new URLSearchParams({ embed: '1' });
   { const th = themaJetzt(); if (th !== 'auto') q.set('theme', th === 'hell' ? 'light' : 'dark'); }
   if (GER.bewegung) q.set('motion', 'reduce');
   if (loeschSec() !== 2) q.set('loesch', loeschSec()); // Hinweis nach dem Löschen: gleiche Dauer wie in CentPilot
   if (GER.akzent !== 'blau') q.set('akzent', GER.akzent); // gleiche Farbwahl auch in Planen
-  return `<iframe class="lo-frame" src="lifeos/index.html?${q}#heute" title="Planen: Aufgaben, Termine, Ziele"></iframe>`;
+  return `<iframe class="lo-frame" src="lifeos/index.html?${q}#${sub === 'aufgaben' ? 'aufgaben' : 'heute'}" title="Planen: Aufgaben, Termine, Ziele"></iframe>`;
 }
 function pilotArt(id) {
   const a = ((pilotDb() || {}).artikel || []).find(x => x && x.id === id); if (!a) return;
@@ -4602,7 +4616,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.45.5 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.0 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5767,6 +5781,7 @@ function bind(v, sub) {
     if (a === 'viewPick') { S.settings.viewChosen = true; S.settings.calm = arg === 'calm'; ui.showAll = false; refresh(); toast(arg === 'calm' ? 'Ruhig-Modus an ✓' : 'Alles wird angezeigt ✓'); return; }
     if (a === 'todoZurueck') { todoAusSpeichern({}); route(); toast('Alle Hinweise wieder da ✓'); return; }
     if (a === 'wiederOk') { ui.wiederWeg = true; route(); return; }
+    if (a === 'privacyToggle') return verbergenUmschalten();
     if (a === 'calmOn') { S.settings.calm = true; S.settings.viewChosen = true; ui.showAll = false; refresh(); toast('Ruhig-Modus an. Nur noch das Wichtigste.'); }
     if (a === 'calmOff') { S.settings.calm = false; ui.showAll = false; refresh(); toast('Ruhig-Modus aus. Alles wird angezeigt.'); }
     if (a === 'showAll') { ui.showAll = true; route(); }
@@ -6043,8 +6058,8 @@ document.addEventListener('click', e => {
 // „+“ unten: im Bereich Planen legt es eine Aufgabe bzw. ein Ziel an (Nachricht an Life OS, gleicher Ursprung), sonst eine Ausgabe
 $('#addBtn').onclick = () => {
   if (ui.plusLang && Date.now() - ui.plusLang < 600) { ui.plusLang = 0; return; } // war langes Drücken
-  if (GER.plusArt === 'menue' && location.hash !== '#planen') return schnellMenue();
-  const lo = location.hash === '#planen' && document.querySelector('iframe.lo-frame');
+  if (GER.plusArt === 'menue' && location.hash.split('/')[0] !== '#planen') return schnellMenue();
+  const lo = location.hash.split('/')[0] === '#planen' && document.querySelector('iframe.lo-frame');
   if (lo && lo.contentWindow) return lo.contentWindow.postMessage({ type: 'cp-add' }, loTarget());
   txSheet(null);
 };
@@ -6100,7 +6115,7 @@ function schnellMenue() {
       if (k === 'verb') return verbergenUmschalten();
       if (k === 'plan') {
         const send = () => { const fr = document.querySelector('iframe.lo-frame'); if (fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'cp-add' }, loTarget()); };
-        if (location.hash === '#planen') return send();
+        if (location.hash.split('/')[0] === '#planen') return send();
         nav('#planen'); const fr = document.querySelector('iframe.lo-frame'); if (fr) fr.addEventListener('load', () => setTimeout(send, 150), { once: true });
       }
     });
@@ -6120,7 +6135,7 @@ function schnellMenue() {
 { // langes Drücken auf „+“
   const b = $('#addBtn'); let t = null;
   const stop = () => { clearTimeout(t); t = null; };
-  b.addEventListener('pointerdown', e => { if (e.button > 0 || location.hash === '#planen') return; stop(); t = setTimeout(() => { t = null; ui.plusLang = Date.now(); schnellMenue(); }, 450); });
+  b.addEventListener('pointerdown', e => { if (e.button > 0 || location.hash.split('/')[0] === '#planen') return; stop(); t = setTimeout(() => { t = null; ui.plusLang = Date.now(); schnellMenue(); }, 450); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => b.addEventListener(n, stop));
   b.addEventListener('contextmenu', e => e.preventDefault());
 }

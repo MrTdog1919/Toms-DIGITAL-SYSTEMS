@@ -1,5 +1,11 @@
 # Änderungen
 
+## 27.12.2026 – Heute mit Alltagskacheln (v0.46.0, Entwurf)
+- Kontostand und Tagesbudget haben eigene Symbole. Die Augentaste nutzt die bisherige Einstellung zum Verbergen der Beträge.
+- Tagesplan mit aktuellem Kalendertag, Aufgaben mit Fälligkeitszahl, Smart Home mit Verbindungsstatus und KI öffnen direkt aus Heute. Die Freunde-Beta bietet stattdessen Sparziele und Umsätze für die beiden gesperrten Bereiche.
+- Der direkte Aufgabenweg öffnet den Aufgabenbereich im Planer. Die Plus-Taste bleibt dort im Planungskontext. Ruhig-Modus und Bearbeiten bleiben frei von Zusatzkacheln.
+- Neue Standardfarben für Hell und Dunkel. Keine Migration. [Fünf simulierte Bedienwege](docs/alltagskacheln.md).
+
 ## 27.12.2026 – iPhone-Design (v0.45.5)
 - Kompaktere Startseite mit unveränderten Finanzwerten; Smart Home direkt im Schnellzugriff unter Mehr. Private Einrichtung vor Demo, Schaltfreigabe vor Geräteübersicht, klarer Textstatus neben Geräten. Persönliche Designs, hohe Kontraste und Schriftgrößen bleiben erhalten.
 

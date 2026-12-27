@@ -41,7 +41,13 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
         assert.equal(await p.locator('html').getAttribute('data-akzent'), theme.akzent || null);
         assert.equal(await p.locator('html').getAttribute('data-theme'), theme.theme === 'hell' ? 'light' : 'dark');
         const colors = await p.locator('html').evaluate(h => [getComputedStyle(h).getPropertyValue('--bg').trim(), getComputedStyle(h).getPropertyValue('--accInk').trim()]);
-        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#151a22','#8ee4f1']);
+        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#101012','#a4caff']);
+        if (theme.theme === 'hell') assert.deepEqual(colors, ['#f3f3f8','#1755ad']);
+        const apps = p.locator('.day-apps a');
+        assert.deepEqual(await apps.evaluateAll(nodes => nodes.map(n => n.hash)),
+          ['#planen','#planen/aufgaben',...(beta ? ['#mehr/goals','#umsaetze'] : ['#mehr/smarthome','#ki'])]);
+        assert.ok(await apps.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 1 &&
+          n.offsetHeight >= 44 && n.querySelector('span').offsetHeight >= 32 && n.getAttribute('aria-label'))));
         const buy = p.locator('#price');
         await buy.fill('5');
         await p.locator('#verdict').waitFor();
