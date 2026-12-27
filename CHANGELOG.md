@@ -1,5 +1,8 @@
 # Änderungen
 
+## 27.12.2026 – iPhone-Design (v0.45.5)
+- Kompaktere Startseite mit unveränderten Finanzwerten; Smart Home direkt im Schnellzugriff unter Mehr. Private Einrichtung vor Demo, Schaltfreigabe vor Geräteübersicht, klarer Textstatus neben Geräten. Persönliche Designs, hohe Kontraste und Schriftgrößen bleiben erhalten.
+
 ## 27.12.2026 - Smart Home in der Haupt-App (v0.45.4)
 - Smart Home separat vom normalen Finanzmodus erreichbar. Kein automatischer Zugriff und keine Beispielgeräte beim Start; Demo nur ausdrücklich auswählbar. Verbinden zunächst lesend, echte Geräteänderungen nur nach Sitzungsfreigabe. Die Freunde-Beta bleibt ausgeschlossen; DEV bleibt im bisherigen Testmodus.
 
