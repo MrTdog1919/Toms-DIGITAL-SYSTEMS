@@ -121,14 +121,23 @@ export function mailSuggestion(m,since){
   const kind=/termin|buchung|appointment|booking|reservierung/i.test(subject)?'event':/\babo\b|abonnement|vertrag|subscription|membership/i.test(subject)?'abo':'';
   const status=/storniert|storno|cancel[le]|gekündigt|kündigung/i.test(subject)?'Storno':/geändert|verschoben|rescheduled|changed|updated|verl\u00e4ngert|renewed/i.test(subject)?'Änderung':'Neu';
   if(!kind||status==='Neu'&&!/bestätig|confirmation|confirmed|aktiviert|activated|started|welcome|abgeschlossen|verlängert|renewed/i.test(subject))return null;
-  const date=text.match(/\b(\d{4})-(\d\d)-(\d\d)\b/)||text.match(/\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b/);
-  let day='';
-  if(date){
-    const [,a,b,c]=date;
-    const [year,month,d]=a.length===4?[a,b,c]:date[0].includes('/')&&+a<=12?[c,a,b]:[c,b,a];
-    const iso=[year,month.padStart(2,'0'),d.padStart(2,'0')].join('-');
-    if(Number.isFinite(Date.parse(iso))&&new Date(iso).toISOString().startsWith(iso))day=iso;
+  // Do not guess whether 03/04 means March 4 or 3 April, or which of several dates is the appointment.
+  const dates=new Set();
+  const addDate=(y,m,d)=>{
+    const iso=[y,String(m).padStart(2,'0'),String(d).padStart(2,'0')].join('-');
+    if(Number.isFinite(Date.parse(iso))&&new Date(iso).toISOString().startsWith(iso))dates.add(iso);
+  };
+  for(const [,y,m,d] of text.matchAll(/\b(\d{4})-(\d\d)-(\d\d)\b/g))addDate(y,m,d);
+  for(const [,a,sep,b,c] of text.matchAll(/\b(\d{1,2})([./])(\d{1,2})\2(\d{4})\b/g)){
+    if(sep==='.'||+a>12)addDate(c,b,a);
+    else if(+b>12||+a===+b)addDate(c,a,b);
+    else {addDate(c,a,b);addDate(c,b,a);}
   }
+  const months=['januar january jan','februar february feb','m\u00e4rz maerz march mar','april apr','mai may','juni june jun','juli july jul','august aug','september sep sept','oktober october oct okt','november nov','dezember december dec dez'];
+  const monthOf=m=>months.findIndex(x=>x.split(' ').includes(m.toLowerCase()))+1;
+  for(const [,d,m,y] of text.matchAll(/\b(\d{1,2})\.?\s+([\p{L}]+)\s+(\d{4})\b/gu)){const n=monthOf(m);if(n)addDate(y,n,d);}
+  for(const [,m,d,y] of text.matchAll(/\b([\p{L}]+)\s+(\d{1,2})(?:,)?\s+(\d{4})\b/gu)){const n=monthOf(m);if(n)addDate(y,n,d);}
+  const day=dates.size===1?[...dates][0]:'';
   const named=text.match(/(?:\bbei |\bat |anbieter: |provider: )([\p{L}][\p{L} &'-]{1,45}?)(?=,| · | am | on |\.|$)/iu);
   const row={source,kind,status,day,received,ref:m.id,name:named?.[1]?.trim()||source};
   if(kind==='event'){

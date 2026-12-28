@@ -3907,10 +3907,10 @@ function driveKarte() {
 const pf = { st: null, data: null, busy: false, undo: null, msg: '', err: '', hilfe: '', projekt: '' };
 const pfUrl = () => SYNC_URL.replace('/mp-sync', '/gmail');
 const pfVor = id => pf.data && (pf.data.vorschlaege || []).find(v => v.id === id) || null;
-async function pfPost(body) {
+async function pfPost(body, signal) {
   if (!GK_FREI.includes(body.op)) profilPruefen('postfach');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Das Postfach braucht dein Sync-Passwort.');
-  let r; try { r = await fetch(pfUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+  let r; try { r = await fetch(pfUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body), signal }); }
   catch (e) { throw new Error('Keine Verbindung zum Postfach-Server.'); }
   if (r.status === 404) throw new Error('Die Postfach-Funktion ist noch nicht bereitgestellt.');
   let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
@@ -3967,7 +3967,7 @@ function reviewCard(){
   return `<div class="pf-termine"><b>📬 Abos und Termine</b><p role="status" class="small">${esc(review.note)}</p>${rows}<div class="acts"><button class="btn sec" data-act="pfScan" ${review.busy?'disabled':''}>Aktualisieren</button><button class="btn sec" data-act="pfStop">Stoppen</button></div></div>`;
 }
 function stopReview(){
-  clearTimeout(review?.timer);review=null;
+  clearTimeout(review?.timer);review?.controller?.abort();review=null;
 }
 async function scanReview(){
   const r=review;
@@ -3982,14 +3982,18 @@ async function scanReview(){
     const gap=r.since<now-86340000;
     if(gap){r.since=now-86340000;r.window=null;r.gap=true;}
     const w=r.window||(r.window={since:r.since,until:now,cursor:null});
-    const response=await pfPost({op:'suggestions',since:w.since,until:w.until,cursor:w.cursor});
+    const controller=new AbortController();r.controller=controller;
+    const timeout=setTimeout(()=>controller.abort(),30000);
+    let response;
+    try{response=await pfPost({op:'suggestions',since:w.since,until:w.until,cursor:w.cursor},controller.signal);}
+    finally{clearTimeout(timeout);r.controller=null;}
     if(!Array.isArray(response.items)||response.items.length>12||
       (response.limited&&(typeof response.cursor!=='string'||!response.cursor||response.cursor.length>2048||response.cursor===w.cursor)))throw Error('invalid response');
     if(r!==review||r.sync!==S.sync)return;
     for(const x of response.items){
       if(!x||!['event','abo'].includes(x.kind)||!['Neu','Storno','\u00c4nderung'].includes(x.status)||
         !/^[0-9a-f]{8,24}$/.test(x.ref)||typeof x.source!=='string'||!/^[a-z0-9.-]{1,100}$/.test(x.source)||
-        typeof x.name!=='string'||!x.name||x.name.length>100||!Number.isFinite(x.received)||
+        typeof x.name!=='string'||!x.name||x.name.length>100||!Number.isFinite(x.received)||x.received<=w.since||x.received>w.until||
         x.day&&(!/^\d{4}-\d{2}-\d{2}$/.test(x.day)||!Number.isFinite(Date.parse(x.day)))||
         (x.kind==='event'&&(typeof x.time!=='string'||x.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)||typeof x.place!=='string'||x.place.length>80))||
         (x.kind==='abo'&&(!Number.isFinite(x.amount)||x.amount<0||!['','EUR','USD','GBP'].includes(x.currency)||![0,1,12].includes(x.interval))))continue;

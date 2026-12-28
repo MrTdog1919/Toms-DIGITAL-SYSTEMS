@@ -7,6 +7,11 @@ assert.deepEqual([a.name,a.day,a.time,a.place],['Salon Nord','2027-01-19','13:45
 assert.deepEqual(parse(title,'Ort: Testweg 1'),a);
 assert.equal(parse(title,'',11),null);
 assert.equal(parse('Booking confirmed 01/19/2027 at 3:20 pm').time,'15:20');
+assert.equal(parse('Booking confirmed 03/04/2027').day,'');
+assert.equal(parse('Terminbest\u00e4tigung am 28. Dezember 2027').day,'2027-12-28');
+assert.equal(parse('Booking confirmed January 19, 2027').day,'2027-01-19');
+assert.equal(parse('Terminbest\u00e4tigung 19.01.2027','Datum 20.01.2027').day,'');
+assert.equal(parse('Terminbest\u00e4tigung 31.02.2027').day,'');
 assert.equal(parse('Appointment rescheduled 2027-01-19').status,'Änderung');
 assert.equal(parse('Termin storniert').status,'Storno');
 assert.equal(parse('Subscription cancelled').status,'Storno');

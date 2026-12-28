@@ -17,14 +17,15 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block', timezoneId: 'Europe/Berlin' });
-  const fremd = [], pf = [], ki = [], start = []; let configured = false, connected = false, apiAus = true;
+  const fremd = [], pf = [], ki = [], start = []; let configured = false, connected = false, apiAus = true, pageErrorOnce = true;
   await ctx.route(/^https?:\/\/(?!localhost)/, r => {
     const u = r.request().url();
     if (/^https:\/\/accounts\.google\.com\//.test(u)) return r.fulfill({ contentType: 'text/html', body: '<p>Google-Anmeldung (nachgebildet)</p>' });
     if (/\/functions\/v1\/gmail$/.test(u)) {
       const d = JSON.parse(r.request().postData() || '{}'); pf.push(d);
       if(d.op==='suggestions'){
-        const item={ref:'123abcd123',source:'treatwell.example',name:'Salon Nord',day:'2027-01-19',time:'15:20',place:'Testweg 1',status:'Neu',kind:'event',received:Date.now()};
+        const item={ref:'123abcd123',source:'treatwell.example',name:'Salon Nord',day:'2027-01-19',time:'15:20',place:'Testweg 1',status:'Neu',kind:'event',received:d.until};
+        if(d.cursor==='next-page'&&pageErrorOnce){pageErrorOnce=false;return r.fulfill({status:503,json:{ok:false}});}
         if(d.cursor==='next-page')return r.fulfill({json:{ok:true,items:[{...item,ref:'abcd111111',name:'Anderer Salon',status:'Storno'}],cursor:null,limited:false}});
         return r.fulfill({json:{ok:true,items:[item,{...item,ref:'abcd123456'},{...item,ref:'12345abcd',name:'Testabo',source:'abo.example',kind:'abo',currency:'EUR',amount:9.99,interval:1}],limited:true,cursor:'next-page'}});
       }
@@ -73,9 +74,12 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
   await p.waitForSelector('[data-act=pfReview]');
   ok(await p.locator('[data-act=pfReview]').count()===2,'Duplicate suppressed');
   await p.click('[data-act=pfScan]');
+  await p.waitForFunction(()=>document.querySelector('#kcPf').textContent.includes('Scan nicht'));
+  ok(await p.locator('[data-act=pfReview]').count()===2,'Failed page preserves existing suggestions');
+  await p.click('[data-act=pfScan]');
   await p.waitForFunction(()=>document.querySelector('#kcPf').textContent.includes('Anderer Salon'));
   const scans=pf.filter(x=>x.op==='suggestions');
-  ok(scans.length===2&&scans[0].since===scans[1].since&&scans[0].until===scans[1].until&&scans[1].cursor==='next-page','Stable bounded pagination');
+  ok(scans.length===3&&scans.every(x=>x.since===scans[0].since&&x.until===scans[0].until)&&scans.slice(1).every(x=>x.cursor==='next-page'),'Stable bounded pagination');
   ok(await p.locator('[data-act=pfReview]').count()===2,'Unrelated cancellation does not block another provider booking');
   if(process.env.SHOTS)await p.locator('#kcPf .pf-termine').first().screenshot({path:process.env.SHOTS+'/mail.png'});
   await p.locator('[data-act=pfReview]').last().click();
