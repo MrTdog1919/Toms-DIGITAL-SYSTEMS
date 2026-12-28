@@ -3964,7 +3964,7 @@ function reviewCard(){
       <small class="pf-review-source">Gmail · ${esc(x.source)} · ${esc(new Date(x.received).toLocaleDateString('de-DE'))} · ungeprüft</small>
       <div class="acts">${blocked?'<span>Bitte im Original prüfen. Keine automatische Änderung.</span>':`<button class="btn" data-act="pfReview" data-arg="${esc(x.ref)}">Prüfen &amp; übernehmen</button>`}<button class="btn sec" data-act="pfReject" data-arg="${esc(x.ref)}">Ablehnen</button></div></section>`;
   }).join('');
-  return `<div class="pf-termine pf-review"><b>📬 Abos und Termine</b><p role="status" class="small">${esc(review.note)}</p>${rows}<div class="acts"><button class="btn sec" data-act="pfScan" ${review.busy?'disabled':''}>Aktualisieren</button><button class="btn sec" data-act="pfStop">Stoppen</button></div></div>`;
+  return `<div class="pf-termine pf-review"><b>📬 Abos und Termine</b><p role="status" class="small">${esc(review.note)}</p>${rows}<div class="acts"><button class="btn sec" data-act="pfScan" ${review.busy?'disabled':''}>Scannen</button><button class="btn sec" data-act="pfStop">Stoppen</button></div></div>`;
 }
 function stopReview(){
   clearTimeout(review?.timer);review?.controller?.abort();review=null;
@@ -4010,7 +4010,7 @@ async function scanReview(){
     if(response.limited){w.cursor=response.cursor;}
     else{r.since=w.until;r.window=null;}
     r.note=(r.gap?'Nur letzte 24 Stunden; wegen Pause kann etwas fehlen. ':'')+
-      (response.limited?'Weitere Treffer vorhanden. Aktualisieren setzt den Scan fort.':r.rows.length?'Daten und m\u00f6gliche Duplikate vor dem Speichern pr\u00fcfen.':'Keine neuen Treffer.');
+      (response.limited?'Weitere Treffer vorhanden. Scannen setzt die Suche fort.':r.rows.length?'Daten und m\u00f6gliche Duplikate vor dem Speichern pr\u00fcfen.':'Keine neuen Treffer.');
   }catch{r.note='Scan nicht verfügbar. Bitte Verbindung prüfen.';}
   finally{
     r.busy=false;
