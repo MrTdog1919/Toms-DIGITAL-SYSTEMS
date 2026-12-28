@@ -143,14 +143,18 @@ function toast(msg, undo, geloescht) {
     pause();
     if(t.hidden||hover||t.contains(document.activeElement))return;
     toast.h=setTimeout(()=>{
+      if(normal && (hover||t.contains(document.activeElement)))return;
       if(normal&&animStufe()!=='aus'){
         toast.fade=t.animate([{opacity:1},{opacity:0}],{duration:140,easing:'ease-out'});
         toast.fade.onfinish=()=>{t.hidden=true;};
       }else t.hidden=true;
     },ms);
   }
-  t.onfocusin=normal?pause:null;
-  t.onfocusout=normal?()=>queueMicrotask(resume):null;
+  if(normal){
+    const action=t.querySelector('.undo');
+    action.onfocus=pause;
+    action.onblur=()=>{if(action.isConnected)resume();};
+  }
   t.onpointerenter=normal?e=>{if(e.pointerType==='mouse'){hover=true;pause();}}:null;
   t.onpointerleave=normal?()=>{if(hover){hover=false;resume();}}:null;
   resume();
