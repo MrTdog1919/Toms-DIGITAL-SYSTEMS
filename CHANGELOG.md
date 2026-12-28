@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.13 - Einstellungen im iOS-Stil
+
+- Kompakte Einstellungen mit eigenen Unterseiten, klarer Zurueck-Navigation und Suche.
+- Interaktive Design-Vorschau sowie Statusuebersicht fuer Verbindungen.
+- Vorhandene Einstellungen, Finanzdaten, Datenschutz und Widget bleiben erhalten.
+
 ## 0.46.12 - Lampennamen und Rückgängig
 
 - Lampen direkt in CentPilot benennen und jederzeit den Home-Assistant-Namen wiederherstellen (nur auf diesem Gerät und je Server).
