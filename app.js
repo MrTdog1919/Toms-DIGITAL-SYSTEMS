@@ -3226,7 +3226,7 @@ setTimeout(() => { if (kw.an) { kwPill(); kwStart(false); } }, 1200); // Browser
 function kiMsgHtml(m, mi) {
   const acts = (m.actions || []).map((a, ai) => {
     const [ic, t, sub] = kiActLabel(a);
-    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : ['loeschen', 'erledigen', 'aendern'].includes(a.art) && !a.ziel ? '<span class="kc-st">Nicht gefunden – frag noch einmal mit eingeschaltetem Überblick</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>' : a.st === 'offen' ? '<span class="kc-st">Zum Prüfen geöffnet</span>'
+    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : ['loeschen', 'erledigen', 'aendern'].includes(a.art) && !a.ziel ? '<span class="kc-st">Nicht gefunden – frag noch einmal mit eingeschaltetem Überblick</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>' : a.st === 'offen' ? '<span class="kc-st">Zum Prüfen geöffnet</span>' : kiRunning.has(a) ? '<span class="kc-st">Wird ausgeführt …</span>'
       : `<div class="kc-btns"><button type="button" class="btn" data-act="kiDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : a.art === 'loeschen' ? 'Löschen' : a.art === 'erledigen' ? 'Abhaken' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="kiNo" data-arg="${mi}.${ai}">Nein</button></div>`;
     return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${a.err ? `<small class="kc-err">${esc(a.err)}</small>` : ''}${st}</div></div>`;
   }).join('');
@@ -3268,9 +3268,25 @@ function kiBuddySvg(p=kiBuddyPrefs()){
 function kiBuddyState(){
   if(gs.an) return gs.ph==='spricht'?'spricht':gs.ph==='denkt'?'denkt':gs.ph==='hoert'?'hoert':'bereit';
   if(kc.busy)return 'denkt';if(kc.hoert)return 'hoert';if(kc.err)return 'fehler';if(kc.spricht>=0)return 'spricht';
-  const actions=(kc.msgs.at(-1)?.actions||[]);if(actions.some(x=>x.st==='ok'))return 'erledigt';if(actions.some(x=>!x.st))return 'vorschlag';return 'bereit';
+  if(kiTaskSummary().running)return 'denkt';const actions=(kc.msgs.at(-1)?.actions||[]);if(actions.some(x=>x.st==='ok'))return 'erledigt';if(actions.some(x=>!x.st))return 'vorschlag';return 'bereit';
 }
 const KB_STATE={bereit:'Bereit',hoert:'Hört zu',denkt:'Denkt nach',spricht:'Antwortet',erledigt:'Aufgabe erledigt',vorschlag:'Vorschlag zur Prüfung',fehler:'Bitte erneut versuchen'};
+
+const kiRunning=new WeakSet();
+function kiTaskSummary(){
+  const stats={pending:0,opened:0,done:0,rejected:0,unavailable:0,running:0};
+  for(const m of kc.msgs)for(const a of m.actions||[]){
+    if(a.st==='ok')stats.done++;else if(a.st==='nein')stats.rejected++;else if(a.st==='offen')stats.opened++;
+    else if(kiRunning.has(a))stats.running++;else if(['loeschen','erledigen','aendern'].includes(a.art)&&!a.ziel)stats.unavailable++;else stats.pending++;
+  }
+  return stats;
+}
+function kiTaskStrip(){
+  const x=kiTaskSummary();if(!Object.values(x).some(Boolean)&&!kc.busy)return '';
+  const row=(n,t,cls='')=>n?'<span class="kb-count '+cls+'"><b>'+n+'</b> '+t+'</span>':'';
+  return '<section class="kb-work" aria-label="Status deiner Aufträge"><div class="kb-workhead"><b>Deine Aufträge im Chat</b>'+ (x.pending?'<button type="button" class="btn sec" id="kbReview">Prüfen</button>':'')+'</div><div class="kb-counts">'+row(x.pending,'zu prüfen')+row(x.running,'in Arbeit')+row(x.opened,'geöffnet')+row(x.done,'übernommen','done')+row(x.rejected,'verworfen')+row(x.unavailable,'nicht gefunden')+'</div>'+(kc.busy?'<small class="mut">Antwort wird erstellt.</small>':'')+'<small class="mut">Anzeige aus diesem Chat, keine Hintergrundaufträge.</small></section>';
+}
+
 function kiBuddyCard(){
   const p=kiBuddyPrefs(), phase=kiBuddyState(), name=asName();
   return '<section class="kb-card" aria-label="Persönlicher Assistent" data-phase="'+phase+'">'+(p.enabled?'<div class="kb-art">'+kiBuddySvg(p)+'</div>':'')+'<div class="kb-copy"><b>'+esc(name)+'</b><small>'+KB_STATE[phase]+' · Persönlicher Co-Pilot</small></div><button class="btn sec kb-edit" type="button" id="kbEdit">Charakter</button></section>';
@@ -3301,7 +3317,7 @@ function viewKiChat() {
     <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
     : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
   const sperre = !S.sync || !S.sync.token || (st && (st.err || !st.ready)); // Grund zuerst zeigen, wenn die KI gesperrt ist (sonst wirkt die Seite kaputt)
-  return `${kiBuddyCard()}${sperre ? head + start : start + head}${ready ? googleCards() : ''}
+  return `${kiBuddyCard()}${kiTaskStrip()}${sperre ? head + start : start + head}${ready ? googleCards() : ''}
   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
   ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
@@ -3368,7 +3384,13 @@ async function kiSend(q) {
 }
 // Termine gehen in den Google Kalender, sobald er verbunden ist (oder wenn die KI es ausdrücklich vorschlägt).
 function kiZuGoogle(a) { return a.art === 'termin' && (a.google || !!(typeof gc !== 'undefined' && gc.st && gc.st.connected)); }
-async function kiDo(arg, ja) {
+async function kiDo(arg,ja){
+  const [mi,ai]=String(arg).split('.').map(Number),a=kc.msgs[mi]?.actions?.[ai];if(!a||a.st||kiRunning.has(a))return;
+  if(!ja)return kiDoInner(arg,false);
+  kiRunning.add(a);const q=$('#kcQ');if(q)kc.entwurf=q.value;kiChatRender();
+  try{return await kiDoInner(arg,true)}finally{kiRunning.delete(a);if(location.hash==='#ki'){const q=$('#kcQ');if(q)kc.entwurf=q.value;kiChatRender();}}
+}
+async function kiDoInner(arg, ja) {
   const [mi, ai] = String(arg).split('.').map(Number); const a = ((kc.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
   if (!ja) { a.st = 'nein'; return kiChatRender(); }
   if (AS_ART[a.art] && !(await asFreigabe(AS_ART[a.art], kiActLabel(a)[1]))) { a.err = 'Nicht freigegeben.'; return kiChatRender(); }
@@ -3423,6 +3445,7 @@ function kiMic() {
 }
 function kiChatBind() {
   const buddyEdit=$('#kbEdit'); if(buddyEdit) buddyEdit.onclick=kiBuddyEdit;
+  const review=$('#kbReview');if(review)review.onclick=()=>{const btn=$('#kcList [data-act=kiDo]:not(:disabled)');if(btn){btn.scrollIntoView({block:'center',behavior:scrollArt()});btn.focus({preventScroll:true});}};
   if (S.sync && S.sync.token && !kc.status) kiChatCheck();
   if (gc.st && gc.st.connected && !gc.ev && !gc.loading) { gc.loading = true; gcalEvents().catch(() => { gc.ev = []; }).finally(() => { gc.loading = false; kiChatRender(); }); }
   const f = $('#kcForm'); if (!f) return;
