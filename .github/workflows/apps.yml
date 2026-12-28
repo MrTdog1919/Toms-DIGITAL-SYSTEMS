@@ -7,9 +7,9 @@ name: Apps bauen
 on:
   push:
     branches: [claude/project-thread-uuxvih]
-    paths: ['native/**', 'app.js', 'app.css', 'index.html', 'core.js', 'smart-home.js', 'assistent.js', 'wissen-db.js', 'icons/**', 'fonts/**', 'lifeos/**', 'ha-callback.html', 'google.html', 'wartung.*', 'billing/**', 'license.js', 'konto.js', 'profil.js', 'feedback.js', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
+    paths: ['native/**', 'app.js', 'app.css', 'index.html', 'sw.js', 'manifest.webmanifest', 'core.js', 'smart-home.js', 'assistent.js', 'wissen-db.js', 'icons/**', 'fonts/**', 'lifeos/**', 'ha-callback.html', 'google.html', 'wartung.*', 'billing/**', 'license.js', 'konto.js', 'profil.js', 'feedback.js', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
   pull_request:
-    paths: ['native/**', 'app.js', 'app.css', 'index.html', 'core.js', 'smart-home.js', 'assistent.js', 'wissen-db.js', 'icons/**', 'fonts/**', 'lifeos/**', 'ha-callback.html', 'google.html', 'wartung.*', 'billing/**', 'license.js', 'konto.js', 'profil.js', 'feedback.js', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
+    paths: ['native/**', 'app.js', 'app.css', 'index.html', 'sw.js', 'manifest.webmanifest', 'core.js', 'smart-home.js', 'assistent.js', 'wissen-db.js', 'icons/**', 'fonts/**', 'lifeos/**', 'ha-callback.html', 'google.html', 'wartung.*', 'billing/**', 'license.js', 'konto.js', 'profil.js', 'feedback.js', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
   workflow_dispatch:
 
 permissions:

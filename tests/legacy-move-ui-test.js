@@ -9,7 +9,10 @@ const base=process.argv[2]||'http://localhost:8000/';
    const ctx=await b.newContext({...devices['iPhone 13'],serviceWorkers:'block',acceptDownloads:true});
    await ctx.route(u=>new URL(u).origin!==new URL(base).origin,r=>r.abort());
    const page=await ctx.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.message));
-   await page.goto(base+dir+'/');
+   await page.goto(base+dir+'/lifeos/');
+   assert.equal(await page.locator('#move').getAttribute('href'),'../');
+   await page.click('#move');
+   await page.waitForURL(base+dir+'/');
    await page.evaluate(k=>{
     localStorage.setItem('moneypilot.v1',JSON.stringify({sentinel:'REAL_UNTOUCHED'}));
     localStorage.setItem(k,JSON.stringify({sync:{token:'fiction-test-password'},tx:[{id:'one',name:'TEST_ONLY'},{id:'bank',bankId:'test-bank',name:'BANK_FORBIDDEN'}]}));
