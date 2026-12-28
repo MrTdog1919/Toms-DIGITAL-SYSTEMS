@@ -138,6 +138,16 @@ const app='https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/', ha='https://home
     stream.send(JSON.stringify({type:'event',id:1,event:{c:{'camera.test':{},'light.foreign':{}}}}));
     await p.waitForTimeout(350);
     assert.equal(calls.length,2);
+    await tap('[data-rename]');
+    const alias=p.locator('#lampName input');
+    await alias.fill('<script>');
+    await alias.press('Enter');
+    await p.waitForSelector('#lampName [role=alert]:not(:empty)');
+    await alias.fill(' Sofa  links ');
+    await alias.press('Enter');
+    const name=()=>p.innerText('.sh-device-title b');
+    assert.match(await name(),/Sofa links/);
+    assert.equal(calls.length,2);
     brightness=204;
     stream.send(JSON.stringify({type:'event',id:1,event:{c:{'light.room':{s:'off',a:{brightness:0}}}}}));
     await p.waitForFunction(()=>document.querySelector('[data-level]')?.value==='80');
@@ -149,6 +159,7 @@ const app='https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/', ha='https://home
     brightness=153;
     await live();
     assert.equal(feeds,2);
+    assert.match(await name(),/Sofa links/);
     assert.match(await p.innerText('.sh-status'),/verbunden/i);
     assert.equal(await p.inputValue('[data-level]'),'60');
     if(process.env.SHOTS)await shot('live');
@@ -174,6 +185,11 @@ const app='https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/', ha='https://home
     assert.doesNotMatch(await p.evaluate(()=>JSON.stringify([sessionStorage,localStorage,location.href])),/mockAccess|mockRefresh|mockCode/);
     assert.ok(before===await finance());
     await p.goto(app+'#mehr/smarthome');
+    await p.reload();await p.waitForSelector('#shLogin');
+    await start('ok');await tap('[value="light.room"]');await tap('#shPick button');await live();
+    assert.match(await name(),/Sofa links/);
+    await tap('[data-rename]');await tap('#lampReset');
+    assert.match(await name(),/Leselampe/);
     await p.reload();await p.waitForSelector('#shLogin');
     await start('expire');await p.waitForSelector('#shPick');await p.waitForSelector('#shLogin');
     assert.ok(revokes>=1);
