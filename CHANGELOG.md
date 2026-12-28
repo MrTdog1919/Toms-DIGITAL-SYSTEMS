@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.14 - Gmail-Abos und Termine
+
+- Freiwillige Erkennung neuer Abos, Terminbestätigungen, Änderungen und Stornos aus Gmail.
+- Strukturierte, überprüfbare Vorschläge; kein automatischer Vertrags- oder Kalendereintrag.
+- Scan nur während der sichtbaren App-Sitzung, keine Weitergabe von Rohmails an externe KI.
+
 ## 0.46.13 - Einstellungen im iOS-Stil
 
 - Kompakte Einstellungen mit eigenen Unterseiten, klarer Zurueck-Navigation und Suche.
