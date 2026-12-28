@@ -79,7 +79,7 @@ const root=path.resolve(__dirname,'..'),app='https://mrtdog1919.github.io/Toms-D
    assert.equal(await second.p.locator('[data-sh-id]:enabled').count(),0);
    second.p.once('dialog',d=>d.accept());await second.p.click('#shRemoveSetup');
    assert.deepEqual(await second.p.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('moneypilot.v1')).smartHomeSetup).sort()),['enabled','mt','v']);
-   
+
    for(let i=0;i<80;i++){const d=await MP.unseal(encrypted,password);if(d.smartHomeSetup?.enabled===false)break;await second.p.waitForTimeout(100);}
    assert.equal((await MP.unseal(encrypted,password)).smartHomeSetup.enabled,false);
    await first.p.waitForFunction(()=>JSON.parse(localStorage.getItem('moneypilot.v1')).smartHomeSetup?.enabled===false,{},{timeout:35000});
