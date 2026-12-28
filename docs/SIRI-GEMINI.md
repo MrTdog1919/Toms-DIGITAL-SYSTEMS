@@ -21,3 +21,23 @@ Tipp: CentPilot als Web-App auf dem Homebildschirm öffnet den Link im Browser. 
 
 ## Später (nicht gebaut)
 Direkt eintragen, ohne die App zu öffnen, braucht einen eigenen Server-Zugang mit eigenem Schlüssel für Siri/Gemini und eine Bestätigung per Mitteilung. Das wäre ein eigener Schritt mit Toms Freigabe.
+
+## Einkauf per Siri/Apple Watch ohne CentPilot zu oeffnen
+
+Der gemeinsame Datenspeicher ist die schon in CentPilot ausgewaehlte Home-Assistant-To-do-Liste. Wenn diese Liste von Alexa stammt, bleiben Siri-Eintraege auch dort sichtbar. CentPilot liest sie beim Oeffnen, bei Rueckkehr in die App und alle 15 Sekunden, solange die Liste sichtbar und erreichbar ist. Keine neue Kopie der Liste, keine Tokens in Links.
+
+1. Home Assistant Companion auf dem iPhone anmelden. In CentPilot unter **Mehr > Einkaufsliste > Siri & Apple Watch** die Einrichtung oeffnen; dort wird die ausgewaehlte Entitaets-ID angezeigt.
+2. **Kurzbefehl erstellen** oeffnet Apples Editor. In Kurzbefehle **Nach Eingabe fragen** (Text) und ein **Woerterbuch** mit `entity_id` (die angezeigte Listen-ID) und `item` (die Eingabevariable) erstellen. In Home Assistant **Perform action / Aktion ausfuehren** auf dem privaten Server mit `todo.add_item` und dem Woerterbuch als JSON-Aktionsdaten einrichten.
+3. Den Kurzbefehl **CentPilot Einkauf** nennen, auf der Watch anzeigen, sofern kompatibel, und Siri bitten: "CentPilot Einkauf"; danach den Artikel diktieren. Auf dem echten iPhone und der Uhr einmal ausprobieren. Es wird kein Kurzbefehl still installiert.
+
+Fuer Smart Home denselben Companion-Weg mit **Control light**, **Control switch** bzw. **Activate scene** verwenden. Ein expliziter Name wie "Wohnzimmerlicht an" verhindert Verwechslungen. Keine Kamera, keine neue oeffentliche Freigabe und kein universeller Schreibschluessel sind erforderlich. CentPilots optionaler Geraeteschutz und Apples Autorisierungen sind getrennt.
+
+Die iCloud-Synchronisation von kompatiblen Kurzbefehlen erfolgt durch Apple; sie ist nicht die Daten-Synchronisation der HA-Liste. Die PWA kann keine nativen App Intents registrieren oder eine signierte Kurzbefehldatei erzeugen. Das Erstellen-Oeffnen und der simulierte Datenaustausch sind testbar; die echte Watch-Anmeldung und die Siri-Erkennung nur auf dem Geraet. Apple Reminders Sync in der HA-App ist eine optionale LABS-Alternative, nicht die bevorzugte Verbindung: iOS-Hintergrundsync ist nicht garantiert und bidirektionales Loeschen kann auch auf der anderen Liste wirken.
+
+Quellen:
+- https://companion.home-assistant.io/docs/integrations/siri-shortcuts/
+- https://www.home-assistant.io/integrations/todo/
+- https://support.apple.com/de-de/guide/shortcuts/apda283236d7/ios
+- https://support.apple.com/de-de/guide/watch/-apd99050d435/watchos
+- https://support.apple.com/de-de/guide/shortcuts/-apdb3a4240b0/ios
+- https://companion.home-assistant.io/docs/integrations/ios-reminders-sync/

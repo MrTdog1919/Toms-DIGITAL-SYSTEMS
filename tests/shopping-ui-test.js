@@ -37,7 +37,7 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
  await p.addInitScript(()=>{
    const interval=window.setInterval;
    window.setInterval=(fn,ms,...args)=>{
-     if(ms===60000 && String(fn).includes('basketVisible')) window.testPoll=fn;
+     if(ms===15000 && String(fn).includes('basketVisible')) window.testPoll=fn;
      return interval(fn,ms,...args);
    };
  });
@@ -51,6 +51,11 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
  await p.click('#basketConnect button');
  const info=t=>p.locator('#basketInfo',{hasText:t}).waitFor();
  await info('Nur lesen');
+ await p.locator('#basketVoice summary').click();
+ assert.ok(await p.locator('#basketVoice').getByText(entity,{exact:true}).isVisible());
+ assert.equal(await p.locator('#basketVoice a[href="shortcuts://create-shortcut"]').count(),1);
+ assert.ok(await p.locator('#basketVoice').innerText().then(x=>x.includes('todo.add_item')&&!x.includes('fake-test-secret')));
+ await p.locator('#basketVoice summary').click();
  assert.ok(await p.isDisabled('[data-buy="0"]'));
  const count=calls.length;
  await p.evaluate(()=>{

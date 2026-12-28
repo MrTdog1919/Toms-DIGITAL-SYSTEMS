@@ -2041,3 +2041,6 @@ html.fs-gross #view .mk-directory .mk-auch a,html.fs-sehrgross #view .mk-directo
 .fs-sehrgross .tx-reports{grid-template-columns:1fr}
 @media(max-width:350px){.tx-reports{grid-template-columns:1fr}}
 .set-nav-link{min-height:56px}
+
+/* Voice capture: optional guidance, never hides the shopping list. */
+.basket-voice>summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;cursor:pointer}.basket-voice code{overflow-wrap:anywhere;white-space:normal}.basket-voice .basket-steps{padding-inline-start:22px;line-height:1.55}.basket-voice .basket-steps li{margin-block:8px}.basket-voice .btn{min-height:44px;margin-top:8px}
