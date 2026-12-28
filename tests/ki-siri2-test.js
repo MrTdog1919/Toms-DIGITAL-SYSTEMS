@@ -49,12 +49,12 @@ const seed = k => {
   ok(msgs() === 0 && await p.evaluate(k => /Frühschicht/.test(localStorage.getItem(k + '.kigemerkt') || ''), KEY), '„Merk dir“ speichert lokal, ohne KI-Aufruf');
   await frage('Was steht an?');
   ok(msgs() === 1 && /Frühschicht/.test(ki.filter(x => x.messages).pop().context), 'Gemerktes geht mit der nächsten KI-Frage mit');
-  await p.click('#kpBox summary'); await p.click('[data-act=kpPreset][data-arg=adhs]'); await p.waitForTimeout(300);
+  await p.waitForSelector('#kcPrefsToggle'); if(await p.getAttribute('#kcPrefsToggle','aria-expanded')!=='true')await p.click('#kcPrefsToggle'); if(await p.getAttribute('#kpBox','open')===null)await p.click('#kpBox summary'); await p.click('[data-act=kpPreset][data-arg=adhs]'); await p.waitForTimeout(300);
   ok(await p.evaluate(k => /EINEN nächsten Schritt/.test(localStorage.getItem(k + '.kiprofil') || ''), KEY), 'Profil-Vorlage „ADHS-freundlich“ setzt Stil und Hinweis');
   await p.click('[data-act=kpDel][data-arg="0"]'); await p.waitForTimeout(300);
   ok(await p.evaluate(k => (localStorage.getItem(k + '.kigemerkt') || '[]') === '[]', KEY), 'Gemerktes lässt sich löschen');
   // 3) Mail-Termine
-  await p.waitForSelector('#kcPf'); 
+  await p.waitForSelector('#kcConnections summary'); if(await p.getAttribute('#kcConnections','open')===null)await p.click('#kcConnections summary'); await p.waitForSelector('#kcPf');
   ok(await p.isDisabled('[data-act=pfTermine]'), 'Ohne Häkchen ist „Termine in Mails finden“ gesperrt');
   ok(pf.every(x => x.op !== 'termine'), 'Ohne Häkchen werden keine Mails abgefragt');
   await p.check('#pfMailOk'); await p.waitForTimeout(300);

@@ -45,7 +45,7 @@ const seed = k => {
   seiteAntwort = false;
   // 4) Profil
   await p.goto(url + '#ki'); await p.waitForTimeout(500);
-  await p.click('#kpBox summary'); await p.fill('#kpName', 'Tom'); await p.dispatchEvent('#kpName', 'change');
+  await p.waitForSelector('#kcPrefsToggle'); if(await p.getAttribute('#kcPrefsToggle','aria-expanded')!=='true')await p.click('#kcPrefsToggle'); if(await p.getAttribute('#kpBox','open')===null)await p.click('#kpBox summary'); await p.fill('#kpName', 'Tom'); await p.dispatchEvent('#kpName', 'change');
   await p.selectOption('#kpStil', 'ausfuehrlich'); await p.fill('#kpNotiz', 'Abends bin ich müde, morgens passt es besser.'); await p.dispatchEvent('#kpNotiz', 'change');
   ok(await p.evaluate(k => /Tom/.test(localStorage.getItem(k + '.kiprofil') || ''), KEY), 'Profil liegt im Gerät (<KEY>.kiprofil)');
   ok(!(await p.evaluate(k => JSON.parse(localStorage.getItem(k)).sync ? JSON.stringify(JSON.parse(localStorage.getItem(k))).includes('müde') : false, KEY)), 'Profil steht nicht in den Finanzdaten (Sync)');
@@ -58,7 +58,7 @@ const seed = k => {
   const m2 = gesendet.filter(x => x.messages).pop();
   ok(m2.context.replace(/^Profil[^\n]*\n/, '') === c1, 'Überblick wird kurz zwischengespeichert (gleich innerhalb von 20 s)');
   // 6) Schalter aus
-  await p.uncheck('#kpAuto').catch(async () => { await p.click('#kpBox summary'); await p.uncheck('#kpAuto'); }); await p.waitForTimeout(200);
+  await p.waitForSelector('#kcPrefsToggle'); if(await p.getAttribute('#kcPrefsToggle','aria-expanded')!=='true')await p.click('#kcPrefsToggle'); if(await p.getAttribute('#kpBox','open')===null)await p.click('#kpBox summary'); await p.uncheck('#kpAuto'); await p.waitForTimeout(200);
   const vor = msgs(); await p.fill('#kcQ', 'Öffne Statistik'); await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(800);
   ok(msgs() === vor + 1 && await p.evaluate(() => location.hash) === '#ki', 'Schalter aus: auch „Öffne …“ läuft über die KI');
   ok(errs.length === 0, 'Keine Skriptfehler' + (errs.length ? ': ' + errs[0] : ''));
