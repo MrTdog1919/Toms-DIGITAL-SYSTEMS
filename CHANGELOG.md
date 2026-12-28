@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.46.11 - Heute anordnen
+
+Karte gedrueckt halten und ziehen oder in Anpassen die Pfeile nutzen. Fertig speichert die Reihenfolge auf diesem Geraet; Abbrechen verwirft die Bearbeitung.
+
 ## 0.46.10 · Eine CentPilot-App
 - DEV und Freunde-Beta werden nicht mehr als eigene Apps ausgeliefert; Umzugsseiten erhalten den freiwilligen Datenexport.
 - Native Android-/iOS-Pakete nutzen denselben Haupt-App-Code. Technische Paket-ID und bisherige Daten bleiben erhalten; kein automatischer Import.

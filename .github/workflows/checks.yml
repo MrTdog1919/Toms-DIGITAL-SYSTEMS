@@ -84,6 +84,7 @@ jobs:
           node tests/wartung-test.js $U moneypilot.v1
           node tests/feature-test.js $U moneypilot.v1
           node tests/home-test.js $U moneypilot.v1
+          node tests/home-reorder-test.js $U moneypilot.v1
           node tests/erkennung-test.js $U moneypilot.v1
           node tests/vertrag-lernen-test.js $U moneypilot.v1
           node tests/wissen-test.js $U moneypilot.v1
