@@ -3,13 +3,13 @@
 Die KI-Zentrale lässt sich über einen Link mit Frage öffnen. Sie fragt dann sofort die KI.
 Ändern, Löschen oder Eintragen passiert weiterhin erst, wenn du in der App „Übernehmen“ bzw. „Löschen“ tippst.
 
-Link: `https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/dev/#ki?frage=DEIN%20TEXT`
+Link: `https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/#ki?frage=DEIN%20TEXT`
 
 ## iPhone: Siri-Kurzbefehl (ca. 2 Minuten)
 1. App **Kurzbefehle** öffnen → **+**.
 2. Aktion **„Nach Eingabe fragen“** (Text) hinzufügen. Frage: „Was soll CentPilot tun?“
 3. Aktion **„URL codieren“** hinzufügen (Eingabe: „Bereitgestellte Eingabe“).
-4. Aktion **„Text“**: `https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/dev/#ki?frage=` und dahinter die Variable „URL-codierter Text“.
+4. Aktion **„Text“**: `https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/#ki?frage=` und dahinter die Variable „URL-codierter Text“.
 5. Aktion **„URLs öffnen“** (Eingabe: der Text).
 6. Kurzbefehl **„CentPilot“** nennen. Sagen: „Hey Siri, CentPilot“ → Frage sprechen, z. B. „Lösch meinen Friseurtermin am Freitag“.
 

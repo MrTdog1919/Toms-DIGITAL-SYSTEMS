@@ -37,3 +37,6 @@ Fixkosten, Buchungen usw. aus dem Gerätesync sind in der Haupt-App schon da. Nu
 `tools/build-app.mjs` im Beta-Repo sucht die Zeile `const KEY = 'moneypilot.v1';`. Beim nächsten Beta-Bau aus v0.39 oder neuer dort `const KEY = DEV ? DEV_KEY : HAUPT_KEY;` ersetzen und den Testmodus weglassen.
 
 Prüfung: `node tests/eine-app-test.js http://localhost:8000/`
+
+## 28.12.2026 – Abschaltung beauftragt
+Tom hat die separate Entwickler-Version und Freunde-Beta ausdrücklich abgewählt. Die alten Pfade dienen nur noch dem freiwilligen Datenumzug zur Haupt-App; keine Daten werden automatisch übernommen oder gelöscht. Test-Fixtures entstehen ausschließlich im CI-Lauf. Native Haupt-App und Update-Freigabe nutzen denselben Hauptquellcode; die technische Paket-ID bleibt erhalten. Vor Merge vollständige Prüfungen und Migrationsprüfung.

@@ -1,15 +1,15 @@
 name: Apps bauen
 
-# Baut CentPilot (Entwickler-Version) als Android-App (APK) und als unsignierte iOS-App (IPA).
-# Nach jedem Merge in den Live-Zweig: neue Dateien in der Freigabe „app-dev“ (die App zeigt dann „Neue App-Version da“).
+# Baut CentPilot (Haupt-App) als Android-App (APK) und als unsignierte iOS-App (IPA).
+# Nach jedem Merge in den Live-Zweig: neue Dateien in der Freigabe „app“ (die App zeigt dann „Neue App-Version da“).
 # Läuft bei Pull Requests, die App-Dateien ändern, und per Hand (Actions → Apps bauen → Run workflow).
 # Keine Schlüssel nötig: Android wird mit dem Debug-Schlüssel signiert, iOS bleibt unsigniert.
 on:
   push:
     branches: [claude/project-thread-uuxvih]
-    paths: ['native/**', 'dev/**', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
+    paths: ['native/**', 'app.js', 'app.css', 'index.html', 'core.js', 'smart-home.js', 'assistent.js', 'wissen-db.js', 'icons/**', 'fonts/**', 'lifeos/**', 'ha-callback.html', 'google.html', 'wartung.*', 'billing/**', 'license.js', 'konto.js', 'profil.js', 'feedback.js', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
   pull_request:
-    paths: ['native/**', 'dev/**', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
+    paths: ['native/**', 'app.js', 'app.css', 'index.html', 'core.js', 'smart-home.js', 'assistent.js', 'wissen-db.js', 'icons/**', 'fonts/**', 'lifeos/**', 'ha-callback.html', 'google.html', 'wartung.*', 'billing/**', 'license.js', 'konto.js', 'profil.js', 'feedback.js', 'tools/build-native.mjs', 'tools/add-android-widget.mjs', 'tools/add-ios-widget.rb', '.github/workflows/apps.yml']
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
           npm install --no-audit --no-fund
           npx cap add android
           npx cap sync android
-      - name: App-Symbol (DEV)
+      - name: App-Symbol
         working-directory: native/android/app/src/main/res
         run: |
           rm -rf mipmap-anydpi-v26
@@ -57,11 +57,11 @@ jobs:
         working-directory: native/android
         run: ./gradlew --no-daemon assembleDebug
       - name: APK umbenennen
-        run: cp native/android/app/build/outputs/apk/debug/app-debug.apk CentPilot-Dev.apk
+        run: cp native/android/app/build/outputs/apk/debug/app-debug.apk CentPilot.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CentPilot-Dev-Android
-          path: CentPilot-Dev.apk
+          name: CentPilot-Android
+          path: CentPilot.apk
           retention-days: 30
 
   ios:
@@ -84,7 +84,7 @@ jobs:
           npx cap add ios --packagemanager SPM || true
           test -d ios/App/CapApp-SPM
           npx cap sync ios
-      - name: App-Symbol (DEV)
+      - name: App-Symbol
         run: |
           set -e
           SET=native/ios/App/App/Assets.xcassets/AppIcon.appiconset
@@ -107,15 +107,15 @@ jobs:
           codesign -f -s - --entitlements CentPilotWidget/CentPilotWidget.entitlements Payload/App.app/PlugIns/CentPilotWidget.appex
           codesign -f -s - --entitlements App/App.entitlements Payload/App.app
           codesign -d --entitlements - Payload/App.app/PlugIns/CentPilotWidget.appex
-          zip -qr ../../../CentPilot-Dev-unsigniert.ipa Payload
+          zip -qr ../../../CentPilot-unsigniert.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: CentPilot-Dev-iOS-unsigniert
-          path: CentPilot-Dev-unsigniert.ipa
+          name: CentPilot-iOS-unsigniert
+          path: CentPilot-unsigniert.ipa
           retention-days: 30
 
   freigabe:
-    # Nur nach Merge in den Live-Zweig oder per Hand: Dateien in die Freigabe „app-dev“ legen (Vorabversion).
+    # Nur nach Merge in den Live-Zweig oder per Hand: Dateien in die Freigabe „app“ legen (Vorabversion).
     if: github.event_name != 'pull_request'
     needs: [android, ios]
     runs-on: ubuntu-latest
@@ -127,13 +127,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dl
-      - name: Freigabe „app-dev“ aktualisieren
+      - name: Freigabe „app“ aktualisieren
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          STAND=$(grep -o 'app.js?v=[^"]*' dev/index.html | head -1 | cut -d= -f2)
+          STAND=$(grep -o 'app.js?v=[^"]*' index.html | head -1 | cut -d= -f2)
           NOTES="Stand: $STAND
-          Automatisch gebaut aus dev/ ($GITHUB_SHA). Android: APK antippen und installieren. iPhone: IPA mit Sideloadly installieren."
-          gh release view app-dev >/dev/null 2>&1 || gh release create app-dev --prerelease --target "$GITHUB_SHA" --title "CentPilot Dev (App)" --notes "$NOTES"
-          gh release upload app-dev dl/CentPilot-Dev-Android/CentPilot-Dev.apk dl/CentPilot-Dev-iOS-unsigniert/CentPilot-Dev-unsigniert.ipa --clobber
-          gh release edit app-dev --notes "$NOTES"
+          Automatisch gebaut aus der Haupt-App ($GITHUB_SHA). Android: APK antippen und installieren. iPhone: IPA mit Sideloadly installieren."
+          gh release view app >/dev/null 2>&1 || gh release create app --prerelease --target "$GITHUB_SHA" --title "CentPilot (App)" --notes "$NOTES"
+          gh release upload app dl/CentPilot-Android/CentPilot.apk dl/CentPilot-iOS-unsigniert/CentPilot-unsigniert.ipa --clobber
+          gh release edit app --notes "$NOTES"

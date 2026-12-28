@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Tägliche Fehlerprüfung für CentPilot – getrennt für Entwickler-Version und Beta.
 //
-//   node tools/tagescheck.mjs dev                       → prüft https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/dev/
+//   node tools/tagescheck.mjs main                       → prüft https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/
 //   node tools/tagescheck.mjs beta <Pfad-zum-Beta-Repo> → prüft https://centpilot-beta.github.io/Centpilot-beta/
 //
-// Optional: --url <Adresse> (z. B. http://localhost:8000/dev/ für einen Fix-Zweig), --json <Datei> für das Ergebnis.
+// Optional: --url <Adresse> (z. B. http://localhost:8000/ für einen Fix-Zweig), --json <Datei> für das Ergebnis.
 // Kostet nichts: keine KI, keine Schlüssel, nur Tests mit fiktiven Beispieldaten. Server-Aufrufe sind in den
 // Browser-Tests gesperrt oder gespielt. Ausgabe: kurzer Bericht (Markdown) + Exit-Code 0 (grün) / 1 (Fehler).
 import { spawnSync } from 'node:child_process';
@@ -15,14 +15,14 @@ import { fileURLToPath } from 'node:url';
 
 const LIVE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const mode = args[0];
+const mode = args[0] === 'dev' ? 'main' : args[0];
 const opt = n => { const i = args.indexOf(n); return i > -1 ? args[i + 1] : undefined; };
-if (!['dev', 'beta'].includes(mode)) { console.error('Aufruf: node tools/tagescheck.mjs dev | beta <Beta-Repo>'); process.exit(2); }
+if (!['main', 'beta'].includes(mode)) { console.error('Aufruf: node tools/tagescheck.mjs main | beta <Beta-Repo>'); process.exit(2); }
 const BETA_REPO = mode === 'beta' ? (args[1] && !args[1].startsWith('--') ? args[1] : null) : null;
 if (mode === 'beta' && !BETA_REPO) { console.error('Beta braucht den Pfad zum Beta-Repo (Centpilot-beta/Centpilot-beta).'); process.exit(2); }
 
-const URL_ = opt('--url') || (mode === 'dev' ? 'https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/dev/' : 'https://centpilot-beta.github.io/Centpilot-beta/app/');
-const KEY = mode === 'dev' ? 'centpilot.dev.v1' : 'moneypilot.public-beta.v1';
+const URL_ = opt('--url') || (mode === 'main' ? 'https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/' : 'https://centpilot-beta.github.io/Centpilot-beta/app/');
+const KEY = mode === 'main' ? 'moneypilot.v1' : 'moneypilot.public-beta.v1';
 const results = [];
 // Playwright ist in der Cloud global installiert: Pfad für require('playwright') mitgeben
 const GLOBAL = spawnSync('npm', ['root', '-g'], { encoding: 'utf8' }).stdout.trim();
@@ -85,21 +85,16 @@ async function pageCheck(area, base, repoDir, files) {
 }
 
 const t0 = Date.now();
-if (mode === 'dev') {
-  const A = 'Dev';
+if (mode === 'main') {
+  const A = 'Haupt-App';
   run('Rechenkern + Verschlüsselung', 'node', ['test.js'], { area: A });
   run('Erkennung Abos & Fixkosten (Rechenkern)', 'node', ['tests/erkennung-test.js'], { area: A });
   run('Lernende Verträge (Rechenkern)', 'node', ['tests/vertrag-lernen-test.js'], { area: A });
-  // dev/ aus aktuellem Stand gebaut? (Build in Ruhe ausführen und nur vergleichen)
-  const before = ['app.js', 'core.js', 'app.css'].map(f => sha(readFileSync(join(LIVE, 'dev', f), 'utf8')));
-  run('dev/ ist frisch gebaut (build-dev)', 'node', ['tools/build-dev.mjs'], { area: A });
-  const after = ['app.js', 'core.js', 'app.css'].map(f => sha(readFileSync(join(LIVE, 'dev', f), 'utf8')));
-  if (before.join() !== after.join()) check(A, 'dev/ entspricht Build-Ergebnis', false, ['node tools/build-dev.mjs ändert dev/ – Build fehlt im Repo']);
-  spawnSync('git', ['checkout', '--', 'dev/'], { cwd: LIVE }); // Repo-Stand wiederherstellen (Build stempelt Versionen)
+  run('Nur eine veröffentlichte App', 'node', ['tests/single-app-retirement-test.mjs'], { area: A });
   secretScan(LIVE, A);
-  await pageCheck(A, URL_, join(LIVE, 'dev'), ['app.js', 'core.js', 'app.css', 'sw.js']);
-  const T = [['dev-test.js', [URL_], 'Start, Lesen ohne Zurückschreiben, Verschlüsselung'], ['quickfix-test.js', [URL_], 'Schnell-Fixes'],
-    ['wartung-test.js', [URL_], 'Wartungsseite'], ['feature-test.js', [URL_, KEY], 'Buchungen, Abos, Kernfunktionen'],
+  await pageCheck(A, URL_, LIVE, ['app.js', 'core.js', 'app.css', 'sw.js']);
+  const T = [['start-test.js', [URL_], 'Start der Haupt-App'], ['quickfix-test.js', [URL_, KEY], 'Schnell-Fixes'],
+    ['wartung-test.js', [URL_, KEY], 'Wartungsseite'], ['feature-test.js', [URL_, KEY], 'Buchungen, Abos, Kernfunktionen'],
     ['home-test.js', [URL_, KEY], 'Startseite anpassen'], ['erkennung-test.js', [URL_, KEY], 'Erkennung + KI-Knopf (gespielt)'], ['vertrag-lernen-test.js', [URL_, KEY], 'Lernende Verträge'],
     ['wissen-test.js', [URL_, KEY], 'Wissen'], ['suche-test.js', [URL_, KEY], 'Suche + Logos'], ['pilot-test.js', [URL_, KEY], 'Pilot (Assistent, offline)'],
     ['hinweise-test.js', [URL_, KEY], 'Proaktive Hinweise']];
@@ -123,7 +118,7 @@ if (mode === 'dev') {
 }
 
 const bad = results.filter(r => !r.ok);
-const lines = [`## Tagescheck ${mode === 'dev' ? 'Entwickler-Version' : 'Beta'} – ${bad.length ? '🔴 ' + bad.length + ' Fehler' : '🟢 alles grün'}`,
+const lines = [`## Tagescheck ${mode === 'main' ? 'Haupt-App' : 'Beta'} – ${bad.length ? '🔴 ' + bad.length + ' Fehler' : '🟢 alles grün'}`,
   `${results.length - bad.length}/${results.length} Prüfungen bestanden · ${Math.round((Date.now() - t0) / 1000)} s · ${URL_}`, ''];
 for (const r of results) {
   lines.push(`${r.ok ? '✓' : '✗'} ${r.name}`);

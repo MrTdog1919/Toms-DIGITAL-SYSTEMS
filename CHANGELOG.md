@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.46.10 · Eine CentPilot-App
+- DEV und Freunde-Beta werden nicht mehr als eigene Apps ausgeliefert; Umzugsseiten erhalten den freiwilligen Datenexport.
+- Native Android-/iOS-Pakete nutzen denselben Haupt-App-Code. Technische Paket-ID und bisherige Daten bleiben erhalten; kein automatischer Import.
+- Interne Test-Fixtures erhalten die bisherige Testabdeckung.
+
 ## 28.12.2026 – Einsortieren im Testmodus: klar sagen, wo es landet (v0.46.9)
 - **Anlass:** Zuordnungen im Testmodus bleiben in der Test-Kopie, die echten Buchungen behalten ihre Lücken. Beim Einsortieren stand das nirgends.
 - **Hinweis dort, wo zugeordnet wird:** Auf der Karte „Buchungen ohne Kategorie“, vor der Frage an die KI und am Schluss jedes Wegs. „Testmodus beenden“ steht daneben und führt zurück zur selben Karte mit den echten Buchungen.
