@@ -175,6 +175,7 @@ jobs:
               node tests/google-ui-test.js $U moneypilot.v1
               node tests/mehr-kacheln-test.js $U moneypilot.v1
               node tests/alltag-test.js $U moneypilot.v1
+              node tests/dynamic-alltag-test.js $U
               node tests/ki-claude-test.js $U moneypilot.v1
               node tests/ki-siri2-test.js $U moneypilot.v1
               node tests/wieder-da-test.js $U moneypilot.v1

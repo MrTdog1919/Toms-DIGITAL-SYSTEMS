@@ -19,6 +19,16 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
     });
     await page.reload();
     await page.waitForSelector('.basketLink');
+    // Smart Home is deliberately optional: verify a fresh account has no quick switch,
+    // then simulate a remembered configuration (no token, no actual network traffic).
+    await page.tap('.basketLink');
+    assert.equal(await page.locator('#daySwitch a[href="#mehr/smarthome"]').count(),0);
+    await page.evaluate(()=>{
+      localStorage.setItem('moneypilot.v1.sh-config',JSON.stringify({url:'https://home.example.invalid',entities:'light.test'}));
+    });
+    await page.goto(root.href+'#heute');
+    await page.reload();
+    await page.waitForSelector('.basketLink');
     const trace = ()=>{
       const original=Element.prototype.animate;
       window.timings=[];
