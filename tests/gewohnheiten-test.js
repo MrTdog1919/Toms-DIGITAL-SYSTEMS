@@ -1,5 +1,5 @@
 // Dev-Patch 99r (Playwright): node tests/gewohnheiten-test.js http://localhost:8000/dev/ [localStorage-Key]
-// Gewohnheiten & Check-in (nur Gerät, keine Serien) und „Mehr“ mit 3 Kacheln pro Reihe (umstellbar auf 2).
+// Gewohnheiten & Check-in (nur Gerät, keine Serien) und „Mehr“ mit responsivem Schnellzugriff (umstellbar auf 2).
 const { chromium, devices } = require('playwright');
 const url = process.argv[2] || 'http://localhost:8000/dev/';
 const KEY = process.argv[3] || 'centpilot.dev.v1';
@@ -17,9 +17,14 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const gw = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.gewohnheiten') || '{}'), KEY);
   await p.goto(url + '#mehr'); await p.reload(); await p.waitForTimeout(600);
 
-  // Mehr: 3 pro Reihe
+  // Mehr: zwei Spalten auf kleinen iPhones, drei auf größeren Geräten.
   const cols = () => p.$eval('.tiles.mk', e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
-  ok(await cols() === 3, 'Mehr: standardmäßig 3 Kacheln pro Reihe');
+  ok(await cols() === 2, 'Mehr: zwei Spalten auf kleinen iPhones');
+  const originalViewport = p.viewportSize();
+  await p.setViewportSize({width:393,height:852});
+  ok(await cols() === 3, 'Mehr: drei Spalten auf größeren iPhones');
+  await p.setViewportSize(originalViewport);
+  ok(await p.locator('#mkFavorite .mkt, .mk-collection a').evaluateAll(nodes=>nodes.every(e=>e.getBoundingClientRect().height>=44&&e.scrollWidth<=e.clientWidth+1)), 'Mehr: kompakte Karten und Sammlung mit mindestens 44 px Touchfläche');
   const hoehe3 = await p.evaluate(() => document.documentElement.scrollHeight);
   ok(hoehe3 < 1500, 'Mehr bleibt übersichtlich (' + hoehe3 + ' px, vier feste Bereiche)');
   ok(!(await p.$('#view a[href="#mehr/gewohnheiten"]')), 'Mehr: „Gewohnheiten“ steht nicht mehr im Menü (v0.44.0)');

@@ -1980,12 +1980,12 @@ html.anim-dezent .set-preview-meter i{animation-duration:.18s}
 /* Mehr – compact favorites, searchable grouped directory, accessible reorder. */
 html #view .mk-head h1{margin-bottom:8px}
 html #view .mk-hold-hint{margin:0 0 10px;line-height:1.45;font-size:13px}
-html #view .mk-search{display:block;margin:4px 0 16px}
+html #view .mk-search{display:block;margin:4px 0 10px}
 html #view .mk-search input{font:inherit;width:100%;min-height:44px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:10px 14px}
-html #view .mk-shortcuts .mk-bereich,html #view .mk-directory .mk-bereich{font-size:17px;margin:17px 0 8px;padding:0;border:0}
-html #view #mkFavorite{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 12px}
+html #view .mk-shortcuts .mk-bereich,html #view .mk-directory .mk-bereich{font-size:17px;margin:11px 0 5px;padding:0;border:0}
+html #view #mkFavorite{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:4px 0 8px}
 html #view #mkFavorite.sp2{grid-template-columns:repeat(2,minmax(0,1fr))}
-html #view #mkFavorite .mkt{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;aspect-ratio:auto;height:auto;min-height:72px;padding:8px 5px;border:1px solid var(--line);box-shadow:none;background:var(--card);border-radius:var(--r);min-width:0;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
+html #view #mkFavorite .mkt{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;aspect-ratio:auto;height:auto;min-height:64px;padding:5px 5px;border:1px solid var(--line);box-shadow:none;background:var(--card);border-radius:var(--r);min-width:0;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
 html #view #mkFavorite .mk-bild,html #view #mkEditor .mk-bild,html #view .mk-directory .mk-bild{display:block;flex:0 0 auto;width:42px;height:34px;margin:0;background:var(--soft);border-radius:9px}
 html #view #mkFavorite .mk-txt,html #view #mkEditor .mk-txt{padding:0;min-height:0;min-width:0;text-align:center;max-width:100%}
 html #view #mkFavorite .mkt b{font-size:14px;line-height:1.2;font-weight:600;white-space:normal;overflow-wrap:anywhere}
@@ -1994,7 +1994,7 @@ html #view #mkFavorite.sp2 .mkt{flex-direction:row;justify-content:flex-start;ga
 html #view #mkFavorite.sp2 .mk-txt{text-align:left}
 html #view #mkFavorite.sp2 .mkt small{display:block;font-size:13px}
 html #view .mk-directory .mk-auch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--card)}
-html #view .mk-directory .mk-auch a{display:flex;align-items:center;gap:7px;min-height:49px;min-width:0;background:none;color:var(--ink);padding:7px 8px;border:0;border-radius:0;box-shadow:none;font-size:14px;white-space:normal;overflow-wrap:anywhere;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
+html #view .mk-directory .mk-auch a{display:flex;align-items:center;gap:7px;min-height:44px;min-width:0;background:none;color:var(--ink);padding:5px 8px;border:0;border-radius:0;box-shadow:none;font-size:14px;white-space:normal;overflow-wrap:anywhere;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
 html #view .mk-directory .mk-auch a:nth-child(even){border-left:1px solid var(--line)}
 html #view .mk-directory .mk-auch a:nth-child(n+3){border-top:1px solid var(--line)}
 html #view .mk-directory .mk-bild{width:30px;height:28px}
