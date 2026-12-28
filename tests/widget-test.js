@@ -2,7 +2,7 @@
 // Simuliert die native App (window.Capacitor) und prüft, was ans Widget geht.
 const { chromium, devices } = require('playwright');
 const url = process.argv[2] || 'http://localhost:8000/native/www/';
-const KEY = 'centpilot.dev.v1';
+const KEY = 'moneypilot.v1';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 (async () => {

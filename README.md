@@ -50,12 +50,11 @@ Logik übernommen aus der Excel-Version v0.2 (Demo-Werte: Restbudget 1.979,04 �
 Nur fiktive Beispieldaten.
 
 ## Eine App mit Testmodus (seit v0.39.0)
-Haupt-App und Entwickler-Version sind derselbe Code. Testen: Mehr → Daten → **Testmodus**. `/dev/` ist dieselbe App mit fest eingeschaltetem Testmodus und bleibt vorerst. Einzelheiten: [docs/projekt/EINE-APP.md](docs/projekt/EINE-APP.md).
-- Adresse: https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/dev/ (eigenes Symbol mit „DEV“)
-- Eigener Speicher (`centpilot.dev.v1`), die Haupt-App (`moneypilot.v1`) bleibt unberührt
-- Liest deine Daten und Bankumsätze per Sync-Passwort, **schreibt nie zurück** (kein `state-put`, Bank verbinden/trennen gesperrt)
-- Bauen: `node tools/build-dev.mjs` (aus dem Hauptordner), prüfen: `node tests/dev-test.js http://localhost:8000/dev/`
-- Ablauf: neue Funktion mit `if (DEV) …` einbauen → Tom testet im Testmodus → bei Okay die Bedingung entfernen, danach die Beta
+Nur noch **CentPilot** wird veröffentlicht: https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/
+- Mehr → Daten → **Testmodus** für risikolose Tests, echte Finanzen bleiben getrennt.
+- Frühere DEV- und Freunde-Beta-Adressen sind ausschließlich Umzugsseiten. Daten können freiwillig exportiert und in CentPilot importiert werden.
+- CI erzeugt flüchtige Test-Fixtures; keine separate Entwickler-App mehr veröffentlichen.
+- Native Pakete verwenden ebenfalls die Haupt-App. Alte lokale Daten bleiben erhalten; kein automatischer Import.
 
 ### Erkennung Abos & Fixkosten (seit v0.16.0 auch live)
 - Erkennt wiederkehrende Abbuchungen auf dem Gerät, ohne KI-Dienst und ohne Kosten: gleicher Empfänger (bereinigt, auch PayPal), ähnlicher Betrag (±15 %), regelmäßiger Abstand (monatlich, vierteljährlich, halbjährlich, jährlich)
@@ -63,4 +62,4 @@ Haupt-App und Entwickler-Version sind derselbe Code. Testen: Mehr → Daten → 
 - Übernommene Merkmale ordnen neue Bankbuchungen automatisch zu (Speicher `centpilot.dev.v1.erkennung`, je Gerät)
 - Optional KI-Hilfe für unklare Fälle: `sync/ki-erkennung/index.ts` (Supabase-Funktion, Claude Haiku 5.5), Einrichtung in `sync/KI-ANLEITUNG.md`
 - Test: `node tests/erkennung-test.js` (Rechenkern) bzw. mit Adresse für den Browser-Test
-- **Wissen** (seit v0.16.0 auch live): Mehr → Wissen. Eigene Notizen + Offline-Suche über Fixkosten, Einnahmen, Schulden, Ziele, Limits, Regeln und Hilfe. Ohne KI, ohne Server. Notizen liegen nur im Gerät (`<Speicher>.wissen`), nicht im Sync, nicht im Backup (eigener Export). Bankumsätze werden nicht durchsucht. Test: `node tests/wissen-test.js http://localhost:8000/dev/`
+- **Wissen** (seit v0.16.0 auch live): Mehr → Wissen. Eigene Notizen + Offline-Suche über Fixkosten, Einnahmen, Schulden, Ziele, Limits, Regeln und Hilfe. Ohne KI, ohne Server. Notizen liegen nur im Gerät (`<Speicher>.wissen`), nicht im Sync, nicht im Backup (eigener Export). Bankumsätze werden nicht durchsucht. Test: `node tests/wissen-test.js http://localhost:8000/`

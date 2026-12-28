@@ -19,6 +19,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Einzige veröffentlichte App prüfen
+        run: node tests/single-app-retirement-test.mjs
+      - name: Browser installieren
+        run: npm install --no-save --no-audit --no-fund playwright@1.48.2 && npx playwright install --with-deps chromium
+      - name: Alte App-Pfade und freiwilligen Datenumzug im Browser prüfen
+        run: |
+          python3 -m http.server 8001 >/dev/null 2>&1 &
+          sleep 1
+          node tests/legacy-move-ui-test.js http://localhost:8001/
+      - name: Interne Test-Fixtures erzeugen (nicht veröffentlichen)
+        env:
+          CP_INTERNAL_FIXTURES: '1'
+        run: |
+          node tools/build-dev.mjs
+          node tools/build-freund.mjs
+          node tests/beta-feedback-test.mjs
       - name: Rechenkern und Verschlüsselung
         run: |
           node test.js
@@ -54,15 +70,6 @@ jobs:
           node tests/health-check-test.js
           node tools/build-billing.mjs
           git diff --quiet -- sync/billing/_shared/ || { echo "sync/billing/_shared/ veraltet: node tools/build-billing.mjs ausführen"; exit 1; }
-      - name: Entwickler-Version aktuell?
-        run: |
-          node tools/build-dev.mjs
-          git diff --quiet -- dev/app.js dev/core.js dev/app.css dev/wissen-db.js dev/license.js dev/konto.js dev/feedback.js dev/assistent.js dev/smart-home.js || { echo "dev/ ist nicht neu gebaut: node tools/build-dev.mjs ausführen"; git diff --stat -- dev/; exit 1; }
-          node tools/build-freund.mjs
-          git diff --quiet -- freund/app.js freund/core.js freund/app.css freund/assistent.js freund/smart-home.js || { echo "freund/ ist nicht neu gebaut: node tools/build-freund.mjs ausführen"; git diff --stat -- freund/; exit 1; }
-          node tests/beta-feedback-test.mjs
-      - name: Browser installieren
-        run: npm install --no-save --no-audit --no-fund playwright@1.48.2 && npx playwright install --with-deps chromium
       - name: Haupt-App im Browser
         run: |
           python3 -m http.server 8000 >/dev/null 2>&1 &
@@ -134,7 +141,13 @@ jobs:
           node-version: 22
       - name: Browser installieren
         run: npm install --no-save --no-audit --no-fund playwright@1.48.2 && npx playwright install --with-deps chromium
-      - name: Entwickler-Version im Browser
+      - name: Interne Test-Fixtures erzeugen
+        env:
+          CP_INTERNAL_FIXTURES: '1'
+        run: |
+          node tools/build-dev.mjs
+          node tools/build-freund.mjs
+      - name: Interne Testmodus-Regressionsprüfungen im Browser
         run: |
           python3 -m http.server 8000 >/dev/null 2>&1 &
           sleep 1

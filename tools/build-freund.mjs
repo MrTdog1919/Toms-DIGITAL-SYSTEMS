@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+// Legacy variants are CI-only test fixtures; never rebuild published routes.
+if (process.env.CP_INTERNAL_FIXTURES !== '1' || process.env.CI !== 'true') throw new Error('Nur interne CI-Test-Fixtures; Haupt-App nutzen.');
 import { execFileSync } from 'node:child_process';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'freund');
