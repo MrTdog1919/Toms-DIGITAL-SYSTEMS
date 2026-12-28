@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.46.18 - Klarer Alltag, persönlicher KI-Chat und Mehr
+
+- KI als kompakter persönlicher Chat mit gebündelten Einstellungen und echten Aufträgen.
+- Mehr mit Suche, Favoriten, direktem Ziehen und erreichbarer Tastaturalternative.
+- Heute: kompakter Schnellzugriff; Umsätze: übersichtliche Analyse und Buchungsliste; Planung und Einstellungen konsistent.
+- Bestehende Daten, Berechtigungen und fünf Hauptbereiche bleiben erhalten.
+
 ## 0.46.17 - Persönlicher KI-Arbeitsbereich
 
 - Neuer Begleiter im Mittelpunkt, kompakte Chat-Ansicht und visuelle Schnellstarts.

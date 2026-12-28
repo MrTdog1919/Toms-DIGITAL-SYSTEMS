@@ -2019,3 +2019,25 @@ html #view .mk-directory .mk-auch a:focus-visible,html #view #mkEditor .mkt:focu
 html.fs-gross #view #mkEditor .mk-bild,html.fs-sehrgross #view #mkEditor .mk-bild{display:none}
 html.fs-gross #view .mk-directory .mk-auch,html.fs-sehrgross #view .mk-directory .mk-auch{grid-template-columns:1fr}
 html.fs-gross #view .mk-directory .mk-auch a,html.fs-sehrgross #view .mk-directory .mk-auch a{border-left:0;border-top:1px solid var(--line)}
+
+/* 0.46.18 – coherent everyday hierarchy; retain all device/theme preferences. */
+.day-apps{gap:8px}
+.day-apps a{grid-template-columns:38px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;align-items:center;column-gap:9px;row-gap:2px;min-height:72px;padding:10px 12px}
+.day-apps a::after{display:none}
+.day-apps a>span{grid-row:1/3;min-height:32px;display:grid;place-items:center;font-size:30px;margin:0}
+.day-apps a>b,.day-apps a>small{min-width:0;line-height:1.22}
+.day-apps a>b{font-size:1em}
+.day-apps a>small{font-size:.875em}
+@media(min-width:700px){.day-apps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:370px){.day-apps a{padding:9px;column-gap:6px;grid-template-columns:36px minmax(0,1fr)}}
+.fs-sehrgross .day-apps{grid-template-columns:1fr}
+.tx-reports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0;align-items:start}
+.tx-reports:empty{display:none}
+.tx-reports>.card{margin:0;min-width:0}
+.tx-reports>.card[open]{grid-column:1/-1}
+.tx-reports summary{min-height:44px;overflow-wrap:anywhere}
+.tx-reports summary .small{display:block;margin:3px 0 0}
+.tx-list-title{margin:18px 0 8px;font-size:1.1em}
+.fs-sehrgross .tx-reports{grid-template-columns:1fr}
+@media(max-width:350px){.tx-reports{grid-template-columns:1fr}}
+.set-nav-link{min-height:56px}

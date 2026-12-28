@@ -694,7 +694,7 @@ function merchantBox(m) {
   const all = merchantTop(m); if (!all.length) return '';
   const top = all.slice(0, 8), max = top[0].sum;
   const diff = x => { const d = x.sum - x.prev; if (!x.prev) return 'neu diesen Monat'; if (Math.abs(d) < 1) return 'wie Vormonat'; return `${d > 0 ? '↑' : '↓'} ${fm0(Math.abs(d))} ${d > 0 ? 'mehr' : 'weniger'} als Vormonat`; };
-  return `<details class="card" ${ui.payOpen ? 'open' : ''} id="payBox"><summary><b>Bei wem gebe ich am meisten aus?</b> <span class="small mut">${all.length} Händler</span></summary>
+  return `<details class="card" ${ui.payOpen ? 'open' : ''} id="payBox"><summary><b>Händler</b> <span class="small mut">${all.length} Händler</span></summary>
     <div style="margin-top:10px">${top.map(x => `<button class="catrow${ui.payee === x.key ? ' on' : ''}" data-act="payPick" data-arg="${esc(x.key)}"><span class="h"><span>${esc(x.name)} <span class="small mut">${x.n}×</span></span><span class="amt">${fm0(x.sum)}</span></span><span class="bar"><i style="width:${(x.sum / max * 100).toFixed(1)}%"></i></span><span class="small mut">${diff(x)}</span></button>`).join('')}</div>
     <p class="note">Antippen zeigt nur diesen Händler. Umbuchungen zählen nicht.</p></details>`;
 }
@@ -1749,7 +1749,7 @@ function homeGrid(x) {
     const html=[];
     let links=[];
     const flush=()=>{
-      if(links.length)html.push(`<nav class="day-apps" aria-label="Mein Alltag">${links.join('')}</nav>`);
+      if(links.length)html.push(`<nav class="day-apps" aria-label="Schnellzugriff für meinen Alltag">${links.join('')}</nav>`);
       links=[];
     };
     list.forEach((row,index)=>{
@@ -2156,7 +2156,7 @@ function catBreakdown(m) {
   let off = 0; const R = 15.915, seg = top.map(([c, v], i) => { const p = v / tot * 100, d = `<circle class="dn-s${ui.cat === c ? ' on' : ''}" r="${R}" cx="21" cy="21" fill="none" stroke="${col(c, i)}" stroke-width="6" stroke-dasharray="${Math.max(p - .6, .1).toFixed(2)} ${(100 - Math.max(p - .6, .1)).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"/>`; off += p; return d; }).join('')
     + (rest ? `<circle r="${R}" cx="21" cy="21" fill="none" stroke="#94A3B8" stroke-width="6" stroke-dasharray="${Math.max(rest / tot * 100 - .6, .1).toFixed(2)} ${(100 - Math.max(rest / tot * 100 - .6, .1)).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"/>` : '');
   const donut = `<div class="donut" role="img" aria-label="Ausgaben ${fm0(tot)}, größte Kategorie ${esc(top[0][0])} mit ${Math.round(top[0][1] / tot * 100)} Prozent"><svg viewBox="0 0 42 42" aria-hidden="true"><circle r="${R}" cx="21" cy="21" fill="none" stroke="var(--line)" stroke-width="6"/>${seg}</svg><div class="dn-m"><small>Ausgaben</small><b>${fm0(tot)}</b></div></div>`;
-  return `<details class="card" ${ui.catOpen ? 'open' : ''} id="catBox"><summary><b>Wohin ging das Geld?</b> <span class="small mut">Top ${top.length}${rest ? ` · Rest ${fm0(rest)}` : ''}</span></summary>
+  return `<details class="card" ${ui.catOpen ? 'open' : ''} id="catBox"><summary><b>Kategorien</b> <span class="small mut">Top ${top.length}${rest ? ` · Rest ${fm0(rest)}` : ''}</span></summary>
     ${donut}<div style="margin-top:10px">${top.map(([c, v], i) => `<button class="catrow${ui.cat === c ? ' on' : ''}" data-act="catPick" data-arg="${esc(c)}"><span class="h"><span><i class="dot-c" style="background:${col(c, i)}"></i>${esc(c)} <small class="mut">${Math.round(v / tot * 100)} %</small></span><span class="amt">${fm0(v)}</span></span><span class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></button>`).join('')}</div>
     <p class="note">Antippen zeigt nur diese Kategorie.</p></details>`;
 }
@@ -2174,20 +2174,19 @@ function viewTx(sub) {
   const vgl = pExp > 0 && exp > 0 ? (() => { const p = Math.round((exp - pExp) / pExp * 100); return `<p class="vgl small mut">${Math.abs(p) < 3 ? 'Ausgaben wie im Vormonat' : (p < 0 ? `${-p} % weniger` : `${p} % mehr`) + ' ausgegeben als im Vormonat'}${m === C.cur ? ' (Monat läuft noch)' : ''}</p>`; })() : '';
   return `
   <h1>Umsätze</h1>
-  <input id="txQ" class="search" type="search" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
+  <input id="txQ" class="search" type="search" aria-label="Umsätze durchsuchen" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
   ${S.sync && S.sync.token ? `<p class="small mut upd-line">🔄 Automatisch: ${esc(lastPullTxt())} Zum Aktualisieren nach unten ziehen.</p>` : ''}
   ${nNew ? `<div class="newbar"><button class="pill${ui.filter === 'neu' ? ' on' : ''}" data-act="filter" data-arg="neu" aria-pressed="${ui.filter === 'neu'}">✨ ${nNew} neu von der Bank</button><button class="linkbtn" data-act="seenAll">Alle gesehen ✓</button></div>` : ''}
   ${ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
   <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
   ${vgl}
-  ${catBreakdown(m)}
-  ${merchantBox(m)}`}
+  <section class="tx-reports" aria-label="Ausgaben analysieren">${catBreakdown(m)}${merchantBox(m)}</section>`}
   <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
   ${ui.filter === 'hinweis' ? '<p class="small mut">Alle Monate · nur Umsätze mit Hinweis (Kategorie fehlt, doppelt?). Zurück zur Monatsansicht: „Alle“.</p>' + eiKarte() : ''}
   ${ui.cat ? `<p class="small"><span class="chip">${esc(ui.cat)}</span> <button class="linkbtn" data-act="catPick" data-arg="">Filter aufheben</button></p>` : ''}
   ${ui.payee ? `<p class="small"><span class="chip">${esc(merchantName(ui.payee))}</span> <button class="linkbtn" data-act="payPick" data-arg="">Filter aufheben</button></p>` : ''}
   ${ui.filter === 'neu' ? '<p class="small mut">Neu von der Bank, seit du zuletzt „Alle gesehen“ getippt hast.</p>' : ''}
-  <div id="txRows">${rows}</div>
+  <h2 class="tx-list-title">Buchungen</h2><div id="txRows">${rows}</div>
   ${ui.q || ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : monthsBox()}
   <p class="small tx-import"><a href="#import" class="linkplain">⬇︎ Kontoauszug (CSV) importieren ›</a></p>`;
 }
@@ -5518,7 +5517,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.17 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.18 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
