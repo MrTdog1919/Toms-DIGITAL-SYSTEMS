@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  core-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -21,6 +21,13 @@ jobs:
           node-version: 22
       - name: Einzige veröffentlichte App prüfen
         run: node tests/single-app-retirement-test.mjs
+      - name: Browser-Downloads zwischenspeichern
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-node22-playwright-1.48.2-v1
       - name: Browser installieren
         run: npm install --no-save --no-audit --no-fund playwright@1.48.2 && npx playwright install --with-deps chromium
       - name: Alte App-Pfade und freiwilligen Datenumzug im Browser prüfen
@@ -70,76 +77,26 @@ jobs:
           node tests/health-check-test.js
           node tools/build-billing.mjs
           git diff --quiet -- sync/billing/_shared/ || { echo "sync/billing/_shared/ veraltet: node tools/build-billing.mjs ausführen"; exit 1; }
-      - name: Haupt-App im Browser
-        run: |
-          python3 -m http.server 8000 >/dev/null 2>&1 &
-          sleep 1
-          U=http://localhost:8000/
-          node tests/start-test.js $U
-          node tests/smart-home-ui-test.js $U
-          node tests/personal-cockpit-test.js $U
-          node tests/personal-cockpit-test.js ${U}dev/
-          node tests/personal-cockpit-test.js ${U}freund/
-          node tests/quickfix-test.js $U moneypilot.v1
-          node tests/wartung-test.js $U moneypilot.v1
-          node tests/feature-test.js $U moneypilot.v1
-          node tests/home-test.js $U moneypilot.v1
-          node tests/home-reorder-test.js $U moneypilot.v1
-          node tests/erkennung-test.js $U moneypilot.v1
-          node tests/vertrag-lernen-test.js $U moneypilot.v1
-          node tests/wissen-test.js $U moneypilot.v1
-          node tests/suche-test.js $U moneypilot.v1
-          node tests/einstellungen-test.js $U moneypilot.v1
-          node tests/pilot-test.js $U moneypilot.v1
-          node tests/hinweise-test.js $U moneypilot.v1
-          node tests/wisch-test.js $U moneypilot.v1
-          node tests/tarif-test.js $U moneypilot.v1
-          node tests/planen-test.js $U moneypilot.v1
-          node tests/kalender-test.js $U moneypilot.v1
-          node tests/kategorien-test.js $U moneypilot.v1
-          node tests/titelbild-test.js $U moneypilot.v1
-          node tests/heute-titelbild-test.js $U moneypilot.v1
-          node tests/ki-chat-ui-test.js $U moneypilot.v1
-          node tests/gcal-ui-test.js $U moneypilot.v1
-          node tests/google-ui-test.js $U moneypilot.v1
-          node tests/dienste-test.js $U moneypilot.v1
-          node tests/google-dienste-test.js $U moneypilot.v1
-          node tests/mehr-kacheln-test.js $U moneypilot.v1
-          node tests/ki-steuerung-test.js $U moneypilot.v1
-          node tests/finanzguru-test.js $U moneypilot.v1
-          node tests/alltag-test.js $U moneypilot.v1
-          node tests/baukasten-test.js $U moneypilot.v1
-          node tests/wochenblick-test.js $U moneypilot.v1
-          node tests/ki-claude-test.js $U moneypilot.v1
-          node tests/ki-siri-test.js $U moneypilot.v1
-          node tests/profil-test.js $U moneypilot.v1
-          node tests/ki-siri2-test.js $U moneypilot.v1
-          node tests/postfach-ui-test.js $U moneypilot.v1
-          node tests/aufraeumen-test.js $U moneypilot.v1
-          node tests/wieder-da-test.js $U moneypilot.v1
-          node tests/wegwischen-test.js $U moneypilot.v1
-          node tests/bedienung-test.js $U moneypilot.v1
-          node tests/kochen-test.js $U moneypilot.v1
-          node tests/fokus-test.js $U moneypilot.v1
-          node tests/gewohnheiten-test.js $U moneypilot.v1
-          node tests/konten-test.js $U moneypilot.v1
-          node tests/vertraege-test.js $U moneypilot.v1
-          node tests/vertrag-lesen-test.js $U moneypilot.v1
-          node tests/design-test.js $U moneypilot.v1
-          node tests/design-planen-test.js $U moneypilot.v1
-          node tests/assistent-test.js $U moneypilot.v1
-          node tests/gespraech-test.js $U moneypilot.v1
-          node tests/eine-app-test.js $U
-          node tests/selbsttest-test.js $U
 
-  test-dev: # eigener Lauf seit v0.44.0: zusammen mit der Haupt-App dauerten die Prüfungen 30 Minuten (Zeitlimit)
+  main-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Browser-Downloads zwischenspeichern
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-node22-playwright-1.48.2-v1
       - name: Browser installieren
         run: npm install --no-save --no-audit --no-fund playwright@1.48.2 && npx playwright install --with-deps chromium
       - name: Interne Test-Fixtures erzeugen
@@ -148,69 +105,208 @@ jobs:
         run: |
           node tools/build-dev.mjs
           node tools/build-freund.mjs
-      - name: Interne Testmodus-Regressionsprüfungen im Browser
+      - name: Browser-Regression (Gruppe)
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
+          set -euo pipefail
+          python3 -m http.server 8000 >/dev/null 2>&1 &
+          sleep 1
+          U=http://localhost:8000/
+          case "$SHARD" in
+            1)
+              node tests/start-test.js $U
+              node tests/personal-cockpit-test.js ${U}dev/
+              node tests/wartung-test.js $U moneypilot.v1
+              node tests/home-reorder-test.js $U moneypilot.v1
+              node tests/wissen-test.js $U moneypilot.v1
+              node tests/pilot-test.js $U moneypilot.v1
+              node tests/tarif-test.js $U moneypilot.v1
+              node tests/kategorien-test.js $U moneypilot.v1
+              node tests/ki-chat-ui-test.js $U moneypilot.v1
+              node tests/dienste-test.js $U moneypilot.v1
+              node tests/ki-steuerung-test.js $U moneypilot.v1
+              node tests/baukasten-test.js $U moneypilot.v1
+              node tests/ki-siri-test.js $U moneypilot.v1
+              node tests/postfach-ui-test.js $U moneypilot.v1
+              node tests/wegwischen-test.js $U moneypilot.v1
+              node tests/fokus-test.js $U moneypilot.v1
+              node tests/vertraege-test.js $U moneypilot.v1
+              node tests/design-planen-test.js $U moneypilot.v1
+              node tests/eine-app-test.js $U
+              ;;
+            2)
+              node tests/smart-home-ui-test.js $U
+              node tests/personal-cockpit-test.js ${U}freund/
+              node tests/feature-test.js $U moneypilot.v1
+              node tests/erkennung-test.js $U moneypilot.v1
+              node tests/suche-test.js $U moneypilot.v1
+              node tests/hinweise-test.js $U moneypilot.v1
+              node tests/planen-test.js $U moneypilot.v1
+              node tests/titelbild-test.js $U moneypilot.v1
+              node tests/gcal-ui-test.js $U moneypilot.v1
+              node tests/google-dienste-test.js $U moneypilot.v1
+              node tests/finanzguru-test.js $U moneypilot.v1
+              node tests/wochenblick-test.js $U moneypilot.v1
+              node tests/profil-test.js $U moneypilot.v1
+              node tests/aufraeumen-test.js $U moneypilot.v1
+              node tests/bedienung-test.js $U moneypilot.v1
+              node tests/gewohnheiten-test.js $U moneypilot.v1
+              node tests/vertrag-lesen-test.js $U moneypilot.v1
+              node tests/assistent-test.js $U moneypilot.v1
+              node tests/selbsttest-test.js $U
+              ;;
+            3)
+              node tests/personal-cockpit-test.js $U
+              node tests/quickfix-test.js $U moneypilot.v1
+              node tests/home-test.js $U moneypilot.v1
+              node tests/vertrag-lernen-test.js $U moneypilot.v1
+              node tests/einstellungen-test.js $U moneypilot.v1
+              node tests/wisch-test.js $U moneypilot.v1
+              node tests/kalender-test.js $U moneypilot.v1
+              node tests/heute-titelbild-test.js $U moneypilot.v1
+              node tests/google-ui-test.js $U moneypilot.v1
+              node tests/mehr-kacheln-test.js $U moneypilot.v1
+              node tests/alltag-test.js $U moneypilot.v1
+              node tests/ki-claude-test.js $U moneypilot.v1
+              node tests/ki-siri2-test.js $U moneypilot.v1
+              node tests/wieder-da-test.js $U moneypilot.v1
+              node tests/kochen-test.js $U moneypilot.v1
+              node tests/konten-test.js $U moneypilot.v1
+              node tests/design-test.js $U moneypilot.v1
+              node tests/gespraech-test.js $U moneypilot.v1
+              ;;
+            *) exit 1 ;;
+          esac
+
+  dev-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Browser-Downloads zwischenspeichern
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-node22-playwright-1.48.2-v1
+      - name: Browser installieren
+        run: npm install --no-save --no-audit --no-fund playwright@1.48.2 && npx playwright install --with-deps chromium
+      - name: Interne Test-Fixtures erzeugen
+        env:
+          CP_INTERNAL_FIXTURES: '1'
+        run: |
+          node tools/build-dev.mjs
+          node tools/build-freund.mjs
+      - name: Browser-Regression (Gruppe)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
           python3 -m http.server 8000 >/dev/null 2>&1 &
           sleep 1
           U=http://localhost:8000/dev/
-          node tests/dev-test.js $U
-          node tests/quickfix-test.js $U
-          node tests/wartung-test.js $U
-          node tests/feature-test.js $U centpilot.dev.v1
-          node tests/home-test.js $U centpilot.dev.v1
-          node tests/erkennung-test.js $U centpilot.dev.v1
-          node tests/vertrag-lernen-test.js $U centpilot.dev.v1
-          node tests/wissen-test.js $U centpilot.dev.v1
-          node tests/suche-test.js $U centpilot.dev.v1
-          node tests/einstellungen-test.js $U centpilot.dev.v1
-          node tests/pilot-test.js $U centpilot.dev.v1
-          node tests/hinweise-test.js $U centpilot.dev.v1
-          node tests/wisch-test.js $U centpilot.dev.v1
-          node tests/tarif-test.js $U centpilot.dev.v1
-          node tests/planen-test.js $U centpilot.dev.v1
-          node tests/kalender-test.js $U centpilot.dev.v1
-          node tests/kategorien-test.js $U centpilot.dev.v1
-          node tests/titelbild-test.js $U centpilot.dev.v1
-          node tests/heute-titelbild-test.js $U centpilot.dev.v1
-          node tests/ki-chat-ui-test.js $U centpilot.dev.v1
-          node tests/gcal-ui-test.js $U centpilot.dev.v1
-          node tests/google-ui-test.js $U centpilot.dev.v1
-          node tests/dienste-test.js $U centpilot.dev.v1
-          node tests/google-dienste-test.js $U centpilot.dev.v1
-          node tests/mehr-kacheln-test.js $U centpilot.dev.v1
-          node tests/ki-steuerung-test.js $U centpilot.dev.v1
-          node tests/konto-test.js $U centpilot.dev.v1
-          node tests/feedback-test.js
-          node tests/profil-test.js $U centpilot.dev.v1
-          node tests/finanzguru-test.js $U centpilot.dev.v1
-          node tests/alltag-test.js $U centpilot.dev.v1
-          node tests/baukasten-test.js $U centpilot.dev.v1
-          node tests/wochenblick-test.js $U centpilot.dev.v1
-          node tests/ki-claude-test.js $U centpilot.dev.v1
-          node tests/ki-siri-test.js $U centpilot.dev.v1
-          node tests/ki-siri2-test.js $U centpilot.dev.v1
-          node tests/aufraeumen-test.js $U centpilot.dev.v1
-          node tests/wieder-da-test.js $U centpilot.dev.v1
-          node tests/wegwischen-test.js $U centpilot.dev.v1
-          node tests/bedienung-test.js $U centpilot.dev.v1
-          node tests/kochen-test.js $U centpilot.dev.v1
-          node tests/fokus-test.js $U centpilot.dev.v1
-          node tests/gewohnheiten-test.js $U centpilot.dev.v1
-          node tests/konten-test.js $U centpilot.dev.v1
-          node tests/vertraege-test.js $U centpilot.dev.v1
-          node tests/fristen-test.js $U centpilot.dev.v1
-          node tests/zeitleiste-test.js $U centpilot.dev.v1
-          node tests/vertrag-lesen-test.js $U centpilot.dev.v1
-          node tests/einrichtung-test.js $U centpilot.dev.v1
-          node tests/freund-test.js http://localhost:8000/freund/
-          node tests/design-test.js $U centpilot.dev.v1
-          node tests/design-preview-test.js $U
-          node tests/design-preview-test.js http://localhost:8000/
-          node tests/design-preview-test.js http://localhost:8000/freund/
-          node tests/design-planen-test.js $U centpilot.dev.v1
-          node tests/assistent-test.js $U centpilot.dev.v1
-          node tests/gespraech-test.js $U centpilot.dev.v1
-          node tools/betatest-sim.js --n 200 --url $U --bn 15 --key centpilot.dev.v1 --strict
+          case "$SHARD" in
+            1)
+              node tests/dev-test.js $U
+              node tests/feature-test.js $U centpilot.dev.v1
+              node tests/vertrag-lernen-test.js $U centpilot.dev.v1
+              node tests/einstellungen-test.js $U centpilot.dev.v1
+              node tests/wisch-test.js $U centpilot.dev.v1
+              node tests/kalender-test.js $U centpilot.dev.v1
+              node tests/heute-titelbild-test.js $U centpilot.dev.v1
+              node tests/google-ui-test.js $U centpilot.dev.v1
+              node tests/mehr-kacheln-test.js $U centpilot.dev.v1
+              node tests/feedback-test.js
+              node tests/alltag-test.js $U centpilot.dev.v1
+              node tests/ki-claude-test.js $U centpilot.dev.v1
+              node tests/aufraeumen-test.js $U centpilot.dev.v1
+              node tests/bedienung-test.js $U centpilot.dev.v1
+              node tests/gewohnheiten-test.js $U centpilot.dev.v1
+              node tests/fristen-test.js $U centpilot.dev.v1
+              node tests/einrichtung-test.js $U centpilot.dev.v1
+              node tests/design-preview-test.js $U
+              node tests/design-planen-test.js $U centpilot.dev.v1
+              ;;
+            2)
+              node tests/quickfix-test.js $U
+              node tests/home-test.js $U centpilot.dev.v1
+              node tests/wissen-test.js $U centpilot.dev.v1
+              node tests/pilot-test.js $U centpilot.dev.v1
+              node tests/tarif-test.js $U centpilot.dev.v1
+              node tests/kategorien-test.js $U centpilot.dev.v1
+              node tests/ki-chat-ui-test.js $U centpilot.dev.v1
+              node tests/dienste-test.js $U centpilot.dev.v1
+              node tests/ki-steuerung-test.js $U centpilot.dev.v1
+              node tests/profil-test.js $U centpilot.dev.v1
+              node tests/baukasten-test.js $U centpilot.dev.v1
+              node tests/ki-siri-test.js $U centpilot.dev.v1
+              node tests/wieder-da-test.js $U centpilot.dev.v1
+              node tests/kochen-test.js $U centpilot.dev.v1
+              node tests/konten-test.js $U centpilot.dev.v1
+              node tests/zeitleiste-test.js $U centpilot.dev.v1
+              node tests/freund-test.js http://localhost:8000/freund/
+              node tests/design-preview-test.js http://localhost:8000/
+              node tests/assistent-test.js $U centpilot.dev.v1
+              ;;
+            3)
+              node tests/wartung-test.js $U
+              node tests/erkennung-test.js $U centpilot.dev.v1
+              node tests/suche-test.js $U centpilot.dev.v1
+              node tests/hinweise-test.js $U centpilot.dev.v1
+              node tests/planen-test.js $U centpilot.dev.v1
+              node tests/titelbild-test.js $U centpilot.dev.v1
+              node tests/gcal-ui-test.js $U centpilot.dev.v1
+              node tests/google-dienste-test.js $U centpilot.dev.v1
+              node tests/konto-test.js $U centpilot.dev.v1
+              node tests/finanzguru-test.js $U centpilot.dev.v1
+              node tests/wochenblick-test.js $U centpilot.dev.v1
+              node tests/ki-siri2-test.js $U centpilot.dev.v1
+              node tests/wegwischen-test.js $U centpilot.dev.v1
+              node tests/fokus-test.js $U centpilot.dev.v1
+              node tests/vertraege-test.js $U centpilot.dev.v1
+              node tests/vertrag-lesen-test.js $U centpilot.dev.v1
+              node tests/design-test.js $U centpilot.dev.v1
+              node tests/design-preview-test.js http://localhost:8000/freund/
+              node tests/gespraech-test.js $U centpilot.dev.v1
+              ;;
+            4)
+              node tools/betatest-sim.js --n 200 --url $U --bn 15 --key centpilot.dev.v1 --strict
+              ;;
+            *) exit 1 ;;
+          esac
+
+  widget-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Browser-Downloads zwischenspeichern
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-node22-playwright-1.48.2-v1
+      - name: Browser installieren
+        run: npm install --no-save --no-audit --no-fund playwright@1.48.2 && npx playwright install --with-deps chromium
+      - name: Interne Test-Fixtures erzeugen
+        env:
+          CP_INTERNAL_FIXTURES: '1'
+        run: |
+          node tools/build-dev.mjs
+          node tools/build-freund.mjs
       - name: App-Widget-Brücke
         run: |
           node tools/build-native.mjs
@@ -218,6 +314,36 @@ jobs:
           sleep 1
           node tests/widget-test.js http://localhost:8000/native/www/
           node tests/update-test.js http://localhost:8000/native/www/
+
+  test:
+    runs-on: ubuntu-latest
+    needs: [core-checks, main-browser]
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Alle erforderlichen Teilprüfungen erfolgreich
+        env:
+          RESULT_0: ${{ needs.core-checks.result }}
+          RESULT_1: ${{ needs.main-browser.result }}
+        run: |
+          set -euo pipefail
+          test "$RESULT_0" = success
+          test "$RESULT_1" = success
+
+  test-dev:
+    runs-on: ubuntu-latest
+    needs: [dev-browser, widget-browser]
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Alle erforderlichen Teilprüfungen erfolgreich
+        env:
+          RESULT_0: ${{ needs.dev-browser.result }}
+          RESULT_1: ${{ needs.widget-browser.result }}
+        run: |
+          set -euo pipefail
+          test "$RESULT_0" = success
+          test "$RESULT_1" = success
 
   plattform:
     name: Plattform (Quantum Core, Python)
