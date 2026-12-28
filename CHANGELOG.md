@@ -1,5 +1,9 @@
 # Änderungen
 
+## Entwurf · Heute anordnen
+
+Karte gedrückt halten und ziehen oder in „Anpassen“ die Pfeile nutzen. „Fertig“ speichert die Reihenfolge auf diesem Gerät. „Abbrechen“ verwirft die Bearbeitung.
+
 ## 0.46.8 · Smart Home
 
 Nach dem Schalten prüft CentPilot den gemeldeten Zustand der ausgewählten Lampe erneut. Verspätete Antworten überschreiben keinen neueren Stand. Die Navigation bleibt bei Live-Updates erhalten.
