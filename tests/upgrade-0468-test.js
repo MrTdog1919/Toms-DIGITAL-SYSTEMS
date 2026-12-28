@@ -1,11 +1,12 @@
-// Run with the 0.46.5 release commit in Git history and OpenSSL available.
+// Run with the 0.46.6 (or --from-0465) release commit in Git history and OpenSSL available.
 // HTTPS on loopback exercises the real registration, cache and update path.
 const {chromium,devices}=require('playwright');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs'), https=require('node:https'), path=require('node:path'), os=require('node:os');
 const root=path.resolve(__dirname,'..');
-const release='49fd27115863d576e23cd02bc573b658bab823f3';
+const from=process.argv.includes('--from-0465')?'0.46.5':'0.46.6';
+const release=from==='0.46.6'?'f2aafadc4d12d9a1579e1d6d18078e6769b96afc':'49fd27115863d576e23cd02bc573b658bab823f3';
 const prefix='/Toms-DIGITAL-SYSTEMS/';
 const types={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',webmanifest:'application/manifest+json',woff2:'font/woff2',png:'image/png',svg:'image/svg+xml'};
 const old=new Map();
@@ -49,7 +50,7 @@ function serve(req,res){
     };
     const snapshot=()=>p.evaluate(()=>['','.geraet','.home','.einricht'].map(s=>localStorage.getItem('moneypilot.v1'+s)));
     await p.goto(origin+prefix);
-    await active('0.46.5');
+    await active(from);
     await p.evaluate(()=>{
       const s=MP.demoState();s.demo=s.welcome=false;s.settings.viewChosen=true;
       if(!s.tx.length)throw Error('Missing synthetic transactions');
@@ -58,22 +59,22 @@ function serve(req,res){
       localStorage.setItem('moneypilot.v1.home',JSON.stringify({v:1,v2:true,items:[['budget','s'],['fold']],hidden:['goals']}));
       localStorage.setItem('moneypilot.v1.einricht',JSON.stringify({fertig:true}));
     });
-    await p.reload();await verify('0.46.5');
+    await p.reload();await verify(from);
     const before=await snapshot();
     assert.ok(before.every(Boolean));
     updated=true;
     await p.evaluate(async()=>{const r=await navigator.serviceWorker.ready;await r.update();});
-    await active('0.46.6');
+    await active('0.46.8');
     await p.goto(origin+prefix);
-    await p.reload();await verify('0.46.6');
+    await p.reload();await verify('0.46.8');
     assert.ok(JSON.stringify(before)===JSON.stringify(await snapshot()),'Storage changed on upgrade');
     assert.equal(await p.getAttribute('html','data-theme'),'dark');
     assert.ok(await p.evaluate(()=>document.documentElement.classList.contains('verbergen')));
     await context.setOffline(true);
-    await p.reload();await verify('0.46.6');
+    await p.reload();await verify('0.46.8');
     assert.ok(JSON.stringify(before)===JSON.stringify(await snapshot()),'Storage changed offline');
     assert.deepEqual(errors,[]);
-    console.log('PASS HTTPS 0.46.5 → 0.46.6, controller, cache replacement, offline reload, 4 storage records byte-identical');
+    console.log('PASS HTTPS '+from+' → 0.46.8, controller, cache replacement, offline reload, 4 storage records byte-identical');
   }finally{
     await b?.close();server?.close();server?.closeAllConnections();
     fs.rmSync(tmp,{recursive:true,force:true});

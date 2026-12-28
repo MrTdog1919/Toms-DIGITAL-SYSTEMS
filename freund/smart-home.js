@@ -240,7 +240,10 @@
             queued=false;reading=true;
             const ids=[...dirty];dirty.clear();
             try{
-              const rows=await Promise.all(ids.map(id=>read(id,session)));
+              // A concurrent command or refresh may have issued a newer read.
+              const requests=ids.map(id=>read(id,session));
+              const versions=ids.map(id=>session.reads.get(id));
+              const rows=(await Promise.all(requests)).filter(({id},i)=>session.reads.get(id)===versions[i]);
               if(generation!==epoch)return;
               attempts=0;
               report('Live',rows);
@@ -325,6 +328,8 @@
     }
     async function read(id, session = connection) {
       if (!session || !session.ids.includes(id)) throw new Error('Entität nicht ausgewählt.');
+      session.reads ??= new Map();
+      session.reads.set(id,(session.reads.get(id)||0)+1);
       const data = await request(session, '/api/states/' + encodeURIComponent(id));
       if (data?.entity_id !== id) throw new Error('Unerwartete Geräteantwort.');
       return mapState(id, data);
@@ -372,8 +377,16 @@
       if (!['on', 'off'].includes(before.state)) throw new Error('Gerät ist aktuell nicht erreichbar.');
       if (before.state === state) return before;
       await request(session, '/api/services/' + id.split('.')[0] + '/turn_' + state, { entity_id: id });
-      // Do not report a physical change unless the state can be retrieved again.
-      return read(id, session);
+      // A service acknowledgement can precede the actual device transition.
+      // Retry only GET, never the command. Stop on disconnect or unavailable.
+      let actual=await read(id,session);
+      for(const delay of [300,700,1400]){
+        if(actual.state===state || !['on','off'].includes(actual.state))break;
+        await new Promise(done=>setTimeout(done,delay));
+        if(connection!==session)throw new Error('Verbindung getrennt.');
+        actual=await read(id,session);
+      }
+      return actual;
     }
     async function setColor(id, color) {
       const session=connection;
