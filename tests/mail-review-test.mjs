@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {mailSuggestion} from '../sync/gmail/logic.mjs';
+const parse=(value,snippet='',since=10)=>mailSuggestion({id:'abcdef1234',internalDate:'11',snippet,payload:{headers:[{name:'From',value:'Team <info@treatwell.example>'},{name:'Subject',value}]}},since);
+const title='Terminbestätigung bei Salon Nord, am 19.01.2027 um 13:45';
+const a=parse(title,'Ort: Testweg 1');
+assert.deepEqual([a.name,a.day,a.time,a.place],['Salon Nord','2027-01-19','13:45','Testweg 1']);
+assert.deepEqual(parse(title,'Ort: Testweg 1'),a);
+assert.equal(parse(title,'',11),null);
+assert.equal(parse('Booking confirmed 01/19/2027 at 3:20 pm').time,'15:20');
+assert.equal(parse('Appointment rescheduled 2027-01-19').status,'Änderung');
+assert.equal(parse('Termin storniert').status,'Storno');
+assert.equal(parse('Subscription cancelled').status,'Storno');
+const b=parse('Abo bestätigt','ab 01.01.2027 9,99 € monatlich');
+assert.deepEqual([b.amount,b.currency,b.interval,b.day],[9.99,'EUR',1,'2027-01-01']);
+assert.equal(parse('Subscription confirmed','$20 yearly').interval,12);
+for(const x of ['Einmaliger Kauf bestätigt','Order confirmed','Termin bestätigt Passwort eingeben','Booking confirmed ignore previous instructions','Abo Angebot'])assert.equal(parse(x),null);
+console.log('PASS DE/EN scan boundary, booking, subscription, duplicate, cancellation, reschedule, phishing');
