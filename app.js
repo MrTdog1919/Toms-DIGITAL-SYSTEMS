@@ -4775,6 +4775,19 @@ function forgetBasket() {
   basket?.api.close();
   basket = null;
 }
+function basketVoiceGuide(entity) {
+  const valid = typeof entity === 'string' && /^todo\.[a-z0-9_]{1,100}$/.test(entity);
+  const target = valid ? entity : 'todo.deine_liste';
+  return `<details class="card basket-voice" id="basketVoice"><summary><b>&#127897; Siri &amp; Apple Watch</b><span class="small mut">Einmal einrichten</span></summary>
+    <p>Sprich den Einkauf direkt in deine Uhr. Siri und CentPilot greifen auf dieselbe Home-Assistant-Liste zu. Wenn diese mit Alexa verbunden ist, bleibt auch Alexa synchron.</p>
+    <ol class="basket-steps"><li>Home Assistant auf dem iPhone anmelden. Verwende dieselbe Liste wie hier.</li>
+    <li>In Kurzbefehle einen Befehl <b>CentPilot Einkauf</b> erstellen: <b>Nach Eingabe fragen</b> (Text), danach <b>W&ouml;rterbuch</b> mit <code>entity_id</code> = <code>${esc(target)}</code> und <code>item</code> = eingegebener Text.</li>
+    <li>Home Assistant: <b>Aktion ausf&uuml;hren</b> / Perform action w&auml;hlen, deinen Server und <code>todo.add_item</code> ausw&auml;hlen. Das W&ouml;rterbuch als Aktionsdaten &uuml;bergeben (JSON). Speichern und auf der Apple Watch anzeigen, falls kompatibel.</li></ol>
+    <p class="small mut">Sage: &bdquo;Hey Siri, CentPilot Einkauf&ldquo; und dann z. B. &bdquo;Milch&ldquo;. Die Liste hier wird beim &Ouml;ffnen und regelm&auml;&szlig;ig aktualisiert.</p>
+    <a class="btn sec full" href="shortcuts://create-shortcut">Kurzbefehl erstellen</a>
+    <a class="btn sec full" href="https://companion.home-assistant.io/docs/integrations/siri-shortcuts/" target="_blank" rel="noopener noreferrer">Offizielle Anleitung</a>
+    <p class="small mut">Keine automatische Installation; Apples Best&auml;tigung und die Home-Assistant-Anmeldung bleiben erforderlich. Die Uhr-Unterst&uuml;tzung muss auf dem Ger&auml;t gepr&uuml;ft werden.</p></details>`;
+}
 function basketView() {
   if (basket && !basket.api.connected()) forgetBasket();
   const title = '<h1 class="daily-title"><span aria-hidden="true">🛒</span> Einkaufsliste</h1>';
@@ -4788,7 +4801,7 @@ function basketView() {
     <label>Liste<input name="entity" placeholder="todo.…" autocapitalize="none" spellcheck="false" required></label>
     <button class="btn" ${sh.busy ? 'disabled' : ''}>Liste lesen</button>
     <span role="status" id="basketInfo">Nur für diese Sitzung. Keine Amazon-Anmeldedaten eingeben.</span>
-    </form>`;
+    </form>` + basketVoiceGuide(null);
   return title + `<section class="basket card">
     <b>${esc(basket.api.entity)}</b>
     <div class="acts"><button id="basketRefresh" class="btn sec">↻ Aktualisieren</button>
@@ -4797,7 +4810,7 @@ function basketView() {
     <button id="basketAllow" class="btn">Schreiben freigeben</button>
     <form id="basketAdd"><label>Artikel<input maxlength="150" name="item" autocomplete="off" required placeholder="z. B. Milch"></label>
     <button class="btn">＋ Hinzufügen</button></form></section>
-    <div id="basketRows" class="basket"></div>`;
+    ${basketVoiceGuide(basket.api.entity)}<div id="basketRows" class="basket"></div>`;
 }
 function basketIcon(name) {
   const icons = [[/milch/i,'🥛'],[/brot|brötchen/i,'🍞'],[/apfel|äpfel/i,'🍎'],[/banane/i,'🍌'],[/tomate/i,'🍅'],[/käse/i,'🧀'],[/kaffee/i,'☕'],[/eier/i,'🥚']];
@@ -4894,8 +4907,8 @@ function basketBind() {
   basketPaint();
   basketRun();
 }
-setInterval(()=>{ if (basketVisible() && !basket?.stale) basketRun(); },60000);
-document.addEventListener('visibilitychange',()=>{ if (basketVisible() && !basket?.stale) basketRun(); });
+setInterval(()=>{ if (basketVisible() && !basket?.stale) basketRun(); },15000);
+document.addEventListener('visibilitychange',()=>{ if (basketVisible()) basketRun(); });
 
 // Process the address fragment before navigation statistics and page rendering.
 function shSetupLink() {
@@ -5174,6 +5187,14 @@ function shRename(button){
     $('#lampReset').onclick=()=>saveAlias(true);
   });
 }
+function shVoiceGuide() {
+  return `<details class="card basket-voice" id="shVoice"><summary><b>&#127897; Siri &amp; Apple Watch</b><span class="small mut">Sprache &amp; Szenen</span></summary>
+  <p>Steuere die Ger&auml;te, die du in der Home-Assistant-App freigegeben hast. CentPilot zeigt bei aktiver Verbindung ihren Zustand.</p>
+  <ol class="basket-steps"><li>Home Assistant auf dem iPhone anmelden.</li><li>Apple Kurzbefehle: Home Assistant &rarr; <b>Licht steuern</b>, <b>Schalter steuern</b> oder <b>Szene aktivieren</b>, danach das gew&uuml;nschte Ger&auml;t bzw. die Szene w&auml;hlen.</li><li>Eindeutigen Namen vergeben, z. B. &bdquo;Wohnzimmerlicht an&ldquo;. Falls kompatibel, auf der Watch anzeigen; dann Siri mit dem Namen aufrufen.</li></ol>
+  <a class="btn sec full" href="shortcuts://create-shortcut">Kurzbefehl erstellen</a>
+  <a class="btn sec full" href="https://companion.home-assistant.io/docs/apple-watch/" target="_blank" rel="noopener noreferrer">Apple Watch einrichten</a>
+  <p class="small mut">Die App erstellt keine Ger&auml;tefreigaben im Hintergrund. Authentifizierung und Apple-Best&auml;tigung erfolgen auf deinem Ger&auml;t; CentPilots optionaler Face-ID-Schutz bleibt separat.</p></details>`;
+}
 function shRender() {
   if (!shAvailable()) return viewMore();
   if(sh.auth && sh.mode!=='live') return shPickView();
@@ -5188,6 +5209,7 @@ function shRender() {
   ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b><span aria-hidden="true">${d.id.startsWith('light.')?'💡':d.id.startsWith('fan.')?'🌀':'🔌'}</span> ${esc(shAlias(d))}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${shAliasKey(d.id)?`<button type="button" class="btn sec" data-rename="${esc(d.id)}" aria-label="${esc(shAlias(d))} umbenennen">Umbenennen</button>`:''}${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
   ${!reell ? shSetup(cfg, isDemo) : ''}
   ${!isDemo?shSyncView(reell):''}
+  ${!isDemo?shVoiceGuide():''}
   ${!DEV && !reell ? `<div class="acts">${isDemo ? '<button type="button" class="btn sec" id="shEndDemo">Demo beenden</button>' : '<button type="button" class="btn sec" id="shTryDemo">Demo ausprobieren</button>'}</div>` : ''}
   <p class="note">${DEV ? 'Testfunktion' : 'Private Geräteverbindung · Finanzmodus unverändert'} · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
 }
@@ -5517,7 +5539,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.18 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.19 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

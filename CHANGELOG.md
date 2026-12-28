@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.19 - Siri & Apple Watch, gemeinsame Einkaufsliste
+
+- Anleitung fuer die private Home-Assistant-Kurzbefehle auf iPhone und kompatibler Apple Watch.
+- Einkaufsliste aktualisiert sich bei sichtbarer Ansicht alle 15 Sekunden und bei Rueckkehr; nach Verbindungsfehlern keine Endlosschleife.
+- Tests mit simulierten Geraeten und Listen; Apple-Bestaetigung bleibt notwendig.
+
 ## 0.46.18 - Klarer Alltag, persönlicher KI-Chat und Mehr
 
 - KI als kompakter persönlicher Chat mit gebündelten Einstellungen und echten Aufträgen.
