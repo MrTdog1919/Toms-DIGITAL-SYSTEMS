@@ -1919,3 +1919,5 @@ html.anim-dezent .set-preview-meter i{animation-duration:.18s}
 .kb-work{padding:10px 12px;border:1px solid var(--line);border-radius:16px;background:var(--card);margin:0 0 10px;display:grid;gap:8px}.kb-workhead{display:flex;align-items:center;justify-content:space-between;gap:10px}.kb-workhead .btn{min-height:44px}.kb-counts{display:flex;flex-wrap:wrap;gap:7px}.kb-count{background:var(--soft);border-radius:9px;padding:5px 8px;font-size:14px}.kb-count.done{border:1px solid #69b684}
 
 .kb-work small{font-size:14px}
+
+.cp-evening-body{display:grid;gap:8px;padding:8px 0}.cp-evening-body p{margin:0;font-size:14px}.cp-evening-body .acts{flex-wrap:wrap}.cp-evening-body .btn{min-height:44px}.cp-evening-event{overflow-wrap:anywhere}

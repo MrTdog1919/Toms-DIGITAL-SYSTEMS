@@ -45,7 +45,7 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
         if (theme.theme === 'hell') assert.deepEqual(colors, ['#f3f3f8','#1755ad']);
         const apps = p.locator('.day-apps a');
         assert.deepEqual(await apps.evaluateAll(nodes => nodes.map(n => n.hash)),
-          ['#planen','#planen/aufgaben',...(beta ? ['#mehr/goals','#umsaetze'] : ['#mehr/smarthome','#ki'])]);
+          ['#planen','#planen/aufgaben',...(beta ? ['#mehr/goals','#umsaetze'] : ['#mehr/goals','#ki'])]);
         assert.ok(await apps.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 1 &&
           n.offsetHeight >= 44 && n.querySelector('span').offsetHeight >= 32 && n.getAttribute('aria-label'))));
         const buy = p.locator('#price');
@@ -57,8 +57,8 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
           assert.ok(await p.locator('#view').evaluate(x => x.getBoundingClientRect().width <= 960.5), name + ' Lesebreite ' + hash);
         }
         await open('#mehr');
-        assert.equal(await p.locator('.cp-quick .cp-home-link').count(),dev||beta?0:1);
-        if (!dev && !beta) { assert.ok(await p.locator('.cp-quick .cp-home-link').evaluate(e=>e.getBoundingClientRect().height>=44)); }
+        assert.equal(await p.locator('.cp-quick .cp-home-link').count(),0, 'Unconfigured Smart Home stays optional');
+        if (!beta) { assert.ok(await p.locator('a[href="#mehr/smarthome"]').first().evaluate(e=>e.getBoundingClientRect().height>=44)); }
         if (!beta) await open('#mehr/smarthome');
         if (!dev && !beta) { assert.ok(await p.locator('.sh-command').innerText().then(x=>x.includes('Nicht verbunden'))); assert.equal(await p.locator('[data-sh-id]').count(),0); assert.equal(await p.locator('[name=token]').count(),1); }
         if (dev) {
