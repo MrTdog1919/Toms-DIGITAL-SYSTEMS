@@ -4628,12 +4628,20 @@ function shFollow(){
       $('#shStream').textContent=status;
       $('.sh-status').textContent=shDeviceLabel();
     }
-    if(!rows.length)return;
+    if(!rows.length||location.hash!=='#mehr/smarthome')return;
+    if(rows.every(row=>JSON.stringify(row)===JSON.stringify(sh.devices.find(d=>d.id===row.id))))return;
     sh.devices=sh.devices.map(d=>rows.find(x=>x.id===d.id)||d);
     if(sh.busy||sh.dragging)return;
     const controls=()=>[...document.querySelectorAll('.sh-device button,.sh-device input')];
     const pos=controls().indexOf(document.activeElement), y=scrollY;
-    shUpdate();
+    // Keep navigation and shopping links mounted while device cards change.
+    const template=document.createElement('template');
+    template.innerHTML=shRender();
+    const cards=template.content.querySelectorAll('.sh-device');
+    document.querySelectorAll('#view .sh-device').forEach((card,i)=>{
+      if(cards[i] && card.outerHTML!==cards[i].outerHTML)card.replaceWith(cards[i]);
+    });
+    shBind();
     controls()[pos]?.focus({preventScroll:true});
     window.scrollTo({top:y,behavior:'instant'});
   });
@@ -4998,7 +5006,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.6 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.8 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
