@@ -3955,16 +3955,16 @@ async function pfRueckgaengig() {
 let review=null;
 function reviewCard(){
   if(review&&review.sync!==S.sync)stopReview();
-  if(!review)return `<div class="pf-termine"><b>📬 Neue Abos und Termine</b><p class="small">Ab jetzt alle 15 Minuten bei sichtbarer App, bis zum Neuladen oder Stoppen. Nur passende neue Bestätigungen aus Gmail. Der bestehende Zugang darf auch aufräumen (gmail.modify). Dieser Scan liest nur Absender, Betreff, Empfangszeit, ID und kurzen Auszug über deinen Sync-Server. Keine externe KI. Vorschläge bleiben im Arbeitsspeicher.</p><button class="btn" data-act="pfBegin">Erkennung starten</button></div>`;
+  if(!review)return `<div class="pf-termine pf-review"><b>📬 Neue Abos und Termine</b><p class="small">Ab jetzt alle 15 Minuten bei sichtbarer App, bis zum Neuladen oder Stoppen. Nur passende neue Bestätigungen aus Gmail. Der bestehende Zugang darf auch aufräumen (gmail.modify). Dieser Scan liest nur Absender, Betreff, Empfangszeit, ID und kurzen Auszug über deinen Sync-Server. Keine externe KI. Vorschläge bleiben im Arbeitsspeicher.</p><button class="btn" data-act="pfBegin">Erkennung starten</button></div>`;
   const rows=review.rows.map(x=>{
     const details=x.kind==='event'?[x.time,x.place]:[x.amount?x.amount.toLocaleString('de-DE',{minimumFractionDigits:2}):'Preis offen',x.currency,x.interval===1?'monatlich':x.interval===12?'jährlich':'Intervall offen'];
     const blocked=x.status!=='Neu'||(x.kind==='abo'&&x.currency&&x.currency!=='EUR');
-    return `<section class="card" style="overflow-wrap:anywhere"><b>${x.kind==='event'?'📅':'🔁'} ${esc(x.name)}</b>
-      <p class="small">${esc([x.status,x.day?x.day.split('-').reverse().join('.'):'Datum offen',...details].filter(Boolean).join(' · '))}</p>
-      <small>Gmail · ${esc(x.source)} · ${esc(new Date(x.received).toLocaleDateString('de-DE'))} · ungeprüft</small>
+    return `<section class="pf-review-row"><b>${x.kind==='event'?'📅':'🔁'} ${esc(x.name)}</b>
+      <p class="pf-review-details">${esc([x.status,x.day?x.day.split('-').reverse().join('.'):'Datum offen',...details].filter(Boolean).join(' · '))}</p>
+      <small class="pf-review-source">Gmail · ${esc(x.source)} · ${esc(new Date(x.received).toLocaleDateString('de-DE'))} · ungeprüft</small>
       <div class="acts">${blocked?'<span>Bitte im Original prüfen. Keine automatische Änderung.</span>':`<button class="btn" data-act="pfReview" data-arg="${esc(x.ref)}">Prüfen &amp; übernehmen</button>`}<button class="btn sec" data-act="pfReject" data-arg="${esc(x.ref)}">Ablehnen</button></div></section>`;
   }).join('');
-  return `<div class="pf-termine"><b>📬 Abos und Termine</b><p role="status" class="small">${esc(review.note)}</p>${rows}<div class="acts"><button class="btn sec" data-act="pfScan" ${review.busy?'disabled':''}>Aktualisieren</button><button class="btn sec" data-act="pfStop">Stoppen</button></div></div>`;
+  return `<div class="pf-termine pf-review"><b>📬 Abos und Termine</b><p role="status" class="small">${esc(review.note)}</p>${rows}<div class="acts"><button class="btn sec" data-act="pfScan" ${review.busy?'disabled':''}>Aktualisieren</button><button class="btn sec" data-act="pfStop">Stoppen</button></div></div>`;
 }
 function stopReview(){
   clearTimeout(review?.timer);review?.controller?.abort();review=null;

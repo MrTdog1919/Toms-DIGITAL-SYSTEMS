@@ -1895,3 +1895,14 @@ html.anim-dezent .set-preview-meter i{animation-duration:.18s}
 .set-nav-link:focus-visible{outline:2px solid var(--accInk);outline-offset:2px}
 #view[data-settings-page]:not([data-settings-page=hub])>.setgrp{margin-top:8px;padding:8px 14px}
 @media(max-height:680px) and (max-width:480px){.set-nav-link.card{min-height:48px;padding-block:4px}.set-nav-list{gap:3px}}
+
+/* Mail suggestions: compact distinct cards, themed with the app. */
+.pf-review{display:grid;gap:10px;overflow-wrap:anywhere}
+.pf-review>p{margin:0;color:var(--mut)}
+#kcPf .pf-review-row{border:1px solid var(--line);border-radius:16px;background:var(--card2,var(--card));padding:12px;min-width:0}
+#kcPf .pf-review-row>b{display:block;color:var(--ink);font-size:1rem;margin:0 0 5px}
+.pf-review-details{font-size:.875rem;line-height:1.45;margin:0 0 6px}
+.pf-review-source{display:block;color:var(--mut);font-size:.75rem;line-height:1.4;margin-bottom:8px}
+#kcPf .pf-review .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}
+#kcPf .pf-review .acts .btn{flex:1 1 92px;width:auto;min-width:0;min-height:44px;padding:8px 10px;font-size:.875rem;line-height:1.25}
+#kcPf .pf-review .acts span{color:var(--mut);font-size:.8rem;flex:1 1 100%}
