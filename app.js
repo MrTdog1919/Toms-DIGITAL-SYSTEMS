@@ -3058,7 +3058,7 @@ function gsStart() {
   Object.assign(gs, { an: true, ph: 'start', lauf: gs.lauf + 1, rec: null, text: '', satz: '', q: [], ab: 0, offen: null, leer: 0, letzte: '', tipp: !kiSprache(), hinweis: '', vor: '' });
   const dl = document.createElement('dialog'); dl.id = 'gsDlg'; dl.className = 'gs-dlg'; dl.setAttribute('aria-label', 'Gespräch');
   dl.innerHTML = `<div class="gs-kopf"><b>${esc(asName())}</b><small>KI, kann sich irren</small></div>
-    <button type="button" class="gs-orb" id="gsOrb"><span aria-hidden="true"></span></button>
+    <button type="button" class="gs-orb" id="gsOrb">${kiBuddyPrefs().enabled?kiBuddySvg():'<span aria-hidden="true"></span>'}</button>
     <div class="gs-status" role="status"><b id="gsPh"></b><small id="gsHin"></small></div>
     <div class="gs-text" id="gsText"></div><div class="gs-vor" id="gsVor"></div>
     <form id="gsForm" class="gs-form" autocomplete="off" hidden><label class="f"><span class="sr">Deine Nachricht</span><input id="gsQ" type="text" maxlength="2000" enterkeyhint="send" placeholder="Nachricht"></label><button class="kc-rund kc-send" type="submit" aria-label="Senden">➤</button></form>
@@ -3250,6 +3250,43 @@ function kiProfilHtml() {
     <label class="kc-ctx"><input type="checkbox" id="kpAuto" ${p.auto ? 'checked' : ''}> Seiten selbst öffnen, wenn ich es sage („Öffne Fixkosten“). Ändern tut die KI nie ohne dein Tippen.</label>
     <p class="small mut">Bleibt nur auf diesem Gerät und geht nur mit deiner Frage an die KI. Keine Passwörter, PINs oder Kontonummern eintragen.</p></details>`;
 }
+
+/* Personal companion: entirely local, fixed artwork and explicit settings. */
+const KB_KEY=KEY+'.ki-buddy';
+const KB_TYPES={hund:'Hund',fuchs:'Fuchs',roboter:'Roboter'};
+const KB_COLORS={honig:'#e7a65a',meer:'#53b7cf',flieder:'#ae98e8',salbei:'#8eb893'};
+function kiBuddyPrefs(){
+  let p={};try{p=JSON.parse(localStorage.getItem(KB_KEY)||'{}')||{};}catch(e){}
+  return {enabled:p.enabled!==false,type:Object.hasOwn(KB_TYPES,p.type)?p.type:'hund',color:Object.hasOwn(KB_COLORS,p.color)?p.color:'honig'};
+}
+function kiBuddySvg(p=kiBuddyPrefs()){
+  const fur=KB_COLORS[p.color], ears=p.type==='fuchs'?'<path d="M25 42 17 10 46 27M75 42 83 10 54 27" fill="VAR" stroke="#262c38" stroke-width="3"/>':p.type==='roboter'?'<path d="M50 25V10" stroke="#303746" stroke-width="4"/><circle cx="50" cy="8" r="6" fill="VAR"/><rect x="14" y="40" width="12" height="22" rx="5" fill="#303746"/><rect x="74" y="40" width="12" height="22" rx="5" fill="#303746"/>':'<ellipse class="kb-ear" cx="25" cy="38" rx="13" ry="22" transform="rotate(16 25 38)" fill="#66503e"/><ellipse class="kb-ear" cx="75" cy="38" rx="13" ry="22" transform="rotate(-16 75 38)" fill="#66503e"/>';
+  const mask=p.type==='fuchs'?'<path d="M17 51Q32 47 50 62Q68 47 83 51Q78 83 50 85Q22 83 17 51" fill="#fff1d9"/>':p.type==='roboter'?'<rect x="27" y="40" width="46" height="33" rx="12" fill="#273248"/>':'<ellipse cx="50" cy="64" rx="24" ry="17" fill="#fff0d6"/>';
+  const eyes=p.type==='roboter'?'#9ee9ff':'#252a36';
+  return '<svg class="kb-pet" viewBox="0 0 100 100" aria-hidden="true" focusable="false">'+ears.replaceAll('VAR',fur)+'<rect x="18" y="25" width="64" height="62" rx="'+(p.type==='roboter'?19:32)+'" fill="'+fur+'" stroke="#303746" stroke-width="3"/>'+mask+'<g class="kb-eyes" fill="'+eyes+'"><ellipse cx="39" cy="49" rx="4" ry="6"/><ellipse cx="61" cy="49" rx="4" ry="6"/></g><path class="kb-mouth" d="M43 65Q50 72 57 65" fill="none" stroke="'+eyes+'" stroke-width="2.7" stroke-linecap="round"/>'+(p.type==='roboter'?'':'<ellipse cx="50" cy="59" rx="5.5" ry="3.7" fill="#252a36"/>')+'<circle cx="31" cy="60" r="3" fill="#fa9a97" opacity=".8"/><circle cx="69" cy="60" r="3" fill="#fa9a97" opacity=".8"/></svg>';
+}
+function kiBuddyState(){
+  if(gs.an) return gs.ph==='spricht'?'spricht':gs.ph==='denkt'?'denkt':gs.ph==='hoert'?'hoert':'bereit';
+  if(kc.busy)return 'denkt';if(kc.hoert)return 'hoert';if(kc.err)return 'fehler';if(kc.spricht>=0)return 'spricht';
+  const actions=(kc.msgs.at(-1)?.actions||[]);if(actions.some(x=>x.st==='ok'))return 'erledigt';if(actions.some(x=>!x.st))return 'vorschlag';return 'bereit';
+}
+const KB_STATE={bereit:'Bereit',hoert:'Hört zu',denkt:'Denkt nach',spricht:'Antwortet',erledigt:'Aufgabe erledigt',vorschlag:'Vorschlag zur Prüfung',fehler:'Bitte erneut versuchen'};
+function kiBuddyCard(){
+  const p=kiBuddyPrefs(), phase=kiBuddyState(), name=asName();
+  return '<section class="kb-card" aria-label="Persönlicher Assistent" data-phase="'+phase+'">'+(p.enabled?'<div class="kb-art">'+kiBuddySvg(p)+'</div>':'')+'<div class="kb-copy"><b>'+esc(name)+'</b><small>'+KB_STATE[phase]+' · Persönlicher Co-Pilot</small></div><button class="btn sec kb-edit" type="button" id="kbEdit">Charakter</button></section>';
+}
+function kiBuddyEdit(){
+  const p=kiBuddyPrefs(), q=$('#kcQ');if(q)kc.entwurf=q.value;
+  openSheet('<h2>Dein KI-Begleiter</h2><form id="kbForm"><div class="kb-preview" aria-hidden="true">'+kiBuddySvg(p)+'</div><label class="f"><span>Name</span><input name="name" maxlength="24" autocomplete="off" value="'+esc(asD().name||'')+'"></label><label class="f"><span>Charakter</span><select name="type">'+Object.entries(KB_TYPES).map(([v,n])=>'<option value="'+v+'" '+(v===p.type?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="f"><span>Farbe</span><select name="color">'+Object.entries({honig:'Honig',meer:'Meer',flieder:'Flieder',salbei:'Salbei'}).map(([v,n])=>'<option value="'+v+'" '+(v===p.color?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="kc-ctx"><input name="enabled" type="checkbox" '+(p.enabled?'checked':'')+'> Begleiter anzeigen</label><p class="small mut">Erstellung und Animation bleiben auf diesem Gerät. Nur der Name wird wie bisher mit der KI-Anfrage gesendet.</p><div class="acts"><button class="btn sec" type="button" id="kbRandom">Überrasch mich</button><button class="btn" type="submit">Speichern</button></div></form>',root=>{
+    const f=root.querySelector('#kbForm'), preview=root.querySelector('.kb-preview');
+    const read=()=>({type:Object.hasOwn(KB_TYPES,f.elements.type.value)?f.elements.type.value:'hund',color:Object.hasOwn(KB_COLORS,f.elements.color.value)?f.elements.color.value:'honig',enabled:f.elements.enabled.checked});
+    const paint=()=>{preview.innerHTML=kiBuddySvg(read())};
+    f.elements.type.onchange=paint;f.elements.color.onchange=paint;
+    root.querySelector('#kbRandom').onclick=()=>{const choose=(o,prior)=>Object.keys(o).filter(x=>x!==prior)[Math.floor(Math.random()*(Object.keys(o).length-1))];f.elements.type.value=choose(KB_TYPES,f.elements.type.value);f.elements.color.value=choose(KB_COLORS,f.elements.color.value);paint();};
+    f.onsubmit=e=>{e.preventDefault();const x=read();try{localStorage.setItem(KB_KEY,JSON.stringify(x));}catch(e){return toast('Charakter konnte nicht gespeichert werden.');}asD().name=f.elements.name.value.replace(/[^\p{L}\p{N} .-]/gu,'').replace(/\s+/g,' ').trim().slice(0,24);asSave();closeSheet();kiChatRender();toast('Charakter gespeichert');};
+  });
+}
+
 function viewKiChat() {
   const st = kc.status, ready = !!(st && st.ready);
   const head = !S.sync || !S.sync.token ? '<div class="card"><b>Die KI braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
@@ -3264,7 +3301,7 @@ function viewKiChat() {
     <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
     : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
   const sperre = !S.sync || !S.sync.token || (st && (st.err || !st.ready)); // Grund zuerst zeigen, wenn die KI gesperrt ist (sonst wirkt die Seite kaputt)
-  return `${sperre ? head + start : start + head}${ready ? googleCards() : ''}
+  return `${kiBuddyCard()}${sperre ? head + start : start + head}${ready ? googleCards() : ''}
   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
   ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
@@ -3385,6 +3422,7 @@ function kiMic() {
   try { rec.start(); kc.hoert = true; const t = q ? q.value : ''; kiChatRender(); const f = $('#kcQ'); if (f) f.value = t; } catch (e) { toast('Spracheingabe gerade nicht möglich.'); }
 }
 function kiChatBind() {
+  const buddyEdit=$('#kbEdit'); if(buddyEdit) buddyEdit.onclick=kiBuddyEdit;
   if (S.sync && S.sync.token && !kc.status) kiChatCheck();
   if (gc.st && gc.st.connected && !gc.ev && !gc.loading) { gc.loading = true; gcalEvents().catch(() => { gc.ev = []; }).finally(() => { gc.loading = false; kiChatRender(); }); }
   const f = $('#kcForm'); if (!f) return;
