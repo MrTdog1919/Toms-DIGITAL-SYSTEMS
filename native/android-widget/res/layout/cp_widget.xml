@@ -5,12 +5,12 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center_vertical"
-    android:padding="14dp"
+    android:padding="10dp"
     android:background="@drawable/cp_widget_bg">
     <TextView android:id="@+id/cp_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="Pro Tag bis Monatsende" android:textColor="#CCF1F4F7" android:textSize="13sp" android:maxLines="1" />
     <TextView android:id="@+id/cp_value" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:text="–" android:textColor="#F1F4F7" android:textSize="32sp" android:textStyle="bold" android:maxLines="1" />
+        android:text="–" android:textColor="#F1F4F7" android:textSize="27sp" android:textStyle="bold" android:maxLines="1" />
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/cp_dot" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="●" android:textColor="#5d6b7c" android:textSize="16sp" android:layout_marginEnd="6dp" />
@@ -18,7 +18,9 @@
             android:text="" android:textColor="#F1F4F7" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" />
     </LinearLayout>
     <TextView android:id="@+id/cp_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:text="App einmal öffnen, dann erscheint hier dein Tagesbudget." android:textColor="#CCF1F4F7" android:textSize="12sp" android:maxLines="2" android:layout_marginTop="2dp" />
+        android:text="App einmal öffnen, dann erscheinen Budget und Planung." android:textColor="#CCF1F4F7" android:textSize="12sp" android:maxLines="2" android:layout_marginTop="2dp" />
+    <TextView android:id="@+id/cp_plan" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="" android:visibility="gone" android:textColor="#F1F4F7" android:textSize="12sp" android:maxLines="2" android:layout_marginTop="2dp" />
     <TextView android:id="@+id/cp_at" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="" android:textColor="#9aa8b8" android:textSize="11sp" android:maxLines="1" android:layout_marginTop="2dp" />
 </LinearLayout>

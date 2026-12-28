@@ -11,6 +11,7 @@ struct CPData: Codable {
     var light: String?
     var status: String?
     var sub: String?
+    var plan: String?
     var at: Double?
 }
 
@@ -31,7 +32,7 @@ enum CPStore {
 }
 
 struct CPProvider: TimelineProvider {
-    static let sample = CPData(title: "Pro Tag bis Monatsende", value: "40 €", light: "green", status: "Alles gut", sub: "Rest 1.165 € · 29 Tage", at: nil)
+    static let sample = CPData(title: "Pro Tag bis Monatsende", value: "40 €", light: "green", status: "Alles gut", sub: "Rest 1.165 € · 29 Tage", plan: "2 Termine · 1 Aufgabe fällig", at: Date().timeIntervalSince1970 * 1000)
     func placeholder(in context: Context) -> CPEntry { CPEntry(date: Date(), data: CPProvider.sample, shared: true) }
     func getSnapshot(in context: Context, completion: @escaping (CPEntry) -> Void) {
         let e = CPStore.load()
@@ -63,6 +64,12 @@ func cpLight(_ l: String?) -> Color {
     }
 }
 
+func cpStale(_ ms: Double?, now: Date) -> Bool {
+    guard let ms = ms, ms > 0 else { return true }
+    let d = Date(timeIntervalSince1970: ms / 1000)
+    return d > now.addingTimeInterval(300) || !Calendar.current.isDate(d, inSameDayAs: now)
+}
+
 func cpWhen(_ ms: Double?) -> String {
     guard let ms = ms, ms > 0 else { return "" }
     let d = Date(timeIntervalSince1970: ms / 1000)
@@ -78,8 +85,8 @@ struct CPButton: View {
     let url: String
     var body: some View {
         Link(destination: URL(string: url)!) {
-            Text(label).font(.system(size: 14, weight: .semibold)).foregroundColor(cpInk)
-                .frame(maxWidth: .infinity, minHeight: 36)
+            Text(label).font(.system(size: 14, weight: .semibold)).foregroundColor(cpInk).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: 30)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x263445)))
         }
     }
@@ -99,17 +106,21 @@ struct CPWidgetView: View {
 
     @ViewBuilder var content: some View {
         if let d = entry.data {
+            let stale = cpStale(d.at, now: entry.date)
             VStack(alignment: .leading, spacing: 3) {
-                Text(d.title ?? "Pro Tag bis Monatsende").font(.system(size: 12)).foregroundColor(cpMut).lineLimit(1)
-                Text(d.value ?? "–").font(.system(size: family == .systemSmall ? 30 : 36, weight: .bold)).foregroundColor(cpInk).lineLimit(1).minimumScaleFactor(0.6)
+                Text(stale ? "Stand veraltet" : (d.title ?? "Pro Tag bis Monatsende")).font(.system(size: 12)).foregroundColor(cpMut).lineLimit(1)
+                Text(stale ? "–" : (d.value ?? "–")).font(.system(size: family == .systemSmall ? 28 : 30, weight: .bold)).foregroundColor(cpInk).lineLimit(1).minimumScaleFactor(0.6)
                 HStack(spacing: 6) {
-                    Circle().fill(cpLight(d.light)).frame(width: 11, height: 11)
-                    Text(d.status ?? "").font(.system(size: 14, weight: .semibold)).foregroundColor(cpInk).lineLimit(1)
+                    Circle().fill(cpLight(stale ? nil : d.light)).frame(width: 11, height: 11)
+                    Text(stale ? "App öffnen" : (d.status ?? "")).font(.system(size: 14, weight: .semibold)).foregroundColor(cpInk).lineLimit(1)
                 }
-                Text(d.sub ?? "").font(.system(size: 12)).foregroundColor(cpMut).lineLimit(2)
+                Text(stale ? "Daten aktualisieren" : (family == .systemSmall ? (d.plan ?? d.sub ?? "") : (d.sub ?? ""))).font(.system(size: 11)).foregroundColor(cpMut).lineLimit(2)
+                if !stale && family != .systemSmall, let plan = d.plan, !plan.isEmpty {
+                    Text(plan).font(.system(size: 11, weight: .medium)).foregroundColor(cpInk).lineLimit(1).minimumScaleFactor(0.75)
+                }
                 Spacer(minLength: 0)
                 if family != .systemSmall {
-                    HStack(spacing: 8) { CPButton(label: "Heute", url: "centpilot-dev://heute"); CPButton(label: "+ Ausgabe", url: "centpilot-dev://add") }
+                    HStack(spacing: 6) { CPButton(label: "Heute", url: "centpilot-dev://heute"); CPButton(label: "Planen", url: "centpilot-dev://planen"); CPButton(label: "+ Ausgabe", url: "centpilot-dev://add") }
                 }
                 Text(cpWhen(d.at)).font(.system(size: 10)).foregroundColor(cpMut).lineLimit(1)
             }
@@ -119,7 +130,7 @@ struct CPWidgetView: View {
                     Circle().fill(cpAcc).frame(width: 11, height: 11)
                     Text("CentPilot").font(.system(size: 16, weight: .bold)).foregroundColor(cpInk)
                 }
-                Text(entry.shared ? "App einmal öffnen, dann erscheint hier dein Tagesbudget." : "Antippen und Geld im Griff behalten.")
+                Text(entry.shared ? "App einmal öffnen, dann erscheinen Budget und Planung." : "Antippen und Geld im Griff behalten.")
                     .font(.system(size: 12)).foregroundColor(cpMut).lineLimit(3)
                 Spacer(minLength: 0)
                 if family == .systemSmall {
@@ -148,8 +159,8 @@ struct CentPilotWidget: Widget {
         StaticConfiguration(kind: "CentPilotTagesbudget", provider: CPProvider()) { entry in
             CPWidgetView(entry: entry)
         }
-        .configurationDisplayName("CentPilot Tagesbudget")
-        .description("Tagesbudget und Ampel vom letzten Öffnen der App.")
+        .configurationDisplayName("CentPilot Heute")
+        .description("Budget, Termine und fällige Aufgaben vom letzten Öffnen der App.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

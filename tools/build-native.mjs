@@ -12,7 +12,7 @@ fs.mkdirSync(out,{recursive:true});
 for (const f of ['index.html','app.js','app.css','core.js','wissen-db.js','license.js','konto.js','profil.js','feedback.js','assistent.js','smart-home.js','sw.js','manifest.webmanifest','wartung.html','wartung.json','ha-callback.html','google.html','icons','fonts','lifeos']) fs.cpSync(path.join(src,f),path.join(out,f),{recursive:true});
 
 // Kein Service Worker in der App: Dateien liegen schon im App-Paket, ein SW würde nur alte Stände festhalten.
-let js = fs.readFileSync(path.join(out, 'app.js'), 'utf8');
+let js = fs.readFileSync(path.join(out, 'app.js'), 'utf8').replace(/\r\n/g, '\n');
 js = rep(js, "if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js')",
   "if (false) navigator.serviceWorker.register('sw.js')", 'Service Worker aus');
 fs.writeFileSync(path.join(out, 'app.js'), js);
@@ -32,34 +32,53 @@ fs.writeFileSync(path.join(out, 'app.js'), js);
 // Nur Anzeige-Texte (Tagesbudget, Ampel, Rest), keine Umsätze, kein Sync-Passwort. Abschaltbar: Einstellungen → „Widget: Beträge verbergen“.
 js = fs.readFileSync(path.join(out, 'app.js'), 'utf8');
 js = rep(js, "// ---------- Router ----------\n", `// ---------- App-Widget ----------
-let widgetLast = '', widgetPlugin = null;
+let widgetLast = '', widgetLastAt = 0, widgetPlugin = null;
 function widgetPush() {
   try {
     const cap = window.Capacitor;
-    if (!cap || !cap.isPluginAvailable || !cap.isPluginAvailable('CentPilotWidget') || !C || S.welcome) return;
+    if (!cap || !cap.isPluginAvailable || !cap.isPluginAvailable('CentPilotWidget') || !C) return;
     widgetPlugin = widgetPlugin || cap.registerPlugin('CentPilotWidget');
-    const hide = !!S.settings.widgetHide;
+    // No sample or reset data on an exposed home screen. 'null' clears any earlier snapshot.
+    if (S.welcome || S.demo || DEV) {
+      if (widgetLast !== 'null') {
+        widgetLast = 'null';
+        widgetPlugin.update({ data: 'null' }).catch(() => { widgetLast = ''; });
+      }
+      return;
+    }
+    const hide = S.settings.widgetHide !== false;
+    const day = C.now;
+    const st = planenLesen();
+    const events = st ? LP.eventsOn(st, day).length : 0;
+    const tasks = st ? st.tasks.filter(t => !t.done && t.due && t.due <= day).length : 0;
+    // Aggregate counts only, never titles, names or event contents.
+    const plan = events + (events === 1 ? ' Termin' : ' Termine') + ' \u00b7 ' + tasks + (tasks === 1 ? ' Aufgabe f\u00e4llig' : ' Aufgaben f\u00e4llig');
     const d = {
       title: C.light === 'red' ? 'Heute lieber nichts kaufen' : 'Pro Tag bis Monatsende',
-      value: hide ? '•••' : fm0(C.daily), light: C.light,
+      value: hide ? '\u2022\u2022\u2022' : fm0(C.daily), light: C.light,
       status: { green: 'Alles gut', yellow: 'Langsamer', red: 'Pause' }[C.light] || '',
-      sub: hide ? 'Beträge verborgen' : 'Rest ' + fm0(C.rest) + ' · ' + C.daysLeft + (C.daysLeft === 1 ? ' Tag' : ' Tage'),
+      sub: hide ? 'Betr\u00e4ge verborgen' : 'Rest ' + fm0(C.rest) + ' \u00b7 ' + C.daysLeft + (C.daysLeft === 1 ? ' Tag' : ' Tage'),
+      plan
     };
-    const k = JSON.stringify(d); if (k === widgetLast) return; widgetLast = k;
-    widgetPlugin.update({ data: JSON.stringify({ ...d, at: Date.now() }) }).catch(() => { widgetLast = ''; });
+    const now = Date.now(), k = JSON.stringify(d) + day;
+    if (k === widgetLast && now - widgetLastAt < 2 * 60 * 60e3) return;
+    widgetLast = k; widgetLastAt = now;
+    widgetPlugin.update({ data: JSON.stringify({ ...d, at: now }) }).catch(() => { widgetLast = ''; });
   } catch (e) { }
 }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') widgetPush(); });
+window.addEventListener('storage', e => { if (e.key === 'lifeos.v1') widgetPush(); });
 // ---------- Router ----------
 `, 'Widget-Funktion');
 js = rep(js, "try { $('#view').innerHTML = fn(sub); bind(v, sub); }", "try { $('#view').innerHTML = fn(sub); bind(v, sub); widgetPush(); }", 'Widget nach jedem Anzeigen');
 // Widget-Einstellung: in der neuen Einstellungsseite (Dev-Patch 10) als Schalter unter „Datenschutz & Gerät“ (speichert sofort),
 // sonst wie bisher im alten Formular.
 if (js.includes("    setSwitch('logos', lo,")) {
-  js = rep(js, "    setSwitch('logos', lo,", "    setSwitch('widgetHide', !!st.widgetHide, 'Widget: Beträge verbergen', 'Auf dem Startbildschirm nur •••.', 'widget startbildschirm beträge verbergen') + setSwitch('logos', lo,", 'Widget-Einstellung');
+  js = rep(js, "    setSwitch('logos', lo,", "    setSwitch('widgetHide', st.widgetHide !== false, 'Widget: Beträge verbergen', 'Auf dem Startbildschirm nur •••.', 'widget startbildschirm beträge verbergen') + setSwitch('logos', lo,", 'Widget-Einstellung');
 } else {
   js = rep(js, `<label class="f check"><input type="checkbox" name="round" \${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>`,
     `<label class="f check"><input type="checkbox" name="round" \${st.round ? 'checked' : ''}> <span>Beträge runden: ganze Euro statt Cent</span></label>
-      <label class="f check"><input type="checkbox" name="widgetHide" \${st.widgetHide ? 'checked' : ''}> <span>Widget: Beträge auf dem Startbildschirm verbergen</span></label>`, 'Widget-Einstellung');
+      <label class="f check"><input type="checkbox" name="widgetHide" \${st.widgetHide !== false ? 'checked' : ''}> <span>Widget: Beträge auf dem Startbildschirm verbergen</span></label>`, 'Widget-Einstellung');
   js = rep(js, "round: f.round === 'on', viewChosen: true };", "round: f.round === 'on', widgetHide: f.widgetHide === 'on', viewChosen: true };", 'Widget-Einstellung speichern');
 }
 // App-Update (nur in der App): fragt beim Öffnen höchstens stündlich die GitHub-Freigabe „app“ ab.

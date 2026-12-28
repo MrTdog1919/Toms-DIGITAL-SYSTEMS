@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.20 - Heute als natives Widget und Haertetest
+
+- Eigenstaendige iOS- und Android-Startbildschirm-Widgets mit Tagesbudget und anonymen Planungszahlen, Datenschutz standardmaessig aktiv, alte Snapshots klar gekennzeichnet.
+- Planungsdaten aktualisieren bei Aenderung oder Rueckkehr; Einrichtungs-/Demo-Ansicht loescht alte Widget-Snapshots. Native iOS-Mittelgroesse bietet einen Planen-Schnellzugriff.
+- Touch-Navigation und Bewegungsreduktion mit 16 Darstellungsvarianten in der laufenden CI; native Build-Aufbereitung auch mit Windows-Zeilenenden.
+
 ## 0.46.19 - Siri & Apple Watch, gemeinsame Einkaufsliste
 
 - Anleitung fuer die private Home-Assistant-Kurzbefehle auf iPhone und kompatibler Apple Watch.
