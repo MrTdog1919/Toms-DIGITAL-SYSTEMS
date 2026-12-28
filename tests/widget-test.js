@@ -32,7 +32,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.reload(); await p.waitForTimeout(600);
   let w = await p.evaluate(() => window.__w);
   const last = w[w.length - 1];
-  ok(w.length === 1 && last.value === '\u2022\u2022\u2022' && !/\\d/.test(last.sub) && last.at > 0, 'Amounts hidden by default');
+  ok(w.length === 1 && last.value === '\u2022\u2022\u2022' && !/\d/.test(last.sub) && last.at > 0, 'Amounts hidden by default');
   ok(last.plan === '1 Termin \u00b7 2 Aufgaben f\u00e4llig', 'Planning aggregate: due and overdue tasks, no completed/future, no double count');
   ok(Object.keys(last).sort().join() === 'at,light,plan,status,sub,title,value' && !JSON.stringify(last).includes('PRIVATE_'), 'Only display summary, no private titles, transactions or keys');
   await p.evaluate(() => { location.hash = '#umsaetze'; }); await p.waitForTimeout(300);
@@ -67,7 +67,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.check('input[name=widgetHide]'); await p.waitForTimeout(400);
   w = await p.evaluate(() => window.__w);
   const hid = w[w.length - 1];
-  ok(hid.value === '\u2022\u2022\u2022' && !/\\d/.test(hid.sub), 'No amounts after re-enabling privacy');
+  ok(hid.value === '\u2022\u2022\u2022' && !/\d/.test(hid.sub), 'No amounts after re-enabling privacy');
   await p.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k));s.welcome=true;localStorage.setItem(k,JSON.stringify(s));},KEY);
   await p.reload(); await p.waitForTimeout(400);
   w=await p.evaluate(()=>window.__w);

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.21 - Ein neuer Tag ohne Neustart
+
+- Heute aktualisiert Datum, Aufgaben und Budget beim Wiederkehren nach Mitternacht, ohne die offene Eingabe oder Kartenbearbeitung zu unterbrechen.
+- Native Widgets rechnen auch bei offener Eingabe den Tageswechsel neu; die Anzeige meldet keinen veralteten Stand als aktuell.
+- Regressionstest mit simuliertem Mitternachtswechsel und offener Eingabe in CI, Privatbetragspruefung praezisiert.
+
 ## 0.46.20 - Heute als natives Widget und Haertetest
 
 - Eigenstaendige iOS- und Android-Startbildschirm-Widgets mit Tagesbudget und anonymen Planungszahlen, Datenschutz standardmaessig aktiv, alte Snapshots klar gekennzeichnet.

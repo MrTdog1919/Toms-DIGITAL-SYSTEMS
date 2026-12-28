@@ -47,17 +47,20 @@ function widgetPush() {
       return;
     }
     const hide = S.settings.widgetHide !== false;
-    const day = C.now;
+    // A resumed app may still have yesterday's C, even if a form is open.
+    // Calculate a fresh snapshot without altering the UI or stored state.
+    const snapshot = C.now === MP.localToday() ? C : MP.compute(S, undefined, saldenStand());
+    const day = snapshot.now;
     const st = planenLesen();
     const events = st ? LP.eventsOn(st, day).length : 0;
     const tasks = st ? st.tasks.filter(t => !t.done && t.due && t.due <= day).length : 0;
     // Aggregate counts only, never titles, names or event contents.
     const plan = events + (events === 1 ? ' Termin' : ' Termine') + ' \u00b7 ' + tasks + (tasks === 1 ? ' Aufgabe f\u00e4llig' : ' Aufgaben f\u00e4llig');
     const d = {
-      title: C.light === 'red' ? 'Heute lieber nichts kaufen' : 'Pro Tag bis Monatsende',
-      value: hide ? '\u2022\u2022\u2022' : fm0(C.daily), light: C.light,
-      status: { green: 'Alles gut', yellow: 'Langsamer', red: 'Pause' }[C.light] || '',
-      sub: hide ? 'Betr\u00e4ge verborgen' : 'Rest ' + fm0(C.rest) + ' \u00b7 ' + C.daysLeft + (C.daysLeft === 1 ? ' Tag' : ' Tage'),
+      title: snapshot.light === 'red' ? 'Heute lieber nichts kaufen' : 'Pro Tag bis Monatsende',
+      value: hide ? '\u2022\u2022\u2022' : fm0(snapshot.daily), light: snapshot.light,
+      status: { green: 'Alles gut', yellow: 'Langsamer', red: 'Pause' }[snapshot.light] || '',
+      sub: hide ? 'Betr\u00e4ge verborgen' : 'Rest ' + fm0(snapshot.rest) + ' \u00b7 ' + snapshot.daysLeft + (snapshot.daysLeft === 1 ? ' Tag' : ' Tage'),
       plan
     };
     const now = Date.now(), k = JSON.stringify(d) + day;
