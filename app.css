@@ -1834,3 +1834,33 @@ body>.hb-floating{position:fixed;z-index:500;transform:translateY(-50%);pointer-
 #homeGrid [data-hb],#homeGrid [data-home],#todayMore [data-hb],#todayMore [data-home]{-webkit-touch-callout:none}
 @media(max-width:420px){.hb-tools{padding:6px;gap:4px}.hb-tools-row{gap:4px}.hb-tools-row .btn{padding:6px;font-size:14px}}
 body:has(#homeGrid.editing) .add.fab{display:none}
+
+/* Mehr – ruhige iOS-artige Funktionsbibliothek, getrennte visuelle Gruppen. */
+.mk-search{width:100%;display:flex;align-items:center;gap:10px;min-height:48px;margin:6px 0 12px;padding:0 14px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--mut);text-align:left;font:inherit;cursor:pointer}
+.mk-search svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+.mk-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.mk-quick .btn{width:auto;min-width:0;margin:0;justify-content:center;white-space:normal;text-align:center}
+.mk-section{--mkHue:#5b7a99;position:relative;margin:0 0 14px;padding:10px;border:1px solid var(--line);border-radius:22px;background:var(--card);min-width:0}
+.mk-section[data-tone=money]{--mkHue:#14956c}.mk-section[data-tone=daily]{--mkHue:#267cd4}.mk-section[data-tone=help]{--mkHue:#8756bf}.mk-section[data-tone=settings]{--mkHue:#718095}
+.mk-section .mk-bereich{display:flex;align-items:center;gap:9px;margin:0 0 10px;padding:0;font-size:18px;line-height:1.25;color:var(--ink)}
+.mk-group-icon{display:inline-grid;flex:none;place-items:center;width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,var(--mkHue) 20%,var(--card));color:var(--ink)}
+.mk-group-icon svg{width:20px;height:20px}
+.mk-section .tiles.mk{margin:0;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.mk-section .tiles.mk.sp2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mk-section .tile.mkt{min-width:0;isolation:isolate}
+html:not(.kontrast) .mk-section .tiles.mk:not(.edit) .tile.mkt{border-radius:15px;background:var(--card2);box-shadow:none}
+html:not(.kontrast) .mk-section .tiles.mk:not(.edit) .mk-bild{background:color-mix(in srgb,var(--mkHue) 15%,var(--card));margin:6px 6px 0;border-radius:12px}
+html:not(.kontrast) .mk-section .mk-bild .a{fill:var(--mkHue)}
+html:not(.kontrast) .mk-section .mk-bild .as{stroke:var(--mkHue)}
+.mk-section .mk-txt{padding:5px 3px 0;min-width:0}
+.mk-section .tile.mkt b{overflow-wrap:anywhere;line-height:1.17}
+.mk-section .mk-auch{display:flex;flex-wrap:wrap;margin:8px 0 0;gap:6px}
+.mk-section .mk-auch .mut{flex-basis:100%;font-size:12px;font-weight:600;letter-spacing:.02em}
+html:not(.kontrast) .mk-section .mk-auch a{background:var(--card2);box-shadow:none;font-size:13px;padding:4px 11px}
+html.kontrast .mk-section,.kontrast .mk-search{border:2px solid var(--ink)}
+@media(max-width:350px){.mk-section{padding:7px}.mk-section .tiles.mk{gap:6px}.mk-section .mk-txt{padding-inline:2px}.mk-quick .btn{font-size:13px;padding-inline:5px}}
+@media(min-width:700px){.mk-section{padding:16px}.mk-quick{grid-template-columns:repeat(3,minmax(0,1fr))}.mk-section .mk-bereich{font-size:20px}}
+
+.mk-group-head{display:flex;align-items:center;gap:9px;margin:0 0 10px}.mk-group-head .mk-bereich{margin:0}
+html .cp-quick.mk-quick{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 16px}
+@media(min-width:700px){html .cp-quick.mk-quick{grid-template-columns:repeat(3,minmax(0,1fr))}}
