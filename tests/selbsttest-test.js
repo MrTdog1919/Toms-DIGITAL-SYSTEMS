@@ -29,6 +29,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
     await p.click('#los'); await p.waitForSelector('#fertig:not([hidden])', { timeout: 60000 }).catch(async e => { console.log('hängt bei: ' + await p.innerText('#schritt') + ' / ' + (await p.evaluate(() => CP_SELBSTTEST.punkte().map(x => x.id).join(' '))) + ' / ' + errs.join('|')); throw e; });
     const punkte = await p.evaluate(() => CP_SELBSTTEST.punkte()), st = id => (punkte.find(x => x.id === id) || {}).status;
     const code = await p.evaluate(() => CP_SELBSTTEST.ergebnis()), erg = await p.innerText('#erg');
+    await p.waitForTimeout(50);
+    ok(code === await p.evaluate(() => CP_SELBSTTEST.ergebnis()), name + ": Testende bleibt beim erneuten Kopieren gleich");
     return { p, ctx, orte: [...orte].filter(x => x.includes('#')), punkte, st, code, erg, errs, auf, key };
   };
   const zeig = R => R.punkte.filter(x => x.status !== 'ok').map(x => x.id + '=' + x.status + ' (' + x.text + ')').join(', ');

@@ -5367,13 +5367,17 @@ function txSheet(t) {
 
 // ---------- Einsortieren (v0.40.0): ein Empfänger nach dem anderen. Ein Tipp gilt für alle seine Buchungen, bei eindeutigem Namen auch für künftige (Regel). ----------
 const ei = { weg: new Set(), getrennt: new Set(), zurueck: null, ab: 0 };
+// Im Testmodus landet Einsortiertes nur in der Kopie. Das steht dabei, sonst sieht es in den echten Buchungen aus, als wäre nichts passiert.
+const eiTest = () => DEV ? `<p class="note dev-note ei-test"><b>${DEV_ORDNER ? 'CP Dev' : 'Testmodus'}:</b> Was du hier zuordnest, bleibt in der Test-Kopie. Deine echten Buchungen ändern sich nicht.</p>` : '';
+const eiTestWeg = () => !DEV || DEV_ORDNER && window.Capacitor ? '' : DEV_ORDNER ? '<a class="linkbtn em-link" href="../#umsaetze/hinweis">In der Haupt-App zuordnen</a>' : '<button type="button" class="linkbtn em-link" data-act="testAus" data-ziel="#umsaetze/hinweis">Testmodus beenden</button>';
+const eiTestEnde = () => eiTest() + eiTestWeg(); // am Schluss jedes Wegs, dort entsteht sonst der Irrtum „alles erledigt“
 function eiKarte() {
   const l = C.uncategorized ? MP.ohneKategorie(C) : [], zurueck = (eiKi.stapel.length ? `<p class="small ei-zurueck"><span>✓ ${zahlB(eiKi.stapel[eiKi.stapel.length - 1].n)} einsortiert</span><button type="button" class="linkbtn" data-act="eiKiZurueck">Rückgängig</button></p>` : '') + emZurueckZeile('data-act="mehrZurueck"');
-  if (!l.length) return zurueck && `<div class="card" id="eiKarte">${zurueck}</div>`;
+  if (!l.length) return zurueck && `<div class="card" id="eiKarte">${zurueck}${eiTestEnde()}</div>`;
   const wartet = eiKi.phase === 'laedt' || eiKi.phase === 'liste' && (!eiKi.liste.length || eiKiDa(eiKi.liste).length > 0) || eiKiRest().length > 0; // Vorschläge sind unterwegs oder da: der Knopf führt dorthin zurück
   return `<div class="card" id="eiKarte"><b>${C.uncategorized} ${C.uncategorized === 1 ? 'Buchung' : 'Buchungen'} ohne Kategorie</b>
-    <p class="small">Von ${l.length === 1 ? 'einem' : l.length} Empfänger${l.length === 1 ? '' : 'n'}. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen.</p>${zurueck}
-    <div class="acts">${S.sync && S.sync.token && !window.CP_FREUND && (wartet || eiKiOffen().filter(g => !eiKiNicht(g)).length > 2) ? `<button type="button" class="btn sec" data-act="eiKi">Vorschläge ${wartet ? 'ansehen' : 'holen'}</button>` : ''}<button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div>${emGruppen().length > 1 ? '<button type="button" class="linkbtn em-link" data-act="mehrfach">Mehrere auf einmal zuordnen</button>' : ''}</div>`;
+    <p class="small">Von ${l.length === 1 ? 'einem' : l.length} Empfänger${l.length === 1 ? '' : 'n'}. Du wählst je Empfänger einmal, das gilt für alle seine Buchungen.</p>${eiTest()}${zurueck}
+    <div class="acts">${S.sync && S.sync.token && !window.CP_FREUND && (wartet || eiKiOffen().filter(g => !eiKiNicht(g)).length > 2) ? `<button type="button" class="btn sec" data-act="eiKi">Vorschläge ${wartet ? 'ansehen' : 'holen'}</button>` : ''}<button type="button" class="btn" data-act="einsortieren">Einsortieren</button></div>${emGruppen().length > 1 ? '<button type="button" class="linkbtn em-link" data-act="mehrfach">Mehrere auf einmal zuordnen</button>' : ''}${eiTestWeg()}</div>`;
 }
 // Vorschläge von der KI (v0.41.0, nur auf Knopfdruck): erst sagen, was gesendet wird, dann eine Liste mit Häkchen, dann ein Tipp für alle.
 const EI_KI_MAX = 160, EI_KI_TEIL = 40; // höchstens 160 Empfänger je Durchgang, in Paketen (Grenze des Servers: 60)
@@ -5454,7 +5458,7 @@ function eiKiZeichnen(neu) {
   const g = eiKi.gruppen, ohneName = g.some(x => x.zweck), weitere = eiKi.phase !== 'frage' && eiKi.phase !== 'laedt' && eiKiWeitere();
   const danach = eiKi.phase === 'frage' ? eiKiUngefragt().slice(EI_KI_MAX).filter(x => !eiKiNicht(x)).length : 0;
   if (eiKi.phase === 'frage') el.innerHTML = `<h2 tabindex="-1">Soll die KI Kategorien vorschlagen?</h2>
-    <p>Für <span id="eiKiZahl">${eiKiZahl(eiKiSenden())}</span>. Danach siehst du alle Vorschläge und entscheidest selbst.${danach ? ` Es gehen höchstens ${EI_KI_MAX} auf einmal, die übrigen ${danach} danach.` : ''}</p>
+    <p>Für <span id="eiKiZahl">${eiKiZahl(eiKiSenden())}</span>. Danach siehst du alle Vorschläge und entscheidest selbst.${danach ? ` Es gehen höchstens ${EI_KI_MAX} auf einmal, die übrigen ${danach} danach.` : ''}</p>${eiTest()}
     ${eiKi.fehler ? `<p class="small ei-ki-fehler" role="alert">${esc(eiKi.fehler)}</p>` : ''}
     <p class="small">Gesendet werden je Empfänger der Name und ein gerundeter Betrag, dazu die Namen deiner Kategorien. Kein Datum, kein Kontostand, lange Nummern werden unkenntlich.${ohneName ? ' Nennt die Bank keinen Empfänger, geht stattdessen der kurze Text der Buchung mit.' : ''} Überweisungen „An …“ bleiben hier. Andere Namen von Personen können dabei sein: Nimm in der Liste das Häkchen weg, was nicht mitgehen soll. Das bleibt gemerkt.</p>
     <details class="ei-ki-namen"><summary>▸ ${g.length} Namen ansehen</summary><div class="ei-ki-liste">${g.map(x => eiKiZeile(x, !eiKiNicht(x))).join('')}</div></details>
@@ -5470,7 +5474,7 @@ function eiKiZeichnen(neu) {
       : `<h2 tabindex="-1">Stimmt davon etwas?</h2><p class="small">Hier ist sich die KI nicht sicher. Kreuze an, was stimmt. Das gilt nur für diese Buchungen, nicht für künftige.${fehler}</p>${alle}${eiKiNachKat(uns)}${weitere ? '<button type="button" class="linkbtn em-link" data-kimehr>Weitere Namen vorschlagen lassen</button>' : ''}`)
       + `<div class="acts ei-ki-acts"><button type="button" class="btn sec" data-kiweg>Verwerfen</button><button type="button" class="btn" data-kinehmen${l.length ? '' : ' disabled'}>${eiKiKnopf(l)}</button></div>`
       : `<h2 tabindex="-1">Keine Vorschläge</h2><p>Die KI kennt diese Namen nicht. Du kannst mehrere auf einmal selbst zuordnen.${fehler}</p><div class="acts"><button type="button" class="btn sec" data-kiweg>Schließen</button>${weitere ? eiKiMehrKnopf : '<button type="button" class="btn" data-kiselbst>Rest auf einmal</button>'}</div>`;
-  } else if (eiKi.phase === 'fertig') el.innerHTML = `<h2 tabindex="-1">✓ ${zahlB(eiKi.n)} einsortiert</h2><p>${C.uncategorized ? `Noch ${zahlB(C.uncategorized)} ohne Kategorie.` : 'Jede Buchung hat jetzt eine Kategorie.'}</p>
+  } else if (eiKi.phase === 'fertig') el.innerHTML = `<h2 tabindex="-1">✓ ${zahlB(eiKi.n)} einsortiert</h2><p>${C.uncategorized ? `Noch ${zahlB(C.uncategorized)} ohne Kategorie.` : 'Jede Buchung hat jetzt eine Kategorie.'}</p>${eiTestEnde()}
     ${eiKi.stapel.length ? '<p><button type="button" class="linkbtn" data-kizurueck>Rückgängig</button></p>' : ''}
     <div class="acts"><button type="button" class="btn sec" data-close>Schließen</button>${eiKiRest().length ? `<button type="button" class="btn" data-kirest>${eiKiUns(eiKiRest().length)}</button>` : weitere ? eiKiMehrKnopf : C.uncategorized ? '<button type="button" class="btn" data-kiselbst>Rest auf einmal</button>' : ''}</div>`;
   symbole(el);
@@ -5547,7 +5551,7 @@ function emZeichnen(neu) {
   const wahl = l.filter(g => em.an.has(g.key)), n = wahl.reduce((a, g) => a + g.n, 0);
   if (!wahl.length) em.schritt = 'liste';
   const chip = (w, text) => { const z = l.filter(g => w === 'alle' || g.grund === w).length; return z ? `<button type="button" class="btn sec" data-emwahl="${w}">${text} (${z})</button>` : ''; };
-  if (!l.length) el.innerHTML = `<h2 tabindex="-1">Alles zugeordnet</h2><p>Jede Buchung hat jetzt eine Kategorie.</p>${emZurueckZeile('data-emundo')}<div class="acts"><button type="button" class="btn" data-close>Schließen</button></div>`;
+  if (!l.length) el.innerHTML = `<h2 tabindex="-1">Alles zugeordnet</h2><p>Jede Buchung hat jetzt eine Kategorie.</p>${eiTestEnde()}${emZurueckZeile('data-emundo')}<div class="acts"><button type="button" class="btn" data-close>Schließen</button></div>`;
   else if (em.schritt === 'kat') el.innerHTML = `<button type="button" class="linkbtn em-link" data-emliste>‹ Zurück zur Liste</button><h2 tabindex="-1">Wohin mit ${zahlB(n)}?</h2>
     <p class="small ei-zweck">${esc(wahl.slice(0, 4).map(g => eiName(g).slice(0, 34)).join(' · '))}${wahl.length > 4 ? ` und ${wahl.length - 4} weitere` : ''}</p>
     <p class="small mut">Ein Tipp ordnet zu. Das gilt nur für diese Buchungen. Soll die App sich etwas für später merken, nimm „Einsortieren“.</p>
@@ -5594,7 +5598,7 @@ function eiZeichnen(weiter) {
     <p class="small">${g.n} ${g.n === 1 ? 'Buchung' : 'Buchungen'} · ${g.n === 1 ? '' : 'zusammen '}${fm(g.summe)}<br>zuletzt ${dDE(g.letzte)}</p><p class="small mut ei-zweck">${g.namen.length > 1 ? 'Dabei: ' + esc(g.namen.slice(0, 4).map(n => nice(n).slice(0, 34)).join(' · ')) + (g.namen.length > 4 ? ` und ${g.namen.length - 4} weitere` : '') : esc((g.zweck || '').slice(0, 90)) || '&nbsp;'}</p>
     <div class="incseg ei-kat">${outCats().map(c => `<button type="button" data-ei="${esc(c)}">${(CAT_ICON[c] || ['🏷️'])[0]} ${esc(c)}${trCats().includes(c) ? ' (zählt nicht)' : ''}</button>`).join('')}</div>
     <div class="acts"><button type="button" class="btn sec" data-close>Später weiter</button>${g.namen.length > 1 ? '<button type="button" class="btn sec" data-eigetrennt>Getrennt fragen</button>' : ''}<button type="button" class="btn sec" data-eiweiter>Überspringen</button></div>`
-    : `<h2 tabindex="-1">Fertig für jetzt</h2><p>${rest ? `${rest} ${rest === 1 ? 'Buchung hast' : 'Buchungen hast'} du übersprungen. ${rest === 1 ? 'Sie bleibt' : 'Sie bleiben'} in der Liste.` : 'Jede Buchung hat jetzt eine Kategorie.'}</p>${zurueck}
+    : `<h2 tabindex="-1">Fertig für jetzt</h2><p>${rest ? `${rest} ${rest === 1 ? 'Buchung hast' : 'Buchungen hast'} du übersprungen. ${rest === 1 ? 'Sie bleibt' : 'Sie bleiben'} in der Liste.` : 'Jede Buchung hat jetzt eine Kategorie.'}</p>${eiTestEnde()}${zurueck}
     <div class="acts"><button type="button" class="btn" data-close>Schließen</button></div>`;
   symbole(el); betraegeMaskieren(el);
   if (weiter) { const c = $('#sheet .sheet-card'); if (c) c.scrollTop = 0; el.querySelector('h2').focus({ preventScroll: true }); }
@@ -6301,7 +6305,7 @@ function testAn() {
   } catch (e) { neu.forEach(k => localStorage.removeItem(k)); toast('Zu wenig Speicher für eine Test-Kopie. Es wurde nichts geändert.'); return; }
   location.hash = '#heute'; location.reload();
 }
-function testAus() { try { localStorage.removeItem(TESTMODUS_KEY); } catch (e) { } location.hash = '#mehr/daten'; location.reload(); }
+function testAus(ziel) { try { localStorage.removeItem(TESTMODUS_KEY); } catch (e) { } location.hash = ziel === '#umsaetze/hinweis' ? ziel : '#mehr/daten'; location.reload(); }
 function testKarte() {
   if (window.CP_FREUND || DEV_ORDNER) return '';
   return DEV
@@ -6431,7 +6435,7 @@ function umzugBind() {
 }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act;
-  if (a === 'testAn') testAn(); else if (a === 'testAus') testAus(); else if (a === 'umzugSpeichern') umzugSpeichern(); else if (a === 'umzugZurueck') umzugZurueck();
+  if (a === 'testAn') testAn(); else if (a === 'testAus') testAus(b.dataset.ziel); else if (a === 'umzugSpeichern') umzugSpeichern(); else if (a === 'umzugZurueck') umzugZurueck();
   else if (a === 'umzugHier') { const p = umzugPaket(); p.l = {}; umzugSheet(p); } // Planen teilen sich beide Apps hier schon
   else if (a === 'umzugSpaeter') { try { localStorage.setItem(DEV_KEY + '.umzug', 'weg'); } catch (x) { } route(); }
 });

@@ -14,7 +14,7 @@
   const TAG = 864e5, STD = 36e5;
   const les = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const zahl = (n, eins, viele) => n + ' ' + (n === 1 ? eins : viele);
-  let app = new URLSearchParams(location.search).get('app') === 'dev' ? 'dev' : 'live', punkte = [], version = '', laeuft = false;
+  let app = new URLSearchParams(location.search).get('app') === 'dev' ? 'dev' : 'live', punkte = [], version = '', ende = '', laeuft = false;
 
   const zeigeApp = () => document.querySelectorAll('[data-app]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.app === app)));
   function schritt(t, anteil) { $('schritt').textContent = t; if (anteil !== undefined) $('bal').style.width = Math.round(anteil * 100) + '%'; }
@@ -107,7 +107,7 @@
       await pruefe('Rechnen', 'rechnen', 'CentPilot rechnet ohne Fehler', () => { C = MP.compute(kopie(), undefined, bank); const f = [C.rest, C.daily, C.konto && C.konto.stand, C.daysLeft].filter(x => !Number.isFinite(x)).length; return f ? ['fehler', 'Eine Zahl auf „Heute“ ist ungültig.'] : ['ok', '']; });
       if (C) {
         await pruefe(G2, 'frisch', 'Buchungen sind aktuell', () => C.daysSinceTx > 7 ? ['warn', `Die neueste Buchung ist ${C.daysSinceTx > 900 ? 'nicht vorhanden' : C.daysSinceTx + ' Tage alt'}.`] : ['ok', '']);
-        await pruefe(G2, 'kategorien', 'Kategorien sind zugeordnet', () => { const n = C.uncategorized, g = MP.offenGruende ? MP.offenGruende(C) : {}, warum = [[g.laden, 'unbekannte Namen'], [g.person, 'an Personen'], [g.dienst, 'PayPal & Co.'], [g.zweck, 'ohne Empfänger']].filter(x => x[0]).map(x => x.join(' ')).join(', '); const neu = MP.offenSeit ? MP.offenSeit(C, 90) : 0; return n > 15 ? ['warn', `${n} Buchungen ohne Kategorie, ${neu} jünger als 90 Tage${warum && ` (${warum})`}. Siehe Umsätze, Hinweise.`] : ['ok', n ? `${zahl(n, 'Buchung ist', 'Buchungen sind')} noch offen.` : '']; });
+        await pruefe(G2, 'kategorien', 'Kategorien sind zugeordnet', () => { const n = C.uncategorized, g = MP.offenGruende ? MP.offenGruende(C) : {}, warum = [[g.laden, 'unbekannte Namen'], [g.person, 'an Personen'], [g.dienst, 'PayPal & Co.'], [g.zweck, 'ohne Empfänger']].filter(x => x[0]).map(x => x.join(' ')).join(', '); const neu = MP.offenSeit ? MP.offenSeit(C, 90) : 0, wo = K === APPS.dev.key ? 'Test-Kopie: ' : ''; return n > 15 ? ['warn', `${wo}${n} Buchungen ohne Kategorie, ${neu} jünger als 90 Tage${warum && ` (${warum})`}. Siehe Umsätze, Hinweise.`] : ['ok', n ? `${wo}${zahl(n, 'Buchung ist', 'Buchungen sind')} noch offen.` : '']; });
         await pruefe(G2, 'fixkosten', 'Fixkosten sind eingetragen', () => (S.recurring || []).some(r => r.name && +r.amount) ? ['ok', ''] : ['warn', 'Ohne Fixkosten sind Tagesbudget und Kaufcheck zu großzügig.']);
         await pruefe('Rechnen', 'kontostand', 'Kontostand auf „Heute“ = Summe deiner Konten', () => {
           if (!bank) return ['aus', 'Es gibt gerade keinen vollständigen Stand von der Bank.'];
@@ -145,16 +145,16 @@
       await pruefe(G3, 'unveraendert', 'Der Test hat nichts verändert', () => { const nach = les(K), kern = x => { const o = MP.sharedPart(x); delete o.mt; return JSON.stringify(o); }; return kern(stand0) === kern(nach) ? ['ok', ''] : nach.cloudVer !== stand0.cloudVer || (nach.tx || []).length !== (stand0.tx || []).length ? ['ok', 'Nebenbei kam ein normaler Abgleich an.'] : ['warn', 'Beim Öffnen der Seiten hat CentPilot etwas gespeichert.']; });
     } catch (e) { punkt('Alle Seiten', 'abbruch', 'Der Test ist nicht bis zum Ende gelaufen', 'fehler', String((e && e.message) || e).slice(0, 140) + '.');
     } finally {
-      schritt('Fertig.', 1); $('lauf').hidden = true; $('app').src = 'about:blank'; $('handy').hidden = true; $('los').disabled = false; $('los').textContent = 'Noch einmal testen'; $('los').classList.add('z'); laeuft = false;
+      ende = new Date().toISOString(); schritt('Fertig.', 1); $('lauf').hidden = true; $('app').src = 'about:blank'; $('handy').hidden = true; $('los').disabled = false; $('los').textContent = 'Noch einmal testen'; $('los').classList.add('z'); laeuft = false;
       const f = punkte.filter(p => p.status === 'fehler').length, a = punkte.filter(p => p.status === 'warn').length, o = punkte.filter(p => p.status === 'ok').length;
       $('erg').textContent = f ? `${zahl(f, 'Fehler', 'Fehler')} gefunden, ${o} von ${punkte.length} Punkten in Ordnung.` : a ? `Es läuft. ${zahl(a, 'Punkt solltest', 'Punkte solltest')} du dir ansehen.` : `Alles in Ordnung, ${o} Punkte geprüft.`;
       $('fertig').hidden = false; $('kopst').textContent = 'Kopiert wird „geht“ oder „geht nicht“ je Punkt, dazu Anzahlen. Keine Beträge, keine Namen.';
     }
   }
 
-  function ergebnis() { // CPT1.<base64 von JSON>: a=App, v=Version, z=Zeit, g=Gerät, p=[[id, gruppe, name, status, text]]
+  function ergebnis() { // CPT1.<base64 von JSON>: a=App, v=Version, z=Ende des Tests, g=Gerät, p=[[id, gruppe, name, status, text]]
     const u = navigator.userAgent, g = /iPhone|iPad/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : 'PC';
-    const j = JSON.stringify({ a: app, v: version, z: new Date().toISOString(), g, p: punkte.map(p => [p.id, p.gruppe, p.name, p.status, p.text.slice(0, 160)]) });
+    const j = JSON.stringify({ a: app, v: version, z: ende || new Date().toISOString(), g, p: punkte.map(p => [p.id, p.gruppe, p.name, p.status, p.text.slice(0, 200)]) });
     return 'CPT1.' + btoa(String.fromCharCode(...new TextEncoder().encode(j)));
   }
   async function kopieren() {

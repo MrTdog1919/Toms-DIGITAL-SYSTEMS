@@ -217,7 +217,7 @@ for (const [iv, wort] of [[1, 'monatlich'], [3, 'vierteljährlich'], [12, 'jähr
     const KEY = process.argv[3] || 'centpilot.dev.v1';
     const { chromium, devices } = require('playwright');
     const b = await chromium.launch(), ctx = await b.newContext({ ...devices['iPhone 13'], locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
-    await ctx.route(u => !/^(localhost|127\.0\.0\.1)$/.test(new URL(u).hostname), r => r.abort()); // nie nach draußen
+    await ctx.route(u => new URL(u).origin !== new URL(url).origin, r => r.abort()); // nur die geprüfte Seite selbst (lokal oder online), sonst nie nach draußen
     const p = await ctx.newPage(), errs = []; p.on('pageerror', x => errs.push(x.message));
     const tag = (m, d) => MP.addDays(MP.addMonths(MP.localToday(), -m), d || 0);
     // Miete (eigener Name, Standard-Regel „MIETE“), Versicherung mit neuem Preis, Rundfunk vierteljährlich gebucht, Netflix über PayPal, neuer Vertrag
