@@ -6,6 +6,12 @@
 - **Selbsttest:** Zählt er in der Test-Kopie, steht „Test-Kopie“ vor der Zahl. So werden zwei verschiedene Stände nicht verwechselt. Das kopierte Ergebnis trägt jetzt die Zeit des Tests, nicht die des Kopierens, und lange Texte werden erst nach 200 statt 160 Zeichen gekürzt.
 - Rechenkern, Server und Daten bleiben unverändert. Ohne Testmodus ändert sich nichts.
 
+## 0.46.6 · Bedienung und Verbindungsstatus
+
+- Nach „Übernehmen“ unter Einstellungen → Stil & Karten bleibt der Tastaturfokus auf dem Einstieg. Tab führt zur Suche.
+- Nach einem Verbindungsabbruch zeigt Smart Home den letzten Stand und den nächsten Versuch. Erst nach bestätigtem Rücklesen wird die Verbindung wieder als aktiv angezeigt.
+- Aktualisierte Versionskennungen und Offline-Cache. Kein Wechsel der Datenspeicher und keine Migration.
+
 ## 0.46.5 · Neuer Kandidat auf Basis von 37abe616
 
 - Willkommen → Mit Vorschau einrichten oder Einstellungen → Stil & Karten. Zwei Schritte für System, Hell, Dunkel, sechs Akzente, Bewegung und vier Heute-Karten. Die Vorschau verwendet Beispieldaten. Erst Übernehmen speichert die Auswahl. Überspringen, Abbrechen und Escape verwerfen den Entwurf.
