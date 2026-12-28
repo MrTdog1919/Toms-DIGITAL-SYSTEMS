@@ -10,7 +10,7 @@ const app='https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/', ha='https://home
   try {
     const c=await browser.newContext({...devices['iPhone 13'],viewport:{width:393,height:852},serviceWorkers:'block',colorScheme:'light'});
     c.setDefaultTimeout(12000); c.setDefaultNavigationTimeout(60000);
-    let stream,feeds=0,brightness=128,mode='ok', challenge, tokens=0, revokes=0, lastState;
+    let lamp='on',late=false,stream,feeds=0,brightness=128,mode='ok', challenge, tokens=0, revokes=0, lastState;
     const calls=[],errors=[];
     c.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
     await c.route('**/*',async r=>{
@@ -52,7 +52,17 @@ const app='https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/', ha='https://home
       if(u.pathname==='/auth/revoke'){revokes++;return r.fulfill({headers,status:200,body:''});}
       calls.push([req.method(),u.pathname]);
       assert.equal(req.headers().authorization,'Bearer mockAccess');
-      if(u.pathname==='/api/states/light.room')return r.fulfill({headers,json:{entity_id:'light.room',state:'on',attributes:{friendly_name:'Leselampe',supported_color_modes:['rgb'],brightness}}});
+      if(u.pathname==='/api/services/light/turn_off'){
+        assert.deepEqual(req.postDataJSON(),{entity_id:'light.room'});
+        setTimeout(()=>{lamp='off';},500); // delayed device, no WS event
+        return r.fulfill({headers,json:[]});
+      }
+      if(u.pathname==='/api/states/light.room'&&late){
+        late=false;
+        await new Promise(done=>setTimeout(done,2100));
+        return r.fulfill({headers,json:{entity_id:'light.room',state:'on',attributes:{}}});
+      }
+      if(u.pathname==='/api/states/light.room')return r.fulfill({headers,json:{entity_id:'light.room',state:lamp,attributes:{friendly_name:'Leselampe',supported_color_modes:['rgb'],brightness}}});
       if(u.pathname==='/api/services/todo/get_items')return r.fulfill({headers,json:{service_response:{'todo.shop':{items:[]}}}});
       return r.abort();
     });
@@ -145,6 +155,22 @@ const app='https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/', ha='https://home
     await tap('#view a[href="#mehr/einkauf"]');
     await p.waitForSelector('#basketAllow:enabled');
     assert.deepEqual(calls,[...Array(4).fill(['GET','/api/states/light.room']),['POST','/api/services/todo/get_items']]);
+    await p.goBack();await live();
+    p.once('dialog',d=>d.accept());
+    await tap('#shEnable');
+    late=true;
+    stream.send(JSON.stringify({type:'event',id:1,event:{c:{'light.room':{'+':{s:'on'}}}}}));
+    for(let n=0;late&&n<30;n++)await p.waitForTimeout(30);
+    assert.equal(late,false);
+    await tap('[data-sh-state=off]');
+    await p.waitForTimeout(250);
+    assert.doesNotMatch(await p.innerText('#view'),/Gerätestatus bestätigt/);
+    await p.waitForTimeout(2300);
+    assert.equal(lamp,'off');
+    assert.equal(await p.innerText('.sh-device-state'),'Aus','Delayed state without push and late old GET');
+    assert.equal(calls.filter(([,url])=>url.endsWith('/turn_off')).length,1);
+    assert.equal(await p.isEnabled('[data-sh-state=on]'),true);
+    await tap('#view a[href="#mehr/einkauf"]');await p.waitForSelector('#basketAllow:enabled');
     assert.doesNotMatch(await p.evaluate(()=>JSON.stringify([sessionStorage,localStorage,location.href])),/mockAccess|mockRefresh|mockCode/);
     assert.ok(before===await finance());
     await p.goto(app+'#mehr/smarthome');
