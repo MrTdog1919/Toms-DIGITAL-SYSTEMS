@@ -400,7 +400,8 @@ function daySwitch(v, sub) {
   const links = [];
   if (enabled) {
     if (v !== 'planen') links.push(['#planen/aufgaben','✅','Aufgaben']);
-    if (shAvailable()) links.push(['#mehr/einkauf','🛒','Einkauf'],['#mehr/smarthome','🏡','Smart Home']);
+    if (shAvailable()) links.push(['#mehr/einkauf','🛒','Einkauf']);
+    if (shFeatured()) links.push(['#mehr/smarthome','🏡','Smart Home']);
   }
   const back = $('#backBtn').hidden ? '' : history.state?.from || parentOf(location.hash);
   const html = links.filter(([hash])=>hash!==location.hash && hash!==back)
@@ -1051,6 +1052,14 @@ function meinTag() {
 }
 const minBis = (a, b) => { const m = x => +x.slice(0, 2) * 60 + +x.slice(3, 5); return m(b) - m(a); };
 function nowHHMM() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function morgenBlick(){
+  const d=MP.addDays(C.now,1), st=planenLesen(), events=[];
+  if(st)for(const e of LP.eventsOn(st,d))events.push({title:e.title,time:e.start||''});
+  for(const e of (gc.ev||[]).filter(e=>e.date===d))events.push({title:e.title,time:e.allDay?'':e.start||''});
+  events.sort((a,b)=>a.time.localeCompare(b.time));
+  const tasks=st?st.tasks.filter(t=>!t.done&&t.due===d).length:0, payments=(C.forecast?.list||[]).filter(f=>f.date===d&&f.amount<0).length;
+  return '<details class="more tg-more cp-evening"><summary>🌙 Morgen vorbereiten</summary><div class="cp-evening-body"><p><b>'+events.length+'</b> '+(events.length===1?'Termin':'Termine')+' · <b>'+tasks+'</b> '+(tasks===1?'Aufgabe':'Aufgaben')+' · <b>'+payments+'</b> '+(payments===1?'geplante Ausgabe':'geplante Ausgaben')+'</p>'+events.slice(0,3).map(e=>'<p class="cp-evening-event">'+esc(e.time||'Ganztägig')+' · '+esc(e.title)+'</p>').join('')+'<div class="acts"><a class="btn sec" href="#planen">Tagesplan öffnen</a><a class="btn sec" href="#ausblick">Finanzen ansehen</a></div>'+(shFeatured()?'<div class="acts"><a class="btn sec" href="#mehr/smarthome">🏡 Licht & Geräte einstellen</a></div>':'')+'<p class="small mut">Deine Planung auf einen Blick.'+(shFeatured()?' Geräte werden nicht automatisch verändert.':'')+'</p></div></details>';
+}
 function tagHtml(size) {
   googleLaden();
   const T = meinTag(), jetzt = nowHHMM();
@@ -1070,7 +1079,7 @@ function tagHtml(size) {
   const wetter = tagWetter(), ortFehlt = !dienste().wetter;
   return `<h2 class="tg-h2"><span>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</span>${ortFehlt ? wetter : ''}</h2>
   ${ortFehlt ? '' : wetter}${uhr}<div class="list tg">${gkTag()}${leer ? '<div class="empty tg-leer">Heute nichts geplant.</div>' : ''}${html(zeilen.filter(z => zeig.has(z)))}</div>
-  ${rest.length ? `<details class="more tg-more"><summary>Alle ${zeilen.length} anzeigen</summary><div class="list tg">${html(rest)}</div></details>` : ''}`;
+  ${rest.length ? `<details class="more tg-more"><summary>Alle ${zeilen.length} anzeigen</summary><div class="list tg">${html(rest)}</div></details>` : ''}${morgenBlick()}`;
 }
 // --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
 const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -1680,7 +1689,7 @@ function dayWidgets() {
   return {
     planLink: tile('planLink', 'planen', `<i class="day-date">${Number(C.now.slice(-2))}</i>`, 'Tagesplan', esc(schedule), 'blue'),
     taskLink: tile('taskLink', 'planen/aufgaben', '✅', 'Aufgaben', due ? due + ' heute fällig' : 'Liste öffnen', 'green'),
-    houseLink: shAvailable() ? tile('houseLink', 'mehr/smarthome', '🏡', 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('houseLink', 'mehr/goals', '🎯', 'Sparziele', 'Ziele ansehen', 'orange'),
+    houseLink: shFeatured() ? tile('houseLink', 'mehr/smarthome', '🏡', 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('houseLink', 'mehr/goals', '🎯', 'Sparziele', 'Ziele ansehen', 'orange'),
     assistantLink: !window.CP_FREUND ? tile('assistantLink', 'ki', '✨', 'KI', 'Frage stellen', 'purple') : tile('assistantLink', 'umsaetze', '💳', 'Umsätze', 'Buchungen', 'purple'),
     basketLink: shAvailable() ? `<a data-home="basketLink" class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">🛒</span> Einkaufsliste <small>${shopping}</small><i aria-hidden="true">›</i></a>` : ''
   };
@@ -1699,7 +1708,7 @@ function homeRows(L) {
 function homeLabel(id){
   return HB[id] || ({
     planLink:['Tagesplan','📅'],taskLink:['Aufgaben','✅'],
-    houseLink:shAvailable()?['Smart Home','🏡']:['Sparziele','🎯'],
+    houseLink:shFeatured()?['Smart Home','🏡']:['Sparziele','🎯'],
     assistantLink:window.CP_FREUND?['Umsätze','💳']:['KI','✨'],
     basketLink:['Einkaufsliste','🛒'],fold:['Mehr anzeigen','↕']
   })[id];
@@ -4738,6 +4747,8 @@ function bindLab() {
 // ---------- Smart Home: separates, freiwilliges Verbindungsmodul; nie Finanzdaten oder automatische Geräteaktionen ----------
 // Normaler Haupt-App-Modus behält den Finanzspeicher und Finanzsync vollständig. Freunde-Beta bleibt ausgeschlossen.
 const shAvailable = () => !window.CP_FREUND && !!window.CPSmartHome;
+// Smart Home is an optional shortcut only when a user has chosen to connect it.
+const shFeatured = () => shAvailable() && ((sh.mode === 'live' && sh.devices.length>0) || !!shConfig());
 const sh = { client: window.CPSmartHome?.create({ appOrigin: location.origin }), devices: [], mode: DEV ? 'demo' : 'offline', busy: false, note: '', draft:null };
 const shConfigKey = () => KEY + '.sh-config';
 // Einkauf bleibt vollständig im Arbeitsspeicher. Keine Kopie im Finanzstatus.
@@ -5432,7 +5443,7 @@ function viewMore(sub) {
     ['rules', 'Regeln', `${S.rules.length} Suchwörter`], ['profil', 'Profil', profilSub()], ['konto', 'Konto', kontoAn() ? (KONTO.current() ? 'Angemeldet: ' + KONTO.current().email : 'Anmelden für Plus auf allen Geräten') : 'Vorbereitet, noch aus'], ['tarif', 'Mein Tarif', window.CPL ? CPL.label(LIC).title + ' · ' + CPL.label(LIC).text : 'Beta'], ['einstellungen', 'Einstellungen', 'Startkontostand, Puffer'], ['verbindungen', 'Verbindungen', dienstSub()], ['bank', 'Sync & Bankabruf', S.sync && S.sync.token ? `Geräte verbunden · ${(S.syncStatus || []).length} Bank(en)` : 'iPhone + PC verbinden, Umsätze holen'], ['rueckmeldung', 'Rückmeldung', 'Idee, Fehler oder Lob an Tom'], ['daten', 'Daten', 'Backup, neu starten']];
   const F = C.forecast;
   const tiles = [
-    ...(shAvailable() ? [['#mehr/smarthome', '🏠', 'Smart Home', 'JARVIS · Geräte steuern']] : []),
+    ...(shAvailable() ? [['#mehr/smarthome', '🏠', 'Smart Home', shFeatured() ? (sh.mode==='live'?'Deine verbundenen Geräte':'Deine Einrichtung') : 'Optional · Home Assistant verbinden']] : []),
     ...(window.CP_FREUND ? [['#mehr/feedback', '💬', 'Feedback an Tom', 'Fehler, Ideen, Lob']] : []),
     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
     ['#mehr/incomes', '💶', 'Einnahmen', (S.incomes || []).length ? `${S.incomes.length} geplant` : 'Gehalt planen'],
@@ -5474,7 +5485,7 @@ function viewMore(sub) {
     <div class="acts"><button type="button" class="btn" data-act="mkHinweisWeg">Gut so</button><button type="button" class="btn sec" data-act="mkVorher">Alles wie vorher</button></div></div>` : '';
   return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
-  ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
+  ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shFeatured() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
   <p class="note">CentPilot v0.46.15 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
