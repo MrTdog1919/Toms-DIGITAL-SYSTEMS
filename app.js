@@ -3907,10 +3907,10 @@ function driveKarte() {
 const pf = { st: null, data: null, busy: false, undo: null, msg: '', err: '', hilfe: '', projekt: '' };
 const pfUrl = () => SYNC_URL.replace('/mp-sync', '/gmail');
 const pfVor = id => pf.data && (pf.data.vorschlaege || []).find(v => v.id === id) || null;
-async function pfPost(body) {
+async function pfPost(body, signal) {
   if (!GK_FREI.includes(body.op)) profilPruefen('postfach');
   const tok = S.sync && S.sync.token; if (!tok) throw new Error('Das Postfach braucht dein Sync-Passwort.');
-  let r; try { r = await fetch(pfUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body) }); }
+  let r; try { r = await fetch(pfUrl(), { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders(tok)) }, body: JSON.stringify(body), signal }); }
   catch (e) { throw new Error('Keine Verbindung zum Postfach-Server.'); }
   if (r.status === 404) throw new Error('Die Postfach-Funktion ist noch nicht bereitgestellt.');
   let d = {}; try { d = await r.json(); } catch (e) { /* leer */ }
@@ -3951,7 +3951,119 @@ async function pfRueckgaengig() {
   catch (e) { pf.err = e.message; }
   pf.busy = false; kiChatRender();
 }
+// Session-only. Never copy mail suggestions into chat, sync or storage.
+let review=null;
+function reviewCard(){
+  if(review&&review.sync!==S.sync)stopReview();
+  if(!review)return `<div class="pf-termine pf-review"><b>📬 Neue Abos und Termine</b><p class="small">Ab jetzt alle 15 Minuten bei sichtbarer App, bis zum Neuladen oder Stoppen. Nur passende neue Bestätigungen aus Gmail. Der bestehende Zugang darf auch aufräumen (gmail.modify). Dieser Scan liest nur Absender, Betreff, Empfangszeit, ID und kurzen Auszug über deinen Sync-Server. Keine externe KI. Vorschläge bleiben im Arbeitsspeicher.</p><button class="btn" data-act="pfBegin">Erkennung starten</button></div>`;
+  const rows=review.rows.map(x=>{
+    const details=x.kind==='event'?[x.time,x.place]:[x.amount?x.amount.toLocaleString('de-DE',{minimumFractionDigits:2}):'Preis offen',x.currency,x.interval===1?'monatlich':x.interval===12?'jährlich':'Intervall offen'];
+    const blocked=x.status!=='Neu'||(x.kind==='abo'&&x.currency&&x.currency!=='EUR');
+    return `<section class="pf-review-row"><b>${x.kind==='event'?'📅':'🔁'} ${esc(x.name)}</b>
+      <p class="pf-review-details">${esc([x.status,x.day?x.day.split('-').reverse().join('.'):'Datum offen',...details].filter(Boolean).join(' · '))}</p>
+      <small class="pf-review-source">Gmail · ${esc(x.source)} · ${esc(new Date(x.received).toLocaleDateString('de-DE'))} · ungeprüft</small>
+      <div class="acts">${blocked?'<span>Bitte im Original prüfen. Keine automatische Änderung.</span>':`<button class="btn" data-act="pfReview" data-arg="${esc(x.ref)}">Prüfen &amp; übernehmen</button>`}<button class="btn sec" data-act="pfReject" data-arg="${esc(x.ref)}">Ablehnen</button></div></section>`;
+  }).join('');
+  return `<div class="pf-termine pf-review"><b>📬 Abos und Termine</b><p role="status" class="small">${esc(review.note)}</p>${rows}<div class="acts"><button class="btn sec" data-act="pfScan" ${review.busy?'disabled':''}>Scannen</button><button class="btn sec" data-act="pfStop">Stoppen</button></div></div>`;
+}
+function stopReview(){
+  clearTimeout(review?.timer);review?.controller?.abort();review=null;
+}
+async function scanReview(){
+  const r=review;
+  if(!r||r.busy)return;
+  clearTimeout(r.timer);
+  if(!pf.st?.connected||!profilOk('postfach')||r.sync!==S.sync){stopReview();return;}
+  r.timer=setTimeout(scanReview,900000);
+  if(document.hidden||!$('#sheet').hidden)return;
+  r.busy=true;
+  const now=Date.now();
+  try{
+    const gap=r.since<now-86340000;
+    if(gap){r.since=now-86340000;r.window=null;r.gap=true;}
+    const w=r.window||(r.window={since:r.since,until:now,cursor:null});
+    const controller=new AbortController();r.controller=controller;
+    const timeout=setTimeout(()=>controller.abort(),30000);
+    let response;
+    try{response=await pfPost({op:'suggestions',since:w.since,until:w.until,cursor:w.cursor},controller.signal);}
+    finally{clearTimeout(timeout);r.controller=null;}
+    if(!Array.isArray(response.items)||response.items.length>12||
+      (response.limited&&(typeof response.cursor!=='string'||!response.cursor||response.cursor.length>2048||response.cursor===w.cursor)))throw Error('invalid response');
+    if(r!==review||r.sync!==S.sync)return;
+    for(const x of response.items){
+      if(!x||!['event','abo'].includes(x.kind)||!['Neu','Storno','\u00c4nderung'].includes(x.status)||
+        !/^[0-9a-f]{8,24}$/.test(x.ref)||typeof x.source!=='string'||!/^[a-z0-9.-]{1,100}$/.test(x.source)||
+        (x.bookingRef!==undefined&&(x.kind!=='event'||typeof x.bookingRef!=='string'||!/^[A-Z0-9]{6,24}$/.test(x.bookingRef)))||typeof x.name!=='string'||!x.name||x.name.length>100||!Number.isFinite(x.received)||x.received<=w.since||x.received>w.until||
+        x.day&&(!/^\d{4}-\d{2}-\d{2}$/.test(x.day)||!Number.isFinite(Date.parse(x.day)))||
+        (x.kind==='event'&&(typeof x.time!=='string'||x.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)||typeof x.place!=='string'||x.place.length>80))||
+        (x.kind==='abo'&&(!Number.isFinite(x.amount)||x.amount<0||!['','EUR','USD','GBP'].includes(x.currency)||![0,1,12].includes(x.interval))))continue;
+      const same=(a,b)=>a.source===b.source&&a.kind===b.kind&&(a.bookingRef&&b.bookingRef?a.bookingRef===b.bookingRef:a.name!==a.source&&
+        a.name.toLowerCase()===b.name.toLowerCase()&&(!a.day||!b.day||a.day===b.day));
+      const bookingKey=x.bookingRef?JSON.stringify([x.source,x.bookingRef]):null;
+      const key=JSON.stringify([x.source,x.kind,x.bookingRef||'',x.name,x.day,x.time,x.amount,x.currency,x.interval,x.status]);
+      if(r.seen.has(key)||r.seen.has(x.ref))continue;
+      r.seen.add(key);r.seen.add(x.ref);
+      if(x.status!=='Neu'){
+        if(bookingKey)r.changedBookings.add(bookingKey);
+        for(const old of r.rows)if(same(old,x)&&old.status==='Neu')old.status='Änderung prüfen';
+      }else if((bookingKey&&r.changedBookings.has(bookingKey))||r.rows.some(y=>same(y,x)&&y.status!=='Neu'))x.status='Änderung prüfen';
+      r.rows.unshift(x);
+    }
+    if(response.limited){w.cursor=response.cursor;}
+    else{r.since=w.until;r.window=null;}
+    r.note=(r.gap?'Nur letzte 24 Stunden; wegen Pause kann etwas fehlen. ':'')+
+      (response.limited?'Weitere Treffer vorhanden. Scannen setzt die Suche fort.':r.rows.length?'Daten und m\u00f6gliche Duplikate vor dem Speichern pr\u00fcfen.':'Keine neuen Treffer.');
+  }catch{r.note='Scan nicht verfügbar. Bitte Verbindung prüfen.';}
+  finally{
+    r.busy=false;
+    if(review===r&&$('#kcPf')&&$('#sheet').hidden&&!document.activeElement.matches('input,textarea,[contenteditable]'))kiChatRender();
+  }
+}
+function rejectReview(ref){
+  if(review)review.rows=review.rows.filter(x=>x.ref!==ref);
+  kiChatRender();
+}
+function editReview(ref){
+  const r=review,x=r?.rows.find(item=>item.ref===ref);
+  if(!x||x.status!=='Neu')return;
+  if(x.kind==='abo'){
+    if(x.currency&&x.currency!=='EUR')return;
+    if(S.recurring.some(a=>String(a.name).toLowerCase()===x.name.toLowerCase())&&!confirm('Ähnlicher Vertrag vorhanden. Trotzdem prüfen?'))return;
+    return entSheet('recurring',-1,{type:'Abo',name:x.name,amount:x.amount||'',first:x.day,interval:x.interval||1},()=>rejectReview(ref));
+  }
+  openSheet(`<h2>📅 Termin prüfen</h2><form id="mailEvent">
+    <label>Anbieter<input name="provider" required maxlength="70" value="${esc(x.name)}"></label>
+    <label>Datum<input name="day" type="date" required value="${esc(x.day)}"></label>
+    <label>Ortszeit<input type="time" name="time" required value="${esc(x.time)}"></label>
+    <label>Ort<input name="place" maxlength="80" value="${esc(x.place)}"></label>
+    <p>Bitte mit dem Original abgleichen. Keine Reservierung und kein Google-Eintrag.</p>
+    <button class="btn" type="submit">In Planen übernehmen</button><button class="btn sec" type="button" data-close>Abbrechen</button></form>`);
+  $('#mailEvent').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,f=new FormData(form),btn=form.querySelector('button');
+    if(r!==review||btn.disabled||x.status!=='Neu')return;
+    btn.disabled=true;
+    try{
+      if(!await asFreigabe('anlegen','Termin in Planen übernehmen')||r!==review)return;
+      const data={title:[f.get('provider'),f.get('place')].filter(Boolean).join(' · '),date:f.get('day'),start:f.get('time')};
+      const result=await kiBridge({type:'cp-do',kind:'event',data});
+      if(!result.ok)throw Error();
+      closeSheet();rejectReview(ref);toast('In Planen übernommen');
+    }catch{toast('Bitte Planen prüfen. Keine Bestätigung erhalten.');}
+    finally{btn.disabled=false;}
+  };
+}
+
 async function pfAct(a, arg) {
+  if(a==='pfBegin'&&pf.st?.connected&&!review){
+    const start=Date.now();
+    review={start,since:start,sync:S.sync,seen:new Set(),changedBookings:new Set(),rows:[],note:'Aktiv ab jetzt · erste Prüfung in 15 Minuten',timer:setTimeout(scanReview,900000)};
+    return kiChatRender();
+  }
+  if(a==='pfStop'||a==='pfOff'){stopReview();if(a==='pfStop')return kiChatRender();}
+  if(a==='pfScan')return scanReview();
+  if(a==='pfReject')return rejectReview(arg);
+  if(a==='pfReview')return editReview(arg);
   try {
     if (a === 'pfOff') { await pfPost({ op: 'disconnect' }); pf.st = { configured: true, connected: false }; pf.data = null; pf.undo = null; pf.msg = ''; toast(gkAn('kalender') ? 'Postfach getrennt. Der Kalender bleibt verbunden.' : 'Postfach getrennt'); kiChatRender(); }
     else if (a === 'pfRetry') { pf.st = null; kiChatRender(); }
@@ -3990,6 +4102,7 @@ function pfCard() {
     const vs = (d.vorschlaege || []).map(v => `<div class="pf-v"><span><b>${esc(v.titel)}</b><small>${v.anzahl} Mails · ${esc(v.grund)}</small></span><button type="button" class="btn sec" data-act="pfDo" data-arg="${esc(v.id)}" ${pf.busy ? 'disabled' : ''}>Aufräumen</button></div>`).join('');
     rest += vs ? `<p class="small mut" style="margin:8px 0 2px">Vorschläge: aus dem Posteingang nehmen, nichts wird gelöscht</p>${vs}` : '<p class="small">Keine Aufräum-Vorschläge. Dein Posteingang ist im grünen Bereich.</p>';
   }
+  rest+=reviewCard();
   const mOk = localStorage.getItem(KM_KEY) === 'an';
   rest += `<div class="pf-termine"><label class="kc-ctx"><input type="checkbox" ${mOk ? 'checked' : ''} data-act="pfMailOk" data-arg="${mOk ? '0' : '1'}" id="pfMailOk"> Die KI darf Betreff und kurzen Auszug meiner neuesten Mails lesen, um Termine vorzuschlagen (geht an Anthropic, nichts wird gespeichert, ich bestätige jeden Eintrag).</label><button type="button" class="btn" data-act="pfTermine" ${mOk && !pf.busy ? '' : 'disabled'}>📅 Termine in Mails finden</button></div>`;
   return `<div class="kc-gcal on pf-box" id="kcPf"><span aria-hidden="true">📬</span><div><b>Postfach verbunden</b><small>${d ? `${c.posteingang || 0} im Posteingang · ${c.ungelesen || 0} ungelesen` : 'Noch nicht ausgewertet. Es wird nichts verändert.'}</small>${rest}${knopf}</div></div>`;
@@ -5254,7 +5367,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.13 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.14 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5869,12 +5982,12 @@ function eiZeichnen(weiter) {
 
 function payeeHint(cat) { return (MP.INCOME_TYPES.find(x => x[0] === cat) || MP.INCOME_TYPES[0])[3]; }
 
-function entSheet(kind, idx, preset) {
+function entSheet(kind, idx, preset, afterSave) {
   const E = ENT[kind]; const isNew = idx < 0;
   const { _erk, ...pre } = preset || {};
   const obj = isNew ? { ...E.blank(), ...pre } : S[kind][idx];
   const html = `<h2>${E.title}: ${isNew ? 'neu' : 'bearbeiten'}</h2>${(kind === 'recurring' || kind === 'debts') && !isNew ? `<p class="note gelernt">${esc(gelerntText(obj.name))}</p>` : ''}<form id="entForm">${E.fields().map(fd => field(fd, fd[0] === 'active' ? String(obj.active !== false) : obj[fd[0]])).join('')}
-    <div class="acts">${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div>
+    <div class="acts">${afterSave?'<button type="button" class="btn sec" data-close>Abbrechen</button>':''}${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div>
     ${kind === 'recurring' && !isNew && !obj.cancelled ? '<button type="button" class="btn sec full" data-kuend style="margin-top:8px">✉️ Kündigen …</button>' : ''}</form>`;
   openSheet(html, root => {
     root.querySelector('#entForm').onsubmit = e => {
@@ -5903,7 +6016,7 @@ function entSheet(kind, idx, preset) {
       if (isNew && _erk) { erkTake(_erk, out); closeSheet(); nav('#mehr/' + kind); refresh(); toast(`„${out.name}“ angelegt, Buchungen zugeordnet ✓`); return; }
       if (!isNew && kind === 'recurring' && obj.name && out.name !== obj.name) { ERK.yes.forEach(m => { if (m.name === obj.name) { m.name = out.name; if (m.rec) m.rec.name = out.name; } }); erkSave(); }
       if (isNew) S[kind].push(out); else S[kind][idx] = out;
-      closeSheet(); nav('#mehr/' + kind); refresh(); toast('Gespeichert ✓');
+      afterSave?.();closeSheet(); nav('#mehr/' + kind); refresh(); toast('Gespeichert ✓');
     };
     const kb = root.querySelector('[data-kuend]');
     if (kb) kb.onclick = () => { closeSheet(); kuendSheet(idx); };

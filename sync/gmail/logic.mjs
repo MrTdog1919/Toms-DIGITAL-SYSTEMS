@@ -109,3 +109,52 @@ export function terminMails(msgs) {
     von: parseFrom(m.from).name, betreff: txt(m.subject, 100), auszug: txt(m.snippet, 200), datum: /^\d{4}-\d{2}-\d{2}$/.test(m.datum || "") ? m.datum : "",
   })).filter(m => m.betreff || m.auszug).slice(0, MAX_TERMIN_MAILS);
 }
+
+// Deterministic extraction on the existing private Gmail connection. Never return raw text.
+export function mailSuggestion(m,since){
+  const received=Number(m.internalDate);
+  if(!Number.isFinite(received)||received<=since||!okId(m.id))return null;
+  const header=k=>String(m.payload?.headers?.find(x=>x.name.toLowerCase()===k)?.value||'').slice(0,180);
+  const source=header('from').match(/@([a-z0-9.-]+\.[a-z]{2,})>?$/i)?.[1]?.toLowerCase();
+  const subject=header('subject'),snippet=String(m.snippet||'').slice(0,360),text=subject+' '+snippet;
+  if(!source||/ignore|ignorier|passwort|password|login|verify your|einmalig|one.time|angebot|newsletter|security code|system prompt|gift card|zahlung fehlgeschlagen/i.test(text))return null;
+  const kind=/termin|buchung|appointment|booking|reservierung/i.test(subject)?'event':/\babo\b|abonnement|vertrag|subscription|membership/i.test(subject)?'abo':'';
+  const status=/storniert|storno|cancel[le]|gekündigt|kündigung/i.test(subject)?'Storno':/geändert|änderungen?|verschoben|rescheduled|changed|updated|verl\u00e4ngert|renewed/i.test(subject)||kind==='event'&&/\b(?:dein|ihr) termin wurde (?:verschoben|geändert)\b/i.test(snippet)?'Änderung':'Neu';
+  if(!kind||status==='Neu'&&!/bestätig|confirmation|confirmed|aktiviert|activated|started|welcome|abgeschlossen|verlängert|renewed/i.test(subject))return null;
+  const bookingRef=kind==='event'&&/(?:^|\.)treatwell\.(?:de|com|co\.uk|at|ch|example)$/.test(source)?(snippet.match(/\bBestellreferenz:\s*#?([a-z0-9]{6,24})\b/i)?.[1]?.toUpperCase()||''):'';
+  // An order date is not a visit date. For these confirmations only parse the visit section.
+  const dateText=kind==='event'&&/\b(?:bestelldatum|order date)\s*:/i.test(snippet)?(snippet.match(/(?:zeit und datum|time and date|anstehende buchung\(en\)|upcoming booking\(s\))\s*:?\s*(.*)/i)?.[1]||''):text;
+  // Do not guess whether 03/04 means March 4 or 3 April, or which of several dates is the appointment.
+  const dates=new Set();
+  const addDate=(y,m,d)=>{
+    const iso=[y,String(m).padStart(2,'0'),String(d).padStart(2,'0')].join('-');
+    if(Number.isFinite(Date.parse(iso))&&new Date(iso).toISOString().startsWith(iso))dates.add(iso);
+  };
+  for(const [,y,m,d] of dateText.matchAll(/\b(\d{4})-(\d\d)-(\d\d)\b/g))addDate(y,m,d);
+  for(const [,a,sep,b,c] of dateText.matchAll(/\b(\d{1,2})([./])(\d{1,2})\2(\d{4})\b/g)){
+    if(sep==='.'||+a>12)addDate(c,b,a);
+    else if(+b>12||+a===+b)addDate(c,a,b);
+    else {addDate(c,a,b);addDate(c,b,a);}
+  }
+  const months=['januar january jan','februar february feb','m\u00e4rz maerz march mar','april apr','mai may','juni june jun','juli july jul','august aug','september sep sept','oktober october oct okt','november nov','dezember december dec dez'];
+  const monthOf=m=>months.findIndex(x=>x.split(' ').includes(m.toLowerCase()))+1;
+  for(const [,d,m,y] of dateText.matchAll(/\b(\d{1,2})\.?\s+([\p{L}]+)\s+(\d{4})\b/gu)){const n=monthOf(m);if(n)addDate(y,n,d);}
+  for(const [,m,d,y] of dateText.matchAll(/\b([\p{L}]+)\s+(\d{1,2})(?:,)?\s+(\d{4})\b/gu)){const n=monthOf(m);if(n)addDate(y,n,d);}
+  const day=dates.size===1?[...dates][0]:'';
+  const named=text.match(/(?:\bbei |\bat |anbieter: |provider: )([\p{L}][\p{L} &'-]{1,45}?)(?=,| · | am | on |\.|$)/iu);
+  const row={source,kind,status,day,received,ref:m.id,name:named?.[1]?.trim()||source,...(bookingRef?{bookingRef}:{})};
+  if(kind==='event'){
+    const t=dateText.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)(?![.\d])\s*(am|pm)?\b/i);
+    const time=t?String(t[3]?+t[1]%12+(/pm/i.test(t[3])?12:0):+t[1]).padStart(2,'0')+':'+t[2]:'';
+    return {...row,time,place:text.match(/(?:ort|adresse|location|address):\s*([\p{L}\d ,.-]{2,65})/iu)?.[1]||''};
+  }
+  const price=text.match(/(\u20ac|EUR|USD|GBP|\$|\u00a3)\s*(\d+(?:[.,]\d+)*)(?![\d.,])|(?:^|[^\d.,])(\d+(?:[.,]\d+)*)\s*(\u20ac|EUR|USD|GBP|\$|\u00a3)/i);
+  const unit=(price?.[1]||price?.[4]||'').toUpperCase();
+  const raw=price?.[2]||price?.[3]||'';
+  const amount=/^\d+$/.test(raw)?Number(raw):
+    /^\d{1,3}(?:\.\d{3})+,\d{2}$/.test(raw)?Number(raw.replace(/\./g,'').replace(',','.')):
+    /^\d{1,3}(?:,\d{3})+\.\d{2}$/.test(raw)?Number(raw.replace(/,/g,'')):
+    /^\d+[.,]\d{2}$/.test(raw)?Number(raw.replace(',','.')):0;
+  const interval=/jährlich|yearly|annual|pro jahr/i.test(text)?12:/monatlich|monthly|pro monat|per month/i.test(text)?1:0;
+  return {...row,amount:Number.isFinite(amount)?amount:0,currency:({'€':'EUR','$':'USD','£':'GBP'})[unit]||unit,interval};
+}

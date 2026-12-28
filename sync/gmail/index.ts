@@ -12,7 +12,7 @@
 //   {op:"cleanup", gruppe}      → {ok, moved, ids}   Gruppe = feste Auswahl (logic.mjs), „aus dem Posteingang nehmen + Label“, nie löschen
 //   {op:"undo", ids}            → {ok, back}         zurück in den Posteingang
 //   {op:"disconnect"}           → Postfach trennen (Token löschen; bei Google widerrufen, wenn der Kalender nicht mehr dranhängt)
-import { API, apiAus, batchBody, groupQuery, KATEGORIEN, LABEL_NAME, MAX_PER_RUN, okId, projektNr, SAMPLE, senderStats, suggestions, terminMails, TERMIN_QUERY, TOKEN_URL, unseal, zustand } from "./logic.mjs";
+import { mailSuggestion, API, apiAus, batchBody, groupQuery, KATEGORIEN, LABEL_NAME, MAX_PER_RUN, okId, projektNr, SAMPLE, senderStats, suggestions, terminMails, TERMIN_QUERY, TOKEN_URL, unseal, zustand } from "./logic.mjs";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-mp-token, x-mp-auth, authorization, apikey", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -97,6 +97,21 @@ Deno.serve(async (req) => {
       }
       const stats = senderStats(heads);
       return json({ ok: true, counts: { posteingang: inbox.messagesTotal || 0, ungelesen: inbox.messagesUnread || 0, alt }, stichprobe: heads.length, absender: stats.slice(0, 8), vorschlaege: suggestions(alt, stats) });
+    }
+    if (b.op === "suggestions") {
+      const now=Date.now(), until=b.until??now;
+      if(!Number.isSafeInteger(b.since)||b.since<now-86400000||!Number.isSafeInteger(until)||until<b.since||until>now||
+         (b.cursor!=null&&(typeof b.cursor!=="string"||!b.cursor.length||b.cursor.length>2048)))return json({ok:false,error:"Scanzeit oder Seite pr\u00fcfen."},400);
+      const at=await accessToken();
+      const q="in:inbox -category:promotions after:"+Math.floor(b.since/1000)+" before:"+(Math.floor(until/1000)+1)+" {subject:termin subject:Terminbest\u00e4tigung subject:buchung subject:Buchungsbest\u00e4tigung subject:appointment subject:booking subject:abo subject:abonnement subject:vertrag subject:subscription subject:membership from:treatwell}";
+      const page=await g(at,"/messages?maxResults=12&q="+encodeURIComponent(q)+(b.cursor?"&pageToken="+encodeURIComponent(b.cursor):""));
+      const items=await Promise.all((page.messages||[]).slice(0,12).filter((m:any)=>okId(m.id)).map(async(m:any)=>{
+        const mail=await g(at,"/messages/"+m.id+"?format=metadata&metadataHeaders=From&metadataHeaders=Subject&fields=id,internalDate,snippet,payload(headers)");
+        if(Number(mail.internalDate)>until||!mailSuggestion(mail,b.since))return null;
+        if(!mail.snippet){const part=await g(at,"/messages/"+m.id+"?format=full&fields=snippet");mail.snippet=part.snippet;}
+        return mailSuggestion(mail,b.since);
+      }));
+      return json({ok:true,items:items.filter(Boolean),cursor:page.nextPageToken||null,limited:!!page.nextPageToken});
     }
     if (b.op === "termine") {
       const at = await accessToken();

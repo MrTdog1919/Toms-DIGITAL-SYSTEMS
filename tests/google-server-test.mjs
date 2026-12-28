@@ -32,6 +32,13 @@ globalThis.fetch = async (url, init = {}) => {
     return G.tot ? J({ error: 'invalid_grant' }, 400) : J({ access_token: 'at-2', scope: G.scope });
   }
   if (u.href === 'https://oauth2.googleapis.com/revoke') { G.widerrufen.push(new URLSearchParams(String(init.body)).get('token')); return J({}); }
+  if (u.hostname === 'gmail.googleapis.com' && G.mailScan) {
+    const scan=G.mailScan;scan.calls.push({method:m,path:u.pathname,params:Object.fromEntries(u.searchParams)});
+    if(m!=='GET')throw Error('Scan must not write');
+    if(u.pathname.endsWith('/messages'))return u.searchParams.has('pageToken')?J({messages:[]}):J({messages:scan.ids.map(id=>({id})),nextPageToken:'test-page'});
+    const id=u.pathname.split('/').pop(), row=scan.rows[id];if(!row)throw Error('Unexpected message');
+    return u.searchParams.get('format')==='full'?J({snippet:row.exampleSnippet}):J(row.data);
+  }
   if (u.hostname === 'gmail.googleapis.com') return G.gmailAus ? J({ error: { code: 403, status: 'PERMISSION_DENIED', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'SERVICE_DISABLED' }] } }, 403) : J({ id: 'INBOX', messagesTotal: 3, messagesUnread: 1, messages: [], resultSizeEstimate: 0 });
   if (u.pathname === '/calendar/v3/users/me/calendarList') return G.liste ? J({ items: G.liste }) : J({ error: {} }, 403);
   const kal = (u.pathname.match(/^\/calendar\/v3\/calendars\/([^/]+)\/events$/) || [])[1];
@@ -99,6 +106,26 @@ const stat = (await post('gcal', { op: 'status' })).d, tage = (Date.parse(stat.b
 ok(stat.connected && stat.konto.kalender.verbunden && stat.konto.postfach.verbunden && tage > 6.9 && tage < 7.1 && stat.projekt === '123456789012', 'Status: beides verbunden, Ablauf in 7 Tagen');
 ok(!/token|g1\.|m1\./.test(JSON.stringify(stat)), 'Status verrät kein Token');
 ok((await post('gmail', { op: 'overview' })).d.ok === true, 'Postfach kann das gemeinsame Token lesen');
+
+// Mail suggestions: exercise real handler using only synthetic Google responses.
+const scanUntil=Date.now()-500,scanSince=scanUntil-10000;
+const makeMail=(id,subject,at,exampleSnippet)=>({data:{id,internalDate:String(at),payload:{headers:[{name:'From',value:'Example <example@treatwell.example>'},{name:'Subject',value:subject}]}},exampleSnippet});
+G.mailScan={calls:[],ids:['abcd111111','abcd222222','abcd333333','abcd444444'],rows:{
+  abcd111111:makeMail('abcd111111','Booking confirmed at Salon Test, on 2027-01-19',scanUntil-10,'Location: Testweg 1'),
+  abcd222222:makeMail('abcd222222','Newsletter',scanUntil-10,'private-test-body'),
+  abcd333333:makeMail('abcd333333','Booking confirmed',scanSince-1,'private-test-old'),
+  abcd444444:makeMail('abcd444444','Booking confirmed',scanUntil+1,'private-test-newer')
+}};
+const scanBody={op:'suggestions',since:scanSince,until:scanUntil};
+ok((await post('gmail',scanBody,'falsch')).status===401&&G.mailScan.calls.length===0,'Mail scan requires existing authorization');
+ok((await post('gmail',{...scanBody,since:Date.now()-90000000})).status===400&&G.mailScan.calls.length===0,'Mail scan rejects out-of-range history before Google');
+const sc1=await post('gmail',scanBody);
+ok(sc1.status===200&&sc1.d.items.length===1&&sc1.d.items[0].name==='Salon Test'&&sc1.d.items[0].place==='Testweg 1'&&sc1.d.limited&&sc1.d.cursor==='test-page','Mail scan bounded, fallback extracts structured booking, pagination');
+ok(!JSON.stringify(sc1.d).includes('example@')&&!JSON.stringify(sc1.d).includes('private-test')&&!JSON.stringify(sc1.d).includes('snippet'),'No raw mail text or addresses returned');
+ok(G.mailScan.calls.filter(x=>x.params.format==='full').length===1&&G.mailScan.calls.find(x=>x.params.format==='full').params.fields==='snippet'&&G.mailScan.calls.every(x=>x.method==='GET'),'Reads only matching bounded candidate snippet, no writes');
+const sc2=await post('gmail',{...scanBody,cursor:sc1.d.cursor});
+ok(sc2.status===200&&sc2.d.items.length===0&&!sc2.d.limited&&G.mailScan.calls[0].params.q===G.mailScan.calls.at(-1).params.q,'Server stable query across pages');
+G.mailScan=null;
 
 const r2 = await verbinden(['kalender', 'postfach'], KAL); T.cp2_gmail = null;
 ok(r2.u.searchParams.get('kalender') === 'ja' && r2.u.searchParams.get('postfach') === 'fehlt', 'Häkchen beim Postfach vergessen: Seite sagt es');
