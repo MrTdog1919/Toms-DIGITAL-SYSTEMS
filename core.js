@@ -67,8 +67,8 @@ const MP = (() => {
   function emptyState() {
     return {
       version: 1,
-      // calm/round/confirmDel/undoSec/startTab: Einstellungen (Mehr → Einstellungen). Alte Stände ohne diese Felder bekommen die Standardwerte.
-      settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '', calm: false, round: false, confirmDel: true, undoSec: 10, loeschSec: 2, startTab: 'heute' },
+      // calm/round/confirmDel/startTab: Einstellungen (Mehr → Einstellungen). Alte Stände ohne diese Felder bekommen die Standardwerte.
+      settings: { startBalance: 0, startDate: '', buffer: 150, testDate: '', calm: false, round: false, confirmDel: true, loeschSec: 2, startTab: 'heute' },
       categories: CATS.map(c => ({ ...c })),
       rules: RULES.map(r => ({ ...r })),
       recurring: [], incomes: [], debts: [], tx: [], corrections: [], wishlist: [], goals: [], vertragNein: [], deleted: {},
