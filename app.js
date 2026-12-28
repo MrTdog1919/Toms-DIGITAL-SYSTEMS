@@ -127,10 +127,13 @@ function plusHinweis(f) { const n = (window.CPL && CPL.FEATURES[f] || {}).name |
 const loeschSec = () => [10, 20].includes(S.settings.loeschSec) ? S.settings.loeschSec : 2;
 const toastWeg = (msg, undo) => toast(msg, undo, true); // Hinweis, dass etwas gelöscht oder entfernt wurde
 function toast(msg, undo, geloescht) {
-  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  const t = $('#toast'); toast.events?.abort(); toast.events=new AbortController();
+  const signal=toast.events.signal;
+  clearTimeout(toast.h); toast.fade?.cancel(); toast.fade=null;
+  t.textContent = msg; t.hidden = false;
   if (undo) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Rückgängig';
-    b.onclick = () => { t.hidden = true; undo(); }; t.append(' ', b);
+    b.onclick = () => { clearTimeout(toast.h); toast.fade?.cancel(); t.hidden = true; undo(); }; t.append(' ', b);
   }
   const normal=undo&&!geloescht;
   const ms=geloescht&&loeschSec()===2 ? 2000 : !undo ? Math.min(6000,3000+String(msg).length*35) : normal ? 2000 : loeschSec()*1000;
@@ -140,8 +143,9 @@ function toast(msg, undo, geloescht) {
     toast.fade?.cancel();toast.fade=null;
   }
   function resume(){
+    if(signal.aborted)return;
     pause();
-    if(t.hidden||hover||t.contains(document.activeElement))return;
+    if(t.hidden||(normal&&(hover||t.contains(document.activeElement))))return;
     toast.h=setTimeout(()=>{
       if(normal&&animStufe()!=='aus'){
         toast.fade=t.animate([{opacity:1},{opacity:0}],{duration:140,easing:'ease-out'});
@@ -149,10 +153,12 @@ function toast(msg, undo, geloescht) {
       }else t.hidden=true;
     },ms);
   }
-  t.onfocusin=normal?pause:null;
-  t.onfocusout=normal?()=>queueMicrotask(resume):null;
-  t.onpointerenter=normal?e=>{if(e.pointerType==='mouse'){hover=true;pause();}}:null;
-  t.onpointerleave=normal?()=>{if(hover){hover=false;resume();}}:null;
+  if(normal){
+    t.addEventListener('focusin',pause,{signal});
+    t.addEventListener('focusout',()=>queueMicrotask(resume),{signal});
+    t.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){hover=true;pause();}},{signal});
+    t.addEventListener('pointerleave',()=>{if(hover){hover=false;resume();}},{signal});
+  }
   resume();
 }
 // ---------- Anzeige je Gerät (Schrift, Farben, Kontrast, Bewegung): eigener Speicher-Eintrag, wird nicht synchronisiert ----------
@@ -5184,7 +5190,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.11 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.12 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
