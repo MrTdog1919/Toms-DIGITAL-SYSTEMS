@@ -132,9 +132,28 @@ function toast(msg, undo, geloescht) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Rückgängig';
     b.onclick = () => { t.hidden = true; undo(); }; t.append(' ', b);
   }
-  // Nach dem Löschen: kurz (ab Werk 2 s, Tom 26.12.2026), einstellbar. Sonst „Rückgängig“ 10 s (oder 20 s) und reine Hinweise je nach Länge 3–6 s (ADHS-Leitfaden).
-  const kurz = geloescht && loeschSec() === 2, ms = kurz ? 2000 : !undo ? Math.min(6000, 3000 + String(msg).length * 35) : (geloescht ? loeschSec() : S.settings.undoSec === 20 ? 20 : 10) * 1000;
-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, ms);
+  const normal=undo&&!geloescht;
+  const ms=geloescht&&loeschSec()===2 ? 2000 : !undo ? Math.min(6000,3000+String(msg).length*35) : normal ? 2000 : loeschSec()*1000;
+  let hover=false;
+  function pause(){
+    clearTimeout(toast.h);
+    toast.fade?.cancel();toast.fade=null;
+  }
+  function resume(){
+    pause();
+    if(t.hidden||hover||t.contains(document.activeElement))return;
+    toast.h=setTimeout(()=>{
+      if(normal&&animStufe()!=='aus'){
+        toast.fade=t.animate([{opacity:1},{opacity:0}],{duration:140,easing:'ease-out'});
+        toast.fade.onfinish=()=>{t.hidden=true;};
+      }else t.hidden=true;
+    },ms);
+  }
+  t.onfocusin=normal?pause:null;
+  t.onfocusout=normal?()=>queueMicrotask(resume):null;
+  t.onpointerenter=normal?e=>{if(e.pointerType==='mouse'){hover=true;pause();}}:null;
+  t.onpointerleave=normal?()=>{if(hover){hover=false;resume();}}:null;
+  resume();
 }
 // ---------- Anzeige je Gerät (Schrift, Farben, Kontrast, Bewegung): eigener Speicher-Eintrag, wird nicht synchronisiert ----------
 const GER_KEY = KEY + '.geraet';
@@ -234,7 +253,7 @@ function route() {
   const fn = VIEWS[v] || viewToday;
   if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
   if (!('startTab' in S.settings)) S.settings = { ...MP.emptyState().settings, ...S.settings };
-  if (VIEWS[v] && v !== 'heute') ui.homeEdit = false;
+  if (VIEWS[v] && v !== 'heute') { ui.homeEdit = false; ui.homeDraft=null; }
   try {
     const nein = Object.keys(ERK.no).length ? MP.neinAbgleichen(S, ERK.no) : 0; if (nein) erkSave();
     if (MP.applyDetections(S, ERK.yes) + nein) saveLocal(); // keine Änderung von Hand: Beim Abgleich gewinnt immer, was du auf einem anderen Gerät geändert hast
@@ -323,6 +342,7 @@ function nav(h, replace) {
 }
 function goBack() {
   if (!$('#sheet').hidden) { if (S.welcome) return false; closeSheet(); return true; }
+  if (ui.homeEdit) { homeAct('hbCancel'); return true; }
   if (navIdx > 0) { navDir = -1; history.back(); return true; }
   const p = parentOf(location.hash);
   if (!p) return false;
@@ -1541,9 +1561,8 @@ const HB = { // id: [Name, Symbol, erlaubte Größen]
 // Aufräumen (Tom 12.12. „mehr zusammenfassen, wenig überladen“): oben nur Tag, Woche, Geld, Zu erledigen; Wetter steckt in „Mein Tag“, „Nächste 7 Tage“ im Wochenblick
 // Kaufcheck (v0.38.1): steht als letzte Kachel vor „Mehr anzeigen“, also ohne Aufklappen. Gilt auch für gespeicherte Anordnungen, weil homeNorm nach HOME_ORDER sortiert; ausgeblendet bleibt ausgeblendet.
 const HOME_DEFAULT = { items: [['budget', 'l'], ['tag', 'l'], ['vbb', 'l'], ['todo', 'l'], ['buy', 'l'], ['fold'], ['woche', 'l'], ['income', 'l'], ['low', 's'], ['fixed', 's'], ['pots', 'l'], ['goals', 'l']], hidden: ['wetter', 'soon'] };
-// Feste Reihenfolge (Dev-Patch 99zh): Jede Kachel hat ihren Platz. Gespeichert werden nur Größe und Ausblenden, nie die Reihenfolge.
-// NEUE KACHEL = eine Zeile hier (und in HB). Sie schiebt nichts anderes weg, weil die Reihenfolge nur hier steht.
-const HOME_ORDER = ['budget', 'tag', 'wetter', 'vbb', 'soon', 'todo', 'buy', 'fold', 'woche', 'income', 'low', 'fixed', 'pots', 'goals'];
+// Existing layouts without an explicit order keep the previous default.
+const HOME_ORDER = ['budget','planLink','taskLink','houseLink','assistantLink','basketLink','tag','wetter','vbb','soon','todo','buy','fold','woche','income','low','fixed','pots','goals'];
 function homeNorm(L) {
   const out = { items: [], hidden: [] }, seen = new Set();
   const items = L && Array.isArray(L.items) ? L.items : HOME_DEFAULT.items;
@@ -1568,19 +1587,24 @@ function homeNorm(L) {
     out.items.splice(defIdx(id) < defFold ? fi : out.items.length, 0, [id, d ? d[1] : 'l']);
   }
   out.items.unshift(...vorne);
-  const pos = id => { const i = HOME_ORDER.indexOf(id); return i < 0 ? HOME_ORDER.length : i; };
+  const custom=Array.isArray(L?.order)?L.order.filter(id=>HOME_ORDER.includes(id)):[];
+  out.order=[...new Set([...custom,...HOME_ORDER])];
+  const pos=id=>out.order.indexOf(id);
   out.items = out.items.map((it, i) => [it, i]).sort((a, b) => (pos(a[0][0]) - pos(b[0][0])) || (a[1] - b[1])).map(x => x[0]);
   return out;
 }
 function homeLoad() {
+  if(ui.homeEdit && ui.homeDraft)return ui.homeDraft;
   if (ui.home) return ui.home;
   let L = null; try { L = JSON.parse(localStorage.getItem(HOME_KEY) || 'null'); } catch (e) { }
   if (L && !L.v2) { L.items = Array.isArray(L.items) ? L.items.filter(i => !Array.isArray(i) || !HOME_DEFAULT.hidden.includes(i[0])) : L.items; L.hidden = [...new Set((Array.isArray(L.hidden) ? L.hidden : []).concat(HOME_DEFAULT.hidden))]; } // einmalig: Wetter-Kachel und „Nächste 7 Tage“ zusammengefasst
   return (ui.home = homeNorm(L));
 }
 function homeSave(L) {
-  ui.home = homeNorm(L);
-  try { localStorage.setItem(HOME_KEY, JSON.stringify({ v: 1, v2: true, ...ui.home })); } catch (e) { toast('Anordnung konnte nicht gespeichert werden.'); }
+  const next=homeNorm(L===HOME_DEFAULT?L:{order:homeLoad().order,...L});
+  if(ui.homeEdit){ui.homeDraft=next;return;}
+  ui.home=next;
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ v: 1, v2: true, ...ui.home })); return true; } catch (e) { toast('Anordnung konnte nicht gespeichert werden.'); return false; }
 }
 const tileHtml = (href, act, icon, label, value, extra = '') => `<a class="tile" href="${href}" ${act ? `data-act="${act}"` : ''} ${extra}><span class="ti" aria-hidden="true">${ico(icon)}</span><small>${label}</small><b>${esc(value)}</b></a>`;
 function homeBlock(id, size, x) {
@@ -1644,52 +1668,105 @@ function dayWidgets() {
   const next = day.termine.find(t=>t.von && t.von >= nowHHMM());
   const schedule = next ? 'Ab ' + next.von : day.termine.length ? day.termine.length + (day.termine.length === 1 ? ' Termin' : ' Termine') : 'Kalender öffnen';
   const shopping = basket?.api.connected() ? (basket.stale ? 'Stand prüfen' : basket.rows.filter(i=>!i.done).length + ' offen') : 'Öffnen';
-  const tile = (href, icon, name, hint, color) =>
-    `<a href="#${href}" class="day-${color}" aria-label="${name}, ${hint}"><span aria-hidden="true">${icon}</span><b>${name}</b><small>${hint}</small></a>`;
-  return `<nav class="day-apps" aria-label="Mein Alltag">
-    ${tile('planen', `<i class="day-date">${Number(C.now.slice(-2))}</i>`, 'Tagesplan', esc(schedule), 'blue')}
-    ${tile('planen/aufgaben', '✅', 'Aufgaben', due ? due + ' heute fällig' : 'Liste öffnen', 'green')}
-    ${shAvailable() ? tile('mehr/smarthome', '🏡', 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('mehr/goals', '🎯', 'Sparziele', 'Ziele ansehen', 'orange')}
-    ${!window.CP_FREUND ? tile('ki', '✨', 'KI', 'Frage stellen', 'purple') : tile('umsaetze', '💳', 'Umsätze', 'Buchungen', 'purple')}
-  </nav>${shAvailable() ? `<a class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">🛒</span> Einkaufsliste <small>${shopping}</small><i aria-hidden="true">›</i></a>` : ''}`;
+  const tile = (id, href, icon, name, hint, color) =>
+    `<a data-home="${id}" href="#${href}" class="day-${color}" aria-label="${name}, ${hint}"><span aria-hidden="true">${icon}</span><b>${name}</b><small>${hint}</small></a>`;
+  return {
+    planLink: tile('planLink', 'planen', `<i class="day-date">${Number(C.now.slice(-2))}</i>`, 'Tagesplan', esc(schedule), 'blue'),
+    taskLink: tile('taskLink', 'planen/aufgaben', '✅', 'Aufgaben', due ? due + ' heute fällig' : 'Liste öffnen', 'green'),
+    houseLink: shAvailable() ? tile('houseLink', 'mehr/smarthome', '🏡', 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('houseLink', 'mehr/goals', '🎯', 'Sparziele', 'Ziele ansehen', 'orange'),
+    assistantLink: !window.CP_FREUND ? tile('assistantLink', 'ki', '✨', 'KI', 'Frage stellen', 'purple') : tile('assistantLink', 'umsaetze', '💳', 'Umsätze', 'Buchungen', 'purple'),
+    basketLink: shAvailable() ? `<a data-home="basketLink" class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">🛒</span> Einkaufsliste <small>${shopping}</small><i aria-hidden="true">›</i></a>` : ''
+  };
 }
 
+// Keep the original identifiers and sizes. Shortcuts share the order but not
+// the hide/size settings of financial cards. The divider can be moved too.
+function homeRows(L) {
+  const byId=new Map(L.items.map(row=>[row[0],row]));
+  if(!S.settings.calm){
+    for(const id of ['planLink','taskLink','houseLink','assistantLink'])byId.set(id,[id,'l']);
+    if(shAvailable())byId.set('basketLink',['basketLink','l']);
+  }
+  return L.order.filter(id=>byId.has(id)).map(id=>byId.get(id));
+}
+function homeLabel(id){
+  return HB[id] || ({
+    planLink:['Tagesplan','📅'],taskLink:['Aufgaben','✅'],
+    houseLink:shAvailable()?['Smart Home','🏡']:['Sparziele','🎯'],
+    assistantLink:window.CP_FREUND?['Umsätze','💳']:['KI','✨'],
+    basketLink:['Einkaufsliste','🛒'],fold:['Mehr anzeigen','↕']
+  })[id];
+}
+function homeArrange(ids,sel){
+  const L=homeLoad(), visible=new Set(ids);
+  let n=0;
+  // Hidden items keep their slots and can be restored later.
+  const order=L.order.map(id=>visible.has(id)?ids[n++]:id);
+  homeSave({...L,order});
+  ui.homeSel=sel;
+  route();
+  const el=$('#homeGrid .sel');
+  if(!el)return;
+  el.focus({preventScroll:true});
+  const box=el.getBoundingClientRect(), bottom=$('.hb-tools').getBoundingClientRect().top;
+  if(box.top<75 || box.bottom>bottom)window.scrollBy({top:box.top-Math.max(75,(bottom-box.height+75)/2),behavior:'instant'});
+  if(animStufe()==='voll')el.animate([{transform:'scale(.97)'},{transform:'none'}],{duration:160});
+}
 function homeGrid(x) {
   const L = homeLoad(), ed = ui.homeEdit, open = ui.homeOpen || {};
-  const cell = ([id, size]) => {
-    if (id === 'fold') return ed ? `<div class="hb l hb-fold${ui.homeSel === 'fold' ? ' sel' : ''}" data-hb="fold"><span>Ab hier eingeklappt („Mehr anzeigen“)</span></div>` : '';
-    const sz = !ed && open[id] ? 'l' : size;
-    const inner = homeBlock(id, sz, x);
-    if (!inner && !ed) return '';
-    if (!ed) return `<div class="hb ${sz}" data-hb="${id}">${inner}</div>`;
-    const [name, icon, sizes] = HB[id];
-    return `<div class="hb ${size} edit${ui.homeSel === id ? ' sel' : ''}" data-hb="${id}" data-act="hbSel" data-arg="${id}" role="button" tabindex="0" aria-label="${esc(name)}, ${HSIZE[size]}. Antippen zum Bearbeiten">
-      <div class="hb-bar"><span class="hb-name">${icon} ${esc(name)}</span><span class="hb-size">${HSIZE[size]}${sizes.length > 1 ? '' : ' (fest)'}</span></div>
-      <div class="hb-in" inert>${inner || `<div class="empty">${esc(name)}: gerade nichts anzuzeigen</div>`}</div></div>`;
+  const rows=homeRows(L);
+  const cell = ([id,size],index) => {
+    if(ed){
+      const [name,icon]=homeLabel(id);
+      return `<button type="button" class="hb ${size||'l'} edit${id==='fold'?' hb-fold':''}${ui.homeSel===id?' sel':''}" data-hb="${id}" data-act="hbSel" data-arg="${id}" aria-pressed="${ui.homeSel===id}" aria-label="${esc(name)}, Platz ${index+1} von ${rows.length}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
+        <span aria-hidden="true">${icon}</span><span class="hb-name">${esc(name)}</span>
+        ${HB[id]?'<span class="hb-size">'+HSIZE[size]+'</span>':''}<span class="hb-drag" aria-hidden="true">⠿</span></button>`;
+    }
+    const sz=open[id]?'l':size, inner=homeBlock(id,sz,x);
+    return inner?`<div class="hb ${sz}" data-hb="${id}">${inner}</div>`:'';
   };
-  const fi = L.items.findIndex(i => i[0] === 'fold');
-  const top = ed ? L.items : L.items.slice(0, fi), rest = ed ? [] : L.items.slice(fi + 1);
-  const restHtml = rest.map(cell).join('');
-  const restNames = rest.filter(([id]) => homeBlock(id, open[id] ? 'l' : rest.find(r => r[0] === id)[1], x)).map(([id]) => HB[id][0]);
-  const zellen = top.map(cell);
-  if (!ed && x.einstieg) { // nach Geldzahl und „Mein Tag“ (feste Reihenfolge bleibt), sonst ganz oben
-    const bi = Math.max(top.findIndex(i => i[0] === 'budget'), top.findIndex(i => i[0] === 'tag'));
-    zellen.splice(bi + 1, 0, `<div class="hb-einstieg">${x.einstieg}</div>`);
+  const fi=rows.findIndex(([id])=>id==='fold');
+  const top=ed?rows:rows.slice(0,fi), rest=ed?[]:rows.slice(fi+1);
+  const widgets=ed||S.settings.calm?{}:dayWidgets();
+  function renderRows(list,names){
+    const html=[];
+    let links=[];
+    const flush=()=>{
+      if(links.length)html.push(`<nav class="day-apps" aria-label="Mein Alltag">${links.join('')}</nav>`);
+      links=[];
+    };
+    list.forEach((row,index)=>{
+      const id=row[0];
+      const markup=widgets[id]||cell(row,index);
+      if(!markup)return;
+      if(names)names.push(homeLabel(id)[0]);
+      if(widgets[id]&&id!=='basketLink')links.push(markup);
+      else{flush();html.push(markup);}
+    });
+    flush();
+    return html;
   }
-  if (!ed && !S.settings.calm) zellen.splice(top[0]?.[0] === 'budget' ? 1 : 0, 0, dayWidgets());
+  const restNames=[],restHtml=renderRows(rest,restNames).join('');
+  const zellen=renderRows(top);
+  if(!ed&&x.einstieg){
+    const anchor=zellen.findLastIndex(s=>s.includes('data-hb="budget"')||s.includes('data-hb="tag"'));
+    zellen.splice(anchor+1,0,`<div class="hb-einstieg">${x.einstieg}</div>`);
+  }
   let html = `<div class="hgrid${ed ? ' editing' : ''}" id="homeGrid">${zellen.join('')}</div>`;
   if (!ed && restNames.length) html += `<details class="more today-more" id="todayMore" ${ui.todayMore ? 'open' : ''}><summary>Mehr anzeigen <small>${esc(restNames.join(', '))}</small></summary><div class="hgrid">${restHtml}</div></details>`;
   if (!ed) return html + `<div class="hb-entry"><button type="button" class="linkbtn" data-act="hbEdit">✏️ Startseite anpassen</button></div>`;
   const sel = ui.homeSel && ui.homeSel !== 'fold' && HB[ui.homeSel] ? ui.homeSel : null, cur = sel ? L.items.find(i => i[0] === sel) : null;
   const sizes = sel ? HB[sel][2] : [], si = cur ? sizes.indexOf(cur[1]) : -1;
-  html = `<div class="hb-help card"><b>Startseite anpassen</b><p>Kachel antippen, dann unten Größe ändern oder ausblenden. Die Plätze sind fest, damit du alles immer am gleichen Ort findest.</p><p><a href="#mehr/einstellungen/titelbild">🖼️ Titelbild für Heute wählen ›</a></p></div>` + html;
+  html = `<div class="hb-help card"><b>Startseite anpassen</b><p>Am Griff ⠿ ziehen oder Karte antippen und ↑ oder ↓ wählen. Unter „Mehr anzeigen“ sind Karten eingeklappt.</p><p><a href="#mehr/einstellungen/titelbild">🖼️ Titelbild für Heute wählen ›</a></p></div>` + html;
   html += L.hidden.length ? `<h2>Ausgeblendet</h2><div class="hb-hidden">${L.hidden.map(id => `<button type="button" class="pill" data-act="hbShow" data-arg="${id}">+ ${HB[id][1]} ${esc(HB[id][0])}</button>`).join('')}</div>` : '';
   html += `<div class="hb-tools" role="toolbar" aria-label="Kachel bearbeiten">
-    ${ui.homeSel ? `<div class="hb-tools-row"><span class="hb-tools-t">${ui.homeSel === 'fold' ? 'Trennlinie' : esc(HB[ui.homeSel][0])}</span></div>
+    ${ui.homeSel ? `<div class="hb-tools-row"><span role="status" class="hb-tools-t">${esc(homeLabel(ui.homeSel)[0])} · ${rows.findIndex(r=>r[0]===ui.homeSel)+1}/${rows.length}</span>
+      <button class="btn sec" data-act="hbMove" data-arg="-1" aria-label="Nach oben" ${rows[0][0]===ui.homeSel?'disabled':''}>↑</button>
+      <button class="btn sec" data-act="hbMove" data-arg="1" aria-label="Nach unten" ${rows.at(-1)[0]===ui.homeSel?'disabled':''}>↓</button></div>
     <div class="hb-tools-row">
       ${sel ? `<button type="button" class="btn sec" data-act="hbSize" data-arg="-1" ${si <= 0 ? 'disabled' : ''} aria-label="Kleiner">− Kleiner</button><button type="button" class="btn sec" data-act="hbSize" data-arg="1" ${si >= sizes.length - 1 ? 'disabled' : ''} aria-label="Größer">+ Größer</button><button type="button" class="btn sec" data-act="hbHide" aria-label="Ausblenden">Ausblenden</button>` : ''}
     </div>` : '<div class="hb-tools-row"><span class="hb-tools-t">Tippe eine Kachel an.</span></div>'}
-    <div class="hb-tools-row"><button type="button" class="btn sec" data-act="hbReset">Zurücksetzen</button><button type="button" class="btn" data-act="hbDone">Fertig</button></div>
+    <div class="hb-tools-row"><button type="button" class="btn sec" data-act="hbReset" aria-label="Zurücksetzen">↺</button><button class="btn sec" data-act="hbCancel">Abbrechen</button><button type="button" class="btn" data-act="hbDone">Fertig</button></div>
   </div>`;
   return html;
 }
@@ -1697,63 +1774,130 @@ function homeAct(a, arg) {
   const L = homeLoad(), items = L.items.map(i => i.slice()), hidden = L.hidden.slice();
   const sel = ui.homeSel, at = items.findIndex(i => i[0] === sel);
   if (a === 'hbEdit') { ui.homeEdit = true; ui.homeSel = null; ui.homeOpen = {}; route(); window.scrollTo(0, 0); return; }
-  if (a === 'hbDone') { ui.homeEdit = false; ui.homeSel = null; route(); toast('Startseite gespeichert ✓'); return; }
-  if (a === 'hbSel') { ui.homeSel = ui.homeSel === arg ? null : arg; route(); return; }
+  if (a === 'hbDone'||a==='hbCancel') {
+    ui.homeEdit=false;ui.homeSel=null;ui.homeDraft=null;
+    const saved=a==='hbDone'&&homeSave(L);
+    route();
+    if(saved)toast('Startseite gespeichert ✓');
+    return;
+  }
+  if(a==='hbSel'){
+    ui.homeSel=sel===arg?null:arg;route();
+    $('#homeGrid [data-hb="'+arg+'"]')?.focus({preventScroll:true});
+    return;
+  }
+  if(a==='hbMove'){
+    const ids=homeRows(L).map(row=>row[0]),from=ids.indexOf(sel),to=from+Number(arg);
+    if(from<0||to<0||to>=ids.length)return;
+    ids.splice(from,1);ids.splice(to,0,sel);
+    homeArrange(ids,sel);return;
+  }
   if (a === 'hbOpen') { ui.homeOpen = { ...(ui.homeOpen || {}), [arg]: true }; if (items.findIndex(i => i[0] === arg) > items.findIndex(i => i[0] === 'fold')) ui.todayMore = true; route(); const el = document.querySelector(`[data-hb="${arg}"]`); if (el) el.scrollIntoView({ behavior: scrollArt(), block: 'start' }); return; }
-  if (a === 'hbReset') { const old = { items, hidden }; homeSave(HOME_DEFAULT); ui.homeSel = null; route(); toast('Standard-Anordnung', () => { homeSave(old); route(); }); return; }
+  if (a === 'hbReset') { const old = L; homeSave(HOME_DEFAULT); ui.homeSel = null; route(); toast('Standard-Anordnung', () => { if(ui.homeEdit){homeSave(old);route();} }); return; }
   if (a === 'hbShow') { homeSave({ items: [...items, [arg, (HOME_DEFAULT.items.find(x => x[0] === arg) || [])[1] || 'l']], hidden: hidden.filter(h => h !== arg) }); ui.homeSel = arg; route(); return; }
   if (at < 0) return;
   if (a === 'hbSize') { const ok = HB[sel][2], i = ok.indexOf(items[at][1]) + (+arg); if (i < 0 || i >= ok.length) return; items[at][1] = ok[i]; }
-  if (a === 'hbHide') { items.splice(at, 1); hidden.push(sel); ui.homeSel = null; homeSave({ items, hidden }); route(); toast(`${HB[sel][0]} ausgeblendet`, () => { homeSave({ items: [...items.slice(0, at), [sel, L.items[at][1]], ...items.slice(at)], hidden: hidden.filter(h => h !== sel) }); route(); }); return; }
+  if (a === 'hbHide') { items.splice(at, 1); hidden.push(sel); ui.homeSel = null; homeSave({ items, hidden }); route(); toast(`${HB[sel][0]} ausgeblendet`, () => { if(!ui.homeEdit)return; homeSave({ items: [...items.slice(0, at), [sel, L.items[at][1]], ...items.slice(at)], hidden: hidden.filter(h => h !== sel) }); route(); }); return; }
   homeSave({ items, hidden }); route();
 }
-// Ziehen am Griff ⠿ (Maus, Finger, Stift). Reihenfolge wird beim Loslassen gespeichert.
-function bindHomeDrag() {
-  const grid = $('#homeGrid'); if (!grid || !ui.homeEdit) return;
-  let drag = null;
-  grid.querySelectorAll('.hb-drag').forEach(h => {
-    h.onpointerdown = e => {
-      const el = h.closest('[data-hb]'); if (!el) return;
-      e.preventDefault(); e.stopPropagation();
-      try { h.setPointerCapture(e.pointerId); } catch (err) { }
-      drag = { el, id: el.dataset.hb, moved: false, vy: 0 }; el.classList.add('dragging');
-      document.addEventListener('pointerup', end, { once: true }); document.addEventListener('pointercancel', end, { once: true }); // Verschieben im DOM kann die Zeiger-Bindung lösen → Ende trotzdem speichern
-      const tick = () => { if (!drag) return; if (drag.vy) window.scrollBy(0, drag.vy); requestAnimationFrame(tick); }; requestAnimationFrame(tick); // am Rand automatisch scrollen
-    };
-    h.onclick = e => { e.stopPropagation(); };
-    h.onpointermove = e => {
-      if (!drag) return;
-      drag.vy = e.clientY < 90 ? -10 : e.clientY > innerHeight - 190 ? 10 : 0;
-      const over = document.elementFromPoint(e.clientX, e.clientY), t = over && over.closest('#homeGrid [data-hb]');
-      if (!t || t === drag.el) return;
-      const r = t.getBoundingClientRect(), sameRow = e.clientY > r.top && e.clientY < r.bottom && r.width < grid.clientWidth * 0.9;
-      const after = sameRow ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
-      grid.insertBefore(drag.el, after ? t.nextSibling : t); drag.moved = true;
-    };
-    const end = () => {
-      if (!drag) return;
-      const d = drag; drag = null; d.el.classList.remove('dragging');
-      if (!d.moved) return;
-      const L = homeLoad(), order = [...grid.querySelectorAll('[data-hb]')].map(n => n.dataset.hb);
-      homeSave({ items: order.map(id => L.items.find(i => i[0] === id)).filter(Boolean), hidden: L.hidden });
-      ui.homeSel = d.id; route();
-    };
-    h.onpointerup = end; h.onpointercancel = end;
-  });
-}
-// Lange drücken auf eine Kachel öffnet das Anpassen (wie am iPhone)
-function bindHomeLongPress() {
-  const grid = $('#homeGrid'); if (!grid || ui.homeEdit) return;
-  let t = null, sx = 0, sy = 0;
-  const stop = () => { clearTimeout(t); t = null; };
-  grid.onpointerdown = e => {
-    const el = e.target.closest('[data-hb]'); if (!el || e.target.closest('input,textarea,select')) return;
-    sx = e.clientX; sy = e.clientY; stop();
-    t = setTimeout(() => { t = null; ui.homeEdit = true; ui.homeSel = el.dataset.hb; ui.homeOpen = {}; ui.homeLong = Date.now(); document.addEventListener('pointerup', () => { ui.homeLong = Date.now(); }, { once: true, capture: true }); route(); if (navigator.vibrate) try { navigator.vibrate(15); } catch (err) { } }, 650);
+// Delay capture until a stationary hold. Native scrolling wins before then.
+// Listen on the initial touch target: opening the editor replaces the grid.
+function bindHomeGesture(){
+  const view=$('#view');
+  const start=e=>{
+    const touch=e.type==='touchstart';
+    if(touch?e.touches.length!==1:(!e.isPrimary||e.pointerType==='touch'||e.button!==0))return;
+    const target=e.target;
+    const card=target.closest('[data-hb],[data-home]');
+    if(!card||!card.closest('#homeGrid,#todayMore')||target.closest('input,textarea,select,[contenteditable],button:not(.hb.edit)'))return;
+    const editing=!!ui.homeEdit;
+    if(editing&&!target.closest('.hb-drag'))return;
+    const id=card.dataset.hb||card.dataset.home;
+    const first=touch?e.touches[0]:e;
+    const sx=first.clientX,sy=first.clientY;
+    const ctrl=new AbortController(), opts={signal:ctrl.signal,capture:true};
+    let timer,frame,grid,row,ghost,y=sy,moved=false;
+    const listen=(el,name,fn,passive=true)=>el.addEventListener(name,fn,{...opts,passive});
+    function begin(){
+      if(!card.isConnected||document.hidden||!$('#sheet').hidden)return finish(false);
+      if(!editing){
+        ws=null;
+        ui.homeEdit=true;ui.homeOpen={};ui.homeSel=id;
+        route();
+      }
+      grid=$('#homeGrid');
+      row=grid?.querySelector('[data-hb="'+id+'"]');
+      if(!row)return finish(false);
+      const r=row.getBoundingClientRect();
+      if(!editing)window.scrollBy({top:r.top+r.height/2-Math.max(100,Math.min(sy,$('.hb-tools').getBoundingClientRect().top-32)),behavior:'instant'});
+      row.classList.add('held');
+    }
+    function tick(){
+      if(!grid.isConnected)return finish(false);
+      const limit=$('.hb-tools').getBoundingClientRect().top;
+      const center=Math.max(68,Math.min(limit-1,y));
+      const speed=y<100?-8:y>limit-32?8:0;
+      if(speed)window.scrollBy({top:speed,behavior:'instant'});
+      ghost.style.top=center+'px';
+      const rows=[...grid.children].filter(el=>el!==row);
+      const next=rows.find(el=>{const r=el.getBoundingClientRect();return center<r.top+r.height/2;});
+      if(row.nextElementSibling!==(next||null))grid.insertBefore(row,next||null);
+      frame=requestAnimationFrame(tick);
+    }
+    function move(ev){
+      if(!touch&&ev.pointerId!==e.pointerId)return;
+      if(touch&&ev.touches.length!==1)return finish(false);
+      const t=touch?ev.touches[0]:ev;
+      const delta=Math.hypot(t.clientX-sx,t.clientY-sy);
+      if(!row){if(delta>9)finish(false);return;}
+      if(ev.cancelable)ev.preventDefault();
+      y=t.clientY;
+      if(moved||delta<6)return;
+      moved=true;
+      ghost=row.cloneNode(true);
+      ghost.removeAttribute('data-hb');ghost.removeAttribute('data-act');
+      ghost.setAttribute('aria-hidden','true');ghost.inert=true;
+      ghost.classList.remove('edit','sel','held');
+      ghost.classList.add('hb-floating');
+      const r=row.getBoundingClientRect();
+      ghost.style.width=r.width+'px';ghost.style.left=r.left+'px';
+      document.body.append(ghost);
+      row.classList.add('dragging');
+      tick();
+    }
+    function finish(commit,ev){
+      if(ctrl.signal.aborted)return;
+      if(commit&&moved&&grid.isConnected){
+        cancelAnimationFrame(frame);
+        tick(); // Apply the final pointer position even on a fast release.
+      }
+      ctrl.abort();clearTimeout(timer);cancelAnimationFrame(frame);ghost?.remove();
+      if(!row)return;
+      row.classList.remove('held','dragging');
+      if(ev?.cancelable&&touch)ev.preventDefault();
+      if(!editing||moved)ui.homeLong=Date.now();
+      if(!grid.isConnected)return;
+      if(!commit&&moved){route();return;}
+      if(commit&&moved)homeArrange([...grid.children].map(el=>el.dataset.hb),id);
+      else if(editing&&touch&&commit)homeAct('hbSel',id);
+    }
+    const owner=touch?target:document;
+    listen(owner,touch?'touchmove':'pointermove',move,false);
+    listen(owner,touch?'touchend':'pointerup',ev=>{
+      if(touch||ev.pointerId===e.pointerId)finish(true,ev);
+    },false);
+    listen(owner,touch?'touchcancel':'pointercancel',()=>finish(false));
+    listen(document,'touchstart',ev=>{if(ev.touches.length>1)finish(false);});
+    listen(window,'blur',ev=>{if(ev.target===window)finish(false);});
+    listen(document,'visibilitychange',()=>finish(false));
+    listen(document,'keydown',ev=>{if(ev.key==='Escape')finish(false);});
+    if(editing)begin();else timer=setTimeout(begin,550);
   };
-  grid.onpointermove = e => { if (t && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) stop(); };
-  grid.onpointerup = stop; grid.onpointercancel = stop; grid.onpointerleave = stop;
-  grid.oncontextmenu = e => { if (e.target.closest('[data-hb]') && !e.target.closest('input')) e.preventDefault(); };
+  for(const grid of view.querySelectorAll('#homeGrid,#todayMore .hgrid')){
+    grid.addEventListener('touchstart',start,{passive:true});
+    grid.onpointerdown=start;
+    grid.oncontextmenu=e=>{if(e.target.closest('[data-hb],[data-home]')&&!e.target.closest('input,textarea,select'))e.preventDefault();};
+  }
 }
 function viewChoice() {
   return ''; // P1 (24.12.2026): Frage nicht mehr auf Heute; Ruhig/Alles steht im Einrichtungsassistenten und unter Mehr → Einstellungen
@@ -4130,7 +4274,7 @@ function setGroup(id, icon, title, summary, keys, body) {
   return `<details class="card setgrp" data-grp="${id}" data-k="${esc(keys)}" ${ui.setOpen && ui.setOpen[id] ? 'open' : ''}><summary><span class="gi" aria-hidden="true">${icon}</span><span class="gt"><b>${title}</b><small>${summary}</small></span></summary><div class="gb">${body}</div></details>`;
 }
 function viewSettings() {
-  const st = S.settings, g = GER, lo = logosOn(), undo = st.undoSec === 20 ? 20 : 10;
+  const st = S.settings, g = GER, lo = logosOn();
   const moneyOpen = !st.startDate || (ui.setOpen && ui.setOpen.konto);
   return `<div class="h1row"><h1>Einstellungen</h1><button type="button" class="pill ew-knopf" data-act="einrichten" title="Ziele, Startseite, Bereiche und Design in wenigen Schritten">🧭 Einrichtung</button></div>
   <button class="guideLink" data-act="guide"><strong>🎨 Stil & Karten</strong><b>Live-Vorschau →</b></button>
@@ -4172,9 +4316,8 @@ function viewSettings() {
     setSeg('startTab', START_TABS[st.startTab] ? st.startTab : 'heute', START_TABS, 'Beim Öffnen starten mit', 'startseite start öffnen tab beginnen heute umsätze ausblick')
     + setSwitch('bewegung', g.bewegung, 'Bewegung reduzieren', 'Keine Animationen. Gilt für dieses Gerät.', 'bewegung animation reduzieren wackeln übergang')
     + setSwitch('keinRot', g.keinRot, 'Rot vermeiden', 'Warnungen in ruhigem Orange statt Rot.', 'rot vermeiden ampel orange farbe warnung stress'))}
-  ${setGroup('hinweise', '🔔', 'Hinweise & Rückgängig', `Rückgängig ${undo} s · nach Löschen ${loeschSec()} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
-    setSeg('undoSec', undo, { 10: '10 Sekunden', 20: '20 Sekunden' }, '„Rückgängig“ zeigen für', 'rückgängig undo sekunden zeit dauer')
-    + setSeg('loeschSec', loeschSec(), { 2: '2 s', 10: '10 s', 20: '20 s' }, 'Hinweis nach dem Löschen', 'löschen gelöscht banner hinweis ausblenden rückgängig sekunden zeit dauer')
+  ${setGroup('hinweise', '🔔', 'Hinweise & Rückgängig', `Rückgängig 2 s · nach Löschen ${loeschSec()} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
+    setSeg('loeschSec', loeschSec(), { 2: '2 s', 10: '10 s', 20: '20 s' }, 'Hinweis nach dem Löschen', 'löschen gelöscht banner hinweis ausblenden rückgängig sekunden zeit dauer')
     + setSwitch('confirmDel', st.confirmDel !== false, 'Vor dem Löschen nachfragen', '„Wirklich löschen?“ als zweiter Tipp.', 'löschen nachfrage bestätigung sicher fragen'))}
   ${setGroup('geld', '💶', 'Geld & Budget', `${st.round ? 'Ganze Euro' : 'Mit Cent'} · Korrektur`, 'geld budget euro betrag',
     setSwitch('round', st.round, 'Beträge runden', 'Ganze Euro statt Cent.', 'runden beträge cent euro ganze')
@@ -4212,7 +4355,7 @@ function setChange(inp) {
   if (k in GER_STD) { GER[k] = typeof GER_STD[k] === 'boolean' ? !!v : v; if (k === 'anim') GER.bewegung = v === 'aus'; if (k === 'dunkelVon' || k === 'dunkelBis') GER[k] = +v; if (k === 'bewegung') GER.anim = v ? 'aus' : 'voll'; gerSave(); gerApply(); }
   else if (k === 'logos') { try { localStorage.setItem(LOGO_KEY, v ? 'an' : 'aus'); } catch (e) { } }
   else {
-    S.settings[k] = k === 'undoSec' || k === 'loeschSec' ? +v : v;
+    S.settings[k] = k === 'loeschSec' ? +v : v;
     if (k === 'calm') { S.settings.viewChosen = true; ui.showAll = false; }
     save();
   }
@@ -6120,7 +6263,7 @@ function bind(v, sub) {
     const el = e.target.closest('[data-act]'); if (!el) return;
     const a = el.dataset.act, arg = el.dataset.arg;
     if (el.tagName === 'A' && ['aboNew', 'wishOpen', 'incBook', 'entEdit', 'todoJump'].includes(a)) e.preventDefault();
-    if (ui.homeLong && Date.now() - ui.homeLong < 250) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
+    if (e.detail && ui.homeLong && Date.now() - ui.homeLong < 180) { ui.homeLong = 0; e.preventDefault(); return; } // Klick direkt beim Loslassen nach langem Drücken ignorieren
     if (a === 'search') { searchSheet(); return; }
     if (a === 'labRetry') { lab.st = null; lab.cloud = null; route(); return; }
     if (a === 'labAlgo') { if (lab.go) { lab.go('/api/algo', { name: arg }); setTimeout(() => { const o = $('#labOut'); if (o) o.scrollIntoView({ behavior: scrollArt(), block: 'start' }); }, 50); } return; }
@@ -6277,8 +6420,14 @@ function bind(v, sub) {
     if (a === 'reset') { setupSheet(); return; }
   };
   if (v === 'heute' || !VIEWS[v]) {
-    bindHomeDrag(); bindHomeLongPress();
-    view.onkeydown = e => { const el = e.target.closest('.hb.edit[data-act]'); if (el && (e.key === 'Enter' || e.key === ' ') && e.target === el) { e.preventDefault(); homeAct('hbSel', el.dataset.arg); } };
+    bindHomeGesture();
+    view.onkeydown=e=>{
+      const el=e.target.closest('.hb.edit');
+      if(el&&e.altKey&&['ArrowUp','ArrowDown'].includes(e.key)){
+        e.preventDefault();e.stopPropagation();
+        ui.homeSel=el.dataset.hb;homeAct('hbMove',e.key==='ArrowUp'?-1:1);
+      }
+    };
     const inp = $('#price');
     if (inp) inp.oninput = () => { ui.price = inp.value; $('#verdict').innerHTML = verdictHtml(); };
     if (inp) $('#buyForm').onsubmit = e => { e.preventDefault(); inp.blur(); };
@@ -6903,11 +7052,11 @@ const EW_MODS = {
 const EW_TILES = ['tag', 'vbb', 'woche', 'budget', 'todo', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
 const EW_PROFIL = {
   ruhig: ['🧠', 'Ruhig & einfach', 'Wenig auf einmal, ruhige Farben, kaum Bewegung. Empfohlen bei ADHS oder wenn dir schnell alles zu viel wird.',
-    { calm: true, tiles: ['tag', 'budget', 'todo'], mods: ['kochen'], bewegung: true, keinRot: true, dichte: 'luftig', undoSec: 20 }],
+    { calm: true, tiles: ['tag', 'budget', 'todo'], mods: ['kochen'], bewegung: true, keinRot: true, dichte: 'luftig' }],
   ausgewogen: ['⚖️', 'Ausgewogen', 'Die Standard-Startseite: Tag, Budget, Aufgaben, Wochenblick.',
-    { calm: false, tiles: EW_TILES, mods: ['kochen', 'goals'], bewegung: false, keinRot: false, dichte: 'normal', undoSec: 10 }],
+    { calm: false, tiles: EW_TILES, mods: ['kochen', 'goals'], bewegung: false, keinRot: false, dichte: 'normal' }],
   alles: ['📊', 'Alles im Blick', 'Alle Kacheln und Bereiche, kompakt. Für alle, die gern viele Zahlen sehen.',
-    { calm: false, tiles: EW_TILES, mods: Object.keys(EW_MODS), bewegung: false, keinRot: false, dichte: 'kompakt', undoSec: 10 }],
+    { calm: false, tiles: EW_TILES, mods: Object.keys(EW_MODS), bewegung: false, keinRot: false, dichte: 'kompakt' }],
 };
 const EW_ZIELE = {
   ausgaben: ['💶', 'Ausgaben im Blick behalten', ['budget', 'pots'], []],
@@ -6924,8 +7073,7 @@ function ewStart() {
   const cfg = mkCfg();
   return { schritt: 0, profil: '', ziele: [], skip: {}, bank: false, calm: !!S.settings.calm,
     tiles: homeLoad().items.map(x => x[0]).filter(x => x !== 'fold'), mods: Object.keys(EW_MODS).filter(id => !cfg.hidden.includes(id)),
-    theme: GER.theme, akzent: GER.akzent, fs: GER.fs, dichte: GER.dichte, bewegung: !!GER.bewegung, keinRot: !!GER.keinRot, verbergen: !!GER.verbergen, logos: logosOn(),
-    undoSec: S.settings.undoSec === 20 ? 20 : 10 };
+    theme: GER.theme, akzent: GER.akzent, fs: GER.fs, dichte: GER.dichte, bewegung: !!GER.bewegung, keinRot: !!GER.keinRot, verbergen: !!GER.verbergen, logos: logosOn() };
 }
 function ewAngebot() {
   const e = ewLesen();
@@ -6939,7 +7087,7 @@ function ewOpt(type, name, val, on, titel, sub) {
 function einrichten(o) {
   const ew = ewStart(); ew.erst = !!(o && o.erst);
   const pr = PROFIL && PROFIL.lesen(); // Profil vorhanden: Arbeitsweise und Ziele sind schon vorgewählt
-  if (pr && pr.art && EW_PROFIL[pr.art]) { const d = EW_PROFIL[pr.art][3]; ew.profil = pr.art; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; ew.undoSec = d.undoSec; }
+  if (pr && pr.art && EW_PROFIL[pr.art]) { const d = EW_PROFIL[pr.art][3]; ew.profil = pr.art; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; }
   if (pr && pr.ziele.length) ew.ziele = pr.ziele.filter(z => EW_ZIELE[z]);
   ewSchritt(ew);
 }
@@ -6991,7 +7139,7 @@ function ewSchritt(ew) {
     <p class="note" style="text-align:center"><a href="#" data-ew="abbruch" class="linkplain">Später einrichten</a></p></div>`, root => {
     const f = root.querySelector('#ewForm'), fd = () => new FormData(f), alle = k => fd().getAll(k);
     const lies = () => {
-      if (id === 'profil') { const p = fd().get('profil'); if (p && p !== ew.profil) { ew.profil = p; const d = EW_PROFIL[p][3]; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; ew.undoSec = d.undoSec; } }
+      if (id === 'profil') { const p = fd().get('profil'); if (p && p !== ew.profil) { ew.profil = p; const d = EW_PROFIL[p][3]; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; } }
       else if (id === 'ziele') {
         const neu = alle('ziele'); neu.filter(z => !ew.ziele.includes(z)).forEach(z => { const d = EW_ZIELE[z]; if (!d) return; d[2].forEach(t => { if (!ew.tiles.includes(t)) ew.tiles.push(t); }); d[3].forEach(m => { if (!ew.mods.includes(m)) ew.mods.push(m); }); if (z === 'tag') ew.tabPlanen = true; });
         ew.ziele = neu;
@@ -7022,7 +7170,6 @@ function ewAnwenden(ew) {
   if (!sk.aussehen) {
     GER.theme = ew.theme; GER.akzent = ew.akzent; GER.fs = ew.fs; GER.dichte = ew.dichte; GER.keinRot = ew.keinRot; GER.verbergen = ew.verbergen;
     GER.bewegung = ew.bewegung; GER.anim = ew.bewegung ? 'aus' : (GER.anim === 'aus' ? 'voll' : GER.anim);
-    S.settings.undoSec = ew.undoSec;
     try { localStorage.setItem(LOGO_KEY, ew.logos ? 'an' : 'aus'); } catch (e) { }
   }
   save(); gerSave(); gerApply(); tabsAnwenden();
