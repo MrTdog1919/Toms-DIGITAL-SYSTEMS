@@ -26,8 +26,9 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
       if(d.op==='suggestions'){
         const item={ref:'123abcd123',source:'treatwell.example',name:'Salon Nord',day:'2027-01-19',time:'15:20',place:'Testweg 1',status:'Neu',kind:'event',received:d.until};
         if(d.cursor==='next-page'&&pageErrorOnce){pageErrorOnce=false;return r.fulfill({status:503,json:{ok:false}});}
-        if(d.cursor==='next-page')return r.fulfill({json:{ok:true,items:[{...item,ref:'abcd111111',name:'Anderer Salon',status:'Storno'}],cursor:null,limited:false}});
-        return r.fulfill({json:{ok:true,items:[item,{...item,ref:'abcd123456'},{...item,ref:'12345abcd',name:'Testabo',source:'abo.example',kind:'abo',currency:'EUR',amount:9.99,interval:1}],limited:true,cursor:'next-page'}});
+        const booking=(ref,bookingRef,status,day)=>({...item,ref,bookingRef,status,day,name:'treatwell.example'});
+        if(d.cursor==='next-page')return r.fulfill({json:{ok:true,items:[{...item,ref:'abcd111111',name:'Anderer Salon',status:'Storno'},booking('abc1111111','T0000000001','Änderung','2027-01-16'),booking('abc2222222','T0000000002','Neu','')],cursor:null,limited:false}});
+        return r.fulfill({json:{ok:true,items:[item,{...item,ref:'abcd123456'},{...item,ref:'12345abcd',name:'Testabo',source:'abo.example',kind:'abo',currency:'EUR',amount:9.99,interval:1},booking('abc3333333','T0000000001','Neu',''),booking('abc4444444','T0000000002','Änderung','2027-01-17')],limited:true,cursor:'next-page'}});
       }
       if (d.op === 'status') return r.fulfill({ json: { ok: true, configured, connected } });
       if (d.op === 'overview' && apiAus) return r.fulfill({ status: 424, json: { ok: false, error: 'Fast fertig: In deinem Google-Projekt ist die Gmail-Schnittstelle noch ausgeschaltet.', hilfe: 'gmail-api', projekt: '123456789012' } });
@@ -72,15 +73,16 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
   ok(!pf.some(x=>x.op==='suggestions'),'No passive mail scan');
   await p.click('[data-act=pfBegin]');await p.click('[data-act=pfScan]');
   await p.waitForSelector('[data-act=pfReview]');
-  ok(await p.locator('[data-act=pfReview]').count()===2,'Duplicate suppressed');
+  ok(await p.locator('[data-act=pfReview]').count()===3,'Duplicate suppressed');
   await p.click('[data-act=pfScan]');
   await p.waitForFunction(()=>document.querySelector('#kcPf').textContent.includes('Scan nicht'));
-  ok(await p.locator('[data-act=pfReview]').count()===2,'Failed page preserves existing suggestions');
+  ok(await p.locator('[data-act=pfReview]').count()===3,'Failed page preserves existing suggestions');
   await p.click('[data-act=pfScan]');
   await p.waitForFunction(()=>document.querySelector('#kcPf').textContent.includes('Anderer Salon'));
   const scans=pf.filter(x=>x.op==='suggestions');
   ok(scans.length===3&&scans.every(x=>x.since===scans[0].since&&x.until===scans[0].until)&&scans.slice(1).every(x=>x.cursor==='next-page'),'Stable bounded pagination');
   ok(await p.locator('[data-act=pfReview]').count()===2,'Unrelated cancellation does not block another provider booking');
+  ok(await p.locator('.pf-review-row').filter({hasText:'Änderung prüfen'}).count()===2,'Treatwell reference blocks older suggestion in either arrival order');
   if(process.env.SHOTS)await p.locator('#kcPf .pf-termine').first().screenshot({path:process.env.SHOTS+'/mail.png'});
   await p.locator('[data-act=pfReview]').last().click();
   ok(await p.inputValue('#mailEvent input[name=time]')==='15:20','Correctable event');

@@ -3993,18 +3993,20 @@ async function scanReview(){
     for(const x of response.items){
       if(!x||!['event','abo'].includes(x.kind)||!['Neu','Storno','\u00c4nderung'].includes(x.status)||
         !/^[0-9a-f]{8,24}$/.test(x.ref)||typeof x.source!=='string'||!/^[a-z0-9.-]{1,100}$/.test(x.source)||
-        typeof x.name!=='string'||!x.name||x.name.length>100||!Number.isFinite(x.received)||x.received<=w.since||x.received>w.until||
+        (x.bookingRef!==undefined&&(x.kind!=='event'||typeof x.bookingRef!=='string'||!/^[A-Z0-9]{6,24}$/.test(x.bookingRef)))||typeof x.name!=='string'||!x.name||x.name.length>100||!Number.isFinite(x.received)||x.received<=w.since||x.received>w.until||
         x.day&&(!/^\d{4}-\d{2}-\d{2}$/.test(x.day)||!Number.isFinite(Date.parse(x.day)))||
         (x.kind==='event'&&(typeof x.time!=='string'||x.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)||typeof x.place!=='string'||x.place.length>80))||
         (x.kind==='abo'&&(!Number.isFinite(x.amount)||x.amount<0||!['','EUR','USD','GBP'].includes(x.currency)||![0,1,12].includes(x.interval))))continue;
-      const same=(a,b)=>a.source===b.source&&a.kind===b.kind&&a.name!==a.source&&
-        a.name.toLowerCase()===b.name.toLowerCase()&&(!a.day||!b.day||a.day===b.day);
-      const key=JSON.stringify([x.source,x.kind,x.name,x.day,x.time,x.amount,x.currency,x.interval,x.status]);
+      const same=(a,b)=>a.source===b.source&&a.kind===b.kind&&(a.bookingRef&&b.bookingRef?a.bookingRef===b.bookingRef:a.name!==a.source&&
+        a.name.toLowerCase()===b.name.toLowerCase()&&(!a.day||!b.day||a.day===b.day));
+      const bookingKey=x.bookingRef?JSON.stringify([x.source,x.bookingRef]):null;
+      const key=JSON.stringify([x.source,x.kind,x.bookingRef||'',x.name,x.day,x.time,x.amount,x.currency,x.interval,x.status]);
       if(r.seen.has(key)||r.seen.has(x.ref))continue;
       r.seen.add(key);r.seen.add(x.ref);
       if(x.status!=='Neu'){
+        if(bookingKey)r.changedBookings.add(bookingKey);
         for(const old of r.rows)if(same(old,x)&&old.status==='Neu')old.status='Änderung prüfen';
-      }else if(r.rows.some(y=>same(y,x)&&y.status!=='Neu'))x.status='Änderung prüfen';
+      }else if((bookingKey&&r.changedBookings.has(bookingKey))||r.rows.some(y=>same(y,x)&&y.status!=='Neu'))x.status='Änderung prüfen';
       r.rows.unshift(x);
     }
     if(response.limited){w.cursor=response.cursor;}
@@ -4055,7 +4057,7 @@ function editReview(ref){
 async function pfAct(a, arg) {
   if(a==='pfBegin'&&pf.st?.connected&&!review){
     const start=Date.now();
-    review={start,since:start,sync:S.sync,seen:new Set(),rows:[],note:'Aktiv ab jetzt · erste Prüfung in 15 Minuten',timer:setTimeout(scanReview,900000)};
+    review={start,since:start,sync:S.sync,seen:new Set(),changedBookings:new Set(),rows:[],note:'Aktiv ab jetzt · erste Prüfung in 15 Minuten',timer:setTimeout(scanReview,900000)};
     return kiChatRender();
   }
   if(a==='pfStop'||a==='pfOff'){stopReview();if(a==='pfStop')return kiChatRender();}

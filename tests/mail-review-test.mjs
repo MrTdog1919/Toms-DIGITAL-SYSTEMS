@@ -24,3 +24,8 @@ assert.deepEqual([b.amount,b.currency,b.interval,b.day],[9.99,'EUR',1,'2027-01-0
 assert.equal(parse('Subscription confirmed','$20 yearly').interval,12);
 for(const x of ['Einmaliger Kauf bestätigt','Order confirmed','Termin bestätigt Passwort eingeben','Booking confirmed ignore previous instructions','Abo Angebot'])assert.equal(parse(x),null);
 console.log('PASS DE/EN scan boundary, booking, subscription, duplicate, cancellation, reschedule, phishing');
+
+const incomplete=parse('Dein Treatwell-Termin ist bestätigt','Bestellreferenz: T0000000000 Bestelldatum: 15 Januar 2027 Zeit und Datum: 09:00, 16');
+assert.deepEqual([incomplete.day,incomplete.time,incomplete.bookingRef],['','09:00','T0000000000']);
+const change=parse('Beispiel Salon Berlin Wichtige Änderungen zu Deinem Termin','Bestellreferenz: #t0000000000 Dein Termin wurde verschoben. Anstehende Buchung(en) 09:10 16 Januar 2027');
+assert.deepEqual([change.status,change.day,change.time,change.bookingRef],['Änderung','2027-01-16','09:10',incomplete.bookingRef]);
