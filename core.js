@@ -1131,9 +1131,29 @@ const MP = (() => {
   // ---------- Gerätesync: zwei Stände zusammenführen ----------
   // Nur diese Felder bleiben auf dem Gerät (nicht hochladen):
   const LOCAL_ONLY = ['sync', 'syncStatus', 'welcome', 'cloudVer', 'cloudDirty', 'cloudAt', 'cloudErr', 'demo'];
+
+  // Explicitly shared Home Assistant setup. Credentials, session and write permissions are never part of this record.
+  function normalizeSmartHomeSetup(v){
+    if(!v || typeof v!=='object' || v.v!==1 || !Number.isSafeInteger(v.mt) || v.mt<1 || typeof v.enabled!=='boolean')return null;
+    if(!v.enabled)return {v:1,mt:v.mt,enabled:false};
+    if(typeof v.url!=='string'||v.url.length>250||!/^https:\/\/[a-z0-9.-]+(?::[0-9]{1,5})?\/?$/i.test(v.url))return null;
+    let u;try{u=new URL(v.url)}catch(e){return null}
+    if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)return null;
+    const h=u.hostname,ip=/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[789]\d|1[01]\d|12[0-7])\.)\d+(?:\.\d+){1,2}$/.test(h);
+    if(!ip&&!/^[a-z0-9][a-z0-9.-]*\.(?:local|home\.arpa|ts\.net)$/.test(h))return null;
+    if(!Array.isArray(v.entities)||v.entities.length>20||v.entities.some(x=>typeof x!=='string'||!/^(light|fan|switch)\.[a-z0-9_]{1,100}$/.test(x)))return null;
+    const entities=[...new Set(v.entities)],todo=v.todo||'';
+    if(typeof todo!=='string'||(todo&&!/^todo\.[a-z0-9_]{1,100}$/.test(todo))||(!entities.length&&!todo))return null;
+    const aliases={};
+    for(const id of entities.filter(x=>x.startsWith('light.'))){
+      const a=v.aliases?.[id];if(typeof a==='string'&&a.trim()&&a.trim().length<=40&&!/[\p{Cc}\p{Cf}<>]/u.test(a))aliases[id]=a.trim();
+    }
+    return {v:1,mt:v.mt,enabled:true,url:u.origin,entities,todo,aliases};
+  }
   function sharedPart(state) {
     const out = {};
-    Object.keys(state).forEach(k => { if (!LOCAL_ONLY.includes(k)) out[k] = state[k]; });
+    Object.keys(state).forEach(k => { if (!LOCAL_ONLY.includes(k) && k!=='smartHomeSetup') out[k] = state[k]; });
+    const sh=normalizeSmartHomeSetup(state.smartHomeSetup);if(sh)out.smartHomeSetup=sh;
     return out;
   }
   const LISTS = ['tx', 'recurring', 'incomes', 'debts', 'wishlist', 'corrections', 'goals', 'vertragNein'];
@@ -1168,6 +1188,8 @@ const MP = (() => {
     // Regeln: Die Reihenfolge zählt, deshalb gilt die Liste des neueren Stands. Aus „Einsortieren“ (mit id) kommt dazu, was nur im älteren steht.
     const rules = newer.rules || [], da = new Set(rules.map(r => r.id).filter(Boolean)), alt = newer === local ? remote : local;
     out.rules = [...rules, ...(alt.rules || []).filter(r => r.id && !da.has(r.id))].filter(r => !(r.id && deleted[r.id]));
+    const ls=normalizeSmartHomeSetup(local.smartHomeSetup),rs=normalizeSmartHomeSetup(remote.smartHomeSetup);
+    if(ls||rs)out.smartHomeSetup=!ls?rs:!rs?ls:ls.mt>rs.mt?ls:rs.mt>ls.mt?rs:!ls.enabled?ls:!rs.enabled?rs:rs;else delete out.smartHomeSetup;
     out.mt = Math.max(local.mt || 0, remote.mt || 0);
     return out;
   }
@@ -1343,7 +1365,7 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, offenSeit, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { normalizeSmartHomeSetup, contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, offenSeit, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.

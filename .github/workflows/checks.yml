@@ -46,6 +46,7 @@ jobs:
         run: |
           node test.js
           node tests/smart-home-test.js
+          node tests/ha-sync-test.js
           node tests/kategorien-test.js
           node tests/wissen-db-test.js
           node tests/ki-chat-test.mjs
@@ -141,6 +142,7 @@ jobs:
             2)
               node tests/smart-home-ui-test.js $U
               node tests/ha-login-test.js
+              node tests/ha-sync-ui-test.js
               node tests/personal-cockpit-test.js ${U}freund/
               node tests/feature-test.js $U moneypilot.v1
               node tests/erkennung-test.js $U moneypilot.v1
