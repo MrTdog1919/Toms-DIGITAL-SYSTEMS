@@ -5176,21 +5176,22 @@ function viewMore(sub) {
       + `<button type="button" data-act="mkHide" data-arg="${x.id}" aria-label="${esc(x.t)} ${hid ? 'groß zeigen' : 'klein machen'}">${hid ? '🙈' : '👁️'}</button></span></div>`;
   };
   // v0.37.0 „Aufgeräumt“: Große Kacheln oben, Selteneres klein im selben Bereich („Auch hier“). Feste Plätze, nichts gelöscht.
-  const sektion = ([t, l]) => {
+  const sektion = ([t, l], index) => {
+    const tone=["money","daily","help","settings"][index]||"settings";
     const da = l.map(id => all.find(x => x.id === id)).filter(Boolean);
     const gross = da.filter(x => mk.edit || !cfg.hidden.includes(x.id)), klein = mk.edit ? [] : da.filter(x => cfg.hidden.includes(x.id));
     if (!gross.length && !klein.length) return '';
-    return `<h2 class="mk-bereich">${esc(t)}</h2>${gross.length ? `<div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${gross.map(tile).join('')}</div>` : ''}`
-      + (klein.length ? `<nav class="mk-weitere mk-auch" aria-label="Weitere in ${esc(t)}"><span class="mut">Auch hier:</span> ${klein.map(x => `<a href="${x.h}"${x.lang ? ` aria-label="${esc(x.lang)}"` : ''}>${esc(x.t)}</a>`).join('')}</nav>` : '');
+    return `<section class="mk-section" data-tone="${tone}" aria-labelledby="mk-group-${index}"><div class="mk-group-head"><span class="mk-group-icon" aria-hidden="true">${ico(["💶","🏠","💡","⚙️"][index]||"⚙️")}</span><h2 class="mk-bereich" id="mk-group-${index}">${esc(t)}</h2></div>${gross.length ? `<div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${gross.map(tile).join('')}</div>` : ''}`
+      + (klein.length ? `<nav class="mk-weitere mk-auch" aria-label="Weitere in ${esc(t)}"><span class="mut">Auch hier:</span> ${klein.map(x => `<a href="${x.h}"${x.lang ? ` aria-label="${esc(x.lang)}"` : ''}>${esc(x.t)}</a>`).join('')}</nav>` : '') + '</section>';
   };
   const hinweis = !mk.edit && cfg.hinweis ? `<div class="card mk-hinweis" role="status"><b>Aufgeräumt ✓</b><p class="small">Jeder Bereich zeigt jetzt nur noch das Wichtigste groß. Selteneres steht klein darunter bei „Auch hier“. Nichts wurde gelöscht.</p>
     <div class="acts"><button type="button" class="btn" data-act="mkHinweisWeg">Gut so</button><button type="button" class="btn sec" data-act="mkVorher">Alles wie vorher</button></div></div>` : '';
   return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
   ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
-  ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
+  ${!mk.edit ? `<button type="button" class="mk-search" data-act="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>Funktion suchen</span></button><nav class="pj-shortcuts cp-quick mk-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a><a class="btn sec cp-home-link" href="#mehr/einkauf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3l2 11h11l2-8H7 M10 22h.01 M18 22h.01"/></svg>Einkaufsliste</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.12 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.13 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.46.13 - Mehr im neuen Design
+
+- Visuelle Gruppen, klare Symbole und direkte Zugriffe auf Smart Home und Einkaufsliste; bestehende Links und Anpassungen bleiben erhalten.
+
 ## 0.46.12 - Lampennamen und Rückgängig
 
 - Lampen direkt in CentPilot benennen und jederzeit den Home-Assistant-Namen wiederherstellen (nur auf diesem Gerät und je Server).
