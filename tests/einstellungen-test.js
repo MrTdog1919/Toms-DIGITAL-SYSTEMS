@@ -90,18 +90,18 @@ const seed = (k, old) => {
 
   // Hinweise & Rückgängig
   await openGrp('hinweise');
-  await pick('undoSec', '20'); await p.waitForTimeout(150);
+  ok(!await p.locator('[data-set=undoSec]').count(), 'Normale Dauer nicht mehr wählbar');
   await pick('loeschSec', '20'); await p.waitForTimeout(150);
   await p.click('details[data-grp=hinweise] .setrow:has([data-set=confirmDel])'); await p.waitForTimeout(150);
   let s = await st();
-  ok(s.undoSec === 20 && s.loeschSec === 20 && s.confirmDel === false, 'Rückgängig 20 s, nach Löschen 20 s und „ohne Nachfrage“ gespeichert');
+  ok(s.loeschSec === 20 && s.confirmDel === false, 'Rückgängig 2 s, nach Löschen 20 s und „ohne Nachfrage“ gespeichert');
   ok((await p.innerText('details[data-grp=hinweise] summary')).includes('20 s'), 'Zusammenfassung zeigt neuen Stand');
 
   // Neuladen: alles bleibt
   await p.reload(); await p.waitForTimeout(500);
   const hh = await html();
   ok(['fs-gross', 'kontrast', 'wenig-bewegung', 'kein-rot'].every(c => hh.cls.includes(c)) && hh.theme === 'dark', 'Nach Neuladen: Anzeige-Einstellungen wirken weiter');
-  ok(await p.evaluate(() => document.querySelector('[data-set=undoSec][value="20"]').checked && !document.querySelector('[data-set=confirmDel]').checked && document.querySelector('[data-set=startTab][value=umsaetze]').checked), 'Nach Neuladen: Schalter zeigen gespeicherten Stand');
+  ok(await p.evaluate(() => !document.querySelector('[data-set=undoSec]') && !document.querySelector('[data-set=confirmDel]').checked && document.querySelector('[data-set=startTab][value=umsaetze]').checked), 'Nach Neuladen: Schalter zeigen gespeicherten Stand');
 
   // Startseite beim frischen Öffnen
   const p2 = await ctx.newPage(); p2.on('pageerror', e => errs.push(e.message));
@@ -157,7 +157,7 @@ const seed = (k, old) => {
   await p.evaluate(k => localStorage.setItem(k + '.geraet', '{"fs":"riesig","theme":42}'), KEY);
   await p.goto(url + '#mehr/einstellungen'); await p.reload(); await p.waitForTimeout(600);
   ok(await p.isVisible('#view h1 >> text=Einstellungen'), 'Alter Stand: Einstellungen öffnen');
-  ok((await p.innerText('details[data-grp=hinweise] summary')).includes('Rückgängig 10 s · nach Löschen 2 s · mit Nachfrage'), 'Alter Stand: Standardwerte (10 s, nach Löschen 2 s, mit Nachfrage)');
+  ok((await p.innerText('details[data-grp=hinweise] summary')).includes('Rückgängig 2 s · nach Löschen 2 s · mit Nachfrage'), 'Alter Stand: Standardwerte (2 s, nach Löschen 2 s, mit Nachfrage)');
   ok(await p.evaluate(() => document.querySelector('[data-set=fs][value=normal]').checked && document.querySelector('[data-set=startTab][value=heute]').checked), 'Alter Stand / kaputter Gerätespeicher: Normal und Heute');
   await go('#heute');
   ok(await p.isVisible('#view .hero'), 'Alter Stand: Heute lädt');
