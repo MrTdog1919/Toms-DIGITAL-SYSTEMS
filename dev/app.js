@@ -1837,16 +1837,19 @@ function bindHomeGesture(){
       row.classList.add('held');
     }
     function tick(){
+      frame=null;
       if(!grid.isConnected)return finish(false);
       const limit=$('.hb-tools').getBoundingClientRect().top;
       const center=Math.max(68,Math.min(limit-1,y));
       const speed=y<100?-8:y>limit-32?8:0;
+      const before=scrollY;
       if(speed)window.scrollBy({top:speed,behavior:'instant'});
-      ghost.style.top=center+'px';
       const rows=[...grid.children].filter(el=>el!==row);
       const next=rows.find(el=>{const r=el.getBoundingClientRect();return center<r.top+r.height/2;});
       if(row.nextElementSibling!==(next||null))grid.insertBefore(row,next||null);
-      frame=requestAnimationFrame(tick);
+      ghost.style.top=center+'px';
+      // Continue only while edge scrolling actually moves the viewport.
+      if(speed && scrollY!==before)frame=requestAnimationFrame(tick);
     }
     function move(ev){
       if(!touch&&ev.pointerId!==e.pointerId)return;
@@ -1856,7 +1859,11 @@ function bindHomeGesture(){
       if(!row){if(delta>9)finish(false);return;}
       if(ev.cancelable)ev.preventDefault();
       y=t.clientY;
-      if(moved||delta<6)return;
+      if(moved){
+        if(frame==null)frame=requestAnimationFrame(tick);
+        return;
+      }
+      if(delta<6)return;
       moved=true;
       ghost=row.cloneNode(true);
       ghost.removeAttribute('data-hb');ghost.removeAttribute('data-act');
