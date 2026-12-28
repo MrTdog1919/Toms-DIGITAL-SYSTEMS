@@ -186,7 +186,11 @@ const app='https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/', ha='https://home
     assert.ok(before===await finance());
     await p.goto(app+'#mehr/smarthome');
     await p.reload();await p.waitForSelector('#shLogin');
-    await start('ok');await tap('[value="light.room"]');await tap('#shPick button');await live();
+    await start('ok');await tap('[value="light.room"]');await tap('[value="todo.shop"]');await tap('#shPick button');await live();
+    assert.equal(await p.locator('[data-sh-id]:enabled').count(),0,'No write permission after restart');
+    await tap('#view a[href="#mehr/einkauf"]');await p.waitForSelector('#basketAllow:enabled');
+    assert.equal(await p.innerText('#basketAllow'),'Schreiben freigeben');
+    await p.goBack();await live();
     assert.match(await name(),/Sofa links/);
     await tap('[data-rename]');await tap('#lampReset');
     assert.match(await name(),/Leselampe/);

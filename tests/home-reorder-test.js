@@ -19,6 +19,17 @@ const key=process.argv[3]||'moneypilot.v1';
      const s=MP.demoState();s.demo=s.welcome=s.settings.calm=false;s.betaOk=true;s.betaSince=Date.now();s.settings.viewChosen=true;
      localStorage.setItem(k,JSON.stringify(s));
    },key);
+   await p.addInitScript(()=>{
+     window.gridBuilds=0;
+     new MutationObserver(entries=>{
+       for(const entry of entries)for(const n of entry.addedNodes){
+         if(n.id==='homeGrid'||n.querySelector?.('#homeGrid')){
+           window.gridBuilds++;
+           if(!window.firstGrid)window.firstGrid=Math.round(performance.now());
+         }
+       }
+     }).observe(document,{subtree:true,childList:true});
+   });
    await p.reload();
    const client=await p.context().newCDPSession(p);
    const send=(type,x,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y,id:1}]:[]});
@@ -42,10 +53,30 @@ const key=process.argv[3]||'moneypilot.v1';
    [x,y]=await at(selector);
    await send('touchStart',x,y);await p.waitForSelector('.hb-tools');
    const initial=await ids();
+   const metrics=await p.evaluate(()=>{
+     const handles=[...document.querySelectorAll('.hb-drag')];
+     return {firstGridMs:window.firstGrid,builds:window.gridBuilds,
+       minGrip:Math.min(...handles.map(el=>Math.min(el.offsetWidth,el.offsetHeight)))};
+   });
+   assert.ok(metrics.minGrip>=44);
+   const holdY=await p.evaluate(()=>Math.round(document.querySelector('.hb-tools').getBoundingClientRect().top/2));
+   await send('touchMove',x+28,holdY);
+   await p.waitForSelector('.hb-floating');
+   await p.waitForTimeout(180);
+   const reads=await p.evaluate(async()=>{
+     const el=document.querySelector('.hb-tools'),rect=el.getBoundingClientRect;
+     let count=0;
+     el.getBoundingClientRect=function(){count++;return rect.call(this);};
+     await new Promise(done=>setTimeout(done,500));
+     delete el.getBoundingClientRect;
+     return count;
+   });
+   console.log(width,JSON.stringify({...metrics,idleReads:reads}));
+   assert.equal(reads,0,'Stationary drag must not keep measuring the toolbar');
    assert.deepEqual(initial.slice(0,3),['budget','planLink','taskLink']);
    const row=p.locator('[data-hb=planLink]');
-   const r=await row.boundingBox();
-   await send('touchMove',x,r.y-42);await p.waitForTimeout(140);
+   const r=await p.locator('[data-hb=budget]').boundingBox();
+   await send('touchMove',x,r.y+6);await p.waitForTimeout(140);
    assert.equal((await ids())[0],'planLink','Held card moves before release');
    assert.equal(await p.locator('.hb-floating').evaluate(el=>getComputedStyle(el).position),'fixed');
    assert.ok(await p.locator('[data-act=hbDone]').evaluate(el=>{const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.right-8,b.top+20));}),'Done unobstructed');
@@ -64,6 +95,10 @@ const key=process.argv[3]||'moneypilot.v1';
    [x,y]=await at(grip);
    await send('touchStart',x,y);await send('touchMove',x,y-90);await p.waitForTimeout(150);
    assert.notEqual((await ids())[2],'taskLink');
+   const startY=await p.evaluate(()=>scrollY);
+   const edge=(await p.locator('.hb-tools').boundingBox()).y-6;
+   await send('touchMove',x,edge);
+   await p.waitForFunction(y=>scrollY>y+16,startY);
    await send('touchCancel');await p.waitForTimeout(300);
    assert.equal((await ids())[2],'taskLink');
    await row.press('Alt+ArrowDown');
