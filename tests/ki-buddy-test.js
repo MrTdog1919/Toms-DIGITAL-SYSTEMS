@@ -21,6 +21,27 @@ const url=process.argv[2]||'http://localhost:18751/',key=process.argv[3]||'money
     await page.goto(url+'#ki');await page.reload();
     await page.waitForSelector('#kbEdit');
     assert.equal(await page.locator('.kb-card .kb-pet').count(),1);
+    await page.waitForFunction(()=>document.querySelector('#kiState')?.textContent.includes('Diesen Monat'));
+    assert.equal(await page.locator('.kb-welcome').count(),1);
+    assert.equal(await page.locator('.kc-chips .pchip').count(),4);
+    assert.equal(await page.locator('.kb-empty').count(),1);
+    for(const width of [320,393]){
+      await page.setViewportSize({width,height:844});
+      for(const colorScheme of ['light','dark']){
+        await page.emulateMedia({colorScheme,reducedMotion:'reduce'});
+        const layout=await page.evaluate(()=>{
+          const card=document.querySelector('.kb-card'),art=card.querySelector('.kb-art');
+          return {overflow:document.documentElement.scrollWidth>innerWidth+1,
+            art:art.getBoundingClientRect().width,button:document.querySelector('#kbEdit').getBoundingClientRect().height,
+            quick:[...document.querySelectorAll('.kc-chips .pchip')].every(x=>x.getBoundingClientRect().height>=44)};
+        });
+        assert.equal(layout.overflow,false,colorScheme+' '+width);
+        assert.ok(layout.art>=100&&layout.button>=44&&layout.quick,'readable companion and touch targets');
+      }
+    }
+    await page.setViewportSize({width:320,height:568});
+    await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+
     await page.click('#kbEdit');await page.waitForSelector('#kbForm');
     await page.fill('#kbForm [name=name]','Paw-Test');
     await page.selectOption('#kbForm [name=type]','roboter');
