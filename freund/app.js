@@ -3945,7 +3945,98 @@ async function pfRueckgaengig() {
   catch (e) { pf.err = e.message; }
   pf.busy = false; kiChatRender();
 }
+// Session-only. Never copy mail suggestions into chat, sync or storage.
+let review=null;
+function reviewCard(){
+  if(review&&review.sync!==S.sync)stopReview();
+  if(!review)return `<div class="pf-termine"><b>📬 Neue Abos und Termine</b><p class="small">Ab jetzt alle 15 Minuten bei sichtbarer App, bis zum Neuladen oder Stoppen. Nur passende neue Bestätigungen aus Gmail. Der bestehende Zugang darf auch aufräumen (gmail.modify). Dieser Scan liest nur Absender, Betreff, Empfangszeit, ID und kurzen Auszug über deinen Sync-Server. Keine externe KI. Vorschläge bleiben im Arbeitsspeicher.</p><button class="btn" data-act="pfBegin">Erkennung starten</button></div>`;
+  const rows=review.rows.map(x=>{
+    const details=x.kind==='event'?[x.time,x.place]:[x.amount?x.amount.toLocaleString('de-DE',{minimumFractionDigits:2}):'Preis offen',x.currency,x.interval===1?'monatlich':x.interval===12?'jährlich':'Intervall offen'];
+    const blocked=x.status!=='Neu'||(x.kind==='abo'&&x.currency&&x.currency!=='EUR');
+    return `<section class="card" style="overflow-wrap:anywhere"><b>${x.kind==='event'?'📅':'🔁'} ${esc(x.name)}</b>
+      <p class="small">${esc([x.status,x.day?x.day.split('-').reverse().join('.'):'Datum offen',...details].filter(Boolean).join(' · '))}</p>
+      <small>Gmail · ${esc(x.source)} · ${esc(new Date(x.received).toLocaleDateString('de-DE'))} · ungeprüft</small>
+      <div class="acts">${blocked?'<span>Bitte im Original prüfen. Keine automatische Änderung.</span>':`<button class="btn" data-act="pfReview" data-arg="${esc(x.ref)}">Prüfen &amp; übernehmen</button>`}<button class="btn sec" data-act="pfReject" data-arg="${esc(x.ref)}">Ablehnen</button></div></section>`;
+  }).join('');
+  return `<div class="pf-termine"><b>📬 Abos und Termine</b><p role="status" class="small">${esc(review.note)}</p>${rows}<div class="acts"><button class="btn sec" data-act="pfScan" ${review.busy?'disabled':''}>Aktualisieren</button><button class="btn sec" data-act="pfStop">Stoppen</button></div></div>`;
+}
+function stopReview(){
+  clearTimeout(review?.timer);review=null;
+}
+async function scanReview(){
+  const r=review;
+  if(!r||r.busy)return;
+  clearTimeout(r.timer);
+  if(!pf.st?.connected||!profilOk('postfach')||r.sync!==S.sync){stopReview();return;}
+  r.timer=setTimeout(scanReview,900000);
+  if(document.hidden||!$('#sheet').hidden)return;
+  r.busy=true;
+  const now=Date.now();
+  try{
+    const response=await pfPost({op:'suggestions',since:Math.max(r.since,now-86340000)});
+    if(r!==review||r.sync!==S.sync)return;
+    for(const x of response.items){
+      const key=JSON.stringify([x.source,x.kind,x.name,x.day,x.time,x.amount,x.currency,x.interval,x.status]);
+      if(r.seen.has(key)||r.seen.has(x.ref))continue;
+      r.seen.add(key);r.seen.add(x.ref);
+      if(x.status!=='Neu'){
+        for(const old of r.rows)if(old.source===x.source&&old.kind===x.kind&&old.status==='Neu')old.status='Änderung prüfen';
+      }else if(r.rows.some(y=>y.source===x.source&&y.kind===x.kind&&y.status!=='Neu'))x.status='Änderung prüfen';
+      r.rows.unshift(x);
+    }
+    r.since=Math.max(r.start,now-60000);
+    r.note=response.limited?'Nur die 12 neuesten Treffer geprüft.':r.rows.length?'Daten und mögliche Duplikate vor dem Speichern prüfen.':'Keine neuen Treffer.';
+  }catch{r.note='Scan nicht verfügbar. Bitte Verbindung prüfen.';}
+  finally{
+    r.busy=false;
+    if(review===r&&$('#kcPf')&&$('#sheet').hidden&&!document.activeElement.matches('input,textarea,[contenteditable]'))kiChatRender();
+  }
+}
+function rejectReview(ref){
+  if(review)review.rows=review.rows.filter(x=>x.ref!==ref);
+  kiChatRender();
+}
+function editReview(ref){
+  const r=review,x=r?.rows.find(item=>item.ref===ref);
+  if(!x||x.status!=='Neu')return;
+  if(x.kind==='abo'){
+    if(x.currency&&x.currency!=='EUR')return;
+    if(S.recurring.some(a=>String(a.name).toLowerCase()===x.name.toLowerCase())&&!confirm('Ähnlicher Vertrag vorhanden. Trotzdem prüfen?'))return;
+    return entSheet('recurring',-1,{type:'Abo',name:x.name,amount:x.amount||'',first:x.day,interval:x.interval||1},()=>rejectReview(ref));
+  }
+  openSheet(`<h2>📅 Termin prüfen</h2><form id="mailEvent">
+    <label>Anbieter<input name="provider" required maxlength="70" value="${esc(x.name)}"></label>
+    <label>Datum<input name="day" type="date" required value="${esc(x.day)}"></label>
+    <label>Ortszeit<input type="time" name="time" required value="${esc(x.time)}"></label>
+    <label>Ort<input name="place" maxlength="80" value="${esc(x.place)}"></label>
+    <p>Bitte mit dem Original abgleichen. Keine Reservierung und kein Google-Eintrag.</p>
+    <button class="btn" type="submit">In Planen übernehmen</button><button class="btn sec" type="button" data-close>Abbrechen</button></form>`);
+  $('#mailEvent').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,f=new FormData(form),btn=form.querySelector('button');
+    if(r!==review||btn.disabled||x.status!=='Neu')return;
+    btn.disabled=true;
+    try{
+      if(!await asFreigabe('anlegen','Termin in Planen übernehmen')||r!==review)return;
+      const data={title:[f.get('provider'),f.get('place')].filter(Boolean).join(' · '),date:f.get('day'),start:f.get('time')};
+      const result=await kiBridge({type:'cp-do',kind:'event',data});
+      if(!result.ok)throw Error();
+      closeSheet();rejectReview(ref);toast('In Planen übernommen');
+    }catch{toast('Bitte Planen prüfen. Keine Bestätigung erhalten.');}
+    finally{btn.disabled=false;}
+  };
+}
+
 async function pfAct(a, arg) {
+  if(a==='pfBegin'&&pf.st?.connected&&!review){
+    const start=Date.now();
+    review={start,since:start,sync:S.sync,seen:new Set(),rows:[],note:'Aktiv ab jetzt · erste Prüfung in 15 Minuten',timer:setTimeout(scanReview,900000)};
+    return kiChatRender();
+  }
+  if(a==='pfStop'||a==='pfOff'){stopReview();if(a==='pfStop')return kiChatRender();}
+  if(a==='pfScan')return scanReview();
+  if(a==='pfReject')return rejectReview(arg);
+  if(a==='pfReview')return editReview(arg);
   try {
     if (a === 'pfOff') { await pfPost({ op: 'disconnect' }); pf.st = { configured: true, connected: false }; pf.data = null; pf.undo = null; pf.msg = ''; toast(gkAn('kalender') ? 'Postfach getrennt. Der Kalender bleibt verbunden.' : 'Postfach getrennt'); kiChatRender(); }
     else if (a === 'pfRetry') { pf.st = null; kiChatRender(); }
@@ -3984,6 +4075,7 @@ function pfCard() {
     const vs = (d.vorschlaege || []).map(v => `<div class="pf-v"><span><b>${esc(v.titel)}</b><small>${v.anzahl} Mails · ${esc(v.grund)}</small></span><button type="button" class="btn sec" data-act="pfDo" data-arg="${esc(v.id)}" ${pf.busy ? 'disabled' : ''}>Aufräumen</button></div>`).join('');
     rest += vs ? `<p class="small mut" style="margin:8px 0 2px">Vorschläge: aus dem Posteingang nehmen, nichts wird gelöscht</p>${vs}` : '<p class="small">Keine Aufräum-Vorschläge. Dein Posteingang ist im grünen Bereich.</p>';
   }
+  rest+=reviewCard();
   const mOk = localStorage.getItem(KM_KEY) === 'an';
   rest += `<div class="pf-termine"><label class="kc-ctx"><input type="checkbox" ${mOk ? 'checked' : ''} data-act="pfMailOk" data-arg="${mOk ? '0' : '1'}" id="pfMailOk"> Die KI darf Betreff und kurzen Auszug meiner neuesten Mails lesen, um Termine vorzuschlagen (geht an Anthropic, nichts wird gespeichert, ich bestätige jeden Eintrag).</label><button type="button" class="btn" data-act="pfTermine" ${mOk && !pf.busy ? '' : 'disabled'}>📅 Termine in Mails finden</button></div>`;
   return `<div class="kc-gcal on pf-box" id="kcPf"><span aria-hidden="true">📬</span><div><b>Postfach verbunden</b><small>${d ? `${c.posteingang || 0} im Posteingang · ${c.ungelesen || 0} ungelesen` : 'Noch nicht ausgewertet. Es wird nichts verändert.'}</small>${rest}${knopf}</div></div>`;
@@ -5796,12 +5888,12 @@ function eiZeichnen(weiter) {
 
 function payeeHint(cat) { return (MP.INCOME_TYPES.find(x => x[0] === cat) || MP.INCOME_TYPES[0])[3]; }
 
-function entSheet(kind, idx, preset) {
+function entSheet(kind, idx, preset, afterSave) {
   const E = ENT[kind]; const isNew = idx < 0;
   const { _erk, ...pre } = preset || {};
   const obj = isNew ? { ...E.blank(), ...pre } : S[kind][idx];
   const html = `<h2>${E.title}: ${isNew ? 'neu' : 'bearbeiten'}</h2>${(kind === 'recurring' || kind === 'debts') && !isNew ? `<p class="note gelernt">${esc(gelerntText(obj.name))}</p>` : ''}<form id="entForm">${E.fields().map(fd => field(fd, fd[0] === 'active' ? String(obj.active !== false) : obj[fd[0]])).join('')}
-    <div class="acts">${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div>
+    <div class="acts">${afterSave?'<button type="button" class="btn sec" data-close>Abbrechen</button>':''}${isNew ? '' : `${E.ordered && idx > 0 ? '<button type="button" class="btn sec" data-up>Nach oben</button>' : ''}<button type="button" class="btn dang" data-del>Löschen</button>`}<button class="btn">Speichern</button></div>
     ${kind === 'recurring' && !isNew && !obj.cancelled ? '<button type="button" class="btn sec full" data-kuend style="margin-top:8px">✉️ Kündigen …</button>' : ''}</form>`;
   openSheet(html, root => {
     root.querySelector('#entForm').onsubmit = e => {
@@ -5830,7 +5922,7 @@ function entSheet(kind, idx, preset) {
       if (isNew && _erk) { erkTake(_erk, out); closeSheet(); nav('#mehr/' + kind); refresh(); toast(`„${out.name}“ angelegt, Buchungen zugeordnet ✓`); return; }
       if (!isNew && kind === 'recurring' && obj.name && out.name !== obj.name) { ERK.yes.forEach(m => { if (m.name === obj.name) { m.name = out.name; if (m.rec) m.rec.name = out.name; } }); erkSave(); }
       if (isNew) S[kind].push(out); else S[kind][idx] = out;
-      closeSheet(); nav('#mehr/' + kind); refresh(); toast('Gespeichert ✓');
+      afterSave?.();closeSheet(); nav('#mehr/' + kind); refresh(); toast('Gespeichert ✓');
     };
     const kb = root.querySelector('[data-kuend]');
     if (kb) kb.onclick = () => { closeSheet(); kuendSheet(idx); };
