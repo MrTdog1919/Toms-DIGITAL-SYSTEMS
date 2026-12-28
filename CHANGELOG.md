@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.46.8 · Smart Home
+
+Nach dem Schalten prüft CentPilot den gemeldeten Zustand der ausgewählten Lampe erneut. Verspätete Antworten überschreiben keinen neueren Stand. Die Navigation bleibt bei Live-Updates erhalten.
+
 ## 0.46.6 · Bedienung und Verbindungsstatus
 
 - Nach „Übernehmen“ unter Einstellungen → Stil & Karten bleibt der Tastaturfokus auf dem Einstieg. Tab führt zur Suche.
