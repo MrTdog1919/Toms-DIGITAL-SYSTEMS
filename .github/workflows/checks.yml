@@ -169,6 +169,7 @@ jobs:
               node tests/heute-titelbild-test.js $U moneypilot.v1
               node tests/google-ui-test.js $U moneypilot.v1
               node tests/mehr-kacheln-test.js $U moneypilot.v1
+              node tests/mehr-visual-test.js $U moneypilot.v1
               node tests/alltag-test.js $U moneypilot.v1
               node tests/ki-claude-test.js $U moneypilot.v1
               node tests/ki-siri2-test.js $U moneypilot.v1
