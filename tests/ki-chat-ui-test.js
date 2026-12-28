@@ -69,18 +69,23 @@ const seed = k => {
   // Vorschläge: erst nach Tippen ausführen
   budgetLeer = false;
   await p.fill('#kcQ', 'Morgen Müll, Freitag Friseur, 12 € Döner'); await p.click('#kcForm button[type=submit]'); await p.waitForTimeout(800);
+  ok((await p.textContent('.kb-work')).includes((await p.locator('#kcList [data-act=kiDo]').count())+' zu prüfen') && (await p.locator('#kcList [data-act=kiDo]').count())===8, 'Auftragsübersicht zählt alle acht offenen Vorschläge aus zwei Antworten');
+  await p.click('#kbReview');
+  ok(await p.evaluate(()=>document.activeElement?.dataset.act==='kiDo'), 'Prüfen fokussiert ersten offenen Auftrag');
   const act = i => p.locator('.kc-acts').last().locator('.kc-act').nth(i);
   ok(await p.locator('.kc-acts').last().locator('.kc-act').count() === 4, 'Vier Vorschläge als Karten');
   ok(!(await p.evaluate(() => localStorage.getItem('lifeos.v1') || '')).includes('Müll rausbringen'), 'Vor „Übernehmen“ wird nichts angelegt');
   await act(0).locator('button:has-text("Übernehmen")').click(); await p.waitForTimeout(1500);
   ok((await p.evaluate(() => localStorage.getItem('lifeos.v1') || '')).includes('Müll rausbringen'), 'Aufgabe landet in Planen (lifeos.v1)');
   ok(await act(0).locator('.kc-st.ok').count() === 1, 'Karte zeigt „Erledigt“');
+  ok((await p.textContent('.kb-work')).includes('1 übernommen'), 'Auftragsübersicht zeigt übernommene Aufgabe');
   await act(1).locator('button:has-text("Nein")').click(); await p.waitForTimeout(300);
   ok(!(await p.evaluate(() => localStorage.getItem('lifeos.v1') || '')).includes('Friseur'), '„Nein“ legt nichts an');
   const txVorher = await p.evaluate(k => JSON.parse(localStorage.getItem(k)).tx.length, KEY);
   await act(2).locator('button:has-text("Prüfen")').click(); await p.waitForTimeout(500);
   ok(await p.isVisible('#sheet:not([hidden]) #txForm') && (await p.inputValue('#txForm [name=payee]')) === 'Döner' && /12/.test(await p.inputValue('#txForm [name=amount]')), 'Ausgabe öffnet vorbefülltes Eintragen-Fenster');
   ok(await p.evaluate(k => JSON.parse(localStorage.getItem(k)).tx.length, KEY) === txVorher, 'Ausgabe wird erst beim Speichern eingetragen');
+  ok((await p.textContent('.kb-work')).includes('1 geöffnet'), 'Ausgabe als geöffnet, nicht erledigt markiert');
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   if (await p.isVisible('#sheet:not([hidden])')) { await p.click('#sheet .sheet-bg', { position: { x: 10, y: 10 } }); await p.waitForTimeout(300); }
   await act(3).locator('button:has-text("Öffnen")').click(); await p.waitForTimeout(500);

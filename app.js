@@ -3058,7 +3058,7 @@ function gsStart() {
   Object.assign(gs, { an: true, ph: 'start', lauf: gs.lauf + 1, rec: null, text: '', satz: '', q: [], ab: 0, offen: null, leer: 0, letzte: '', tipp: !kiSprache(), hinweis: '', vor: '' });
   const dl = document.createElement('dialog'); dl.id = 'gsDlg'; dl.className = 'gs-dlg'; dl.setAttribute('aria-label', 'Gespräch');
   dl.innerHTML = `<div class="gs-kopf"><b>${esc(asName())}</b><small>KI, kann sich irren</small></div>
-    <button type="button" class="gs-orb" id="gsOrb"><span aria-hidden="true"></span></button>
+    <button type="button" class="gs-orb" id="gsOrb">${kiBuddyPrefs().enabled?kiBuddySvg():'<span aria-hidden="true"></span>'}</button>
     <div class="gs-status" role="status"><b id="gsPh"></b><small id="gsHin"></small></div>
     <div class="gs-text" id="gsText"></div><div class="gs-vor" id="gsVor"></div>
     <form id="gsForm" class="gs-form" autocomplete="off" hidden><label class="f"><span class="sr">Deine Nachricht</span><input id="gsQ" type="text" maxlength="2000" enterkeyhint="send" placeholder="Nachricht"></label><button class="kc-rund kc-send" type="submit" aria-label="Senden">➤</button></form>
@@ -3226,7 +3226,7 @@ setTimeout(() => { if (kw.an) { kwPill(); kwStart(false); } }, 1200); // Browser
 function kiMsgHtml(m, mi) {
   const acts = (m.actions || []).map((a, ai) => {
     const [ic, t, sub] = kiActLabel(a);
-    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : ['loeschen', 'erledigen', 'aendern'].includes(a.art) && !a.ziel ? '<span class="kc-st">Nicht gefunden – frag noch einmal mit eingeschaltetem Überblick</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>' : a.st === 'offen' ? '<span class="kc-st">Zum Prüfen geöffnet</span>'
+    const st = a.st === 'ok' ? '<span class="kc-st ok">✓ Erledigt</span>' : ['loeschen', 'erledigen', 'aendern'].includes(a.art) && !a.ziel ? '<span class="kc-st">Nicht gefunden – frag noch einmal mit eingeschaltetem Überblick</span>' : a.st === 'nein' ? '<span class="kc-st">Verworfen</span>' : a.st === 'offen' ? '<span class="kc-st">Zum Prüfen geöffnet</span>' : kiRunning.has(a) ? '<span class="kc-st">Wird ausgeführt …</span>'
       : `<div class="kc-btns"><button type="button" class="btn" data-act="kiDo" data-arg="${mi}.${ai}">${a.art === 'geld' ? 'Prüfen & eintragen' : a.art === 'seite' ? 'Öffnen' : a.art === 'loeschen' ? 'Löschen' : a.art === 'erledigen' ? 'Abhaken' : 'Übernehmen'}</button><button type="button" class="btn sec" data-act="kiNo" data-arg="${mi}.${ai}">Nein</button></div>`;
     return `<div class="kc-act"><span class="kc-ic" aria-hidden="true">${ic}</span><div class="kc-am"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${a.err ? `<small class="kc-err">${esc(a.err)}</small>` : ''}${st}</div></div>`;
   }).join('');
@@ -3250,6 +3250,59 @@ function kiProfilHtml() {
     <label class="kc-ctx"><input type="checkbox" id="kpAuto" ${p.auto ? 'checked' : ''}> Seiten selbst öffnen, wenn ich es sage („Öffne Fixkosten“). Ändern tut die KI nie ohne dein Tippen.</label>
     <p class="small mut">Bleibt nur auf diesem Gerät und geht nur mit deiner Frage an die KI. Keine Passwörter, PINs oder Kontonummern eintragen.</p></details>`;
 }
+
+/* Personal companion: entirely local, fixed artwork and explicit settings. */
+const KB_KEY=KEY+'.ki-buddy';
+const KB_TYPES={hund:'Hund',fuchs:'Fuchs',roboter:'Roboter'};
+const KB_COLORS={honig:'#e7a65a',meer:'#53b7cf',flieder:'#ae98e8',salbei:'#8eb893'};
+function kiBuddyPrefs(){
+  let p={};try{p=JSON.parse(localStorage.getItem(KB_KEY)||'{}')||{};}catch(e){}
+  return {enabled:p.enabled!==false,type:Object.hasOwn(KB_TYPES,p.type)?p.type:'hund',color:Object.hasOwn(KB_COLORS,p.color)?p.color:'honig'};
+}
+function kiBuddySvg(p=kiBuddyPrefs()){
+  const fur=KB_COLORS[p.color], ears=p.type==='fuchs'?'<path d="M25 42 17 10 46 27M75 42 83 10 54 27" fill="VAR" stroke="#262c38" stroke-width="3"/>':p.type==='roboter'?'<path d="M50 25V10" stroke="#303746" stroke-width="4"/><circle cx="50" cy="8" r="6" fill="VAR"/><rect x="14" y="40" width="12" height="22" rx="5" fill="#303746"/><rect x="74" y="40" width="12" height="22" rx="5" fill="#303746"/>':'<ellipse class="kb-ear" cx="25" cy="38" rx="13" ry="22" transform="rotate(16 25 38)" fill="#66503e"/><ellipse class="kb-ear" cx="75" cy="38" rx="13" ry="22" transform="rotate(-16 75 38)" fill="#66503e"/>';
+  const mask=p.type==='fuchs'?'<path d="M17 51Q32 47 50 62Q68 47 83 51Q78 83 50 85Q22 83 17 51" fill="#fff1d9"/>':p.type==='roboter'?'<rect x="27" y="40" width="46" height="33" rx="12" fill="#273248"/>':'<ellipse cx="50" cy="64" rx="24" ry="17" fill="#fff0d6"/>';
+  const eyes=p.type==='roboter'?'#9ee9ff':'#252a36';
+  return '<svg class="kb-pet" viewBox="0 0 100 100" aria-hidden="true" focusable="false">'+ears.replaceAll('VAR',fur)+'<rect x="18" y="25" width="64" height="62" rx="'+(p.type==='roboter'?19:32)+'" fill="'+fur+'" stroke="#303746" stroke-width="3"/>'+mask+'<g class="kb-eyes" fill="'+eyes+'"><ellipse cx="39" cy="49" rx="4" ry="6"/><ellipse cx="61" cy="49" rx="4" ry="6"/></g><path class="kb-mouth" d="M43 65Q50 72 57 65" fill="none" stroke="'+eyes+'" stroke-width="2.7" stroke-linecap="round"/>'+(p.type==='roboter'?'':'<ellipse cx="50" cy="59" rx="5.5" ry="3.7" fill="#252a36"/>')+'<circle cx="31" cy="60" r="3" fill="#fa9a97" opacity=".8"/><circle cx="69" cy="60" r="3" fill="#fa9a97" opacity=".8"/></svg>';
+}
+function kiBuddyState(){
+  if(gs.an) return gs.ph==='spricht'?'spricht':gs.ph==='denkt'?'denkt':gs.ph==='hoert'?'hoert':'bereit';
+  if(kc.busy)return 'denkt';if(kc.hoert)return 'hoert';if(kc.err)return 'fehler';if(kc.spricht>=0)return 'spricht';
+  if(kiTaskSummary().running)return 'denkt';const actions=(kc.msgs.at(-1)?.actions||[]);if(actions.some(x=>x.st==='ok'))return 'erledigt';if(actions.some(x=>!x.st))return 'vorschlag';return 'bereit';
+}
+const KB_STATE={bereit:'Bereit',hoert:'Hört zu',denkt:'Denkt nach',spricht:'Antwortet',erledigt:'Aufgabe erledigt',vorschlag:'Vorschlag zur Prüfung',fehler:'Bitte erneut versuchen'};
+
+const kiRunning=new WeakSet();
+function kiTaskSummary(){
+  const stats={pending:0,opened:0,done:0,rejected:0,unavailable:0,running:0};
+  for(const m of kc.msgs)for(const a of m.actions||[]){
+    if(a.st==='ok')stats.done++;else if(a.st==='nein')stats.rejected++;else if(a.st==='offen')stats.opened++;
+    else if(kiRunning.has(a))stats.running++;else if(['loeschen','erledigen','aendern'].includes(a.art)&&!a.ziel)stats.unavailable++;else stats.pending++;
+  }
+  return stats;
+}
+function kiTaskStrip(){
+  const x=kiTaskSummary();if(!Object.values(x).some(Boolean)&&!kc.busy)return '';
+  const row=(n,t,cls='')=>n?'<span class="kb-count '+cls+'"><b>'+n+'</b> '+t+'</span>':'';
+  return '<section class="kb-work" aria-label="Status deiner Aufträge"><div class="kb-workhead"><b>Deine Aufträge im Chat</b>'+ (x.pending?'<button type="button" class="btn sec" id="kbReview">Prüfen</button>':'')+'</div><div class="kb-counts">'+row(x.pending,'zu prüfen')+row(x.running,'in Arbeit')+row(x.opened,'geöffnet')+row(x.done,'übernommen','done')+row(x.rejected,'verworfen')+row(x.unavailable,'nicht gefunden')+'</div>'+(kc.busy?'<small class="mut">Antwort wird erstellt.</small>':'')+'<small class="mut">Anzeige aus diesem Chat, keine Hintergrundaufträge.</small></section>';
+}
+
+function kiBuddyCard(){
+  const p=kiBuddyPrefs(), phase=kiBuddyState(), name=asName();
+  return '<section class="kb-card" aria-label="Persönlicher Assistent" data-phase="'+phase+'">'+(p.enabled?'<div class="kb-art">'+kiBuddySvg(p)+'</div>':'')+'<div class="kb-copy"><b>'+esc(name)+'</b><small>'+KB_STATE[phase]+' · Persönlicher Co-Pilot</small></div><button class="btn sec kb-edit" type="button" id="kbEdit">Charakter</button></section>';
+}
+function kiBuddyEdit(){
+  const p=kiBuddyPrefs(), q=$('#kcQ');if(q)kc.entwurf=q.value;
+  openSheet('<h2>Dein KI-Begleiter</h2><form id="kbForm"><div class="kb-preview" aria-hidden="true">'+kiBuddySvg(p)+'</div><label class="f"><span>Name</span><input name="name" maxlength="24" autocomplete="off" value="'+esc(asD().name||'')+'"></label><label class="f"><span>Charakter</span><select name="type">'+Object.entries(KB_TYPES).map(([v,n])=>'<option value="'+v+'" '+(v===p.type?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="f"><span>Farbe</span><select name="color">'+Object.entries({honig:'Honig',meer:'Meer',flieder:'Flieder',salbei:'Salbei'}).map(([v,n])=>'<option value="'+v+'" '+(v===p.color?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="kc-ctx"><input name="enabled" type="checkbox" '+(p.enabled?'checked':'')+'> Begleiter anzeigen</label><p class="small mut">Erstellung und Animation bleiben auf diesem Gerät. Nur der Name wird wie bisher mit der KI-Anfrage gesendet.</p><div class="acts"><button class="btn sec" type="button" id="kbRandom">Überrasch mich</button><button class="btn" type="submit">Speichern</button></div></form>',root=>{
+    const f=root.querySelector('#kbForm'), preview=root.querySelector('.kb-preview');
+    const read=()=>({type:Object.hasOwn(KB_TYPES,f.elements.type.value)?f.elements.type.value:'hund',color:Object.hasOwn(KB_COLORS,f.elements.color.value)?f.elements.color.value:'honig',enabled:f.elements.enabled.checked});
+    const paint=()=>{preview.innerHTML=kiBuddySvg(read())};
+    f.elements.type.onchange=paint;f.elements.color.onchange=paint;
+    root.querySelector('#kbRandom').onclick=()=>{const choose=(o,prior)=>Object.keys(o).filter(x=>x!==prior)[Math.floor(Math.random()*(Object.keys(o).length-1))];f.elements.type.value=choose(KB_TYPES,f.elements.type.value);f.elements.color.value=choose(KB_COLORS,f.elements.color.value);paint();};
+    f.onsubmit=e=>{e.preventDefault();const x=read();try{localStorage.setItem(KB_KEY,JSON.stringify(x));}catch(e){return toast('Charakter konnte nicht gespeichert werden.');}asD().name=f.elements.name.value.replace(/[^\p{L}\p{N} .-]/gu,'').replace(/\s+/g,' ').trim().slice(0,24);asSave();closeSheet();kiChatRender();toast('Charakter gespeichert');};
+  });
+}
+
 function viewKiChat() {
   const st = kc.status, ready = !!(st && st.ready);
   const head = !S.sync || !S.sync.token ? '<div class="card"><b>Die KI braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
@@ -3264,7 +3317,7 @@ function viewKiChat() {
     <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
     : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
   const sperre = !S.sync || !S.sync.token || (st && (st.err || !st.ready)); // Grund zuerst zeigen, wenn die KI gesperrt ist (sonst wirkt die Seite kaputt)
-  return `${sperre ? head + start : start + head}${ready ? googleCards() : ''}
+  return `${kiBuddyCard()}${kiTaskStrip()}${sperre ? head + start : start + head}${ready ? googleCards() : ''}
   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
   ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
@@ -3331,7 +3384,13 @@ async function kiSend(q) {
 }
 // Termine gehen in den Google Kalender, sobald er verbunden ist (oder wenn die KI es ausdrücklich vorschlägt).
 function kiZuGoogle(a) { return a.art === 'termin' && (a.google || !!(typeof gc !== 'undefined' && gc.st && gc.st.connected)); }
-async function kiDo(arg, ja) {
+async function kiDo(arg,ja){
+  const [mi,ai]=String(arg).split('.').map(Number),a=kc.msgs[mi]?.actions?.[ai];if(!a||a.st||kiRunning.has(a))return;
+  if(!ja)return kiDoInner(arg,false);
+  kiRunning.add(a);const q=$('#kcQ');if(q)kc.entwurf=q.value;kiChatRender();
+  try{return await kiDoInner(arg,true)}finally{kiRunning.delete(a);if(location.hash==='#ki'){const q=$('#kcQ');if(q)kc.entwurf=q.value;kiChatRender();}}
+}
+async function kiDoInner(arg, ja) {
   const [mi, ai] = String(arg).split('.').map(Number); const a = ((kc.msgs[mi] || {}).actions || [])[ai]; if (!a || a.st) return;
   if (!ja) { a.st = 'nein'; return kiChatRender(); }
   if (AS_ART[a.art] && !(await asFreigabe(AS_ART[a.art], kiActLabel(a)[1]))) { a.err = 'Nicht freigegeben.'; return kiChatRender(); }
@@ -3385,6 +3444,8 @@ function kiMic() {
   try { rec.start(); kc.hoert = true; const t = q ? q.value : ''; kiChatRender(); const f = $('#kcQ'); if (f) f.value = t; } catch (e) { toast('Spracheingabe gerade nicht möglich.'); }
 }
 function kiChatBind() {
+  const buddyEdit=$('#kbEdit'); if(buddyEdit) buddyEdit.onclick=kiBuddyEdit;
+  const review=$('#kbReview');if(review)review.onclick=()=>{const btn=$('#kcList [data-act=kiDo]:not(:disabled)');if(btn){btn.scrollIntoView({block:'center',behavior:scrollArt()});btn.focus({preventScroll:true});}};
   if (S.sync && S.sync.token && !kc.status) kiChatCheck();
   if (gc.st && gc.st.connected && !gc.ev && !gc.loading) { gc.loading = true; gcalEvents().catch(() => { gc.ev = []; }).finally(() => { gc.loading = false; kiChatRender(); }); }
   const f = $('#kcForm'); if (!f) return;
@@ -4837,13 +4898,13 @@ function shLoginView(url) {
 }
 function shPickView() {
   const icons={light:'💡',switch:'🔌',fan:'🌀',todo:'🛒'};
-  const rows=sh.choices;
+  const rows=sh.choices, preset=shSyncFor(sh.draft?.url);
   return `<h1 class="daily-title">🏡 Smart Home</h1><section class="card sh-quick">
     <h2>${rows ? 'Was möchtest du sehen?' : 'Anmeldung läuft …'}</h2>
     <p role="status">${esc(sh.note)}</p>
     ${rows?.length ? `<form id="shPick" method="dialog">
       <p class="small mut">Bis zu 20 Geräte und eine Liste. Schalten und Schreiben bleiben gesperrt.</p>
-      ${rows.map(({id,name})=>`<label><input type="${id.startsWith('todo.')?'radio':'checkbox'}" name="${id.startsWith('todo.')?'list':'device'}" value="${esc(id)}">
+      ${rows.map(({id,name})=>`<label><input type="${id.startsWith('todo.')?'radio':'checkbox'}" name="${id.startsWith('todo.')?'list':'device'}" value="${esc(id)}" ${preset&&(id.startsWith('todo.')?preset.todo===id:preset.entities.includes(id))?'checked':''}>
         <span aria-hidden="true">${icons[id.split('.')[0]]}</span><span>${esc(name)}<small>${esc(id)}</small></span></label>`).join('')}
       <button class="btn full" ${sh.busy?'disabled':''}>Auswahl lesen</button></form>` : ''}
     <button class="btn sec full" id="shDisconnect">Abbrechen</button></section>`;
@@ -4928,14 +4989,60 @@ function shSetup(cfg, isDemo) {
       <p class="small mut">Öffne deinen Home Assistant über dein privates Netz. Im Profil unter Sicherheit findest du die Zugangstoken. Verwende ein eigenes Konto ohne Adminrechte. Geräte-IDs stehen unter Einstellungen → Geräte & Dienste → Entitäten. Erlaubt sind light., fan. und switch.</p>
     </details>
     ${!DEV ? '<button type="button" class="btn sec full" id="shCopy">Privaten Einrichtungslink kopieren</button><p class="small mut">Enthält nur die Serveradresse. Privat aufbewahren.</p>' : ''}
-    ${saved ? '<button type="button" class="btn sec full" id="shForget">Gespeicherte Einstellungen vergessen</button>' : ''}
+    ${saved && !saved.synced ? '<button type="button" class="btn sec full" id="shForget">Gespeicherte Einstellungen vergessen</button>' : ''}
   </details>`;
 }
+
+function shSyncedConfig(){
+  if(DEV||S.demo)return null;
+  const x=MP.normalizeSmartHomeSetup(S.smartHomeSetup);
+  return x?.enabled?x:null;
+}
+function shSyncFor(url){
+  const x=shSyncedConfig();try{return x&&CPSmartHome.origin(url,location.origin)===x.url?x:null}catch(e){return null}
+}
+function shShareAllowed(){return !DEV&&!S.demo&&!S.welcome&&!!S.sync?.token&&profilOk('sync')}
+function shSyncStore(value){
+  if(!shShareAllowed()){toast('Aktiviere zuerst den Gerätesync mit deinem Sync-Passwort.');return false;}
+  const old=MP.normalizeSmartHomeSetup(S.smartHomeSetup);
+  const x=MP.normalizeSmartHomeSetup({...value,v:1,mt:Math.max(Date.now(),(old?.mt||0)+1)});
+  if(!x){toast('Bitte eine private HTTPS-Adresse und die Geräteauswahl prüfen.');return false;}
+  S.smartHomeSetup=x;save();return true;
+}
+function shSyncView(reell){
+  if(DEV||S.demo)return '';
+  const x=shSyncedConfig();
+  const off=!shShareAllowed();
+  return '<section class="card sh-sync"><h2>Einrichtung auf deinen Geräten</h2><p class="small mut">'+(x?'Synchronisierte Auswahl: '+x.entities.length+' Geräte'+(x.todo?' · Einkaufsliste':'')+(S.cloudDirty?' · Abgleich ausstehend.':'.'):'Adresse, Geräteauswahl und Anzeigenamen auf deinen anderen Geräten verwenden.')+' Nur die Einstellungen werden verschlüsselt synchronisiert. Die Anmeldung und Freigabe bleiben auf jedem Gerät separat.</p>'+
+    (off?'<a class="btn sec full" href="#mehr/bank">Gerätesync einrichten</a>':reell?'<button type="button" class="btn sec full" id="shShareSetup">'+(x?'Auswahl für alle Geräte aktualisieren':'Einrichtung für alle Geräte speichern')+'</button>':x?'<button type="button" class="btn sec full" id="shUseSetup">Synchronisierte Einrichtung verwenden</button>':'')+
+    (x&&!off?'<button type="button" class="btn sec full" id="shRemoveSetup">Gerätesync für Smart Home entfernen</button>':'')+'</section>';
+}
+function shBindSync(){
+  const share=$('#shShareSetup'), use=$('#shUseSetup'), remove=$('#shRemoveSetup');
+  if(share)share.onclick=()=>{
+    if(sh.busy||sh.mode!=='live'||!sh.draft?.url)return;
+    const entities=sh.devices.map(x=>x.id),aliases={};
+    for(const d of sh.devices.filter(d=>d.id.startsWith('light.'))){const n=shAlias(d);if(n!==d.name)aliases[d.id]=n;}
+    const todo=basket?.api?.connected()?basket.api.entity:'';
+    if(shSyncStore({enabled:true,url:sh.draft.url,entities,todo,aliases})){sh.note='Einrichtung gespeichert; der verschlüsselte Geräteabgleich folgt. Anmeldung bleibt separat.';shUpdate()}
+  };
+  if(use)use.onclick=()=>{
+    const x=shSyncedConfig();if(!x||sh.busy||sh.mode==='live')return;
+    sh.draft={url:x.url,entities:x.entities.join(', '),remember:false};sh.proposal='';sh.setupNotice='';sh.note='Adresse übernommen. Melde dich auf deinem Home Assistant an.';shUpdate();
+  };
+  if(remove)remove.onclick=()=>{
+    if(confirm('Die synchronisierte Smart-Home-Einrichtung auf allen Geräten entfernen? Lokale Einstellungen und Home Assistant bleiben unverändert.')&&shSyncStore({enabled:false})){
+      if(sh.mode!=='live')sh.draft=null;sh.note='Geräteübergreifende Einrichtung entfernt.';shUpdate();
+    }
+  };
+}
+
 function shConfig() {
   try {
     const x=JSON.parse(localStorage.getItem(shConfigKey()) || 'null');
-    return x ? {url:CPSmartHome.origin(x.url, location.origin),entities:CPSmartHome.ids(x.entities).join(', '),remember:true} : null;
-  } catch(e) { return null; }
+    if(x)return {url:CPSmartHome.origin(x.url, location.origin),entities:CPSmartHome.ids(x.entities).join(', '),remember:true};
+  } catch(e) {}
+  const synced=shSyncedConfig();return synced?{url:synced.url,entities:synced.entities.join(', '),remember:false,synced:true}:null;
 }
 function shForget() { sh.setupNotice=''; try{localStorage.removeItem(shConfigKey());}catch(e){return false;} sh.draft=null; return true; }
 const SH_COLORS = [['Cyan',[0,213,255]],['Magenta',[255,0,255]],['Weiß',[255,255,255]]];
@@ -5009,6 +5116,7 @@ function shAliasKey(id){
 }
 function shAlias(d){
   const key=shAliasKey(d.id);
+  const shared=shSyncFor(sh.draft?.url);if(shShareAllowed()&&shared?.entities.includes(d.id))return shared.aliases[d.id]||d.name;
   try{return (key&&localStorage.getItem(key))||d.name;}catch{return d.name;}
 }
 function shRename(button){
@@ -5016,7 +5124,7 @@ function shRename(button){
   const key=d&&shAliasKey(d.id);
   if(!key)return;
   openSheet(`<h2>Licht umbenennen</h2><form id="lampName"><label>Anzeigename<input name="alias" required maxlength="40" autocomplete="off" value="${esc(shAlias(d))}"></label>
-    <p class="small">Nur in CentPilot auf diesem Gerät. Home Assistant und Alexa bleiben unverändert.</p>
+    <p class="small">${shShareAllowed()&&shSyncFor(sh.draft?.url)?.entities.includes(d.id)?'In CentPilot auf deinen synchronisierten Geräten.':'Nur in CentPilot auf diesem Gerät.'} Home Assistant und Alexa bleiben unverändert.</p>
     <p role="alert"></p><button class="btn sec full" type="button" id="lampReset">Originalname verwenden</button>
     <div class="acts"><button class="btn sec" type="button" data-close>Abbrechen</button><button class="btn">Speichern</button></div></form>`,root=>{
     const form=root.querySelector('form'),input=form.elements.alias;
@@ -5028,7 +5136,8 @@ function shRename(button){
       if(!reset&&(!name||name.length>40||/[\p{Cc}\p{Cf}<>]/u.test(name))){
         error.textContent='Bitte 1 bis 40 sichtbare Zeichen ohne spitze Klammern verwenden.';input.focus();return;
       }
-      try{if(reset)localStorage.removeItem(key);else localStorage.setItem(key,name);}
+      try{if(reset)localStorage.removeItem(key);else localStorage.setItem(key,name);
+        const x=shSyncFor(sh.draft?.url);if(x?.entities.includes(d.id)&&shShareAllowed()){const aliases={...x.aliases};if(reset)delete aliases[d.id];else aliases[d.id]=name;shSyncStore({...x,aliases});}}
       catch{error.textContent='Lokales Speichern nicht möglich.';return;}
       closeSheet();shUpdate();
       document.querySelector('[data-rename="'+d.id+'"]')?.focus();
@@ -5050,6 +5159,7 @@ function shRender() {
   ${reell && !sh.devices.length ? '<button class="btn sec full" id="shDisconnect">Trennen</button>' : reell ? `<div class="card sh-session"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : ''}
   ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b><span aria-hidden="true">${d.id.startsWith('light.')?'💡':d.id.startsWith('fan.')?'🌀':'🔌'}</span> ${esc(shAlias(d))}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${shAliasKey(d.id)?`<button type="button" class="btn sec" data-rename="${esc(d.id)}" aria-label="${esc(shAlias(d))} umbenennen">Umbenennen</button>`:''}${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
   ${!reell ? shSetup(cfg, isDemo) : ''}
+  ${!isDemo?shSyncView(reell):''}
   ${!DEV && !reell ? `<div class="acts">${isDemo ? '<button type="button" class="btn sec" id="shEndDemo">Demo beenden</button>' : '<button type="button" class="btn sec" id="shTryDemo">Demo ausprobieren</button>'}</div>` : ''}
   <p class="note">${DEV ? 'Testfunktion' : 'Private Geräteverbindung · Finanzmodus unverändert'} · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
 }
@@ -5057,7 +5167,7 @@ function shUpdate() { if (location.hash === '#mehr/smarthome') route(); }
 function shDisconnect() { sh.stream='';sh.dragging=false;sh.auth=null; sh.choices=null; forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.proposal=''; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
 function shBind() {
   if (!shAvailable()) return;
-  shBindLogin();bindLevels();
+  shBindLogin();bindLevels();shBindSync();
   for(const button of document.querySelectorAll('#view [data-rename]'))button.onclick=()=>shRename(button);
   const tryDemo=$('#shTryDemo'); if(tryDemo) tryDemo.onclick=()=>{ if(sh.busy)return;forgetBasket(); sh.client.disconnect();sh.proposal='';sh.setupNotice='';sh.mode='demo';sh.devices=CPSmartHome.demo();sh.note='Nur Beispieldaten · keine Geräteverbindung.';shUpdate(); };
   const endDemo=$('#shEndDemo'); if(endDemo) endDemo.onclick=()=>{ if(sh.busy)return;shDisconnect(); };
@@ -5367,7 +5477,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.14 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.15 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

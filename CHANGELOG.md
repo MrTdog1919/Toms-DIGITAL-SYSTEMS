@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.15 - Persönlicher KI-Begleiter und Smart-Home-Sync
+
+- Optionaler, individuell gestaltbarer und animierter KI-Begleiter mit Name, Form und Farben.
+- Übersicht des tatsächlichen Status von Chat-Aufträgen; Aufgaben weiterhin nur nach Freigabe.
+- Freiwilliger verschlüsselter Abgleich von privater Home-Assistant-Adresse, Geräteauswahl, Lampennamen und Einkaufsliste; Anmeldung und Steuerfreigabe bleiben je Gerät separat.
+
 ## 0.46.14 - Gmail-Abos und Termine
 
 - Freiwillige Erkennung neuer Abos, Terminbestätigungen, Änderungen und Stornos aus Gmail.
