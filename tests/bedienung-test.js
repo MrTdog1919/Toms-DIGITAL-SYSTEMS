@@ -45,8 +45,13 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // --- Wischen zwischen Bereichen
   await p.goto(url + '#heute'); await p.reload(); await p.waitForTimeout(600);
   await swipe(300, 80); ok(await hash() === '#planen', 'Heute: nach links wischen → Planen');
-  await swipe(80, 300, 380); ok(await hash() === '#planen', 'Planen: Wischen auf dem Kalender wechselt nicht den Bereich');
-  await swipe(80, 300, 200); ok(await hash() === '#heute', 'Planen (Rahmen): nach rechts wischen → Heute');
+  // The calendar moves vertically with the date and layout; target its actual gesture surface.
+  const cal=p.frameLocator('iframe.lo-frame').locator('section.kal[data-noswipe]'); await cal.scrollIntoViewIfNeeded();
+  const cr=await cal.boundingBox(); if(!cr)throw Error('Kalender nicht sichtbar');
+  const cy=Math.min(cr.y+cr.height-15,Math.max(cr.y+15,cr.y+cr.height/2));
+  if(!await cal.evaluate(e=>{const r=e.getBoundingClientRect();return !!e.ownerDocument.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('section.kal[data-noswipe]')}))throw Error('Wischstart liegt nicht auf Kalender');
+  await swipe(80, 300, cy); ok(await hash() === '#planen', 'Planen: Wischen auf dem Kalender wechselt nicht den Bereich');
+  await cal.evaluate(e=>e.ownerDocument.defaultView.scrollTo(0,0)); await p.evaluate(()=>window.scrollTo(0,0)); await p.waitForTimeout(150); await swipe(80, 300, 200); ok(await hash() === '#heute', 'Planen (Rahmen): nach rechts wischen → Heute');
   await tab('umsaetze'); await p.evaluate(() => window.scrollTo(0, 0));
   await swipe(300, 80, 560); ok(await hash() === '#mehr', 'Umsätze: nach links → Mehr');
   await swipe(300, 80, 560); ok(await hash() === '#mehr', 'Mehr ist der letzte Bereich: kein Wechsel');
@@ -67,7 +72,6 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   // --- Kopf: Zahnrad und Seitenname
   ok(await p.isVisible('#setBtn'), 'Zahnrad oben sichtbar');
   await p.click('#setBtn'); await p.waitForTimeout(300); ok(await hash() === '#mehr/einstellungen', 'Zahnrad öffnet Einstellungen');
-  await p.evaluate(() => document.querySelectorAll('details.setgrp').forEach(d => { d.open = true; }));
   await p.evaluate(() => window.scrollTo(0, 900)); await p.waitForTimeout(400);
   ok((await p.innerText('.top-in > b')).includes('Einstellungen'), 'Beim Scrollen steht der Seitenname oben');
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(400);
@@ -78,7 +82,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const ger = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.geraet') || '{}'), KEY);
   const sw = async n => { await p.evaluate(n => document.querySelector(`[data-set=${n}]`).click(), n); await p.waitForTimeout(200); };
   const pick = async (n, v) => { await p.evaluate(([n, v]) => document.querySelector(`[data-set=${n}][value="${v}"]`).click(), [n, v]); await p.waitForTimeout(200); };
-  const openGrp = async g => { await p.evaluate(g => { const d = document.querySelector(`details[data-grp="${g}"]`); if (d && !d.open) d.querySelector('summary').click(); }, g); await p.waitForTimeout(100); };
+  const openGrp = async g => { await p.goto(url+'#mehr/einstellungen'); await p.locator('.set-nav-link[data-grp="'+g+'"]').click(); await p.waitForSelector('#view[data-settings-page="'+g+'"]'); };
   await openGrp('anzeige');
   await pick('akzent', 'violett');
   ok(await p.evaluate(() => document.documentElement.dataset.akzent === 'violett' && getComputedStyle(document.documentElement).getPropertyValue('--acc').trim().toLowerCase() === '#8b7cf6'), 'Akzentfarbe Violett wirkt');
@@ -155,7 +159,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(await p.evaluate(() => document.documentElement.dataset.theme === 'dark'), 'Uhrzeit: jetzt im Dunkel-Fenster = dunkel');
   await p.evaluate(([k, h]) => localStorage.setItem(k + '.geraet', JSON.stringify({ theme: 'zeit', dunkelVon: (h + 1) % 24, dunkelBis: (h + 2) % 24 })), [KEY, std]); await p.reload(); await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.documentElement.dataset.theme === 'light'), 'Uhrzeit: außerhalb = hell');
-  ok(await p.isVisible('[data-set=dunkelVon]') || (await p.evaluate(() => { const d = document.querySelector('details[data-grp=anzeige]'); d.open = true; return !!document.querySelector('[data-set=dunkelVon]').offsetParent; })), 'Einstellung zeigt „Dunkel von … bis“');
+  await openGrp('anzeige');
+  ok(await p.isVisible('[data-set=dunkelVon]'), 'Einstellung zeigt Dunkel von bis');
   await p.evaluate(k => localStorage.removeItem(k + '.geraet'), KEY);
   ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
   await b.close();

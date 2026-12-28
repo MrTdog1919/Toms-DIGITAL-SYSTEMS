@@ -257,7 +257,7 @@ function route() {
   const [v, sub, extra] = (location.hash.slice(1) || 'heute').split('/');
   if (location.hash !== ui.lastHash) nutzZaehlen(location.hash.split('/').slice(0, 2).join('/'));
   const fn = VIEWS[v] || viewToday;
-  if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
+  if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra && !/^@/.test(extra) ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
   if (!('startTab' in S.settings)) S.settings = { ...MP.emptyState().settings, ...S.settings };
   if (VIEWS[v] && v !== 'heute') { ui.homeEdit = false; ui.homeDraft=null; }
   try {
@@ -279,6 +279,7 @@ function route() {
   kiBridgeSet(v === 'ki' || v === 'baukasten');
   updateBack();
   daySwitch(v, sub);
+  delete $('#view').dataset.settingsPage;
   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
   catch (e) { console.error(e); errMerken(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
   symbole($('#view')); cockpit(v); kopfTitel(); kopfGross(); betraegeMaskieren($('#view'));
@@ -299,9 +300,9 @@ function cockpit(v) {
 // Echter Verlauf (Dev-Patch 99l): Zurück führt immer genau eine Seite zurück – dorthin, wo du vorher warst.
 // Ohne Verlauf (direkt geöffnet) führt Zurück zur übergeordneten Seite (Unterseite → Mehr → Heute).
 const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
-const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten' || v === 'vertraege') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
+const parentOf = h => { const [v, sub, extra] = hashOf(h).slice(1).split('/'); if (v === 'mehr' && sub === 'einstellungen' && /^@/.test(extra || '')) return '#mehr/einstellungen'; if (sub) return '#' + v; if (v === 'import' || v === 'baukasten' || v === 'vertraege') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
 const BACK_LABEL = { '#planen/aufgaben': 'Aufgaben', '#mehr/einkauf': 'Einkauf', '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche', '#konten': 'Konten', '#vertraege': 'Verträge' };
-const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub] = h.slice(1).split('/'); if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
+const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub, extra] = h.slice(1).split('/'); if (v === 'mehr' && sub === 'einstellungen' && extra?.startsWith('@')) return SET_PAGES[extra.slice(1)] || 'Einstellungen'; if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
 // Richtung für die Seiten-Animation: +1 = tiefer/nach rechts, -1 = zurück/nach links
 const tabIdx = h => tabsAktiv().indexOf(hashOf(h).slice(1));
 function richtung(von, nach) {
@@ -4372,16 +4373,38 @@ function viewSettings() {
 `;
 }
 // Suche in den Einstellungen: blendet Unpassendes aus und klappt passende Gruppen auf (nur auf dem Gerät)
+const SET_PAGES = { anzeige:'Darstellung & Design', verbindungen:'Verbindungen', daten:'Konto & Sicherheit', konto:'Kontostand & Puffer', bedienung:'Bedienung & Gesten', fokus:'Fokus & Barrierefreiheit', geld:'Geld & Budget', hinweise:'Erweitert' };
+function settingsPage() { const h=location.hash.match(/^#mehr\/einstellungen\/@([a-z]+)$/); return h && Object.hasOwn(SET_PAGES,h[1]) ? h[1] : ''; }
+function setNavigation() {
+  const view=$('#view'), sub=settingsPage(), groups=[...view.querySelectorAll('details.setgrp')];
+  view.dataset.settingsPage=sub || 'hub';
+  if (sub) {
+    const group=groups.find(d=>d.dataset.grp===sub);
+    view.querySelector('h1').textContent=SET_PAGES[sub];
+    view.querySelector('.ew-knopf').hidden=true;
+    view.querySelector('.guideLink').hidden=true;
+    view.querySelector('#setQ').hidden=true;
+    view.querySelector('#setNone').hidden=true;
+    view.querySelectorAll('.setcard').forEach(e=>e.hidden=true);
+    groups.forEach(d=>{d.hidden=d!==group;d.open=d===group;if(d===group)d.querySelector('summary').hidden=true;});
+    return;
+  }
+  const nav=document.createElement('nav');nav.className='set-nav-list';nav.setAttribute('aria-label','Einstellungsbereiche');
+  groups.forEach(d=>{const link=document.createElement('a');link.className='set-nav-link card';link.href='#mehr/einstellungen/@'+d.dataset.grp;link.dataset.grp=d.dataset.grp;link.innerHTML=d.querySelector('summary').innerHTML+'<span class="set-nav-chevron" aria-hidden="true">›</span>';nav.append(link);});
+  groups[0].before(nav);
+}
 function setFilter() {
+  if (settingsPage()) return;
   const terms = (ui.setQ || '').toLowerCase().split(/\s+/).filter(x => x.length >= 2);
+  const nav = $('.set-nav-list'); if (nav) nav.hidden = !!terms.length;
   const hay = el => ((el.dataset.k || '') + ' ' + el.textContent).toLowerCase();
   let any = false;
   $('#view').querySelectorAll('.setgrp, .setcard').forEach(box => {
     const rows = [...box.querySelectorAll(':scope > .gb > *, :scope > .setrow')];
     const head = box.querySelector(':scope > summary .gt b, :scope > .setrow');
     if (!terms.length) {
-      box.hidden = false; rows.forEach(r => { r.hidden = false; });
-      if (box.tagName === 'DETAILS') box.open = !!(ui.setOpen && ui.setOpen[box.dataset.grp]) || (box.dataset.grp === 'konto' && !S.settings.startDate);
+      box.hidden = box.tagName === 'DETAILS'; rows.forEach(r => { r.hidden = false; });
+      if (box.tagName === 'DETAILS') box.open = false;
       any = true; return;
     }
     const headHit = !!head && terms.every(t => ((box.dataset.k || '') + ' ' + head.textContent).toLowerCase().includes(t));
@@ -4416,7 +4439,7 @@ function bindSettings() {
   const tf = $('#tbFile');
   if (tf) tf.onchange = async () => { const f = tf.files[0]; tf.value = ''; if (!f) return; try { if (tbSet(await tbShrink(f))) { route(); toast('Titelbild gespeichert ✓ Zu sehen auf Heute.'); } } catch (e) { toast(e.message); } };
   q.oninput = () => { ui.setQ = q.value; setFilter(); };
-  setFilter();
+  setNavigation(); setFilter();
   view.querySelectorAll('details.setgrp').forEach(d => { d.ontoggle = () => { if (!(ui.setQ || '').trim()) ui.setOpen = { ...(ui.setOpen || {}), [d.dataset.grp]: d.open }; }; });
   view.querySelectorAll('[data-set]').forEach(inp => { inp.onchange = () => setChange(inp); });
   $('#setForm').onsubmit = e => {
