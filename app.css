@@ -1834,3 +1834,64 @@ body>.hb-floating{position:fixed;z-index:500;transform:translateY(-50%);pointer-
 #homeGrid [data-hb],#homeGrid [data-home],#todayMore [data-hb],#todayMore [data-home]{-webkit-touch-callout:none}
 @media(max-width:420px){.hb-tools{padding:6px;gap:4px}.hb-tools-row{gap:4px}.hb-tools-row .btn{padding:6px;font-size:14px}}
 body:has(#homeGrid.editing) .add.fab{display:none}
+
+/* iOS-inspired Settings hub, with the same accessible disclosure controls and storage. */
+#view>.setgrp,#view>.setcard{border:1px solid var(--line);border-radius:var(--r,18px);margin-block:6px;padding:5px 12px}
+#view>.setgrp>summary{min-height:48px;gap:12px}
+#view>.setgrp>summary .gi{width:36px;min-width:36px;height:36px;border-radius:11px;background:var(--soft);color:var(--accInk)}
+#view>.setgrp[data-grp=anzeige]>summary .gi{background:color-mix(in srgb,#8b7cf6 22%,var(--card))}
+#view>.setgrp[data-grp=verbindungen]>summary .gi{background:color-mix(in srgb,#3478eb 22%,var(--card))}
+#view>.setgrp[data-grp=daten]>summary .gi{background:color-mix(in srgb,#84919d 24%,var(--card))}
+#view>.setgrp[data-grp=konto]>summary .gi,#view>.setgrp[data-grp=geld]>summary .gi{background:color-mix(in srgb,#529e78 22%,var(--card))}
+#view>.setgrp[data-grp=fokus]>summary .gi{background:color-mix(in srgb,#e55997 20%,var(--card))}
+#view>.setgrp[data-grp=bedienung]>summary .gi,#view>.setgrp[data-grp=hinweise]>summary .gi{background:color-mix(in srgb,#de7522 20%,var(--card))}
+#view>.setgrp>summary .gt b{font-weight:680}
+#view>.setgrp[open]>summary{border-bottom:1px solid var(--line);margin-bottom:8px;padding-bottom:6px}
+#view>.guideLink[data-act=guide]{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;min-height:48px;gap:6px 12px;padding:9px 12px;margin:6px 0 8px;border-radius:16px}
+#view>.setcard.setduo>.setrow+.setrow{margin-top:5px}
+.set-preview{border:1px solid var(--line);background:var(--soft);border-radius:18px;padding:12px;margin:4px 0 12px}
+.set-preview-head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.set-preview-head span,.set-preview p{font-size:14px;color:var(--mut)}
+.set-preview-phone{display:grid;gap:8px;margin:10px 0}
+.set-preview-card{background:var(--card);border-radius:var(--r,16px);padding:12px;display:grid;gap:6px;min-width:0}
+.set-preview-card strong{font-size:27px;color:var(--accInk)}
+.set-preview-card span{font-size:14px}
+.set-preview-meter{background:var(--line);height:9px;border-radius:9px;overflow:hidden}
+.set-preview-meter i{display:block;width:68%;height:100%;background:var(--acc);border-radius:9px;animation:setPreviewFill .5s ease both}
+@keyframes setPreviewFill{from{width:0}to{width:68%}}
+.wenig-bewegung .set-preview-meter i{animation:none}
+@media(prefers-reduced-motion:reduce){.set-preview-meter i{animation:none}}
+.set-preview-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.set-preview-actions span{padding:10px 8px;background:var(--card);border-radius:12px;text-align:center;overflow-wrap:anywhere;font-size:14px}
+.set-preview p{margin:0}
+.set-service{display:flex;align-items:center;gap:10px;min-height:52px;padding:7px 2px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+.set-service .service-icon{width:32px;height:32px;background:var(--soft);border-radius:10px;display:grid;place-items:center;flex:none}
+.set-service .st{min-width:0;flex:1;display:grid;gap:3px}
+.set-service .st small{display:flex;align-items:center;gap:5px;font-size:14px}
+.service-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.set-service>span:last-child{font-size:22px;color:var(--accInk)}
+.set-service:focus-visible{outline:2px solid var(--accInk);outline-offset:3px}
+@media(max-height:680px) and (max-width:480px){#view>.setgrp,#view>.setcard{padding-block:2px;margin-block:2px}#view>.setgrp>summary{min-height:44px}}
+
+html.dichte-kompakt .set-preview-card{padding:8px;gap:3px}
+html.dichte-luftig .set-preview-card{padding:18px;gap:10px}
+html.anim-dezent .set-preview-meter i{animation-duration:.18s}
+
+/* Settings: native-feeling drill-in navigation, search remains an inline result list. */
+#view[data-settings-page] [hidden]{display:none!important}
+.set-nav-list{display:grid;gap:4px;margin:6px 0 10px}
+.set-nav-link.card{display:flex;align-items:center;gap:12px;min-height:54px;margin:0;padding:7px 12px;border:1px solid var(--line);border-radius:var(--r,18px);color:var(--ink);text-decoration:none}
+.set-nav-link .gi{width:37px;min-width:37px;height:37px;border-radius:11px;background:var(--soft);display:grid;place-items:center;color:var(--accInk)}
+.set-nav-link .gt{display:grid;gap:2px;min-width:0;flex:1}
+.set-nav-link .gt b{font-size:16px;line-height:1.32;font-weight:680}
+.set-nav-link .gt small{font-size:14px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set-nav-chevron{font-size:23px;color:var(--accInk);flex:none}
+.set-nav-link[data-grp=anzeige] .gi{background:color-mix(in srgb,#8b7cf6 22%,var(--card))}
+.set-nav-link[data-grp=verbindungen] .gi{background:color-mix(in srgb,#3478eb 22%,var(--card))}
+.set-nav-link[data-grp=daten] .gi{background:color-mix(in srgb,#84919d 24%,var(--card))}
+.set-nav-link[data-grp=konto] .gi,.set-nav-link[data-grp=geld] .gi{background:color-mix(in srgb,#529e78 22%,var(--card))}
+.set-nav-link[data-grp=fokus] .gi{background:color-mix(in srgb,#e55997 20%,var(--card))}
+.set-nav-link[data-grp=bedienung] .gi,.set-nav-link[data-grp=hinweise] .gi{background:color-mix(in srgb,#de7522 20%,var(--card))}
+.set-nav-link:focus-visible{outline:2px solid var(--accInk);outline-offset:2px}
+#view[data-settings-page]:not([data-settings-page=hub])>.setgrp{margin-top:8px;padding:8px 14px}
+@media(max-height:680px) and (max-width:480px){.set-nav-link.card{min-height:48px;padding-block:4px}.set-nav-list{gap:3px}}

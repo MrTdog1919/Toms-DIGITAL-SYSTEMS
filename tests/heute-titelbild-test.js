@@ -51,7 +51,7 @@ const pruefen = () => {
     ok(await p.evaluate(() => !document.documentElement.classList.contains('cp-bg')), `[${theme}] Ohne Bild: Heute wie bisher`);
     const basis = (await p.evaluate(pruefen)).op; // Texte, die schon ohne Bild bewusst gedämpft sind (z. B. Beschriftung im Tagesbudget)
     await p.goto(url + '#mehr/einstellungen'); await p.waitForTimeout(500);
-    await p.locator('details[data-grp=anzeige] > summary').click(); await p.waitForTimeout(200);
+    await p.locator('.set-nav-link[data-grp=anzeige]').click(); await p.waitForTimeout(200);
     ok(await p.locator('text=Titelbild für „Heute“').isVisible(), `[${theme}] Mehr → Einstellungen → Anzeige & Titelbild: Abschnitt „Titelbild für Heute“`);
     await p.locator('#tbFile').setInputFiles(bildPfad); await p.waitForTimeout(1000);
     ok(await p.locator('.tb-thumb').count() === 1, `[${theme}] Bild gewählt: Vorschau sichtbar`);

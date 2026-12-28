@@ -58,7 +58,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.evaluate(() => { location.hash = '#ausblick'; }); await p.waitForTimeout(300);
   ok(glatt(await p.innerText('.sumrow b')) === glatt(h1), 'Ausblick „Heute“ = Kontostand');
   ok(glatt(await gesamt()) === glatt(h1), 'Konten „Gesamt“ = Heute');
-  await p.evaluate(() => { location.hash = '#mehr/einstellungen'; }); await p.waitForTimeout(300);
+  await p.evaluate(() => { location.hash = '#mehr/einstellungen/@geld'; }); await p.waitForTimeout(300);
   ok(!(await p.$('#corrForm')) && /direkt von der Bank/.test(await p.evaluate(() => document.querySelector('#view').textContent)), 'Einstellungen: keine Korrektur von Hand, Verweis auf die Bank');
   // Minus, Fremdwährung
   antwort = { accounts: [konto('Musterbank', 'Girokonto', 1000), konto('Kartenbank', 'Kreditkarte', -300.25), konto('Musterbank', 'Reise', 50, 0, 'USD')], errors: [] };

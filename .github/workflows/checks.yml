@@ -164,6 +164,7 @@ jobs:
               node tests/home-test.js $U moneypilot.v1
               node tests/vertrag-lernen-test.js $U moneypilot.v1
               node tests/einstellungen-test.js $U moneypilot.v1
+              node tests/settings-hub-test.js $U moneypilot.v1
               node tests/wisch-test.js $U moneypilot.v1
               node tests/kalender-test.js $U moneypilot.v1
               node tests/heute-titelbild-test.js $U moneypilot.v1

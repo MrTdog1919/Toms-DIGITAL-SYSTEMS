@@ -257,7 +257,7 @@ function route() {
   const [v, sub, extra] = (location.hash.slice(1) || 'heute').split('/');
   if (location.hash !== ui.lastHash) nutzZaehlen(location.hash.split('/').slice(0, 2).join('/'));
   const fn = VIEWS[v] || viewToday;
-  if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
+  if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra && !/^@/.test(extra) ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
   if (!('startTab' in S.settings)) S.settings = { ...MP.emptyState().settings, ...S.settings };
   if (VIEWS[v] && v !== 'heute') { ui.homeEdit = false; ui.homeDraft=null; }
   try {
@@ -279,6 +279,7 @@ function route() {
   kiBridgeSet(v === 'ki' || v === 'baukasten');
   updateBack();
   daySwitch(v, sub);
+  delete $('#view').dataset.settingsPage;
   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
   catch (e) { console.error(e); errMerken(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
   symbole($('#view')); cockpit(v); kopfTitel(); kopfGross(); betraegeMaskieren($('#view'));
@@ -299,9 +300,9 @@ function cockpit(v) {
 // Echter Verlauf (Dev-Patch 99l): Zurück führt immer genau eine Seite zurück – dorthin, wo du vorher warst.
 // Ohne Verlauf (direkt geöffnet) führt Zurück zur übergeordneten Seite (Unterseite → Mehr → Heute).
 const hashOf = h => '#' + ((h || '').replace(/^#/, '') || 'heute');
-const parentOf = h => { const [v, sub] = hashOf(h).slice(1).split('/'); if (sub) return '#' + v; if (v === 'import' || v === 'baukasten' || v === 'vertraege') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
+const parentOf = h => { const [v, sub, extra] = hashOf(h).slice(1).split('/'); if (v === 'mehr' && sub === 'einstellungen' && /^@/.test(extra || '')) return '#mehr/einstellungen'; if (sub) return '#' + v; if (v === 'import' || v === 'baukasten' || v === 'vertraege') return '#mehr'; return v === 'heute' || !VIEWS[v] ? '' : '#heute'; };
 const BACK_LABEL = { '#planen/aufgaben': 'Aufgaben', '#mehr/einkauf': 'Einkauf', '#heute': 'Heute', '#planen': 'Planen', '#ki': 'KI', '#umsaetze': 'Umsätze', '#ausblick': 'Ausblick', '#import': 'Import', '#mehr': 'Mehr', '#baukasten': 'Baukasten', '#woche': 'Woche', '#konten': 'Konten', '#vertraege': 'Verträge' };
-const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub] = h.slice(1).split('/'); if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
+const seiteName = h => { h = hashOf(h); if (BACK_LABEL[h]) return BACK_LABEL[h]; const [v, sub, extra] = h.slice(1).split('/'); if (v === 'mehr' && sub === 'einstellungen' && extra?.startsWith('@')) return SET_PAGES[extra.slice(1)] || 'Einstellungen'; if (v === 'mehr' && sub && typeof MK_NAME === 'object' && MK_NAME[sub]) return MK_NAME[sub]; return BACK_LABEL['#' + v] || 'Zurück'; };
 // Richtung für die Seiten-Animation: +1 = tiefer/nach rechts, -1 = zurück/nach links
 const tabIdx = h => tabsAktiv().indexOf(hashOf(h).slice(1));
 function richtung(von, nach) {
@@ -4279,6 +4280,37 @@ function setSeg(name, val, opts, title, keys) {
 function setGroup(id, icon, title, summary, keys, body) {
   return `<details class="card setgrp" data-grp="${id}" data-k="${esc(keys)}" ${ui.setOpen && ui.setOpen[id] ? 'open' : ''}><summary><span class="gi" aria-hidden="true">${icon}</span><span class="gt"><b>${title}</b><small>${summary}</small></span></summary><div class="gb">${body}</div></details>`;
 }
+// Settings hub: only show the state that CentPilot actually knows. Never expose an address, token or account contents.
+function setConnectionStatus(t) {
+  if (!S.sync || !S.sync.token) return ['Nicht eingerichtet', false];
+  if (!profilOk(t)) return ['Im Profil deaktiviert', false];
+  const s = gkSt(t);
+  if (s.abgelaufen) return ['Anmeldung erneuern', false];
+  if (s.err || gc.st?.err) return ['Prüfung fehlgeschlagen', false];
+  if (s.connected) return ['Verbunden', true];
+  if (!gc.st || (t === 'postfach' && !pf.st) || (['aufgaben','drive'].includes(t) && !gc.konto)) return ['Noch nicht geprüft', false];
+  return ['Nicht verbunden', false];
+}
+function setConnectionRows() {
+  const hasHA = shAvailable() && sh.mode === 'live' && !!sh.client?.connected();
+  const hasList = shAvailable() && !!basket?.api.connected();
+  const row = (icon, name, state, link, keys) => `<a class="set-service" href="${link}" data-k="${esc(keys)}"><span class="service-icon" aria-hidden="true">${icon}</span><span class="st"><b>${name}</b><small class="${state[1]?'pos':'mut'}"><span class="service-dot" aria-hidden="true"></span>${state[0]}</small></span><span aria-hidden="true">›</span></a>`;
+  return [
+    ...(shAvailable() ? [
+      row('🏠','Home Assistant',hasHA?['Sitzung verbunden',true]:[shConfig()?'Anmeldung erforderlich':'Nicht verbunden',false],'#mehr/smarthome','home assistant smart home geräte lampen'),
+      row('🛒','Alexa-Einkaufsliste',hasList?['Liste verbunden',true]:['Nicht verbunden',false],'#mehr/einkauf','alexa einkaufsliste amazon')
+    ] : []),
+    row('📅','Google Kalender',setConnectionStatus('kalender'),'#mehr/verbindungen','google kalender termine'),
+    row('✉️','Gmail',setConnectionStatus('postfach'),'#mehr/verbindungen','gmail email postfach mails'),
+    row('🏦','Bank & Gerätesync',S.sync?.token?['Eingerichtet',true]:['Nicht eingerichtet',false],'#mehr/bank','bank sync synchronisieren'),
+    `<a class="btn sec full setlink" href="#mehr/verbindungen" data-k="alle dienste verbindungen wetter google drive tasks">Alle Verbindungen verwalten ›</a>`,
+    S.sync?.token && gkDarf() ? `<button id="setStatusCheck" type="button" class="btn sec full" data-k="verbindungen status aktualisieren prüfen">Google-Status aktualisieren</button>` : ''
+  ].join('');
+}
+function setVisualPreview(g) {
+  return `<div class="set-preview" data-k="farbdesign live vorschau akzent animation schrift"><div class="set-preview-head"><b>Live-Vorschau</b><span>Beispielansicht</span></div><div class="set-preview-phone"><div class="set-preview-card"><span>💶 Heute verfügbar</span><strong>120,00 €</strong><span>Beispielbudget</span><div class="set-preview-meter"><i></i></div></div><div class="set-preview-actions"><span>🛒 Einkauf</span><span>🏠 Zuhause</span></div></div><p>Farben, Abstände und Schrift passen sich direkt an. Es werden keine echten Beträge angezeigt.</p></div>`;
+}
+
 function viewSettings() {
   const st = S.settings, g = GER, lo = logosOn();
   const moneyOpen = !st.startDate || (ui.setOpen && ui.setOpen.konto);
@@ -4286,6 +4318,23 @@ function viewSettings() {
   <button class="guideLink" data-act="guide"><strong>🎨 Stil & Karten</strong><b>Live-Vorschau →</b></button>
   <input id="setQ" class="search" type="search" placeholder="Einstellung suchen" aria-label="Einstellung suchen" value="${esc(ui.setQ || '')}" autocomplete="off">
     <p id="setNone" class="empty card" hidden>Nichts gefunden. Probier ein anderes Wort.</p>
+  ${setGroup('anzeige', '🎨', 'Darstellung & Design', `${THEME_TXT[g.theme]} · ${AKZENT_TXT[g.akzent]} · ${DICHTE_TXT[g.dichte]}${g.kontrast ? ' · Kontrast hoch' : ''} · Titelbild ${tbGet() ? 'an' : 'aus'}`, 'anzeige farben aussehen design titelbild hintergrund bild foto',
+    setVisualPreview(g) + tbSection() + setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben uhrzeit nacht abends')
+    + (g.theme === 'zeit' ? `<div class="setrow zeitrow" data-k="dunkel uhrzeit nacht von bis abends"><span class="st"><b>Dunkel von … bis</b><small>Danach automatisch hell.</small></span><span class="zeitsel"><select data-set="dunkelVon" aria-label="Dunkel ab">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelVon === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select><select data-set="dunkelBis" aria-label="Dunkel bis">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelBis === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select></span></div>` : '')
+    + `<fieldset class="setrow segrow akzrow" data-k="akzentfarbe farbe akzent blau salbei grün türkis violett orange rosa design"><legend>Akzentfarbe</legend><div class="akzseg">${Object.entries(AKZENT_TXT).map(([k, t]) => `<label class="akz akz-${k}"><input type="radio" name="akzent" value="${k}" data-set="akzent" ${g.akzent === k ? 'checked' : ''}><span><i aria-hidden="true"></i>${t}</span></label>`).join('')}</div></fieldset>`
+    + setSeg('dichte', g.dichte, DICHTE_TXT, 'Abstände', 'dichte abstände kompakt luftig platz übersicht mehr auf einen blick')
+    + setSeg('ecken', g.ecken, ECKEN_TXT, 'Ecken', 'ecken rund eckig form karten')
+    + setSeg('mehrSpalten', g.mehrSpalten, { 3: '3 pro Reihe', 2: '2 pro Reihe' }, 'Kacheln unter „Mehr“', 'mehr kacheln spalten reihe größe übersicht kompakt')
+    + setSwitch('kontrast', g.kontrast, 'Hoher Kontrast', 'Dunklere Schrift, klarere Ränder.', 'kontrast hoher sehen lesen')
+    + `<div data-k="zurücksetzen standard reset anzeige schrift farben"><button type="button" class="btn sec full" data-act="gerReset">Anzeige auf Standard zurücksetzen</button><p class="note">Schrift, Farben, Abstände, Bewegung, Gesten und Leiste. Gilt für dieses Gerät.</p></div>`)}
+  ${setGroup('verbindungen', '🔗', 'Verbindungen', 'Smart Home, Alexa, Google & Bank', 'verbindungen status home assistant alexa google gmail sync', setConnectionRows())}
+  ${setGroup('daten', '🔒', 'Konto & Sicherheit', `Logos ${lo ? 'an' : 'aus'} · Backup, Sync`, 'datenschutz gerät privat sicherheit',
+    setSwitch('logos', lo, 'Firmenlogos', 'Fragt nur die Webadresse (z. B. netflix.com) bei DuckDuckGo ab, nie Beträge. Gilt für dieses Gerät.', 'logos firmenlogo symbol duckduckgo internet')
+    + setSwitch('verbergen', !!g.verbergen, 'Beträge verbergen', 'Für unterwegs: Beträge sind unscharf. Antippen zeigt sie 5 Sekunden. Taste V am PC.', 'beträge verbergen privat unterwegs öffentlich blur unscharf geld zeigen')
+    + `<a class="btn sec full setlink" href="#mehr/assistent" data-k="face id code app sperre sicherheit freigaben">Face ID, Code & Freigaben ›</a>
+    <a class="btn sec full setlink" href="#mehr/profil" data-k="profil konto privatsphäre zustimmungen">Profil & Datenschutz ›</a>
+    <a class="btn sec full setlink" href="#mehr/daten" data-k="backup daten sichern export neu">Backup & Daten ›</a>
+    <a class="btn sec full setlink" href="#mehr/bank" data-k="sync bank passwort iphone pc gerät">Sync & Bankabruf ›</a>`)}
   <details class="card setgrp set-main" data-grp="konto" data-k="kontostand stichtag startkontostand puffer sicherheitspuffer start geld" ${moneyOpen ? 'open' : ''}>
     <summary><span class="gi" aria-hidden="true">🏦</span><span class="gt"><b>Kontostand & Puffer</b><small>${C.konto.vonBank ? `${esc(fm0(C.konto.stand))} von der Bank · Puffer ${esc(fm0(st.buffer))}` : st.startDate ? `${esc(fm0(st.startBalance))} am ${dDE(st.startDate)} · Puffer ${esc(fm0(st.buffer))}` : 'Noch nicht eingerichtet'}</small></span></summary>
     <form id="setForm" class="gb">
@@ -4297,17 +4346,8 @@ function viewSettings() {
     </form>
   </details>
   <div class="card setcard setduo">${setSwitch('calm', st.calm, '🌙 Ruhig-Modus', '„Heute“ zeigt nur einen Satz.', 'ruhig modus ruhe einfach weniger fokus')}${setSeg('fs', g.fs, FS_TXT, '🔠 Schriftgröße', 'schrift schriftgröße text größer lesen groß anzeige')}</div>
-  ${setGroup('anzeige', '🎨', 'Aussehen & Titelbild', `${THEME_TXT[g.theme]} · ${AKZENT_TXT[g.akzent]} · ${DICHTE_TXT[g.dichte]}${g.kontrast ? ' · Kontrast hoch' : ''} · Titelbild ${tbGet() ? 'an' : 'aus'}`, 'anzeige farben aussehen design titelbild hintergrund bild foto',
-    tbSection() + setSeg('theme', g.theme, THEME_TXT, 'Farbschema', 'farbschema dunkel hell dunkelmodus nachtmodus automatisch farben uhrzeit nacht abends')
-    + (g.theme === 'zeit' ? `<div class="setrow zeitrow" data-k="dunkel uhrzeit nacht von bis abends"><span class="st"><b>Dunkel von … bis</b><small>Danach automatisch hell.</small></span><span class="zeitsel"><select data-set="dunkelVon" aria-label="Dunkel ab">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelVon === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select><select data-set="dunkelBis" aria-label="Dunkel bis">${[...Array(24).keys()].map(h => `<option value="${h}" ${+g.dunkelBis === h ? 'selected' : ''}>${h} Uhr</option>`).join('')}</select></span></div>` : '')
-    + `<fieldset class="setrow segrow akzrow" data-k="akzentfarbe farbe akzent blau salbei grün türkis violett orange rosa design"><legend>Akzentfarbe</legend><div class="akzseg">${Object.entries(AKZENT_TXT).map(([k, t]) => `<label class="akz akz-${k}"><input type="radio" name="akzent" value="${k}" data-set="akzent" ${g.akzent === k ? 'checked' : ''}><span><i aria-hidden="true"></i>${t}</span></label>`).join('')}</div></fieldset>`
-    + setSeg('dichte', g.dichte, DICHTE_TXT, 'Abstände', 'dichte abstände kompakt luftig platz übersicht mehr auf einen blick')
-    + setSeg('ecken', g.ecken, ECKEN_TXT, 'Ecken', 'ecken rund eckig form karten')
-    + setSeg('mehrSpalten', g.mehrSpalten, { 3: '3 pro Reihe', 2: '2 pro Reihe' }, 'Kacheln unter „Mehr“', 'mehr kacheln spalten reihe größe übersicht kompakt')
-    + setSwitch('kontrast', g.kontrast, 'Hoher Kontrast', 'Dunklere Schrift, klarere Ränder.', 'kontrast hoher sehen lesen')
-    + `<div data-k="zurücksetzen standard reset anzeige schrift farben"><button type="button" class="btn sec full" data-act="gerReset">Anzeige auf Standard zurücksetzen</button><p class="note">Schrift, Farben, Abstände, Bewegung, Gesten und Leiste. Gilt für dieses Gerät.</p></div>`)}
   ${setGroup('bedienung', '👆', 'Bedienung & Gesten', `Wischen ${g.wischen === false ? 'aus' : 'an'} · ${g.bewegung ? 'ohne Animation' : 'Animation ' + ANIM_TXT[g.anim].toLowerCase()}`, 'bedienung gesten navigation leiste wischen',
-    (g.bewegung ? `<p class="note setrow" data-k="animation animationen bewegung">Animationen sind aus, weil unter „Fokus & Ruhe“ <b>Bewegung reduzieren</b> an ist.</p>` : setSeg('anim', g.anim === 'dezent' ? 'dezent' : 'voll', { voll: 'Voll', dezent: 'Dezent' }, 'Animationen', 'animation animationen bewegung übergang sanft dezent voll'))
+    (g.bewegung ? `<p class="note setrow" data-k="animation animationen bewegung">Animationen sind aus, weil unter „Fokus & Barrierefreiheit“ <b>Bewegung reduzieren</b> an ist.</p>` : setSeg('anim', g.anim === 'dezent' ? 'dezent' : 'voll', { voll: 'Voll', dezent: 'Dezent' }, 'Animationen', 'animation animationen bewegung übergang sanft dezent voll'))
     + setSwitch('wischen', g.wischen !== false, 'Zwischen Bereichen wischen', 'Nach links oder rechts wischen wechselt Heute · Planen · KI · Umsätze · Mehr.', 'wischen wischgeste geste tabs bereiche links rechts swipe')
     + setSwitch('zurueckWischen', g.zurueckWischen !== false, 'Nach rechts wischen = zurück', 'Auf Unterseiten (z. B. hier) und vom linken Rand als App.', 'zurück wischen geste rand swipe')
     + setSwitch('zurueckTaste', g.zurueckTaste !== false, 'Zurück-Taste oben', 'Zeigt, wohin es zurückgeht, z. B. „‹ Mehr“.', 'zurück taste knopf navigation oben pfeil')
@@ -4318,11 +4358,11 @@ function viewSettings() {
     + setSwitch('kopfTitel', g.kopfTitel !== false, 'Seitenname oben beim Scrollen', 'Damit du immer weißt, wo du bist.', 'titel seitenname kopf oben scrollen orientierung')
     + setSwitch('einstellKnopf', g.einstellKnopf !== false, 'Zahnrad oben für Einstellungen', 'Ein Tipp von überall hierher.', 'zahnrad einstellungen knopf oben schnell')
     + `<div class="setlinks" data-k="startseite anpassen kacheln mehr anpassen reihenfolge"><button type="button" class="btn sec full" data-act="setHome">Startseite anpassen ›</button><button type="button" class="btn sec full" data-act="setMehr">Mehr-Kacheln anpassen ›</button></div>`)}
-  ${setGroup('fokus', '🧠', 'Fokus & Ruhe', `Start: ${START_TABS[st.startTab] || 'Heute'} · ${g.bewegung ? 'wenig Bewegung' : 'mit Bewegung'}${g.keinRot ? ' · ohne Rot' : ''}`, 'fokus ruhe adhs konzentration',
+  ${setGroup('fokus', '🧠', 'Fokus & Barrierefreiheit', `Start: ${START_TABS[st.startTab] || 'Heute'} · ${g.bewegung ? 'wenig Bewegung' : 'mit Bewegung'}${g.keinRot ? ' · ohne Rot' : ''}`, 'fokus ruhe adhs konzentration',
     setSeg('startTab', START_TABS[st.startTab] ? st.startTab : 'heute', START_TABS, 'Beim Öffnen starten mit', 'startseite start öffnen tab beginnen heute umsätze ausblick')
     + setSwitch('bewegung', g.bewegung, 'Bewegung reduzieren', 'Keine Animationen. Gilt für dieses Gerät.', 'bewegung animation reduzieren wackeln übergang')
     + setSwitch('keinRot', g.keinRot, 'Rot vermeiden', 'Warnungen in ruhigem Orange statt Rot.', 'rot vermeiden ampel orange farbe warnung stress'))}
-  ${setGroup('hinweise', '🔔', 'Hinweise & Rückgängig', `Rückgängig 2 s · nach Löschen ${loeschSec()} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
+  ${setGroup('hinweise', '🔔', 'Erweitert', `Rückgängig 2 s · nach Löschen ${loeschSec()} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
     setSeg('loeschSec', loeschSec(), { 2: '2 s', 10: '10 s', 20: '20 s' }, 'Hinweis nach dem Löschen', 'löschen gelöscht banner hinweis ausblenden rückgängig sekunden zeit dauer')
     + setSwitch('confirmDel', st.confirmDel !== false, 'Vor dem Löschen nachfragen', '„Wirklich löschen?“ als zweiter Tipp.', 'löschen nachfrage bestätigung sicher fragen'))}
   ${setGroup('geld', '💶', 'Geld & Budget', `${st.round ? 'Ganze Euro' : 'Mit Cent'} · Korrektur`, 'geld budget euro betrag',
@@ -4330,23 +4370,41 @@ function viewSettings() {
     + (C.konto.vonBank ? `<p class="note" data-k="kontostand stimmt nicht korrektur korrigieren abgleich echter">Kontostand stimmt nicht? Er kommt direkt von der Bank (${esc(fm(C.konto.stand))}). Unter <a href="#konten">Konten</a> kannst du ihn aktualisieren.</p>` : `<form id="corrForm" data-k="kontostand stimmt nicht korrektur korrigieren abgleich echter"><label class="f"><span>Kontostand stimmt nicht? Echter Stand heute (€)</span><input name="real" inputmode="decimal" placeholder="${esc(fm(C.M.close))}"><small>Die Differenz wird als Korrektur gebucht.</small></label>
       <button class="btn sec full">Korrigieren</button></form>`)
     + `<a class="btn sec full setlink" href="#mehr/categories" data-k="kategorien limits budget töpfe">Kategorien & Limits ›</a>`)}
-  ${setGroup('daten', '🔒', 'Datenschutz & Gerät', `Logos ${lo ? 'an' : 'aus'} · Backup, Sync`, 'datenschutz gerät privat sicherheit',
-    setSwitch('logos', lo, 'Firmenlogos', 'Fragt nur die Webadresse (z. B. netflix.com) bei DuckDuckGo ab, nie Beträge. Gilt für dieses Gerät.', 'logos firmenlogo symbol duckduckgo internet')
-    + setSwitch('verbergen', !!g.verbergen, 'Beträge verbergen', 'Für unterwegs: Beträge sind unscharf. Antippen zeigt sie 5 Sekunden. Taste V am PC.', 'beträge verbergen privat unterwegs öffentlich blur unscharf geld zeigen')
-    + `<a class="btn sec full setlink" href="#mehr/daten" data-k="backup daten sichern export neu">Backup & Daten ›</a>
-    <a class="btn sec full setlink" href="#mehr/bank" data-k="sync bank passwort iphone pc gerät">Sync & Bankabruf ›</a>`)}`;
+`;
 }
 // Suche in den Einstellungen: blendet Unpassendes aus und klappt passende Gruppen auf (nur auf dem Gerät)
+const SET_PAGES = { anzeige:'Darstellung & Design', verbindungen:'Verbindungen', daten:'Konto & Sicherheit', konto:'Kontostand & Puffer', bedienung:'Bedienung & Gesten', fokus:'Fokus & Barrierefreiheit', geld:'Geld & Budget', hinweise:'Erweitert' };
+function settingsPage() { const h=location.hash.match(/^#mehr\/einstellungen\/@([a-z]+)$/); return h && Object.hasOwn(SET_PAGES,h[1]) ? h[1] : ''; }
+function setNavigation() {
+  const view=$('#view'), sub=settingsPage(), groups=[...view.querySelectorAll('details.setgrp')];
+  view.dataset.settingsPage=sub || 'hub';
+  if (sub) {
+    const group=groups.find(d=>d.dataset.grp===sub);
+    view.querySelector('h1').textContent=SET_PAGES[sub];
+    view.querySelector('.ew-knopf').hidden=true;
+    view.querySelector('.guideLink').hidden=true;
+    view.querySelector('#setQ').hidden=true;
+    view.querySelector('#setNone').hidden=true;
+    view.querySelectorAll('.setcard').forEach(e=>e.hidden=true);
+    groups.forEach(d=>{d.hidden=d!==group;d.open=d===group;if(d===group)d.querySelector('summary').hidden=true;});
+    return;
+  }
+  const nav=document.createElement('nav');nav.className='set-nav-list';nav.setAttribute('aria-label','Einstellungsbereiche');
+  groups.forEach(d=>{const link=document.createElement('a');link.className='set-nav-link card';link.href='#mehr/einstellungen/@'+d.dataset.grp;link.dataset.grp=d.dataset.grp;link.innerHTML=d.querySelector('summary').innerHTML+'<span class="set-nav-chevron" aria-hidden="true">›</span>';nav.append(link);});
+  groups[0].before(nav);
+}
 function setFilter() {
+  if (settingsPage()) return;
   const terms = (ui.setQ || '').toLowerCase().split(/\s+/).filter(x => x.length >= 2);
+  const nav = $('.set-nav-list'); if (nav) nav.hidden = !!terms.length;
   const hay = el => ((el.dataset.k || '') + ' ' + el.textContent).toLowerCase();
   let any = false;
   $('#view').querySelectorAll('.setgrp, .setcard').forEach(box => {
     const rows = [...box.querySelectorAll(':scope > .gb > *, :scope > .setrow')];
     const head = box.querySelector(':scope > summary .gt b, :scope > .setrow');
     if (!terms.length) {
-      box.hidden = false; rows.forEach(r => { r.hidden = false; });
-      if (box.tagName === 'DETAILS') box.open = !!(ui.setOpen && ui.setOpen[box.dataset.grp]) || (box.dataset.grp === 'konto' && !S.settings.startDate);
+      box.hidden = box.tagName === 'DETAILS'; rows.forEach(r => { r.hidden = false; });
+      if (box.tagName === 'DETAILS') box.open = false;
       any = true; return;
     }
     const headHit = !!head && terms.every(t => ((box.dataset.k || '') + ' ' + head.textContent).toLowerCase().includes(t));
@@ -4372,10 +4430,16 @@ function setChange(inp) {
 }
 function bindSettings() {
   const view = $('#view'), q = $('#setQ');
+  const status = $('#setStatusCheck');
+  if (status) status.onclick = async () => {
+    status.disabled = true; status.textContent = 'Wird geprüft …';
+    try { await gcalStatus(true); await pfStatus(true); }
+    finally { if (location.hash.startsWith('#mehr/einstellungen')) route(); }
+  };
   const tf = $('#tbFile');
   if (tf) tf.onchange = async () => { const f = tf.files[0]; tf.value = ''; if (!f) return; try { if (tbSet(await tbShrink(f))) { route(); toast('Titelbild gespeichert ✓ Zu sehen auf Heute.'); } } catch (e) { toast(e.message); } };
   q.oninput = () => { ui.setQ = q.value; setFilter(); };
-  setFilter();
+  setNavigation(); setFilter();
   view.querySelectorAll('details.setgrp').forEach(d => { d.ontoggle = () => { if (!(ui.setQ || '').trim()) ui.setOpen = { ...(ui.setOpen || {}), [d.dataset.grp]: d.open }; }; });
   view.querySelectorAll('[data-set]').forEach(inp => { inp.onchange = () => setChange(inp); });
   $('#setForm').onsubmit = e => {
@@ -5190,7 +5254,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.12 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.13 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

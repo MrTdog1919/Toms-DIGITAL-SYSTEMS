@@ -30,26 +30,29 @@ const seed = (k, old) => {
   const ger = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.geraet') || '{}'), KEY);
   const st = () => p.evaluate(k => JSON.parse(localStorage.getItem(k)).settings, KEY);
   const pick = (n, v) => p.click(`[data-set=${n}][value="${v}"]`);
-  const openGrp = async g => { await p.evaluate(g => { const d = document.querySelector(`details[data-grp="${g}"]`); if (d && !d.open) d.querySelector('summary').click(); }, g); await p.waitForTimeout(100); };
+  const openGrp = async g => { await go('#mehr/einstellungen'); await p.click('.set-nav-link[data-grp="'+g+'"]'); await p.waitForSelector('#view[data-settings-page="'+g+'"]'); };
 
   // Grundansicht
   ok(await p.isVisible('#view h1 >> text=Einstellungen'), 'Einstellungen laden');
   ok(await p.isVisible('#setQ'), 'Suchfeld „Einstellung suchen“ oben');
-  const grp = await p.$$eval('details.setgrp:not(.set-main)', d => d.map(x => ({ open: x.open, sum: x.querySelector('.gt small').textContent.trim() })));
+  const grp = await p.$$eval('.set-nav-link:not([data-grp=konto])', d => d.map(x => ({ open: false, sum: x.querySelector('.gt small').textContent.trim() })));
   ok(grp.length >= 5, `Mindestens 5 Gruppen (${grp.length})`);
-  ok(grp.every(g => !g.open), 'Alle Gruppen starten eingeklappt');
+  ok(await p.locator('details.setgrp:visible').count()===0, 'Alle Detailseiten bleiben auf der Uebersicht verborgen');
   ok(grp.every(g => g.sum.length > 3), 'Jede Gruppe zeigt eine Zusammenfassung');
-  ok(await p.evaluate(() => !document.querySelector('details.set-main').open), 'Kontostand-Karte zu, wenn eingerichtet');
+  ok(await p.locator('.set-nav-link[data-grp=konto]').isVisible() && !await p.locator('details.set-main').isVisible(), 'Kontostand ist eine Unterseite');
   const h = await p.evaluate(() => document.documentElement.scrollHeight);
   ok(h <= 1000, `Grundansicht iPhone SE ≤ 1000 px (${h} px)`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Kein seitliches Scrollen');
-  // Alle Gruppen offen: Tippflächen ≥ 44 px, Schrift ≥ 14 px
-  await p.evaluate(() => document.querySelectorAll('details.setgrp').forEach(d => { d.open = true; }));
-  await p.waitForTimeout(150);
-  const small = await p.evaluate(() => [...document.querySelectorAll('#view .setrow:not(fieldset), #view .setseg span, #view .setgrp > summary, #view .btn, #setQ')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height).filter(x => x < 44));
-  ok(!small.length, 'Tippflächen ≥ 44 px' + (small.length ? ': ' + small.join(', ') : ''));
-  const tiny = await p.evaluate(() => [...document.querySelectorAll('#view *')].filter(e => e.offsetParent && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map(e => e.textContent.trim().slice(0, 30)));
-  ok(!tiny.length, 'Text ≥ 14 px' + (tiny.length ? ': ' + tiny.join(' | ') : ''));
+  // Jede eigene Unterseite: alle sichtbaren Tippflaechen und Texte weiterhin pruefen.
+  const small=[], tiny=[];
+  for(const g of ['anzeige','verbindungen','daten','konto','bedienung','fokus','geld','hinweise']){
+    await openGrp(g);
+    small.push(...await p.evaluate(() => [...document.querySelectorAll('#view .setrow:not(fieldset), #view .setseg span, #view .setgrp > summary, #view .btn, #view .set-service')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height).filter(x => x < 44)));
+    tiny.push(...await p.evaluate(() => [...document.querySelectorAll('#view *')].filter(e => e.offsetParent && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map(e => e.textContent.trim().slice(0,30))));
+  }
+  ok(!small.length,'Tippflaechen mindestens 44 px'+(small.length?': '+small.join(', '):''));
+  ok(!tiny.length,'Text mindestens 14 px'+(tiny.length?': '+tiny.join(' | '):''));
+  await go('#mehr/einstellungen');
   await p.reload(); await p.waitForTimeout(500);
 
   // Schriftgröße (oben, sofort gespeichert)
@@ -95,7 +98,8 @@ const seed = (k, old) => {
   await p.click('details[data-grp=hinweise] .setrow:has([data-set=confirmDel])'); await p.waitForTimeout(150);
   let s = await st();
   ok(s.loeschSec === 20 && s.confirmDel === false, 'Rückgängig 2 s, nach Löschen 20 s und „ohne Nachfrage“ gespeichert');
-  ok((await p.innerText('details[data-grp=hinweise] summary')).includes('20 s'), 'Zusammenfassung zeigt neuen Stand');
+  await go('#mehr/einstellungen');
+  ok((await p.innerText('.set-nav-link[data-grp=hinweise]')).includes('20 s'), 'Zusammenfassung zeigt neuen Stand');
 
   // Neuladen: alles bleibt
   await p.reload(); await p.waitForTimeout(500);
@@ -127,13 +131,14 @@ const seed = (k, old) => {
   ok(await p.evaluate(k => localStorage.getItem(k + '.logos') === 'aus', KEY), 'Zurücksetzen schaltet Logos nicht ungefragt ein');
 
   // Suche in den Einstellungen
+  await go('#mehr/einstellungen');
   await p.fill('#setQ', 'kontrast'); await p.waitForTimeout(150);
   const vis = await p.evaluate(() => ({ grp: [...document.querySelectorAll('.setgrp, .setcard')].filter(e => !e.hidden).map(e => e.dataset.grp || 'karte'), open: document.querySelector('details[data-grp=anzeige]').open, row: !!document.querySelector('[data-set=kontrast]').offsetParent, theme: !!document.querySelector('[data-set=theme]').offsetParent }));
   ok(vis.grp.join() === 'anzeige' && vis.open && vis.row && !vis.theme, 'Suche „kontrast“: nur passende Einstellung, Gruppe aufgeklappt');
   await p.fill('#setQ', 'qqqzzz'); await p.waitForTimeout(150);
   ok(await p.isVisible('#setNone'), 'Suche ohne Treffer: klare Meldung');
   await p.fill('#setQ', ''); await p.waitForTimeout(150);
-  ok(await p.evaluate(() => [...document.querySelectorAll('.setgrp, .setcard')].every(e => !e.hidden) && ['fokus', 'hinweise', 'geld', 'daten'].every(g => !document.querySelector(`details[data-grp=${g}]`).open) && document.querySelector('details[data-grp=anzeige]').open), 'Suche leeren: alles wieder da, nur die vorher offene Gruppe offen');
+  ok(await p.locator('.set-nav-link:visible').count()===8 && await p.locator('details.setgrp:visible').count()===0, 'Suche leeren: Uebersicht mit allen Unterseiten wieder da');
 
   // App-Suche findet Einstellungen
   await go('#heute'); await p.click('#searchBtn'); await p.waitForTimeout(250);
@@ -157,7 +162,7 @@ const seed = (k, old) => {
   await p.evaluate(k => localStorage.setItem(k + '.geraet', '{"fs":"riesig","theme":42}'), KEY);
   await p.goto(url + '#mehr/einstellungen'); await p.reload(); await p.waitForTimeout(600);
   ok(await p.isVisible('#view h1 >> text=Einstellungen'), 'Alter Stand: Einstellungen öffnen');
-  ok((await p.innerText('details[data-grp=hinweise] summary')).includes('Rückgängig 2 s · nach Löschen 2 s · mit Nachfrage'), 'Alter Stand: Standardwerte (2 s, nach Löschen 2 s, mit Nachfrage)');
+  ok((await p.innerText('.set-nav-link[data-grp=hinweise]')).includes('Rückgängig 2 s · nach Löschen 2 s · mit Nachfrage'), 'Alter Stand: Standardwerte (2 s, nach Löschen 2 s, mit Nachfrage)');
   ok(await p.evaluate(() => document.querySelector('[data-set=fs][value=normal]').checked && document.querySelector('[data-set=startTab][value=heute]').checked), 'Alter Stand / kaputter Gerätespeicher: Normal und Heute');
   await go('#heute');
   ok(await p.isVisible('#view .hero'), 'Alter Stand: Heute lädt');
