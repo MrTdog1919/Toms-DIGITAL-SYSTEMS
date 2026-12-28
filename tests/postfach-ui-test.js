@@ -25,7 +25,8 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
       const d = JSON.parse(r.request().postData() || '{}'); pf.push(d);
       if(d.op==='suggestions'){
         const item={ref:'123abcd123',source:'treatwell.example',name:'Salon Nord',day:'2027-01-19',time:'15:20',place:'Testweg 1',status:'Neu',kind:'event',received:Date.now()};
-        return r.fulfill({json:{ok:true,items:[item,{...item,ref:'abcd123456'},{...item,ref:'12345abcd',name:'Testabo',source:'abo.example',kind:'abo',currency:'EUR',amount:9.99,interval:1}]}});
+        if(d.cursor==='next-page')return r.fulfill({json:{ok:true,items:[{...item,ref:'abcd111111',name:'Anderer Salon',status:'Storno'}],cursor:null,limited:false}});
+        return r.fulfill({json:{ok:true,items:[item,{...item,ref:'abcd123456'},{...item,ref:'12345abcd',name:'Testabo',source:'abo.example',kind:'abo',currency:'EUR',amount:9.99,interval:1}],limited:true,cursor:'next-page'}});
       }
       if (d.op === 'status') return r.fulfill({ json: { ok: true, configured, connected } });
       if (d.op === 'overview' && apiAus) return r.fulfill({ status: 424, json: { ok: false, error: 'Fast fertig: In deinem Google-Projekt ist die Gmail-Schnittstelle noch ausgeschaltet.', hilfe: 'gmail-api', projekt: '123456789012' } });
@@ -71,6 +72,11 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
   await p.click('[data-act=pfBegin]');await p.click('[data-act=pfScan]');
   await p.waitForSelector('[data-act=pfReview]');
   ok(await p.locator('[data-act=pfReview]').count()===2,'Duplicate suppressed');
+  await p.click('[data-act=pfScan]');
+  await p.waitForFunction(()=>document.querySelector('#kcPf').textContent.includes('Anderer Salon'));
+  const scans=pf.filter(x=>x.op==='suggestions');
+  ok(scans.length===2&&scans[0].since===scans[1].since&&scans[0].until===scans[1].until&&scans[1].cursor==='next-page','Stable bounded pagination');
+  ok(await p.locator('[data-act=pfReview]').count()===2,'Unrelated cancellation does not block another provider booking');
   if(process.env.SHOTS)await p.locator('#kcPf .pf-termine').first().screenshot({path:process.env.SHOTS+'/mail.png'});
   await p.locator('[data-act=pfReview]').last().click();
   ok(await p.inputValue('#mailEvent input[name=time]')==='15:20','Correctable event');

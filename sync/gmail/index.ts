@@ -99,16 +99,19 @@ Deno.serve(async (req) => {
       return json({ ok: true, counts: { posteingang: inbox.messagesTotal || 0, ungelesen: inbox.messagesUnread || 0, alt }, stichprobe: heads.length, absender: stats.slice(0, 8), vorschlaege: suggestions(alt, stats) });
     }
     if (b.op === "suggestions") {
-      const now=Date.now();
-      if(!Number.isSafeInteger(b.since)||b.since<now-86400000||b.since>now)return json({ok:false,error:"Scanzeit prüfen."},400);
+      const now=Date.now(), until=b.until??now;
+      if(!Number.isSafeInteger(b.since)||b.since<now-86400000||!Number.isSafeInteger(until)||until<b.since||until>now||
+         (b.cursor!=null&&(typeof b.cursor!=="string"||!b.cursor.length||b.cursor.length>2048)))return json({ok:false,error:"Scanzeit oder Seite pr\u00fcfen."},400);
       const at=await accessToken();
-      const q="in:inbox -category:promotions after:"+Math.floor(b.since/1000)+" {subject:termin subject:Terminbestätigung subject:buchung subject:Buchungsbestätigung subject:appointment subject:booking subject:abo subject:abonnement subject:vertrag subject:subscription subject:membership from:treatwell}";
-      const page=await g(at,"/messages?maxResults=12&q="+encodeURIComponent(q));
+      const q="in:inbox -category:promotions after:"+Math.floor(b.since/1000)+" before:"+(Math.floor(until/1000)+1)+" {subject:termin subject:Terminbest\u00e4tigung subject:buchung subject:Buchungsbest\u00e4tigung subject:appointment subject:booking subject:abo subject:abonnement subject:vertrag subject:subscription subject:membership from:treatwell}";
+      const page=await g(at,"/messages?maxResults=12&q="+encodeURIComponent(q)+(b.cursor?"&pageToken="+encodeURIComponent(b.cursor):""));
       const items=await Promise.all((page.messages||[]).slice(0,12).filter((m:any)=>okId(m.id)).map(async(m:any)=>{
         const mail=await g(at,"/messages/"+m.id+"?format=metadata&metadataHeaders=From&metadataHeaders=Subject&fields=id,internalDate,snippet,payload(headers)");
+        if(Number(mail.internalDate)>until||!mailSuggestion(mail,b.since))return null;
+        if(!mail.snippet){const part=await g(at,"/messages/"+m.id+"?format=full&fields=snippet");mail.snippet=part.snippet;}
         return mailSuggestion(mail,b.since);
       }));
-      return json({ok:true,items:items.filter(Boolean),limited:!!page.nextPageToken});
+      return json({ok:true,items:items.filter(Boolean),cursor:page.nextPageToken||null,limited:!!page.nextPageToken});
     }
     if (b.op === "termine") {
       const at = await accessToken();

@@ -3979,19 +3979,34 @@ async function scanReview(){
   r.busy=true;
   const now=Date.now();
   try{
-    const response=await pfPost({op:'suggestions',since:Math.max(r.since,now-86340000)});
+    const gap=r.since<now-86340000;
+    if(gap){r.since=now-86340000;r.window=null;r.gap=true;}
+    const w=r.window||(r.window={since:r.since,until:now,cursor:null});
+    const response=await pfPost({op:'suggestions',since:w.since,until:w.until,cursor:w.cursor});
+    if(!Array.isArray(response.items)||response.items.length>12||
+      (response.limited&&(typeof response.cursor!=='string'||!response.cursor||response.cursor.length>2048||response.cursor===w.cursor)))throw Error('invalid response');
     if(r!==review||r.sync!==S.sync)return;
     for(const x of response.items){
+      if(!x||!['event','abo'].includes(x.kind)||!['Neu','Storno','\u00c4nderung'].includes(x.status)||
+        !/^[0-9a-f]{8,24}$/.test(x.ref)||typeof x.source!=='string'||!/^[a-z0-9.-]{1,100}$/.test(x.source)||
+        typeof x.name!=='string'||!x.name||x.name.length>100||!Number.isFinite(x.received)||
+        x.day&&(!/^\d{4}-\d{2}-\d{2}$/.test(x.day)||!Number.isFinite(Date.parse(x.day)))||
+        (x.kind==='event'&&(typeof x.time!=='string'||x.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)||typeof x.place!=='string'||x.place.length>80))||
+        (x.kind==='abo'&&(!Number.isFinite(x.amount)||x.amount<0||!['','EUR','USD','GBP'].includes(x.currency)||![0,1,12].includes(x.interval))))continue;
+      const same=(a,b)=>a.source===b.source&&a.kind===b.kind&&a.name!==a.source&&
+        a.name.toLowerCase()===b.name.toLowerCase()&&(!a.day||!b.day||a.day===b.day);
       const key=JSON.stringify([x.source,x.kind,x.name,x.day,x.time,x.amount,x.currency,x.interval,x.status]);
       if(r.seen.has(key)||r.seen.has(x.ref))continue;
       r.seen.add(key);r.seen.add(x.ref);
       if(x.status!=='Neu'){
-        for(const old of r.rows)if(old.source===x.source&&old.kind===x.kind&&old.status==='Neu')old.status='Änderung prüfen';
-      }else if(r.rows.some(y=>y.source===x.source&&y.kind===x.kind&&y.status!=='Neu'))x.status='Änderung prüfen';
+        for(const old of r.rows)if(same(old,x)&&old.status==='Neu')old.status='Änderung prüfen';
+      }else if(r.rows.some(y=>same(y,x)&&y.status!=='Neu'))x.status='Änderung prüfen';
       r.rows.unshift(x);
     }
-    r.since=Math.max(r.start,now-60000);
-    r.note=response.limited?'Nur die 12 neuesten Treffer geprüft.':r.rows.length?'Daten und mögliche Duplikate vor dem Speichern prüfen.':'Keine neuen Treffer.';
+    if(response.limited){w.cursor=response.cursor;}
+    else{r.since=w.until;r.window=null;}
+    r.note=(r.gap?'Nur letzte 24 Stunden; wegen Pause kann etwas fehlen. ':'')+
+      (response.limited?'Weitere Treffer vorhanden. Aktualisieren setzt den Scan fort.':r.rows.length?'Daten und m\u00f6gliche Duplikate vor dem Speichern pr\u00fcfen.':'Keine neuen Treffer.');
   }catch{r.note='Scan nicht verfügbar. Bitte Verbindung prüfen.';}
   finally{
     r.busy=false;

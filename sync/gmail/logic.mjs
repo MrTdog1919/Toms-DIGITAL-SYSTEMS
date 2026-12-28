@@ -119,7 +119,7 @@ export function mailSuggestion(m,since){
   const subject=header('subject'),text=subject+' '+String(m.snippet||'').slice(0,360);
   if(!source||/ignore|ignorier|passwort|password|login|verify your|einmalig|one.time|angebot|newsletter|security code|system prompt|gift card|zahlung fehlgeschlagen/i.test(text))return null;
   const kind=/termin|buchung|appointment|booking|reservierung/i.test(subject)?'event':/\babo\b|abonnement|vertrag|subscription|membership/i.test(subject)?'abo':'';
-  const status=/storniert|storno|cancel[le]|gekündigt|kündigung/i.test(subject)?'Storno':/geändert|verschoben|rescheduled|changed|updated/i.test(subject)?'Änderung':'Neu';
+  const status=/storniert|storno|cancel[le]|gekündigt|kündigung/i.test(subject)?'Storno':/geändert|verschoben|rescheduled|changed|updated|verl\u00e4ngert|renewed/i.test(subject)?'Änderung':'Neu';
   if(!kind||status==='Neu'&&!/bestätig|confirmation|confirmed|aktiviert|activated|started|welcome|abgeschlossen|verlängert|renewed/i.test(subject))return null;
   const date=text.match(/\b(\d{4})-(\d\d)-(\d\d)\b/)||text.match(/\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b/);
   let day='';
@@ -136,8 +136,13 @@ export function mailSuggestion(m,since){
     const time=t?String(t[3]?+t[1]%12+(/pm/i.test(t[3])?12:0):+t[1]).padStart(2,'0')+':'+t[2]:'';
     return {...row,time,place:text.match(/(?:ort|adresse|location|address):\s*([\p{L}\d ,.-]{2,65})/iu)?.[1]||''};
   }
-  const price=text.match(/(€|EUR|USD|GBP|\$|£)\s*(\d+(?:[.,]\d{2})?)|(\d+(?:[.,]\d{2})?)\s*(€|EUR|USD|GBP|\$|£)/i);
+  const price=text.match(/(\u20ac|EUR|USD|GBP|\$|\u00a3)\s*(\d+(?:[.,]\d+)*)(?![\d.,])|(?:^|[^\d.,])(\d+(?:[.,]\d+)*)\s*(\u20ac|EUR|USD|GBP|\$|\u00a3)/i);
   const unit=(price?.[1]||price?.[4]||'').toUpperCase();
+  const raw=price?.[2]||price?.[3]||'';
+  const amount=/^\d+$/.test(raw)?Number(raw):
+    /^\d{1,3}(?:\.\d{3})+,\d{2}$/.test(raw)?Number(raw.replace(/\./g,'').replace(',','.')):
+    /^\d{1,3}(?:,\d{3})+\.\d{2}$/.test(raw)?Number(raw.replace(/,/g,'')):
+    /^\d+[.,]\d{2}$/.test(raw)?Number(raw.replace(',','.')):0;
   const interval=/jährlich|yearly|annual|pro jahr/i.test(text)?12:/monatlich|monthly|pro monat|per month/i.test(text)?1:0;
-  return {...row,amount:Number((price?.[2]||price?.[3]||'0').replace(',','.')),currency:({'€':'EUR','$':'USD','£':'GBP'})[unit]||unit,interval};
+  return {...row,amount:Number.isFinite(amount)?amount:0,currency:({'€':'EUR','$':'USD','£':'GBP'})[unit]||unit,interval};
 }
