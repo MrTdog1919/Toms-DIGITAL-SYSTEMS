@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.46.12 - Lampennamen und Rückgängig
+
+- Lampen direkt in CentPilot benennen und jederzeit den Home-Assistant-Namen wiederherstellen (nur auf diesem Gerät und je Server).
+- Normale Rückgängig-Hinweise verblassen nach zwei Sekunden, außer während der Bedienung per Tastatur oder Maus; Löschschutz bleibt separat einstellbar.
+
 ## 0.46.11 - Heute anordnen
 
 Karte gedrueckt halten und ziehen oder in Anpassen die Pfeile nutzen. Fertig speichert die Reihenfolge auf diesem Geraet; Abbrechen verwirft die Bearbeitung.

@@ -119,6 +119,7 @@ jobs:
               node tests/personal-cockpit-test.js ${U}dev/
               node tests/wartung-test.js $U moneypilot.v1
               node tests/home-reorder-test.js $U moneypilot.v1
+              node tests/undo-time-test.js $U
               node tests/wissen-test.js $U moneypilot.v1
               node tests/pilot-test.js $U moneypilot.v1
               node tests/tarif-test.js $U moneypilot.v1
@@ -137,6 +138,7 @@ jobs:
               ;;
             2)
               node tests/smart-home-ui-test.js $U
+              node tests/ha-login-test.js
               node tests/personal-cockpit-test.js ${U}freund/
               node tests/feature-test.js $U moneypilot.v1
               node tests/erkennung-test.js $U moneypilot.v1

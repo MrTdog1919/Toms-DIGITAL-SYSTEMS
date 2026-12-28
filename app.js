@@ -127,14 +127,39 @@ function plusHinweis(f) { const n = (window.CPL && CPL.FEATURES[f] || {}).name |
 const loeschSec = () => [10, 20].includes(S.settings.loeschSec) ? S.settings.loeschSec : 2;
 const toastWeg = (msg, undo) => toast(msg, undo, true); // Hinweis, dass etwas gelöscht oder entfernt wurde
 function toast(msg, undo, geloescht) {
-  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  const t = $('#toast'); toast.events?.abort(); toast.events=new AbortController();
+  const signal=toast.events.signal;
+  clearTimeout(toast.h); toast.fade?.cancel(); toast.fade=null;
+  t.textContent = msg; t.hidden = false;
   if (undo) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Rückgängig';
-    b.onclick = () => { t.hidden = true; undo(); }; t.append(' ', b);
+    b.onclick = () => { clearTimeout(toast.h); toast.fade?.cancel(); t.hidden = true; undo(); }; t.append(' ', b);
   }
-  // Nach dem Löschen: kurz (ab Werk 2 s, Tom 26.12.2026), einstellbar. Sonst „Rückgängig“ 10 s (oder 20 s) und reine Hinweise je nach Länge 3–6 s (ADHS-Leitfaden).
-  const kurz = geloescht && loeschSec() === 2, ms = kurz ? 2000 : !undo ? Math.min(6000, 3000 + String(msg).length * 35) : (geloescht ? loeschSec() : S.settings.undoSec === 20 ? 20 : 10) * 1000;
-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, ms);
+  const normal=undo&&!geloescht;
+  const ms=geloescht&&loeschSec()===2 ? 2000 : !undo ? Math.min(6000,3000+String(msg).length*35) : normal ? 2000 : loeschSec()*1000;
+  let hover=false;
+  function pause(){
+    clearTimeout(toast.h);
+    toast.fade?.cancel();toast.fade=null;
+  }
+  function resume(){
+    if(signal.aborted)return;
+    pause();
+    if(t.hidden||(normal&&(hover||t.contains(document.activeElement))))return;
+    toast.h=setTimeout(()=>{
+      if(normal&&animStufe()!=='aus'){
+        toast.fade=t.animate([{opacity:1},{opacity:0}],{duration:140,easing:'ease-out'});
+        toast.fade.onfinish=()=>{t.hidden=true;};
+      }else t.hidden=true;
+    },ms);
+  }
+  if(normal){
+    t.addEventListener('focusin',pause,{signal});
+    t.addEventListener('focusout',()=>queueMicrotask(resume),{signal});
+    t.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){hover=true;pause();}},{signal});
+    t.addEventListener('pointerleave',()=>{if(hover){hover=false;resume();}},{signal});
+  }
+  resume();
 }
 // ---------- Anzeige je Gerät (Schrift, Farben, Kontrast, Bewegung): eigener Speicher-Eintrag, wird nicht synchronisiert ----------
 const GER_KEY = KEY + '.geraet';
@@ -4255,7 +4280,7 @@ function setGroup(id, icon, title, summary, keys, body) {
   return `<details class="card setgrp" data-grp="${id}" data-k="${esc(keys)}" ${ui.setOpen && ui.setOpen[id] ? 'open' : ''}><summary><span class="gi" aria-hidden="true">${icon}</span><span class="gt"><b>${title}</b><small>${summary}</small></span></summary><div class="gb">${body}</div></details>`;
 }
 function viewSettings() {
-  const st = S.settings, g = GER, lo = logosOn(), undo = st.undoSec === 20 ? 20 : 10;
+  const st = S.settings, g = GER, lo = logosOn();
   const moneyOpen = !st.startDate || (ui.setOpen && ui.setOpen.konto);
   return `<div class="h1row"><h1>Einstellungen</h1><button type="button" class="pill ew-knopf" data-act="einrichten" title="Ziele, Startseite, Bereiche und Design in wenigen Schritten">🧭 Einrichtung</button></div>
   <button class="guideLink" data-act="guide"><strong>🎨 Stil & Karten</strong><b>Live-Vorschau →</b></button>
@@ -4297,9 +4322,8 @@ function viewSettings() {
     setSeg('startTab', START_TABS[st.startTab] ? st.startTab : 'heute', START_TABS, 'Beim Öffnen starten mit', 'startseite start öffnen tab beginnen heute umsätze ausblick')
     + setSwitch('bewegung', g.bewegung, 'Bewegung reduzieren', 'Keine Animationen. Gilt für dieses Gerät.', 'bewegung animation reduzieren wackeln übergang')
     + setSwitch('keinRot', g.keinRot, 'Rot vermeiden', 'Warnungen in ruhigem Orange statt Rot.', 'rot vermeiden ampel orange farbe warnung stress'))}
-  ${setGroup('hinweise', '🔔', 'Hinweise & Rückgängig', `Rückgängig ${undo} s · nach Löschen ${loeschSec()} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
-    setSeg('undoSec', undo, { 10: '10 Sekunden', 20: '20 Sekunden' }, '„Rückgängig“ zeigen für', 'rückgängig undo sekunden zeit dauer')
-    + setSeg('loeschSec', loeschSec(), { 2: '2 s', 10: '10 s', 20: '20 s' }, 'Hinweis nach dem Löschen', 'löschen gelöscht banner hinweis ausblenden rückgängig sekunden zeit dauer')
+  ${setGroup('hinweise', '🔔', 'Hinweise & Rückgängig', `Rückgängig 2 s · nach Löschen ${loeschSec()} s · ${st.confirmDel === false ? 'Löschen sofort' : 'mit Nachfrage'}`, 'hinweise meldung sicherheit',
+    setSeg('loeschSec', loeschSec(), { 2: '2 s', 10: '10 s', 20: '20 s' }, 'Hinweis nach dem Löschen', 'löschen gelöscht banner hinweis ausblenden rückgängig sekunden zeit dauer')
     + setSwitch('confirmDel', st.confirmDel !== false, 'Vor dem Löschen nachfragen', '„Wirklich löschen?“ als zweiter Tipp.', 'löschen nachfrage bestätigung sicher fragen'))}
   ${setGroup('geld', '💶', 'Geld & Budget', `${st.round ? 'Ganze Euro' : 'Mit Cent'} · Korrektur`, 'geld budget euro betrag',
     setSwitch('round', st.round, 'Beträge runden', 'Ganze Euro statt Cent.', 'runden beträge cent euro ganze')
@@ -4337,7 +4361,7 @@ function setChange(inp) {
   if (k in GER_STD) { GER[k] = typeof GER_STD[k] === 'boolean' ? !!v : v; if (k === 'anim') GER.bewegung = v === 'aus'; if (k === 'dunkelVon' || k === 'dunkelBis') GER[k] = +v; if (k === 'bewegung') GER.anim = v ? 'aus' : 'voll'; gerSave(); gerApply(); }
   else if (k === 'logos') { try { localStorage.setItem(LOGO_KEY, v ? 'an' : 'aus'); } catch (e) { } }
   else {
-    S.settings[k] = k === 'undoSec' || k === 'loeschSec' ? +v : v;
+    S.settings[k] = k === 'loeschSec' ? +v : v;
     if (k === 'calm') { S.settings.viewChosen = true; ui.showAll = false; }
     save();
   }
@@ -4802,6 +4826,40 @@ function shExtras(d, allowed) {
   const level=d.level===undefined?'':`<label class="shLevel">${d.id.startsWith('fan.')?'Tempo':'Helligkeit'} <output>${d.level} %</output><input aria-label="${esc(d.name)} · ${d.id.startsWith('fan.')?'Tempo':'Helligkeit'}" type="range" min="1" max="100" data-level="${esc(d.id)}" value="${d.level}" ${valid&&d.state==='on'?'':'disabled'}></label>`;
   return level+colors+presets;
 }
+function shAliasKey(id){
+  if(sh.mode!=='live'||!id.startsWith('light.')||!sh.draft?.url)return '';
+  try{return KEY+'.lamp.'+CPSmartHome.origin(sh.draft.url,location.origin)+'/'+id;}catch{return '';}
+}
+function shAlias(d){
+  const key=shAliasKey(d.id);
+  try{return (key&&localStorage.getItem(key))||d.name;}catch{return d.name;}
+}
+function shRename(button){
+  const d=sh.devices.find(row=>row.id===button.dataset.rename);
+  const key=d&&shAliasKey(d.id);
+  if(!key)return;
+  openSheet(`<h2>Licht umbenennen</h2><form id="lampName"><label>Anzeigename<input name="alias" required maxlength="40" autocomplete="off" value="${esc(shAlias(d))}"></label>
+    <p class="small">Nur in CentPilot auf diesem Gerät. Home Assistant und Alexa bleiben unverändert.</p>
+    <p role="alert"></p><button class="btn sec full" type="button" id="lampReset">Originalname verwenden</button>
+    <div class="acts"><button class="btn sec" type="button" data-close>Abbrechen</button><button class="btn">Speichern</button></div></form>`,root=>{
+    const form=root.querySelector('form'),input=form.elements.alias;
+    input.focus();input.select();
+    function saveAlias(reset){
+      if(key!==shAliasKey(d.id))return closeSheet();
+      const name=input.value.normalize('NFC').trim().replace(/ +/g,' ');
+      const error=form.querySelector('[role=alert]');
+      if(!reset&&(!name||name.length>40||/[\p{Cc}\p{Cf}<>]/u.test(name))){
+        error.textContent='Bitte 1 bis 40 sichtbare Zeichen ohne spitze Klammern verwenden.';input.focus();return;
+      }
+      try{if(reset)localStorage.removeItem(key);else localStorage.setItem(key,name);}
+      catch{error.textContent='Lokales Speichern nicht möglich.';return;}
+      closeSheet();shUpdate();
+      document.querySelector('[data-rename="'+d.id+'"]')?.focus();
+    }
+    form.onsubmit=e=>{e.preventDefault();saveAlias(false);};
+    $('#lampReset').onclick=()=>saveAlias(true);
+  });
+}
 function shRender() {
   if (!shAvailable()) return viewMore();
   if(sh.auth && sh.mode!=='live') return shPickView();
@@ -4813,7 +4871,7 @@ function shRender() {
   ${reell && sh.devices.length ? `<p id="shStream" role="status">${sh.auth ? sh.stream || 'Verbinde …' : 'Manuell aktualisieren'}</p>` : ''}
   ${sh.auth && basket ? '<a href="#mehr/einkauf" class="btn full">🛒 Einkaufsliste öffnen</a>' : ''}
   ${reell && !sh.devices.length ? '<button class="btn sec full" id="shDisconnect">Trennen</button>' : reell ? `<div class="card sh-session"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : ''}
-  ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b><span aria-hidden="true">${d.id.startsWith('light.')?'💡':d.id.startsWith('fan.')?'🌀':'🔌'}</span> ${esc(d.name)}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
+  ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b><span aria-hidden="true">${d.id.startsWith('light.')?'💡':d.id.startsWith('fan.')?'🌀':'🔌'}</span> ${esc(shAlias(d))}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${shAliasKey(d.id)?`<button type="button" class="btn sec" data-rename="${esc(d.id)}" aria-label="${esc(shAlias(d))} umbenennen">Umbenennen</button>`:''}${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
   ${!reell ? shSetup(cfg, isDemo) : ''}
   ${!DEV && !reell ? `<div class="acts">${isDemo ? '<button type="button" class="btn sec" id="shEndDemo">Demo beenden</button>' : '<button type="button" class="btn sec" id="shTryDemo">Demo ausprobieren</button>'}</div>` : ''}
   <p class="note">${DEV ? 'Testfunktion' : 'Private Geräteverbindung · Finanzmodus unverändert'} · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
@@ -4823,6 +4881,7 @@ function shDisconnect() { sh.stream='';sh.dragging=false;sh.auth=null; sh.choice
 function shBind() {
   if (!shAvailable()) return;
   shBindLogin();bindLevels();
+  for(const button of document.querySelectorAll('#view [data-rename]'))button.onclick=()=>shRename(button);
   const tryDemo=$('#shTryDemo'); if(tryDemo) tryDemo.onclick=()=>{ if(sh.busy)return;forgetBasket(); sh.client.disconnect();sh.proposal='';sh.setupNotice='';sh.mode='demo';sh.devices=CPSmartHome.demo();sh.note='Nur Beispieldaten · keine Geräteverbindung.';shUpdate(); };
   const endDemo=$('#shEndDemo'); if(endDemo) endDemo.onclick=()=>{ if(sh.busy)return;shDisconnect(); };
   const form = $('#shConnect');
@@ -5131,7 +5190,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.11 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.12 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -7003,11 +7062,11 @@ const EW_MODS = {
 const EW_TILES = ['tag', 'vbb', 'woche', 'budget', 'todo', 'buy', 'income', 'low', 'fixed', 'pots', 'goals'];
 const EW_PROFIL = {
   ruhig: ['🧠', 'Ruhig & einfach', 'Wenig auf einmal, ruhige Farben, kaum Bewegung. Empfohlen bei ADHS oder wenn dir schnell alles zu viel wird.',
-    { calm: true, tiles: ['tag', 'budget', 'todo'], mods: ['kochen'], bewegung: true, keinRot: true, dichte: 'luftig', undoSec: 20 }],
+    { calm: true, tiles: ['tag', 'budget', 'todo'], mods: ['kochen'], bewegung: true, keinRot: true, dichte: 'luftig' }],
   ausgewogen: ['⚖️', 'Ausgewogen', 'Die Standard-Startseite: Tag, Budget, Aufgaben, Wochenblick.',
-    { calm: false, tiles: EW_TILES, mods: ['kochen', 'goals'], bewegung: false, keinRot: false, dichte: 'normal', undoSec: 10 }],
+    { calm: false, tiles: EW_TILES, mods: ['kochen', 'goals'], bewegung: false, keinRot: false, dichte: 'normal' }],
   alles: ['📊', 'Alles im Blick', 'Alle Kacheln und Bereiche, kompakt. Für alle, die gern viele Zahlen sehen.',
-    { calm: false, tiles: EW_TILES, mods: Object.keys(EW_MODS), bewegung: false, keinRot: false, dichte: 'kompakt', undoSec: 10 }],
+    { calm: false, tiles: EW_TILES, mods: Object.keys(EW_MODS), bewegung: false, keinRot: false, dichte: 'kompakt' }],
 };
 const EW_ZIELE = {
   ausgaben: ['💶', 'Ausgaben im Blick behalten', ['budget', 'pots'], []],
@@ -7024,8 +7083,7 @@ function ewStart() {
   const cfg = mkCfg();
   return { schritt: 0, profil: '', ziele: [], skip: {}, bank: false, calm: !!S.settings.calm,
     tiles: homeLoad().items.map(x => x[0]).filter(x => x !== 'fold'), mods: Object.keys(EW_MODS).filter(id => !cfg.hidden.includes(id)),
-    theme: GER.theme, akzent: GER.akzent, fs: GER.fs, dichte: GER.dichte, bewegung: !!GER.bewegung, keinRot: !!GER.keinRot, verbergen: !!GER.verbergen, logos: logosOn(),
-    undoSec: S.settings.undoSec === 20 ? 20 : 10 };
+    theme: GER.theme, akzent: GER.akzent, fs: GER.fs, dichte: GER.dichte, bewegung: !!GER.bewegung, keinRot: !!GER.keinRot, verbergen: !!GER.verbergen, logos: logosOn() };
 }
 function ewAngebot() {
   const e = ewLesen();
@@ -7039,7 +7097,7 @@ function ewOpt(type, name, val, on, titel, sub) {
 function einrichten(o) {
   const ew = ewStart(); ew.erst = !!(o && o.erst);
   const pr = PROFIL && PROFIL.lesen(); // Profil vorhanden: Arbeitsweise und Ziele sind schon vorgewählt
-  if (pr && pr.art && EW_PROFIL[pr.art]) { const d = EW_PROFIL[pr.art][3]; ew.profil = pr.art; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; ew.undoSec = d.undoSec; }
+  if (pr && pr.art && EW_PROFIL[pr.art]) { const d = EW_PROFIL[pr.art][3]; ew.profil = pr.art; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; }
   if (pr && pr.ziele.length) ew.ziele = pr.ziele.filter(z => EW_ZIELE[z]);
   ewSchritt(ew);
 }
@@ -7091,7 +7149,7 @@ function ewSchritt(ew) {
     <p class="note" style="text-align:center"><a href="#" data-ew="abbruch" class="linkplain">Später einrichten</a></p></div>`, root => {
     const f = root.querySelector('#ewForm'), fd = () => new FormData(f), alle = k => fd().getAll(k);
     const lies = () => {
-      if (id === 'profil') { const p = fd().get('profil'); if (p && p !== ew.profil) { ew.profil = p; const d = EW_PROFIL[p][3]; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; ew.undoSec = d.undoSec; } }
+      if (id === 'profil') { const p = fd().get('profil'); if (p && p !== ew.profil) { ew.profil = p; const d = EW_PROFIL[p][3]; ew.calm = d.calm; ew.tiles = [...d.tiles]; ew.mods = [...d.mods]; ew.bewegung = d.bewegung; ew.keinRot = d.keinRot; ew.dichte = d.dichte; } }
       else if (id === 'ziele') {
         const neu = alle('ziele'); neu.filter(z => !ew.ziele.includes(z)).forEach(z => { const d = EW_ZIELE[z]; if (!d) return; d[2].forEach(t => { if (!ew.tiles.includes(t)) ew.tiles.push(t); }); d[3].forEach(m => { if (!ew.mods.includes(m)) ew.mods.push(m); }); if (z === 'tag') ew.tabPlanen = true; });
         ew.ziele = neu;
@@ -7122,7 +7180,6 @@ function ewAnwenden(ew) {
   if (!sk.aussehen) {
     GER.theme = ew.theme; GER.akzent = ew.akzent; GER.fs = ew.fs; GER.dichte = ew.dichte; GER.keinRot = ew.keinRot; GER.verbergen = ew.verbergen;
     GER.bewegung = ew.bewegung; GER.anim = ew.bewegung ? 'aus' : (GER.anim === 'aus' ? 'voll' : GER.anim);
-    S.settings.undoSec = ew.undoSec;
     try { localStorage.setItem(LOGO_KEY, ew.logos ? 'an' : 'aus'); } catch (e) { }
   }
   save(); gerSave(); gerApply(); tabsAnwenden();
