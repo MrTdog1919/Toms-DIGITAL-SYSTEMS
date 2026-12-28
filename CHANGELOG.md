@@ -1,5 +1,9 @@
 # Änderungen
 
+## Entwurf · Heute anordnen
+
+Karte gedrückt halten und ziehen oder in „Anpassen“ die Pfeile nutzen. „Fertig“ speichert die Reihenfolge auf diesem Gerät. „Abbrechen“ verwirft die Bearbeitung.
+
 ## 0.46.6 · Bedienung und Verbindungsstatus
 
 - Nach „Übernehmen“ unter Einstellungen → Stil & Karten bleibt der Tastaturfokus auf dem Einstieg. Tab führt zur Suche.
