@@ -4613,6 +4613,10 @@ function shConfig() {
 }
 function shForget() { sh.setupNotice=''; try{localStorage.removeItem(shConfigKey());}catch(e){return false;} sh.draft=null; return true; }
 const SH_COLORS = [['Cyan',[0,213,255]],['Magenta',[255,0,255]],['Weiß',[255,255,255]]];
+// A valid login does not imply a live device feed.
+function shDeviceLabel(){
+  return sh.auth && sh.stream!=='Live' ? 'Home Assistant · echte Geräte' : 'Mit Home Assistant verbunden · echte Geräte';
+}
 function shFollow(){
   if(!shAvailable())return;
   if(document.hidden||location.hash!=='#mehr/smarthome'||!sh.auth||sh.mode!=='live'||!sh.devices.length){
@@ -4620,7 +4624,10 @@ function shFollow(){
   }
   sh.client.watch((status,rows)=>{
     sh.stream=status;
-    if($('#shStream'))$('#shStream').textContent=status;
+    if($('#shStream')){
+      $('#shStream').textContent=status;
+      $('.sh-status').textContent=shDeviceLabel();
+    }
     if(!rows.length)return;
     sh.devices=sh.devices.map(d=>rows.find(x=>x.id===d.id)||d);
     if(sh.busy||sh.dragging)return;
@@ -4667,7 +4674,7 @@ function shRender() {
   if(sh.auth && sh.mode!=='live') return shPickView();
   if (!sh.devices.length && sh.mode === 'demo') sh.devices = CPSmartHome.demo();
   const reell = sh.mode === 'live', isDemo=sh.mode==='demo', canWrite = isDemo || (reell && sh.client.writesEnabled()), cfg=sh.draft || shConfig() || {url:'',entities:'',remember:false};
-  return `<h1 class="daily-title"><span aria-hidden="true">🏡</span> Smart Home</h1><div class="card sh-command"><p class="sh-status" data-mode="${sh.mode}">${reell ? (sh.devices.length?'Mit Home Assistant verbunden · echte Geräte':'Einkaufsliste verbunden') : isDemo ? 'Demo · keine echten Geräteaktionen' : sh.client.listOrigin() ? 'Einkauf verbunden · Geräte ausstehend' : 'Nicht verbunden · keine Geräteaktionen'}</p><p class="small sh-privacy">Licht, Luftreiniger und Schalter. Privat, getrennt von Finanzdaten. Keine Kamera, kein Mikrofon, keine Anwesenheitsdaten.</p></div>
+  return `<h1 class="daily-title"><span aria-hidden="true">🏡</span> Smart Home</h1><div class="card sh-command"><p class="sh-status" data-mode="${sh.mode}">${reell ? (sh.devices.length?shDeviceLabel():'Einkaufsliste verbunden') : isDemo ? 'Demo · keine echten Geräteaktionen' : sh.client.listOrigin() ? 'Einkauf verbunden · Geräte ausstehend' : 'Nicht verbunden · keine Geräteaktionen'}</p><p class="small sh-privacy">Licht, Luftreiniger und Schalter. Privat, getrennt von Finanzdaten. Keine Kamera, kein Mikrofon, keine Anwesenheitsdaten.</p></div>
   <div role="status" aria-live="polite" class="small sh-note">${esc(sh.setupNotice || sh.note)}</div>
 
   ${reell && sh.devices.length ? `<p id="shStream" role="status">${sh.auth ? sh.stream || 'Verbinde …' : 'Manuell aktualisieren'}</p>` : ''}
@@ -4991,7 +4998,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shAvailable() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.5 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.6 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -6740,7 +6747,12 @@ function appearanceGuide(first=false) {
       }
     }
     modal.close();modal.remove();gerApply();
-    if(first)setupSheet();else if(save)route();
+    if(first)setupSheet();
+    else if(save){
+      route();
+      // route() replaces the trigger that dialog.close() just focused.
+      $('#view [data-act="guide"]')?.focus({preventScroll:true});
+    }
   }
   function group(key,label,values){
     return `<fieldset><legend>${label}</legend><div>${Object.entries(values).map(([id,title])=>

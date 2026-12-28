@@ -134,9 +134,12 @@ const app='https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/', ha='https://home
     assert.equal(await p.innerText('.sh-device-state'),'An');
     stream.close();
     await p.waitForFunction(()=>document.querySelector('#shStream')?.textContent.includes('Offline'));
+    assert.doesNotMatch(await p.innerText('.sh-status'),/verbunden/i);
+    assert.equal(await p.inputValue('[data-level]'),'80','Last confirmed value while offline');
     brightness=153;
     await live();
     assert.equal(feeds,2);
+    assert.match(await p.innerText('.sh-status'),/verbunden/i);
     assert.equal(await p.inputValue('[data-level]'),'60');
     if(process.env.SHOTS)await shot('live');
     await tap('#view a[href="#mehr/einkauf"]');
