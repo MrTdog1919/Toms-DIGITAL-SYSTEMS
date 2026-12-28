@@ -4628,12 +4628,20 @@ function shFollow(){
       $('#shStream').textContent=status;
       $('.sh-status').textContent=shDeviceLabel();
     }
-    if(!rows.length)return;
+    if(!rows.length||location.hash!=='#mehr/smarthome')return;
+    if(rows.every(row=>JSON.stringify(row)===JSON.stringify(sh.devices.find(d=>d.id===row.id))))return;
     sh.devices=sh.devices.map(d=>rows.find(x=>x.id===d.id)||d);
     if(sh.busy||sh.dragging)return;
     const controls=()=>[...document.querySelectorAll('.sh-device button,.sh-device input')];
     const pos=controls().indexOf(document.activeElement), y=scrollY;
-    shUpdate();
+    // Keep navigation and shopping links mounted while device cards change.
+    const template=document.createElement('template');
+    template.innerHTML=shRender();
+    const cards=template.content.querySelectorAll('.sh-device');
+    document.querySelectorAll('#view .sh-device').forEach((card,i)=>{
+      if(cards[i] && card.outerHTML!==cards[i].outerHTML)card.replaceWith(cards[i]);
+    });
+    shBind();
     controls()[pos]?.focus({preventScroll:true});
     window.scrollTo({top:y,behavior:'instant'});
   });
