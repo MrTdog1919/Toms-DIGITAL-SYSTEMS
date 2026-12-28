@@ -109,3 +109,35 @@ export function terminMails(msgs) {
     von: parseFrom(m.from).name, betreff: txt(m.subject, 100), auszug: txt(m.snippet, 200), datum: /^\d{4}-\d{2}-\d{2}$/.test(m.datum || "") ? m.datum : "",
   })).filter(m => m.betreff || m.auszug).slice(0, MAX_TERMIN_MAILS);
 }
+
+// Deterministic extraction on the existing private Gmail connection. Never return raw text.
+export function mailSuggestion(m,since){
+  const received=Number(m.internalDate);
+  if(!Number.isFinite(received)||received<=since||!okId(m.id))return null;
+  const header=k=>String(m.payload?.headers?.find(x=>x.name.toLowerCase()===k)?.value||'').slice(0,180);
+  const source=header('from').match(/@([a-z0-9.-]+\.[a-z]{2,})>?$/i)?.[1]?.toLowerCase();
+  const subject=header('subject'),text=subject+' '+String(m.snippet||'').slice(0,360);
+  if(!source||/ignore|ignorier|passwort|password|login|verify your|einmalig|one.time|angebot|newsletter|security code|system prompt|gift card|zahlung fehlgeschlagen/i.test(text))return null;
+  const kind=/termin|buchung|appointment|booking|reservierung/i.test(subject)?'event':/\babo\b|abonnement|vertrag|subscription|membership/i.test(subject)?'abo':'';
+  const status=/storniert|storno|cancel[le]|gekündigt|kündigung/i.test(subject)?'Storno':/geändert|verschoben|rescheduled|changed|updated/i.test(subject)?'Änderung':'Neu';
+  if(!kind||status==='Neu'&&!/bestätig|confirmation|confirmed|aktiviert|activated|started|welcome|abgeschlossen|verlängert|renewed/i.test(subject))return null;
+  const date=text.match(/\b(\d{4})-(\d\d)-(\d\d)\b/)||text.match(/\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b/);
+  let day='';
+  if(date){
+    const [,a,b,c]=date;
+    const [year,month,d]=a.length===4?[a,b,c]:date[0].includes('/')&&+a<=12?[c,a,b]:[c,b,a];
+    const iso=[year,month.padStart(2,'0'),d.padStart(2,'0')].join('-');
+    if(Number.isFinite(Date.parse(iso))&&new Date(iso).toISOString().startsWith(iso))day=iso;
+  }
+  const named=text.match(/(?:\bbei |\bat |anbieter: |provider: )([\p{L}][\p{L} &'-]{1,45}?)(?=,| · | am | on |\.|$)/iu);
+  const row={source,kind,status,day,received,ref:m.id,name:named?.[1]?.trim()||source};
+  if(kind==='event'){
+    const t=text.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)(?![.\d])\s*(am|pm)?\b/i);
+    const time=t?String(t[3]?+t[1]%12+(/pm/i.test(t[3])?12:0):+t[1]).padStart(2,'0')+':'+t[2]:'';
+    return {...row,time,place:text.match(/(?:ort|adresse|location|address):\s*([\p{L}\d ,.-]{2,65})/iu)?.[1]||''};
+  }
+  const price=text.match(/(€|EUR|USD|GBP|\$|£)\s*(\d+(?:[.,]\d{2})?)|(\d+(?:[.,]\d{2})?)\s*(€|EUR|USD|GBP|\$|£)/i);
+  const unit=(price?.[1]||price?.[4]||'').toUpperCase();
+  const interval=/jährlich|yearly|annual|pro jahr/i.test(text)?12:/monatlich|monthly|pro monat|per month/i.test(text)?1:0;
+  return {...row,amount:Number((price?.[2]||price?.[3]||'0').replace(',','.')),currency:({'€':'EUR','$':'USD','£':'GBP'})[unit]||unit,interval};
+}
