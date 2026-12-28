@@ -7,6 +7,8 @@ const fs=require('node:fs'), https=require('node:https'), path=require('node:pat
 const root=path.resolve(__dirname,'..');
 const from=process.argv.includes('--from-0465')?'0.46.5':'0.46.6';
 const release=from==='0.46.6'?'f2aafadc4d12d9a1579e1d6d18078e6769b96afc':'49fd27115863d576e23cd02bc573b658bab823f3';
+const target=fs.readFileSync(path.join(root,'index.html'),'utf8').match(/app\.js\?v=([\d.]+)/)?.[1];
+assert.ok(target,'Current app version missing');
 const prefix='/Toms-DIGITAL-SYSTEMS/';
 const types={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',webmanifest:'application/manifest+json',woff2:'font/woff2',png:'image/png',svg:'image/svg+xml'};
 const old=new Map();
@@ -45,6 +47,7 @@ function serve(req,res){
       await p.waitForSelector('[data-act=guide]');
       await p.tap('.tabs [data-v=mehr]');
       await p.waitForSelector('.mk-head');
+      await p.waitForFunction(v=>document.querySelector('#view')?.innerText.includes('CentPilot v'+v),version);
       assert.ok((await p.innerText('#view')).includes('CentPilot v'+version));
       assert.equal(await p.locator('script[src^="app.js"]').getAttribute('src'),'app.js?v='+version);
     };
@@ -64,17 +67,17 @@ function serve(req,res){
     assert.ok(before.every(Boolean));
     updated=true;
     await p.evaluate(async()=>{const r=await navigator.serviceWorker.ready;await r.update();});
-    await active('0.46.8');
+    await active(target);
     await p.goto(origin+prefix);
-    await p.reload();await verify('0.46.8');
+    await p.reload();await verify(target);
     assert.ok(JSON.stringify(before)===JSON.stringify(await snapshot()),'Storage changed on upgrade');
     assert.equal(await p.getAttribute('html','data-theme'),'dark');
     assert.ok(await p.evaluate(()=>document.documentElement.classList.contains('verbergen')));
     await context.setOffline(true);
-    await p.reload();await verify('0.46.8');
+    await p.reload();await verify(target);
     assert.ok(JSON.stringify(before)===JSON.stringify(await snapshot()),'Storage changed offline');
     assert.deepEqual(errors,[]);
-    console.log('PASS HTTPS '+from+' → 0.46.8, controller, cache replacement, offline reload, 4 storage records byte-identical');
+    console.log('PASS HTTPS '+from+' -> '+target+', controller, cache replacement, offline reload, 4 storage records byte-identical');
   }finally{
     await b?.close();server?.close();server?.closeAllConnections();
     fs.rmSync(tmp,{recursive:true,force:true});

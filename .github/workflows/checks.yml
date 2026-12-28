@@ -176,6 +176,8 @@ jobs:
               node tests/mehr-kacheln-test.js $U moneypilot.v1
               node tests/alltag-test.js $U moneypilot.v1
               node tests/dynamic-alltag-test.js $U
+              git fetch --depth=1 origin f2aafadc4d12d9a1579e1d6d18078e6769b96afc
+              node tests/upgrade-0468-test.js
               node tests/ki-claude-test.js $U moneypilot.v1
               node tests/ki-siri2-test.js $U moneypilot.v1
               node tests/wieder-da-test.js $U moneypilot.v1
