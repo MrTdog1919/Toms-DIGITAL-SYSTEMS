@@ -1,5 +1,11 @@
 # Änderungen
 
+## 28.12.2026 – Einsortieren im Testmodus: klar sagen, wo es landet (v0.46.7)
+- **Anlass:** Zuordnungen im Testmodus bleiben in der Test-Kopie, die echten Buchungen behalten ihre Lücken. Beim Einsortieren stand das nirgends.
+- **Hinweis dort, wo zugeordnet wird:** Auf der Karte „Buchungen ohne Kategorie“, vor der Frage an die KI und am Schluss jedes Wegs. „Testmodus beenden“ steht daneben und führt zurück zur selben Karte mit den echten Buchungen.
+- **Selbsttest:** Zählt er in der Test-Kopie, steht „Test-Kopie“ vor der Zahl. So werden zwei verschiedene Stände nicht verwechselt. Das kopierte Ergebnis trägt jetzt die Zeit des Tests, nicht die des Kopierens, und lange Texte werden erst nach 200 statt 160 Zeichen gekürzt.
+- Rechenkern, Server und Daten bleiben unverändert. Ohne Testmodus ändert sich nichts.
+
 ## 0.46.5 · Neuer Kandidat auf Basis von 37abe616
 
 - Willkommen → Mit Vorschau einrichten oder Einstellungen → Stil & Karten. Zwei Schritte für System, Hell, Dunkel, sechs Akzente, Bewegung und vier Heute-Karten. Die Vorschau verwendet Beispieldaten. Erst Übernehmen speichert die Auswahl. Überspringen, Abbrechen und Escape verwerfen den Entwurf.
