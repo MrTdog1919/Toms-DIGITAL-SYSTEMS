@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.46.16 - Finanzen und Alltag im Mittelpunkt
+
+- Heute zeigt standardmaessig Sparziele statt unverbundenem Smart Home. Bestehende Geraeteeinrichtungen und Einkauf bleiben erhalten.
+- Morgen vorbereiten: Termine, offene Aufgaben und geplante Ausgaben, mit freiwilligem Zugriff auf verbundene Geraete. Keine automatischen Geraeteaktionen.
+
 ## 0.46.15 - Persönlicher KI-Begleiter und Smart-Home-Sync
 
 - Optionaler, individuell gestaltbarer und animierter KI-Begleiter mit Name, Form und Farben.
