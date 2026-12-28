@@ -35,8 +35,23 @@ const url=process.argv[2]||'http://localhost:18751/',key=process.argv[3]||'money
     assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k+'.ki-buddy')).type,key),'roboter');
     await page.reload();await page.waitForSelector('#kbEdit');
     assert.match(await page.textContent('.kb-card'),/Paw-Test/);
-    const anim=await page.locator('.kb-pet').first().evaluate(e=>getComputedStyle(e).animationName);
-    assert.equal(anim,'none');
+    // The async status response redraws the chat, replacing the SVG. Query
+    // the current attached nodes in one browser operation, after readiness.
+    // Test the actual blinking eyes as well as the pet, and a positive control
+    // so a missing stylesheet/animation cannot make this check pass.
+    await page.waitForFunction(()=>document.querySelector('#kiState')?.textContent.includes('Diesen Monat'));
+    const motionIs=expected=>page.waitForFunction(expected=>{
+      const card=document.querySelector('.kb-card[data-phase="bereit"]');
+      const pet=card?.querySelector('.kb-pet'),eyes=card?.querySelector('.kb-eyes');
+      if(!pet?.isConnected||!eyes?.isConnected||!pet.getBoundingClientRect().width)return false;
+      return getComputedStyle(pet).animationName==='none'&&getComputedStyle(eyes).animationName===expected;
+    },expected,{timeout:5000});
+    assert.equal(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),true);
+    await motionIs('none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await motionIs('kbBlink');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await motionIs('none');
     await page.click('#kbEdit');await page.uncheck('#kbForm [name=enabled]');await page.click('#kbForm button[type=submit]');
     assert.equal(await page.locator('.kb-card .kb-pet').count(),0);
     assert.equal(calls,0,'customization must not call a model');
