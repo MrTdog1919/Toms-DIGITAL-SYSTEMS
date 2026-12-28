@@ -289,3 +289,9 @@ html.embed .ausblick{border-color:transparent}
 .gcal.geld .gcal-i span{font-variant-numeric:tabular-nums;white-space:nowrap}
 html.bgimg .kal-kopf,html.bgimg .kal-wt,html.bgimg .ausblick{background:var(--solid);border-radius:14px}
 html.bgimg .week.monat .fremd{background:var(--solid)}
+
+/* CentPilot embedded planner: compact, stable three-part control. */
+html.embed .tabs{gap:3px;margin-top:8px;padding:3px}
+html.embed .tabs a{min-height:44px;white-space:normal;text-align:center;line-height:1.2}
+html.embed .hero{padding-top:10px}
+html.embed .tabs a:focus-visible{outline:2px solid var(--accInk);outline-offset:-2px}

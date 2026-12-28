@@ -22,9 +22,19 @@ const url=process.argv[2]||'http://localhost:18751/',key=process.argv[3]||'money
     await page.waitForSelector('#kbEdit');
     assert.equal(await page.locator('.kb-card .kb-pet').count(),1);
     await page.waitForFunction(()=>document.querySelector('#kiState')?.textContent.includes('Diesen Monat'));
-    assert.equal(await page.locator('.kb-welcome').count(),1);
+    assert.equal(await page.locator('.kb-compact').count(),1);
+    assert.equal(await page.isHidden('#kcPreferences'),true,'settings collapsed by default');
+    assert.equal(await page.getAttribute('#kcPrefsToggle','aria-expanded'),'false');
+    assert.equal(await page.isVisible('#kcQ'),true,'composer is present immediately');
+    await page.click('#kcPrefsToggle');
+    assert.equal(await page.isVisible('#kcPreferences'),true);
+    assert.equal(await page.isVisible('.kc-pref-link[href="#mehr/assistent"]'),true);
+    await page.click('#kcPrivacy summary');
+    assert.equal(await page.isVisible('#kcPrivacy p'),true);
+    await page.click('#kcPrefsToggle');assert.equal(await page.isHidden('#kcPreferences'),true);
+    assert.equal(await page.locator('#kcConnections[open]').count(),0,'mail/calendar collapsed by default');
     assert.equal(await page.locator('.kc-chips .pchip').count(),4);
-    assert.equal(await page.locator('.kb-empty').count(),1);
+    assert.equal(await page.locator('.kb-work').count(),0,'no empty work banner');
     for(const width of [320,393]){
       await page.setViewportSize({width,height:844});
       for(const colorScheme of ['light','dark']){
@@ -32,11 +42,11 @@ const url=process.argv[2]||'http://localhost:18751/',key=process.argv[3]||'money
         const layout=await page.evaluate(()=>{
           const card=document.querySelector('.kb-card'),art=card.querySelector('.kb-art');
           return {overflow:document.documentElement.scrollWidth>innerWidth+1,
-            art:art.getBoundingClientRect().width,button:document.querySelector('#kbEdit').getBoundingClientRect().height,
+            art:art.getBoundingClientRect().width,header:card.getBoundingClientRect().height,button:document.querySelector('#kbEdit').getBoundingClientRect().height,prefs:document.querySelector('#kcPrefsToggle').getBoundingClientRect().height,
             quick:[...document.querySelectorAll('.kc-chips .pchip')].every(x=>x.getBoundingClientRect().height>=44)};
         });
         assert.equal(layout.overflow,false,colorScheme+' '+width);
-        assert.ok(layout.art>=100&&layout.button>=44&&layout.quick,'readable companion and touch targets');
+        assert.ok(layout.art>=44&&layout.header<=105&&layout.button>=44&&layout.prefs>=44&&layout.quick,'readable companion and touch targets');
       }
     }
     await page.setViewportSize({width:320,height:568});

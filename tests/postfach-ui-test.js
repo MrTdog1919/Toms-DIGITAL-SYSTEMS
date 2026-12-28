@@ -57,7 +57,7 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
   await p.evaluate(seed, KEY);
   await p.goto(url + '#ki'); await p.reload(); await p.waitForTimeout(900);
   ok((await p.textContent('#kcPf')).includes('Noch nicht eingerichtet'), 'Ohne Google-Zugang: „Noch nicht eingerichtet“');
-  configured = true; await p.reload(); await p.waitForTimeout(900);
+  configured = true; await p.reload(); await p.waitForTimeout(900); await p.waitForSelector('#kcConnections summary'); if(await p.getAttribute('#kcConnections','open')===null)await p.click('#kcConnections summary');
   ok((await p.textContent('#kcPf')).includes('nie löschen') && await p.isVisible('#kcPf button[data-act=gkAuf]'), 'Eingerichtet: Knopf „Verbinden“, Hinweis „nie löschen“');
   await p.click('#kcPf button[data-act=gkAuf]');
   ok(await p.isChecked('#gkForm input[value=postfach]') && !(await p.isChecked('#gkForm input[value=kalender]')), 'Fenster: Postfach vorgewählt, Kalender ist schon verbunden');

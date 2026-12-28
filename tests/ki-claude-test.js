@@ -83,7 +83,7 @@ const seed = k => {
   ok(await p.locator('.kc-msg.ai li:has-text("Sport")').count() === 1, 'Älterer Server ohne Stream geht weiter');
   // Aktivierungswort
   modus = 'stream';
-  await p.click('.kc-stimme summary'); await p.check('#kwAn'); await p.waitForTimeout(300);
+  await p.waitForSelector('#kcPrefsToggle'); if(await p.getAttribute('#kcPrefsToggle','aria-expanded')!=='true')await p.click('#kcPrefsToggle'); if(await p.getAttribute('#kcVoice','open')===null)await p.click('#kcVoice summary'); await p.check('#kwAn'); await p.waitForTimeout(300);
   ok(await p.isVisible('#kwPill.warte'), 'Aktivierungswort an: Hinweis „Hey CentPilot“ sichtbar');
   ok(await p.evaluate(k => localStorage.getItem(k + '.kiwort'), KEY) === 'an', 'Einstellung je Gerät gespeichert');
   await p.goto(url + '#heute'); await p.waitForTimeout(400);
@@ -112,7 +112,7 @@ const seed = k => {
   // Pause per Tipp
   await p.click('#kwPill'); await p.waitForTimeout(200);
   ok(await p.isVisible('#kwPill.pause') && !(await p.evaluate(() => window.__say('Hey CentPilot test'))), 'Tippen pausiert das Zuhören');
-  await p.click('.kc-stimme summary').catch(() => { }); await p.uncheck('#kwAn').catch(async () => { await p.click('.kc-stimme summary'); await p.uncheck('#kwAn'); }); await p.waitForTimeout(200);
+  await p.waitForSelector('#kcPrefsToggle'); if(await p.getAttribute('#kcPrefsToggle','aria-expanded')!=='true')await p.click('#kcPrefsToggle'); if(await p.getAttribute('#kcVoice','open')===null)await p.click('#kcVoice summary'); await p.uncheck('#kwAn'); await p.waitForTimeout(200);
   ok(await p.locator('#kwPill').count() === 0, 'Ausschalten entfernt den Hinweis');
   ok(!fremd.length, 'Keine fremden Aufrufe ' + fremd.join(' '));
   ok(!errs.length, 'Keine JS-Fehler/Dialoge ' + errs.join(' | '));

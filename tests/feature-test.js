@@ -44,7 +44,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.click('.tabs a[data-v=mehr]'); await p.waitForTimeout(300);
   const nTiles = 8 + (await p.$$('.tiles .tile[href="#mehr/wissen"]')).length + (await p.$$('.tiles .tile[href="#mehr/statistik"], .mk-weitere a[href="#mehr/statistik"]')).length + (await p.$$('.tiles .tile[href="#mehr/planen"]')).length + (await p.$$('.tiles .tile[href="#mehr/ki"]')).length // Dev: KI-Chat-Kachel (Test), Planen-Kachel (Life OS), Statistik-Kachel // Dev-Funktion „Wissen“ bringt eine Kachel mehr
     - ((await p.$$('#searchBtn')).length && !(await p.$$('.tiles .tile[href="#ausblick"], .mk-weitere a[href="#ausblick"]')).length ? 1 : 0); // v0.37.0: Ausblick kann klein bei „Auch hier“ stehen // Dev: doppelte Ausblick-Kachel entfernt (Tab unten)
-  if (await p.$('.tiles.mk')) { // Dev: Mehr nur aus quadratischen Kacheln (inkl. Einstellungen & Daten), keine Liste
+  if (await p.$('.tiles.mk')) { // Dev: Mehr: kompakte Favoriten und geordnete Sammlung (inkl. Einstellungen & Daten)
     const zus = ((await p.$('.tiles.mk a[href="#baukasten"], .mk-weitere a[href="#baukasten"]')) ? 8 : 7) // Dev-Patch 99e: Kachel „Baukasten“
       - ((await p.$('.tiles.mk a[href="#mehr/erfolge"], .mk-weitere a[href="#mehr/erfolge"]')) ? 0 : 1) // Dev-Patch 99za: Erfolge entfernt
       + ((await p.$('.tiles.mk a[href="#mehr/kochen"], .mk-weitere a[href="#mehr/kochen"]')) ? 1 : 0) // Dev-Patch 99p: Kachel „Kochen“
@@ -57,8 +57,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
       + ((await p.$('.tiles.mk a[href="#mehr/unterwegs"], .mk-weitere a[href="#mehr/unterwegs"]')) ? 1 : 0) // v0.35.0: Kachel „Unterwegs“
       + (KEY !== 'centpilot.freund.v1' ? 1 : 0); // Smart Home freiwillig in Haupt-App und Dev, nicht in Freunde-Beta
     ok(!!(await p.$('.tiles.mk a[href="#mehr/smarthome"], .mk-weitere a[href="#mehr/smarthome"]')) === (KEY !== 'centpilot.freund.v1'), 'Smart-Home-Kachel in Haupt-App/Dev, nicht in Freunde-Beta');
-    ok((await p.$$('.tiles.mk .tile')).length + (await p.$$('.mk-weitere a')).length === nTiles + zus && !(await p.$('#view .list a.li')), `Mehr: ${nTiles + zus} quadratische Kacheln, keine Unterliste`);
-    const bx = await (await p.$('.tiles.mk .tile')).boundingBox(); ok(Math.abs(bx.width - bx.height) < 2, 'Mehr-Kachel ist quadratisch');
+    ok((await p.$$('.tiles.mk .tile')).length + (await p.$$('.mk-weitere a')).length === nTiles + zus && !(await p.$('#view .list a.li')), `Mehr: ${nTiles + zus} erreichbare Funktionen, keine doppelte Unterliste`);
+    const favorites = await p.locator('.tiles.mk .tile').evaluateAll(els => els.map(e=>{const r=e.getBoundingClientRect();return {w:r.width,h:r.height,scroll:e.scrollWidth,client:e.clientWidth,label:e.textContent.trim(),image:!!e.querySelector('svg,img,.mk-art')};}));
+    ok(favorites.length>0&&favorites.every(x=>x.h>=44&&x.w>=44&&x.w>x.h&&x.scroll<=x.client+1&&x.label&&x.image), 'Mehr: kompakte beschriftete Favoriten, Bild und mindestens 44 px Touchfläche');
+    ok(await p.isVisible('#mkQuery') && await p.isVisible('.mk-collection'), 'Mehr: Suche und thematische Sammlung sichtbar');
   } else ok((await p.$$('.tiles .tile')).length === nTiles, `Mehr: ${nTiles} Kacheln`);
   ok(await p.isVisible(':is(.tile,.mk-weitere a)[href="#import"]'), 'Import über Mehr erreichbar');
   await p.click(':is(.tile,.mk-weitere a)[href="#import"]'); await p.waitForTimeout(300);

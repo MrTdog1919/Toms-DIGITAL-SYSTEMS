@@ -50,7 +50,7 @@ const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin'
   await p.evaluate(seed, KEY);
   await p.goto(url + '#ki'); await p.reload(); await p.waitForTimeout(900);
   ok((await p.textContent('#kcGcal')).includes('Noch nicht eingerichtet'), 'Ohne Google-Zugang: „Noch nicht eingerichtet“');
-  configured = true; await p.reload(); await p.waitForTimeout(900);
+  configured = true; await p.reload(); await p.waitForTimeout(900); await p.waitForSelector('#kcConnections summary'); if(await p.getAttribute('#kcConnections','open')===null)await p.click('#kcConnections summary');
   ok(await p.isVisible('#kcGoogle button[data-act=gkAuf]') && await p.locator('#kcGcal,#kcPf').count() === 0, 'Eingerichtet: ein Knopf „Verbinden“ für beides');
   await p.click('#kcGoogle button[data-act=gkAuf]'); await p.uncheck('#gkForm input[value=postfach]');
   const [popup] = await Promise.all([ctx.waitForEvent('page'), p.click('#gkForm .btn:not(.sec)')]);

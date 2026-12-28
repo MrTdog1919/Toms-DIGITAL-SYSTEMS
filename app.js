@@ -255,6 +255,7 @@ function route() {
   if (/^#ki\?gespraech/.test(location.hash)) { history.replaceState(history.state, '', '#ki'); setTimeout(() => toast('Tippe unten rechts auf die Wellen, dann reden wir.'), 900); } // Mikrofon und Ton gibt der Browser erst nach einem Tippen frei
   if (/^#mehr\/(ki|planen)$/.test(location.hash)) history.replaceState(history.state, '', '#' + location.hash.split('/')[1]); // KI und Planen sind eigene Tabs (Dev-Patch 98)
   const [v, sub, extra] = (location.hash.slice(1) || 'heute').split('/');
+  if(v!=='mehr'||sub)mk.edit=false;
   if (location.hash !== ui.lastHash) nutzZaehlen(location.hash.split('/').slice(0, 2).join('/'));
   const fn = VIEWS[v] || viewToday;
   if (location.hash !== ui.lastHash) { ui.lastHash = location.hash; ui.setQ = extra && !/^@/.test(extra) ? decodeURIComponent(extra) : ''; ui.setOpen = null; } // Einstellungen: Suche aus der App-Suche vorbelegen
@@ -693,7 +694,7 @@ function merchantBox(m) {
   const all = merchantTop(m); if (!all.length) return '';
   const top = all.slice(0, 8), max = top[0].sum;
   const diff = x => { const d = x.sum - x.prev; if (!x.prev) return 'neu diesen Monat'; if (Math.abs(d) < 1) return 'wie Vormonat'; return `${d > 0 ? '↑' : '↓'} ${fm0(Math.abs(d))} ${d > 0 ? 'mehr' : 'weniger'} als Vormonat`; };
-  return `<details class="card" ${ui.payOpen ? 'open' : ''} id="payBox"><summary><b>Bei wem gebe ich am meisten aus?</b> <span class="small mut">${all.length} Händler</span></summary>
+  return `<details class="card" ${ui.payOpen ? 'open' : ''} id="payBox"><summary><b>Händler</b> <span class="small mut">${all.length} Händler</span></summary>
     <div style="margin-top:10px">${top.map(x => `<button class="catrow${ui.payee === x.key ? ' on' : ''}" data-act="payPick" data-arg="${esc(x.key)}"><span class="h"><span>${esc(x.name)} <span class="small mut">${x.n}×</span></span><span class="amt">${fm0(x.sum)}</span></span><span class="bar"><i style="width:${(x.sum / max * 100).toFixed(1)}%"></i></span><span class="small mut">${diff(x)}</span></button>`).join('')}</div>
     <p class="note">Antippen zeigt nur diesen Händler. Umbuchungen zählen nicht.</p></details>`;
 }
@@ -1748,7 +1749,7 @@ function homeGrid(x) {
     const html=[];
     let links=[];
     const flush=()=>{
-      if(links.length)html.push(`<nav class="day-apps" aria-label="Mein Alltag">${links.join('')}</nav>`);
+      if(links.length)html.push(`<nav class="day-apps" aria-label="Schnellzugriff für meinen Alltag">${links.join('')}</nav>`);
       links=[];
     };
     list.forEach((row,index)=>{
@@ -2155,7 +2156,7 @@ function catBreakdown(m) {
   let off = 0; const R = 15.915, seg = top.map(([c, v], i) => { const p = v / tot * 100, d = `<circle class="dn-s${ui.cat === c ? ' on' : ''}" r="${R}" cx="21" cy="21" fill="none" stroke="${col(c, i)}" stroke-width="6" stroke-dasharray="${Math.max(p - .6, .1).toFixed(2)} ${(100 - Math.max(p - .6, .1)).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"/>`; off += p; return d; }).join('')
     + (rest ? `<circle r="${R}" cx="21" cy="21" fill="none" stroke="#94A3B8" stroke-width="6" stroke-dasharray="${Math.max(rest / tot * 100 - .6, .1).toFixed(2)} ${(100 - Math.max(rest / tot * 100 - .6, .1)).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"/>` : '');
   const donut = `<div class="donut" role="img" aria-label="Ausgaben ${fm0(tot)}, größte Kategorie ${esc(top[0][0])} mit ${Math.round(top[0][1] / tot * 100)} Prozent"><svg viewBox="0 0 42 42" aria-hidden="true"><circle r="${R}" cx="21" cy="21" fill="none" stroke="var(--line)" stroke-width="6"/>${seg}</svg><div class="dn-m"><small>Ausgaben</small><b>${fm0(tot)}</b></div></div>`;
-  return `<details class="card" ${ui.catOpen ? 'open' : ''} id="catBox"><summary><b>Wohin ging das Geld?</b> <span class="small mut">Top ${top.length}${rest ? ` · Rest ${fm0(rest)}` : ''}</span></summary>
+  return `<details class="card" ${ui.catOpen ? 'open' : ''} id="catBox"><summary><b>Kategorien</b> <span class="small mut">Top ${top.length}${rest ? ` · Rest ${fm0(rest)}` : ''}</span></summary>
     ${donut}<div style="margin-top:10px">${top.map(([c, v], i) => `<button class="catrow${ui.cat === c ? ' on' : ''}" data-act="catPick" data-arg="${esc(c)}"><span class="h"><span><i class="dot-c" style="background:${col(c, i)}"></i>${esc(c)} <small class="mut">${Math.round(v / tot * 100)} %</small></span><span class="amt">${fm0(v)}</span></span><span class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></button>`).join('')}</div>
     <p class="note">Antippen zeigt nur diese Kategorie.</p></details>`;
 }
@@ -2173,20 +2174,19 @@ function viewTx(sub) {
   const vgl = pExp > 0 && exp > 0 ? (() => { const p = Math.round((exp - pExp) / pExp * 100); return `<p class="vgl small mut">${Math.abs(p) < 3 ? 'Ausgaben wie im Vormonat' : (p < 0 ? `${-p} % weniger` : `${p} % mehr`) + ' ausgegeben als im Vormonat'}${m === C.cur ? ' (Monat läuft noch)' : ''}</p>`; })() : '';
   return `
   <h1>Umsätze</h1>
-  <input id="txQ" class="search" type="search" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
+  <input id="txQ" class="search" type="search" aria-label="Umsätze durchsuchen" placeholder="Suchen: Name, Zweck, Betrag" value="${esc(ui.q || '')}" autocomplete="off">
   ${S.sync && S.sync.token ? `<p class="small mut upd-line">🔄 Automatisch: ${esc(lastPullTxt())} Zum Aktualisieren nach unten ziehen.</p>` : ''}
   ${nNew ? `<div class="newbar"><button class="pill${ui.filter === 'neu' ? ' on' : ''}" data-act="filter" data-arg="neu" aria-pressed="${ui.filter === 'neu'}">✨ ${nNew} neu von der Bank</button><button class="linkbtn" data-act="seenAll">Alle gesehen ✓</button></div>` : ''}
   ${ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
   <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
   ${vgl}
-  ${catBreakdown(m)}
-  ${merchantBox(m)}`}
+  <section class="tx-reports" aria-label="Ausgaben analysieren">${catBreakdown(m)}${merchantBox(m)}</section>`}
   <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
   ${ui.filter === 'hinweis' ? '<p class="small mut">Alle Monate · nur Umsätze mit Hinweis (Kategorie fehlt, doppelt?). Zurück zur Monatsansicht: „Alle“.</p>' + eiKarte() : ''}
   ${ui.cat ? `<p class="small"><span class="chip">${esc(ui.cat)}</span> <button class="linkbtn" data-act="catPick" data-arg="">Filter aufheben</button></p>` : ''}
   ${ui.payee ? `<p class="small"><span class="chip">${esc(merchantName(ui.payee))}</span> <button class="linkbtn" data-act="payPick" data-arg="">Filter aufheben</button></p>` : ''}
   ${ui.filter === 'neu' ? '<p class="small mut">Neu von der Bank, seit du zuletzt „Alle gesehen“ getippt hast.</p>' : ''}
-  <div id="txRows">${rows}</div>
+  <h2 class="tx-list-title">Buchungen</h2><div id="txRows">${rows}</div>
   ${ui.q || ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : monthsBox()}
   <p class="small tx-import"><a href="#import" class="linkplain">⬇︎ Kontoauszug (CSV) importieren ›</a></p>`;
 }
@@ -2960,7 +2960,7 @@ function kiGeldKontext() {
 function kiNutzKontext() {
   const nu = mkNutzung(); const top = Object.entries(nu.o.seiten).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, v]) => `${k} ${v.n}×`).join(', ');
   const cfg = mkCfg(), klein = cfg.hidden.filter(id => !AUS_MENUE[id]); const nie = KACHEL_IDS.filter(id => !nu.n(id) && !cfg.hidden.includes(id));
-  return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${klein.length ? ' Klein unter „Auch hier“: ' + klein.join(', ') + '.' : ''}` : '';
+  return top ? `\nNutzung der App seit ${nu.tage} Tagen: ${top}.${nu.tage >= 14 && nie.length ? ' Nie geöffnete Kacheln: ' + nie.join(', ') + '.' : ''}${klein.length ? ' In der Sammlung statt Schnellzugriff: ' + klein.join(', ') + '.' : ''}` : '';
 }
 const MK_NAME = { smarthome: 'Smart Home', recurring: 'Fixkosten', incomes: 'Einnahmen', goals: 'Sparziele', debts: 'Schulden', statistik: 'Statistik', import: 'Import', ausblick: 'Ausblick', pilot: 'Pilot', assistent: 'Assistent', categories: 'Kategorien', rules: 'Regeln', tarif: 'Mein Tarif', einstellungen: 'Einstellungen', bank: 'Sync & Bank', verbindungen: 'Verbindungen', baukasten: 'Baukasten', daten: 'Daten', kochen: 'Kochen', fokus: 'Fokus', gewohnheiten: 'Gewohnheiten', unterwegs: 'Unterwegs', feedback: 'Feedback' };
 const KACHEL_IDS = ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'import', 'ausblick', 'pilot', 'categories', 'rules', 'tarif', 'einstellungen', 'verbindungen', 'bank', 'daten', 'kochen', 'feedback', 'profil'];
@@ -2972,7 +2972,7 @@ function kiAnpassen(a) {
     const c = mkCfg();
     if (a.aenderung === 'kachel_ausblenden') c.hidden = [...new Set(c.hidden.concat(z))];
     if (a.aenderung === 'kachel_einblenden') c.hidden = c.hidden.filter(x => x !== z);
-    if (a.aenderung === 'kachel_nach_vorne') c.hidden = c.hidden.filter(x => x !== z); // Plätze sind fest: „nach vorne“ blendet höchstens ein
+    if (a.aenderung === 'kachel_nach_vorne') { c.hidden = c.hidden.filter(x => x !== z); c.order = [z, ...c.order.filter(x=>x!==z)]; }
     return mkSave(c);
   }
   if (a.aenderung === 'startseite') { S.settings.startTab = START_TABS[z] ? z : 'heute'; return save(); }
@@ -3250,7 +3250,7 @@ function kiMsgHtml(m, mi) {
 }
 function kiProfilHtml() {
   const p = kiProfil();
-  return `<details class="kc-info" id="kpBox"><summary>🙋 Mein Profil für die KI</summary>
+  return `<details class="kc-info" id="kpBox" ${kcPrefs.sections.has('kpBox')?'open':''}><summary>🙋 Profil &amp; Erinnerungen</summary>
     <label class="f"><span>Wie soll ich dich nennen?</span><input id="kpName" type="text" maxlength="40" value="${esc(p.name)}" autocomplete="off"></label>
     <label class="f"><span>Antwortstil</span><select id="kpStil"><option value="kurz" ${p.stil === 'kurz' ? 'selected' : ''}>Sehr kurz (Standard)</option><option value="normal" ${p.stil === 'normal' ? 'selected' : ''}>Normal</option><option value="ausfuehrlich" ${p.stil === 'ausfuehrlich' ? 'selected' : ''}>Ausführlich</option></select></label>
     <label class="f"><span>Was soll die KI über dich wissen? (z. B. Tagesrhythmus, was dir hilft)</span><textarea id="kpNotiz" rows="3" maxlength="400">${esc(p.notiz)}</textarea></label>
@@ -3297,14 +3297,14 @@ function kiTaskStrip(){
 }
 
 function kiBuddyCard(){
-  const p=kiBuddyPrefs(), phase=kiBuddyState(), name=asName(), compact=kc.msgs.length>0;
+  const p=kiBuddyPrefs(), phase=kiBuddyState(), name=asName();
   const connected=!!(kc.status&&kc.status.ready);
   const label=phase==='bereit'&&!connected?'Noch nicht verbunden':KB_STATE[phase];
-  return '<section class="kb-card '+(compact?'kb-compact':'kb-welcome')+'" aria-label="Persönlicher Assistent" data-phase="'+phase+'">'+
-    '<div class="kb-kicker">DEIN PERSÖNLICHER CO-PILOT</div>'+
+  return '<section class="kb-card kb-compact" aria-label="Persönlicher Assistent" data-phase="'+phase+'">'+
+
     (p.enabled?'<div class="kb-art"><div class="kb-halo" aria-hidden="true"></div>'+kiBuddySvg(p)+'</div>':'')+
     '<div class="kb-copy"><b>'+esc(name)+'</b><small class="kb-status"><span aria-hidden="true" class="kb-status-dot"></span>'+esc(label)+'</small></div>'+
-    '<button class="btn sec kb-edit" type="button" id="kbEdit">Charakter <span aria-hidden="true">›</span></button>'+
+    '<div class="kc-header-actions"><button class="btn sec kb-edit" type="button" id="kbEdit" aria-label="Charakter gestalten" title="Charakter gestalten">🎨</button><button type="button" class="btn sec kc-pref-toggle" id="kcPrefsToggle" aria-label="KI-Einstellungen" aria-controls="kcPreferences" aria-expanded="'+kcPrefs.open+'" title="KI-Einstellungen">⚙</button></div>'+
     '</section>';
 }
 function kiBuddyEdit(){
@@ -3319,6 +3319,7 @@ function kiBuddyEdit(){
   });
 }
 
+const kcPrefs={open:false,sections:new Set(),connections:false};
 function viewKiChat() {
   const st = kc.status, ready = !!(st && st.ready);
   const head = !S.sync || !S.sync.token ? '<div class="card"><b>Die KI braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
@@ -3329,32 +3330,34 @@ function viewKiChat() {
   const msgs = kc.msgs.map(kiMsgHtml).join('');
   const off = ready && !kc.busy ? '' : 'disabled';
   // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
-  const start = !kc.msgs.length ? `<div class="kc-hero"><h1>Was steht heute an?</h1><p class="mut">Schreib oder sprich mit mir. Ich helfe dir bei Finanzen, Planung und deinem Alltag.</p>${kw.an ? '<p class="small kc-kw">Oder sag „Hey CentPilot“.</p>' : ''}</div>
+  const start = !kc.msgs.length ? `<div class="kc-hero"><h1>Wie kann ich dir helfen?</h1><p class="mut">Finanzen, Planung und Alltag. Schreib einfach, was du brauchst.</p>${kw.an ? '<p class="small kc-kw">Oder sag „Hey CentPilot“.</p>' : ''}</div>
     <div class="kc-section-label">Schnell starten</div>
     <div class="pchips kc-chips">${KI_START.map((x,i) => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}><span class="kc-quick-icon" aria-hidden="true">${['⚡','📅','💶','🍳'][i]}</span><span>${esc(x)}</span><span class="kc-quick-arrow" aria-hidden="true">›</span></button>`).join('')}</div>`
     : `<div class="kc-top"><h1 class="kc-h">Unterhaltung</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
   const sperre = !S.sync || !S.sync.token || (st && (st.err || !st.ready)); // Grund zuerst zeigen, wenn die KI gesperrt ist (sonst wirkt die Seite kaputt)
-  return `${kiBuddyCard()}${sperre ? head : ""}${kiTaskStrip()}${start}${sperre ? "" : head}${ready ? googleCards() : ''}
-  <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
-  ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
-  <section class="kc-preferences" aria-label="Assistent anpassen"><div class="kc-section-label">Dein Assistent</div>
-  ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
+  const tasks=kiTaskSummary(), hasTasks=Object.values(tasks).some(Boolean)||kc.busy;
+  const preferences=`<section class="kc-preferences" id="kcPreferences" aria-label="KI-Einstellungen" ${kcPrefs.open?'':'hidden'}><h2>KI-Einstellungen</h2>
+  ${kiSprache() || (kiVorlesenGeht() && stListe().length) ? `<details class="kc-info kc-stimme" id="kcVoice" ${kcPrefs.sections.has('kcVoice')?'open':''}><summary>🎙️ Sprache &amp; Stimme</summary>${kiSprache() ? `
     <label class="kc-ctx"><input type="checkbox" id="kwAn" ${kw.an ? 'checked' : ''}> Aktivierungswort „Hey CentPilot“: hört zu, solange CentPilot offen ist</label>
     <label class="kc-ctx"><input type="checkbox" id="kwVor" ${kw.vorlesen ? 'checked' : ''}> Antworten auf Sprachfragen vorlesen</label>
     <p class="small mut">So geht's: „Hey CentPilot, was steht morgen an?“ oder erst „Hey CentPilot“ sagen, Ton abwarten, dann sprechen. Vorschläge bestätigst du mit „Ja“ (Löschen und Geld nur per Tippen). Die Spracherkennung macht dein Browser bzw. Gerät (Safari: Apple, Chrome: Google). Funktioniert nur, solange die App offen und der Bildschirm an ist, und braucht mehr Akku.</p>
-    <p class="small mut">Bei gesperrtem iPhone: Siri-Kurzbefehl „Hey Siri, CentPilot“ – <a href="https://github.com/MrTdog1919/Toms-DIGITAL-SYSTEMS/blob/claude/project-thread-uuxvih/docs/SIRI-GEMINI.md" target="_blank" rel="noopener">Anleitung (2 Minuten)</a>.</p></details>` : ''}
-  ${kiVorlesenGeht() && stListe().length ? `<details class="kc-info" id="stBox"><summary>🔊 Stimme</summary>
+    <p class="small mut">Bei gesperrtem iPhone: Siri-Kurzbefehl „Hey Siri, CentPilot“ – <a href="https://github.com/MrTdog1919/Toms-DIGITAL-SYSTEMS/blob/claude/project-thread-uuxvih/docs/SIRI-GEMINI.md" target="_blank" rel="noopener">Anleitung (2 Minuten)</a>.</p>` : ''}
+  ${kiVorlesenGeht() && stListe().length ? `<div class="kc-voice-controls" id="stBox"><h3>Stimme &amp; Sprechtempo</h3>
     <label class="f"><span>Stimme</span><select id="stName"><option value="">Automatisch${stStimme() ? ' (' + esc(stStimme().name) + ')' : ''}</option>${stListe().map(v => `<option value="${esc(v.name)}" ${stWahl().name === v.name ? 'selected' : ''}>${esc(v.name)}${v.localService === false ? ' (über das Internet)' : ''}</option>`).join('')}</select></label>
-    <label class="f"><span>Tempo</span><select id="stTempo">${[[0.9, 'Langsam'], [1.05, 'Normal'], [1.25, 'Schnell']].map(([n, t]) => `<option value="${n}" ${stWahl().tempo === n ? 'selected' : ''}>${t}</option>`).join('')}</select></label></details>` : ''}
-  <p class="small"><a href="#mehr/assistent" class="linkplain">🧠 Gelerntes, Vorschläge und Freigaben ›</a></p>
-  ${kiProfilHtml()}<details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Erlaubst du unter „Assistent“ zusätzlich die Muster, gehen auch diese Sätze mit, zum Beispiel ein alter und neuer Abo-Preis. Der Name, den du dem Assistenten gibst, geht immer mit. Auf unserem Server wird nichts gespeichert. Anthropic löscht Anfragen laut eigener Angabe nach spätestens 30 Tagen, mit Ausnahmen, zum Beispiel bei Missbrauchsverdacht. Der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/#ki?frage=…</code></p></details>
-  </section>
+    <label class="f"><span>Tempo</span><select id="stTempo">${[[0.9, 'Langsam'], [1.05, 'Normal'], [1.25, 'Schnell']].map(([n, t]) => `<option value="${n}" ${stWahl().tempo === n ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>` : ''}</details>` : ''}
+  <a href="#mehr/assistent" class="kc-pref-link"><span aria-hidden="true">🧠</span><span><b>Gelerntes &amp; Freigaben</b><small>Vorschläge prüfen und Regeln verwalten</small></span><span aria-hidden="true">›</span></a>
+  ${kiProfilHtml()}<details class="kc-info" id="kcPrivacy" ${kcPrefs.sections.has('kcPrivacy')?'open':''}><summary>🔒 Datenschutz &amp; Überblick</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Erlaubst du unter „Assistent“ zusätzlich die Muster, gehen auch diese Sätze mit, zum Beispiel ein alter und neuer Abo-Preis. Der Name, den du dem Assistenten gibst, geht immer mit. Auf unserem Server wird nichts gespeichert. Anthropic löscht Anfragen laut eigener Angabe nach spätestens 30 Tagen, mit Ausnahmen, zum Beispiel bei Missbrauchsverdacht. Der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/#ki?frage=…</code></p></details>
+  </section>`;
+  const connections=ready?`<details class="kc-connections" id="kcConnections" ${kcPrefs.connections?'open':''}><summary><span aria-hidden="true">🔗</span> Kalender &amp; Postfach <span class="kc-disclose" aria-hidden="true">›</span></summary>${googleCards()}</details>`:'';
+  return `${kiBuddyCard()}${preferences}${sperre ? head : ''}${hasTasks ? kiTaskStrip() : ''}${start}${sperre?'':head}${connections}
+  <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
+  ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
   <p class="small mut kc-ki">${esc(asD().name || 'Der Assistent')} ist eine KI und kann sich irren.</p>
   <form id="kcForm" class="kc-form" autocomplete="off">
     <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${kc.hoert ? ' an' : ''}" data-act="kiMic" aria-pressed="${kc.hoert}" aria-label="${kc.hoert ? 'Spracheingabe stoppen' : 'Sprechen'}" ${off}>${kc.hoert ? '⏹' : '🎤'}</button>` : ''}
       <label class="f kc-feld"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="1" maxlength="2000" ${off} placeholder="${kc.hoert ? 'Ich höre zu …' : kiSprache() ? 'Schreib oder sprich …' : 'Schreib, was du brauchst …'}"></textarea></label>
       ${kc.busy ? '<button type="button" class="kc-rund kc-send kc-stop" data-act="kiStop" aria-label="Antwort stoppen">■</button>' : `<button class="kc-rund kc-send" type="submit" aria-label="Senden" ${off}>➤</button>${kiSprache() || kiVorlesenGeht() ? `<button type="button" class="kc-rund kc-gs" data-act="gsAn" aria-label="Gespräch starten" ${off}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10v4M9 6.5v11M13 4v16M17 8v8M21 10.5v3"/></svg></button>` : ''}`}</div>
-    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Überblick mitschicken (Termine, Aufgaben, Ausgaben je Kategorie, Nutzung) – damit die KI dich kennt und ändern/löschen kann</label>
+    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Überblick mitschicken <span class="kc-ctx-extra">· Details in KI-Einstellungen</span></label>
   </form>`;
 }
 function kiChatRender() { kiMerken(); if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); nachzeichnen(); } }
@@ -3464,12 +3467,16 @@ function kiMic() {
 }
 function kiChatBind() {
   const buddyEdit=$('#kbEdit'); if(buddyEdit) buddyEdit.onclick=kiBuddyEdit;
+  const prefs=$('#kcPreferences'),toggle=$('#kcPrefsToggle');
+  if(prefs&&toggle){toggle.onclick=()=>{kcPrefs.open=!kcPrefs.open;prefs.hidden=!kcPrefs.open;toggle.setAttribute('aria-expanded',String(kcPrefs.open));};
+    prefs.querySelectorAll('details[id]').forEach(x=>{x.ontoggle=()=>{if(x.open)kcPrefs.sections.add(x.id);else kcPrefs.sections.delete(x.id);};});}
+  const connections=$('#kcConnections');if(connections)connections.ontoggle=()=>{kcPrefs.connections=connections.open;};
   const review=$('#kbReview');if(review)review.onclick=()=>{const btn=$('#kcList [data-act=kiDo]:not(:disabled)');if(btn){btn.scrollIntoView({block:'center',behavior:scrollArt()});btn.focus({preventScroll:true});}};
   if (S.sync && S.sync.token && !kc.status) kiChatCheck();
   if (gc.st && gc.st.connected && !gc.ev && !gc.loading) { gc.loading = true; gcalEvents().catch(() => { gc.ev = []; }).finally(() => { gc.loading = false; kiChatRender(); }); }
   const f = $('#kcForm'); if (!f) return;
   const box = $('#kcCtx'); if (box) box.onchange = () => { kc.ctx = box.checked; try { localStorage.setItem(KI_CTX_KEY, kc.ctx ? 'an' : 'aus'); } catch (e) { } };
-  const list = $('#kcList'); if (!gs.an && list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
+  const list = $('#kcList'); if (!gs.an && !kcPrefs.open && !kcPrefs.connections && list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: scrollArt() });
   const q = $('#kcQ');
   if (q && kc.entwurf) { q.value = kc.entwurf; kc.entwurf = ''; }
   const kwA = $('#kwAn'); if (kwA) kwA.onchange = () => { kw.an = kwA.checked; kwSpeichern(); if (kw.an) { kwSetze('aus'); kwStart(true); toast('Sag „Hey CentPilot“ und dann deine Frage.'); } else { kwHalt(); kwSetze('aus'); kwPill(); } };
@@ -3479,7 +3486,7 @@ function kiChatBind() {
   ['#kpName', '#kpStil', '#kpNotiz', '#kpAuto'].forEach(id => { const el = $(id); if (el) el.onchange = () => { kpS(); toast('Profil gespeichert'); }; });
   if (q) q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; };
   if (q) q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
-  f.onsubmit = e => { e.preventDefault(); kiSend($('#kcQ').value); };
+  f.onsubmit = e => { e.preventDefault(); const text=$('#kcQ').value;if(text.trim()){kcPrefs.open=false;kiSend(text);} };
 }
 // ---------- Baukasten (Dev-Patch 99e, 12.12.2026): KI-Arbeitsbereich mit Threads, Anweisungen und Kontext ----------
 // Masterprompt: docs/baukasten/MASTERPROMPT.md. Server: ki-chat mit modus "baukasten" (eigener System-Prompt, längere Threads).
@@ -5466,7 +5473,7 @@ function viewMore(sub) {
     ['#mehr/assistent', '🧠', 'Assistent', asD().lernen ? 'Muster, Vorschläge, Freigaben' : 'Lernt aus deinen Zahlungen'],
     ['#mehr/pilot', '🧭', 'Pilot', W.notes.length ? `Fragen, Hilfe, ${W.notes.length} ${W.notes.length === 1 ? 'Notiz' : 'Notizen'}` : 'Fragen, Hilfe, Notizen'],
   ];
-  // Mehr = nur quadratische Bild-Kacheln (keine Unterkategorien). Reihenfolge, Farbe und Ausblenden je Gerät in <KEY>.mehr
+  // Mehr: persönlicher Schnellzugriff und thematische Sammlung; Konfiguration bleibt je Gerät.
   const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', verbindungen: '🔌', daten: '💾' };
   const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
     .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) }))).filter(x => !(window.CP_FREUND && x.id === 'verbindungen'));
@@ -5474,31 +5481,43 @@ function viewMore(sub) {
   all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
   const cfg = mkCfg(), ids = all.map(x => x.id);
   const bereiche = MEHR_BEREICHE.map(([t, l]) => [t, l.filter(id => ids.includes(id))]);
-  const rest = ids.filter(id => !MEHR_BEREICHE.some(([, l]) => l.includes(id))); // neue, noch nicht eingeordnete Funktion: ganz unten, fester Platz
+  const rest = ids.filter(id => !MEHR_BEREICHE.some(([, l]) => l.includes(id)));
   if (rest.length) bereiche.push(['Weiteres', rest]);
-  let nr = 0;
-  const tile = x => {
-    const n = nr++, hid = cfg.hidden.includes(x.id), inner = `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span><span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>`;
-    if (!mk.edit) return `<a class="tile mkt" style="--i:${n}" href="${x.h}"${x.lang ? ` aria-label="${esc(x.lang)}: ${esc(x.s)}" title="${esc(x.lang)}"` : ''}>${inner}</a>`;
-    return `<div class="tile mkt${hid ? ' aus' : ''}" style="--i:${n}" data-id="${x.id}">${inner}<span class="mk-ctl">`
-      + `<button type="button" data-act="mkHide" data-arg="${x.id}" aria-label="${esc(x.t)} ${hid ? 'groß zeigen' : 'klein machen'}">${hid ? '🙈' : '👁️'}</button></span></div>`;
+  const byId = new Map(all.map(x => [x.id, x]));
+  const order = mkOrder(bereiche.flatMap(([, l]) => l), cfg);
+  const ordered = order.map(id => byId.get(id));
+  const bild = x => `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span>`;
+  const words = x => esc([x.t,x.lang,x.s,bereiche.find(([,l])=>l.includes(x.id))?.[0]].filter(Boolean).join(' '));
+  const label = x => esc(x.lang || x.t);
+  const tile = (x,n) => `<a class="tile mkt" style="--i:${n}" href="${x.h}" data-id="${x.id}" data-words="${words(x)}" aria-label="${label(x)}: ${esc(x.s)}">${bild(x)}<span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span></a>`;
+  const editor = (x,n) => {
+    const hid=cfg.hidden.includes(x.id);
+    return `<div class="tile mkt${hid?' aus':''}" data-id="${x.id}" tabindex="0" aria-label="${label(x)}, ${hid?'in der Sammlung':'im Schnellzugriff'}. Alt und Pfeiltaste zum Verschieben" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
+      <span class="mk-drag" aria-hidden="true">⠿</span>${bild(x)}<span class="mk-txt"><b>${esc(x.t)}</b><small>${hid?'Sammlung':'Schnellzugriff'}</small></span>
+      <span class="mk-ctl"><button type="button" class="mk-move" data-act="mkMove" data-arg="${x.id}:-1" aria-label="${label(x)} nach oben" ${n===0?'disabled':''}>↑</button><button type="button" class="mk-move" data-act="mkMove" data-arg="${x.id}:1" aria-label="${label(x)} nach unten" ${n===ordered.length-1?'disabled':''}>↓</button><button type="button" data-act="mkHide" data-arg="${x.id}" aria-label="${label(x)} ${hid?'zum Schnellzugriff hinzufügen':'aus dem Schnellzugriff entfernen'}" aria-pressed="${!hid}">${hid?'＋':'−'}</button></span></div>`;
   };
-  // v0.37.0 „Aufgeräumt“: Große Kacheln oben, Selteneres klein im selben Bereich („Auch hier“). Feste Plätze, nichts gelöscht.
-  const sektion = ([t, l]) => {
-    const da = l.map(id => all.find(x => x.id === id)).filter(Boolean);
-    const gross = da.filter(x => mk.edit || !cfg.hidden.includes(x.id)), klein = mk.edit ? [] : da.filter(x => cfg.hidden.includes(x.id));
-    if (!gross.length && !klein.length) return '';
-    return `<h2 class="mk-bereich">${esc(t)}</h2>${gross.length ? `<div class="tiles mk${mk.edit ? ' edit' : ''}${GER.mehrSpalten === '2' ? ' sp2' : ''}">${gross.map(tile).join('')}</div>` : ''}`
-      + (klein.length ? `<nav class="mk-weitere mk-auch" aria-label="Weitere in ${esc(t)}"><span class="mut">Auch hier:</span> ${klein.map(x => `<a href="${x.h}"${x.lang ? ` aria-label="${esc(x.lang)}"` : ''}>${esc(x.t)}</a>`).join('')}</nav>` : '');
+  const sektion = ([t,l]) => {
+    const klein = ordered.filter(x => l.includes(x.id) && cfg.hidden.includes(x.id));
+    if(!klein.length)return '';
+    return `<section class="mk-directory"><h2 class="mk-bereich">${esc(t)}</h2><nav class="mk-weitere mk-auch" aria-label="${esc(t)}">${klein.map(x=>`<a href="${x.h}" data-id="${x.id}" data-words="${words(x)}" aria-label="${label(x)}">${bild(x)}<span>${esc(x.t)}</span><span class="mk-chevron" aria-hidden="true">›</span></a>`).join('')}</nav></section>`;
   };
-  const hinweis = !mk.edit && cfg.hinweis ? `<div class="card mk-hinweis" role="status"><b>Aufgeräumt ✓</b><p class="small">Jeder Bereich zeigt jetzt nur noch das Wichtigste groß. Selteneres steht klein darunter bei „Auch hier“. Nichts wurde gelöscht.</p>
+  const hinweis = !mk.edit && cfg.hinweis ? `<div class="card mk-hinweis" role="status"><b>Dein Schnellzugriff</b><p class="small">Häufiges bleibt oben, der Rest ist nach Themen sortiert. Nichts wurde gelöscht.</p>
     <div class="acts"><button type="button" class="btn" data-act="mkHinweisWeg">Gut so</button><button type="button" class="btn sec" data-act="mkVorher">Alles wie vorher</button></div></div>` : '';
-  return `<div class="mk-head"><h1>Mehr</h1><button type="button" class="btn ${mk.edit ? '' : 'sec'} mk-btn" data-act="mkEdit">${mk.edit ? 'Fertig' : '✏️ Anpassen'}</button></div>
-  ${mk.edit ? '<p class="mut small">Die Plätze sind fest. 👁️ macht eine Kachel groß oder klein. Kleine stehen im selben Bereich bei „Auch hier“.</p>' : umzugHinweis() + hinweis}
-  ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shFeatured() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
-  ${bereiche.map(sektion).join('')}
-  ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.17 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  if (mk.edit) return `<div class="mk-head"><h1>Schnellzugriff</h1><button type="button" class="btn mk-btn" data-act="mkEdit">Fertig</button></div>
+    <p class="mut small mk-hold-hint">Am Griff ziehen oder Pfeile nutzen. ＋ und − ändern nur den Schnellzugriff, nicht deine Daten.</p>
+    <div class="tiles mk edit" id="mkEditor">${ordered.map(editor).join('')}</div>
+    <div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button><button type="button" class="btn sec" data-act="mkAlle">Alle im Schnellzugriff</button></div>`;
+  const gross=ordered.filter(x=>!cfg.hidden.includes(x.id));
+  return `<div class="mk-head"><h1>Mehr</h1></div>
+  ${umzugHinweis()+hinweis}
+  <label class="mk-search"><span class="sr">Funktion suchen</span><input id="mkQuery" type="search" autocomplete="off" placeholder="Funktion suchen"></label>
+  <div class="mk-shortcuts"><h2 class="mk-bereich">Schnellzugriff</h2><p class="mut small mk-hold-hint">Lange drücken und ziehen, um die Reihenfolge zu ändern.</p>
+  <div class="tiles mk${GER.mehrSpalten==='2'?' sp2':''}" id="mkFavorite">${gross.map(tile).join('')}</div>
+  ${gross.length?'':'<p class="small mut">Halte eine Funktion in der Sammlung gedrückt, um sie hier hinzuzufügen.</p>'}</div>
+  <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
+  <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
+  <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
+  <p class="note">CentPilot v0.46.18 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5530,18 +5549,18 @@ const MK_BILD = {
   daten: '<ellipse class="d" cx="26" cy="12" rx="12" ry="4"/><path class="d" d="M14 12v20c0 2.2 5.4 4 12 4s12-1.8 12-4V12c0 2.2-5.4 4-12 4s-12-1.8-12-4z"/><path class="ts" d="M14 19c0 2.2 5.4 4 12 4s12-1.8 12-4M14 26c0 2.2 5.4 4 12 4s12-1.8 12-4"/><g class="mk-f"><path class="a" d="M47 14l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10v-6z"/><path class="ws" d="M43.5 23l2.5 2.5 4.5-4.5"/></g>',
 };
 // Mehr-Kacheln anpassen (nur dieses Gerät, nichts wird synchronisiert)
-const MK_KEY = KEY + '.mehr', mk = { edit: false };
-// Aufgeräumt (v0.37.0): Diese Kacheln stehen ab Werk klein im eigenen Bereich („Auch hier“). Groß bleiben je Bereich 3 (eine volle Reihe).
-// Feste Liste, nichts wird nach Nutzung umsortiert. Groß machen: Mehr → Anpassen → 👁️.
+const MK_KEY = KEY + '.mehr', mk = { edit: false, long: 0 };
+// Vorhandener Standard: Diese Funktionen bleiben in der thematischen Sammlung statt im Schnellzugriff.
+// Reihenfolge wird nur durch ausdrückliche Gesten oder freigegebene Änderungen angepasst.
 const MK_KLEIN = ['debts', 'statistik', 'ausblick', 'import', 'categories', 'rules', 'profil', 'konto', 'tarif', 'bank'];
 function mkKleinStart() { // nur beim einmaligen Umstieg: was schon eigene Einträge hat, bleibt groß
   const hat = { debts: !!(S && (S.debts || []).length) };
   return MK_KLEIN.filter(id => !hat[id]);
 }
-// Feste Plätze (Dev-Patch 99zh): Reihenfolge und Bereich jeder Kachel stehen hier und nirgends sonst.
-// NEUE FUNKTION = eine Zeile in der Liste des passenden Bereichs. Nichts anderes rutscht dadurch, nichts wird nach Nutzung sortiert.
+// Kategorien bleiben feste Orientierung; die persönliche Reihenfolge der Schnellzugriffe ist unabhängig.
+// Neue Funktionen werden dem passenden Bereich zugeordnet und an die bestehende persönliche Reihenfolge angehängt.
 const MEHR_BEREICHE = [
-  ['Geld', ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'ausblick', 'import', 'categories', 'rules']],
+  ['Finanzen', ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'ausblick', 'import', 'categories', 'rules']],
   ['Alltag', ['kochen', 'smarthome']],
   ['Wissen & Hilfe', ['pilot', 'assistent', 'feedback', 'rueckmeldung']],
   ['Konto & Einstellungen', ['profil', 'konto', 'tarif', 'bank', 'verbindungen', 'daten', 'einstellungen']],
@@ -5561,27 +5580,142 @@ function ausMenueKarte() {
 }
 function mkCfg() {
   let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
-  if (c.v5) return { order: [], hidden: Array.isArray(c.hidden) ? c.hidden : [], vorschlagWeg: true, v4: true, v5: true, vorher: Array.isArray(c.vorher) ? c.vorher : [], hinweis: !!c.hinweis };
+  if (c.v5) return { order: Array.isArray(c.order) ? [...new Set(c.order.filter(id=>typeof id==='string'))] : [], hidden: Array.isArray(c.hidden) ? c.hidden : [], vorschlagWeg: true, v4: true, v5: true, vorher: Array.isArray(c.vorher) ? c.vorher : [], hinweis: !!c.hinweis };
   // Einmaliger Umstieg auf v5: selbst Ausgeblendetes (v4) bleibt klein, dazu der aufgeräumte Standard. „Alles wie vorher“ stellt den alten Stand her.
   const alt = c.v4 && Array.isArray(c.hidden) ? c.hidden : [];
-  const n = { order: [], hidden: [...new Set(alt.concat(mkKleinStart()))], vorschlagWeg: true, v4: true, v5: true, vorher: alt, hinweis: !!(S && !S.welcome) };
+  const n = { order: Array.isArray(c.order) ? c.order.filter(id=>typeof id==='string') : [], hidden: [...new Set(alt.concat(mkKleinStart()))], vorschlagWeg: true, v4: true, v5: true, vorher: alt, hinweis: !!(S && !S.welcome) };
   mkSave(n); return n;
 }
 function mkSave(c) { try { localStorage.setItem(MK_KEY, JSON.stringify(c)); } catch (e) { } }
 function mkAct(a, arg) {
-  if (a === 'mkEdit') { mk.edit = !mk.edit; return route(); }
-  if (a === 'mkNieAus') { const c = mkCfg(); c.hidden = [...new Set(c.hidden.concat(String(arg).split(',')))]; c.vorschlagWeg = true; mkSave(c); toast('Klein gemacht ✓ (groß: Anpassen)'); return route(); }
+  if (a === 'mkEdit') { mk.edit = !mk.edit; if(!mk.edit)window.scrollTo(0,0); return route(); }
+  if (a === 'mkNieAus') { const c = mkCfg(); c.hidden = [...new Set(c.hidden.concat(String(arg).split(',')))]; c.vorschlagWeg = true; mkSave(c); toast('Aus dem Schnellzugriff entfernt ✓'); return route(); }
   if (a === 'mkNieWeg') { const c = mkCfg(); c.vorschlagWeg = true; mkSave(c); return route(); }
   if (a === 'mkReset') { mkSave({ v4: true, v5: true, hidden: MK_KLEIN.slice() }); toast('Aufgeräumter Standard ✓'); return route(); }
-  if (a === 'mkAlle') { mkSave({ v4: true, v5: true, hidden: [] }); toast('Alle Kacheln groß ✓'); return route(); }
+  if (a === 'mkAlle') { mkSave({ ...mkCfg(), hidden: [] }); toast('Alle Kacheln groß ✓'); return route(); }
   if (a === 'mkHinweisWeg') { const c = mkCfg(); c.hinweis = false; mkSave(c); return route(); }
   if (a === 'mkVorher') { const c = mkCfg(), neu = c.hidden; c.hidden = c.vorher || []; c.hinweis = false; mkSave(c); route(); return toast('Wie vorher ✓', () => { const d = mkCfg(); d.hidden = neu; mkSave(d); route(); }); }
   const c = mkCfg(), cur = [...document.querySelectorAll('#view .mk .mkt')].map(n => n.dataset.id);
   const [id, d] = String(arg).split(':');
+  if(a==='mkMove'){const i=cur.indexOf(id),j=i+Number(d);if(i<0||j<0||j>=cur.length)return;[cur[i],cur[j]]=[cur[j],cur[i]];return mkArrange(cur,id);}
   if (a === 'mkHide') c.hidden = c.hidden.includes(id) ? c.hidden.filter(x => x !== id) : c.hidden.concat(id);
   mkSave(c); route();
   const b = document.querySelector(`#view [data-act="${a}"][data-arg="${arg}"]`); if (b) b.focus();
 }
+
+// Reorder Mehr without disturbing ordinary tapping or vertical scrolling.
+function mkOrder(ids,c=mkCfg()){
+  const allowed=new Set(ids);
+  return [...new Set(c.order.concat(ids))].filter(id=>allowed.has(id));
+}
+function mkArrange(ids,sel){
+  const c=mkCfg();
+  c.order=[...new Set(ids.concat(c.order))];mkSave(c);route();
+  const el=document.querySelector('#mkEditor [data-id="'+sel+'"]');
+  if(el)el.focus({preventScroll:true});
+}
+function bindMehrGesture(){
+  const view=$('#view');
+  const query=$('#mkQuery');
+  if(query) query.oninput=()=>{
+    const q=query.value.toLocaleLowerCase('de-DE').trim();
+    let matches=0;
+    for(const el of view.querySelectorAll('[data-words]')){
+      el.hidden=!!q&&!el.dataset.words.toLocaleLowerCase('de-DE').includes(q);
+      if(!el.hidden)matches++;
+    }
+    for(const el of view.querySelectorAll('.mk-directory,.mk-shortcuts'))
+      el.hidden=!!q&&![...el.querySelectorAll('[data-words]')].some(n=>!n.hidden);
+    $('#mkNoResults').hidden=matches>0||!q;
+  };
+  const grids=view.querySelectorAll('#mkFavorite,#mkEditor,.mk-directory nav');
+  const start=e=>{
+    const touch=e.type==='touchstart';
+    if(touch?e.touches.length!==1:(!e.isPrimary||e.pointerType==='touch'||e.button!==0))return;
+    const target=e.target, card=target.closest('[data-id]');
+    if(!card||target.closest('button,input,textarea,select'))return;
+    const editing=mk.edit;
+    if(editing&&!target.closest('.mk-drag'))return;
+    const id=card.dataset.id;
+    const first=touch?e.touches[0]:e;
+    const sx=first.clientX,sy=first.clientY;
+    const ctrl=new AbortController(),opts={signal:ctrl.signal,capture:true};
+    let timer,frame,grid,row,ghost,y=sy,moved=false;
+    const listen=(el,name,fn,passive=true)=>el.addEventListener(name,fn,{...opts,passive});
+    function begin(){
+      if(!card.isConnected||document.hidden||!$('#sheet').hidden)return finish(false);
+      if(!editing){ws=null;mk.edit=true;route();}
+      grid=$('#mkEditor');
+      row=grid?.querySelector('[data-id="'+id+'"]');
+      if(!row)return finish(false);
+      if(!editing){
+        const r=row.getBoundingClientRect();
+        window.scrollBy({top:r.top+r.height/2-Math.max(100,Math.min(sy,innerHeight-115)),behavior:'instant'});
+      }
+      row.classList.add('mk-held');
+    }
+    function tick(){
+      if(!grid?.isConnected)return finish(false);
+      const center=Math.max(65,Math.min(innerHeight-80,y));
+      const speed=y<95?-7:y>innerHeight-105?7:0;
+      if(speed)window.scrollBy({top:speed,behavior:'instant'});
+      ghost.style.top=center+'px';
+      const next=[...grid.children].filter(el=>el!==row).find(el=>{const r=el.getBoundingClientRect();return center<r.top+r.height/2;});
+      if(row.nextElementSibling!==(next||null))grid.insertBefore(row,next||null);
+      frame=requestAnimationFrame(tick);
+    }
+    function move(ev){
+      if(!touch&&ev.pointerId!==e.pointerId)return;
+      if(touch&&ev.touches.length!==1)return finish(false);
+      const t=touch?ev.touches[0]:ev,delta=Math.hypot(t.clientX-sx,t.clientY-sy);
+      if(!row){if(delta>9)finish(false);return;}
+      if(ev.cancelable)ev.preventDefault();
+      y=t.clientY;
+      if(moved||delta<6)return;
+      moved=true;ghost=row.cloneNode(true);ghost.removeAttribute('data-id');ghost.setAttribute('aria-hidden','true');ghost.inert=true;
+      ghost.classList.remove('mk-held');ghost.classList.add('mk-floating');
+      const r=row.getBoundingClientRect();
+      ghost.style.width=r.width+'px';ghost.style.left=r.left+'px';document.body.append(ghost);
+      row.classList.add('mk-dragging');tick();
+    }
+    function finish(commit,ev){
+      if(ctrl.signal.aborted)return;
+      if(commit&&moved&&grid?.isConnected){cancelAnimationFrame(frame);tick();}
+      ctrl.abort();clearTimeout(timer);cancelAnimationFrame(frame);ghost?.remove();
+      if(!row)return;
+      row.classList.remove('mk-held','mk-dragging');
+      if(ev?.cancelable&&touch)ev.preventDefault();
+      if(!editing||moved)mk.long=Date.now();
+      if(!grid?.isConnected)return;
+      if(!commit&&moved){route();return;}
+      if(commit&&moved)mkArrange([...grid.children].map(el=>el.dataset.id),id);
+    }
+    const owner=touch?target:document;
+    listen(owner,touch?'touchmove':'pointermove',move,false);
+    listen(owner,touch?'touchend':'pointerup',ev=>{if(touch||ev.pointerId===e.pointerId)finish(true,ev);},false);
+    listen(owner,touch?'touchcancel':'pointercancel',()=>finish(false));
+    listen(document,'touchstart',ev=>{if(ev.touches.length>1)finish(false);});
+    listen(window,'blur',ev=>{if(ev.target===window)finish(false);});
+    listen(document,'visibilitychange',()=>finish(false));
+    listen(document,'keydown',ev=>{if(ev.key==='Escape')finish(false);});
+    if(editing)begin();else timer=setTimeout(begin,550);
+  };
+  for(const grid of grids){
+    grid.addEventListener('touchstart',start,{passive:true});
+    grid.onpointerdown=start;
+    grid.oncontextmenu=e=>{if(e.target.closest('[data-id]')&&!e.target.closest('button'))e.preventDefault();};
+    grid.onkeydown=e=>{
+      if(!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return;
+      const id=e.target.closest('[data-id]')?.dataset.id;if(!id)return;
+      e.preventDefault();
+      if(!mk.edit){mk.edit=true;route();}
+      mkAct('mkMove',id+':'+(e.key==='ArrowUp'?-1:1));
+    };
+  }
+}
+document.addEventListener('click',e=>{
+  if(e.detail&&mk.long&&Date.now()-mk.long<300&&e.target.closest('#mkEditor,#mkFavorite,.mk-directory')){mk.long=0;e.preventDefault();e.stopImmediatePropagation();}
+},true);
 
 // ---------- STATISTIK (Mehr → Statistik): eine Hauptaussage, dann wenige, große Zeilen ----------
 function viewStats() {
@@ -6555,6 +6689,7 @@ function bindFeedback() {
 // ---------- Ereignisse ----------
 function bind(v, sub) {
   const view = $('#view');
+  if (v === 'mehr' && !sub) bindMehrGesture();
   if (v === 'mehr' && sub === 'projekte') pjBind(); else pjEdit = '';
   if (v === 'mehr' && sub === 'installieren') cpInstallBind();
   tbApply(VIEWS[v] ? v : 'heute'); // Titelbild nur auf Heute (99m)
