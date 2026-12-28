@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.17 - Persönlicher KI-Arbeitsbereich
+
+- Neuer Begleiter im Mittelpunkt, kompakte Chat-Ansicht und visuelle Schnellstarts.
+- Klarer Auftragsstatus, gruppierte persönliche Einstellungen und ruhiger Sprachdialog.
+- Bestehende Chat-, Freigabe- und Datenschutzfunktionen bleiben unverändert.
+
 ## 0.46.16 - Finanzen und Alltag im Mittelpunkt
 
 - Heute zeigt standardmaessig Sparziele statt unverbundenem Smart Home. Bestehende Geraeteeinrichtungen und Einkauf bleiben erhalten.

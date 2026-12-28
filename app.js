@@ -3291,14 +3291,21 @@ function kiTaskSummary(){
   return stats;
 }
 function kiTaskStrip(){
-  const x=kiTaskSummary();if(!Object.values(x).some(Boolean)&&!kc.busy)return '';
+  const x=kiTaskSummary();if(!Object.values(x).some(Boolean)&&!kc.busy)return '<section class="kb-work kb-empty" aria-label="Status deiner Aufträge"><div class="kb-workhead"><b>Deine Aufträge</b><span aria-hidden="true" class="kb-work-icon">✓</span></div><small class="mut">Noch keine offenen Vorschläge. Du entscheidest, was übernommen wird.</small></section>';
   const row=(n,t,cls='')=>n?'<span class="kb-count '+cls+'"><b>'+n+'</b> '+t+'</span>':'';
-  return '<section class="kb-work" aria-label="Status deiner Aufträge"><div class="kb-workhead"><b>Deine Aufträge im Chat</b>'+ (x.pending?'<button type="button" class="btn sec" id="kbReview">Prüfen</button>':'')+'</div><div class="kb-counts">'+row(x.pending,'zu prüfen')+row(x.running,'in Arbeit')+row(x.opened,'geöffnet')+row(x.done,'übernommen','done')+row(x.rejected,'verworfen')+row(x.unavailable,'nicht gefunden')+'</div>'+(kc.busy?'<small class="mut">Antwort wird erstellt.</small>':'')+'<small class="mut">Anzeige aus diesem Chat, keine Hintergrundaufträge.</small></section>';
+  return '<section class="kb-work" aria-label="Status deiner Aufträge"><div class="kb-workhead"><b>Deine Aufträge</b>'+ (x.pending?'<button type="button" class="btn sec" id="kbReview">Prüfen</button>':'')+'</div><div class="kb-counts">'+row(x.pending,'zu prüfen')+row(x.running,'in Arbeit')+row(x.opened,'geöffnet')+row(x.done,'übernommen','done')+row(x.rejected,'verworfen')+row(x.unavailable,'nicht gefunden')+'</div>'+(kc.busy?'<small class="mut">Antwort wird erstellt.</small>':'')+'<small class="mut">Anzeige aus diesem Chat, keine Hintergrundaufträge.</small></section>';
 }
 
 function kiBuddyCard(){
-  const p=kiBuddyPrefs(), phase=kiBuddyState(), name=asName();
-  return '<section class="kb-card" aria-label="Persönlicher Assistent" data-phase="'+phase+'">'+(p.enabled?'<div class="kb-art">'+kiBuddySvg(p)+'</div>':'')+'<div class="kb-copy"><b>'+esc(name)+'</b><small>'+KB_STATE[phase]+' · Persönlicher Co-Pilot</small></div><button class="btn sec kb-edit" type="button" id="kbEdit">Charakter</button></section>';
+  const p=kiBuddyPrefs(), phase=kiBuddyState(), name=asName(), compact=kc.msgs.length>0;
+  const connected=!!(kc.status&&kc.status.ready);
+  const label=phase==='bereit'&&!connected?'Noch nicht verbunden':KB_STATE[phase];
+  return '<section class="kb-card '+(compact?'kb-compact':'kb-welcome')+'" aria-label="Persönlicher Assistent" data-phase="'+phase+'">'+
+    '<div class="kb-kicker">DEIN PERSÖNLICHER CO-PILOT</div>'+
+    (p.enabled?'<div class="kb-art"><div class="kb-halo" aria-hidden="true"></div>'+kiBuddySvg(p)+'</div>':'')+
+    '<div class="kb-copy"><b>'+esc(name)+'</b><small class="kb-status"><span aria-hidden="true" class="kb-status-dot"></span>'+esc(label)+'</small></div>'+
+    '<button class="btn sec kb-edit" type="button" id="kbEdit">Charakter <span aria-hidden="true">›</span></button>'+
+    '</section>';
 }
 function kiBuddyEdit(){
   const p=kiBuddyPrefs(), q=$('#kcQ');if(q)kc.entwurf=q.value;
@@ -3322,13 +3329,15 @@ function viewKiChat() {
   const msgs = kc.msgs.map(kiMsgHtml).join('');
   const off = ready && !kc.busy ? '' : 'disabled';
   // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
-  const start = !kc.msgs.length ? `<div class="kc-hero"><span class="kc-orb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 3.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg></span><h1>Was soll ich für dich tun?</h1><p class="mut">Sag oder schreib es einfach: anlegen, ändern, löschen, fragen. Du bestätigst jeden Schritt.</p>${kw.an ? '<p class="small kc-kw">👂 Oder sag einfach „Hey CentPilot“.</p>' : ''}</div>
-    <div class="pchips kc-chips">${KI_START.map(x => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}>${esc(x)}</button>`).join('')}</div>`
-    : `<div class="kc-top"><h1 class="kc-h">KI</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
+  const start = !kc.msgs.length ? `<div class="kc-hero"><h1>Was steht heute an?</h1><p class="mut">Schreib oder sprich mit mir. Ich helfe dir bei Finanzen, Planung und deinem Alltag.</p>${kw.an ? '<p class="small kc-kw">Oder sag „Hey CentPilot“.</p>' : ''}</div>
+    <div class="kc-section-label">Schnell starten</div>
+    <div class="pchips kc-chips">${KI_START.map((x,i) => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}><span class="kc-quick-icon" aria-hidden="true">${['⚡','📅','💶','🍳'][i]}</span><span>${esc(x)}</span><span class="kc-quick-arrow" aria-hidden="true">›</span></button>`).join('')}</div>`
+    : `<div class="kc-top"><h1 class="kc-h">Unterhaltung</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
   const sperre = !S.sync || !S.sync.token || (st && (st.err || !st.ready)); // Grund zuerst zeigen, wenn die KI gesperrt ist (sonst wirkt die Seite kaputt)
-  return `${kiBuddyCard()}${kiTaskStrip()}${sperre ? head + start : start + head}${ready ? googleCards() : ''}
+  return `${kiBuddyCard()}${sperre ? head : ""}${kiTaskStrip()}${start}${sperre ? "" : head}${ready ? googleCards() : ''}
   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
+  <section class="kc-preferences" aria-label="Assistent anpassen"><div class="kc-section-label">Dein Assistent</div>
   ${kiSprache() ? `<details class="kc-info kc-stimme"><summary>🎙️ Sprache &amp; „Hey CentPilot“</summary>
     <label class="kc-ctx"><input type="checkbox" id="kwAn" ${kw.an ? 'checked' : ''}> Aktivierungswort „Hey CentPilot“: hört zu, solange CentPilot offen ist</label>
     <label class="kc-ctx"><input type="checkbox" id="kwVor" ${kw.vorlesen ? 'checked' : ''}> Antworten auf Sprachfragen vorlesen</label>
@@ -3339,6 +3348,7 @@ function viewKiChat() {
     <label class="f"><span>Tempo</span><select id="stTempo">${[[0.9, 'Langsam'], [1.05, 'Normal'], [1.25, 'Schnell']].map(([n, t]) => `<option value="${n}" ${stWahl().tempo === n ? 'selected' : ''}>${t}</option>`).join('')}</select></label></details>` : ''}
   <p class="small"><a href="#mehr/assistent" class="linkplain">🧠 Gelerntes, Vorschläge und Freigaben ›</a></p>
   ${kiProfilHtml()}<details class="kc-info"><summary>🔒 Datenschutz &amp; Grenzen</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Erlaubst du unter „Assistent“ zusätzlich die Muster, gehen auch diese Sätze mit, zum Beispiel ein alter und neuer Abo-Preis. Der Name, den du dem Assistenten gibst, geht immer mit. Auf unserem Server wird nichts gespeichert. Anthropic löscht Anfragen laut eigener Angabe nach spätestens 30 Tagen, mit Ausnahmen, zum Beispiel bei Missbrauchsverdacht. Der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/#ki?frage=…</code></p></details>
+  </section>
   <p class="small mut kc-ki">${esc(asD().name || 'Der Assistent')} ist eine KI und kann sich irren.</p>
   <form id="kcForm" class="kc-form" autocomplete="off">
     <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${kc.hoert ? ' an' : ''}" data-act="kiMic" aria-pressed="${kc.hoert}" aria-label="${kc.hoert ? 'Spracheingabe stoppen' : 'Sprechen'}" ${off}>${kc.hoert ? '⏹' : '🎤'}</button>` : ''}
@@ -5488,7 +5498,7 @@ function viewMore(sub) {
   ${!mk.edit ? `<nav class="pj-shortcuts cp-quick" aria-label="Schnellzugriff">${shFeatured() && !DEV ? '<a class="btn sec cp-home-link" href="#mehr/smarthome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10H3z M9 21v-7h6v7"/></svg>Smart Home</a>' : ''}${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>` : ''}
   ${bereiche.map(sektion).join('')}
   ${mk.edit ? '<div class="acts"><button type="button" class="btn sec" data-act="mkReset">Aufgeräumter Standard</button><button type="button" class="btn sec" data-act="mkAlle">Alle groß</button></div>' : ''}
-  <p class="note">CentPilot v0.46.16 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.17 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
