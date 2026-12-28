@@ -4677,6 +4677,40 @@ function shExtras(d, allowed) {
   const level=d.level===undefined?'':`<label class="shLevel">${d.id.startsWith('fan.')?'Tempo':'Helligkeit'} <output>${d.level} %</output><input aria-label="${esc(d.name)} · ${d.id.startsWith('fan.')?'Tempo':'Helligkeit'}" type="range" min="1" max="100" data-level="${esc(d.id)}" value="${d.level}" ${valid&&d.state==='on'?'':'disabled'}></label>`;
   return level+colors+presets;
 }
+function shAliasKey(id){
+  if(sh.mode!=='live'||!id.startsWith('light.')||!sh.draft?.url)return '';
+  try{return KEY+'.lamp.'+CPSmartHome.origin(sh.draft.url,location.origin)+'/'+id;}catch{return '';}
+}
+function shAlias(d){
+  const key=shAliasKey(d.id);
+  try{return (key&&localStorage.getItem(key))||d.name;}catch{return d.name;}
+}
+function shRename(button){
+  const d=sh.devices.find(row=>row.id===button.dataset.rename);
+  const key=d&&shAliasKey(d.id);
+  if(!key)return;
+  openSheet(`<h2>Licht umbenennen</h2><form id="lampName"><label>Anzeigename<input name="alias" required maxlength="40" autocomplete="off" value="${esc(shAlias(d))}"></label>
+    <p class="small">Nur in CentPilot auf diesem Gerät. Home Assistant und Alexa bleiben unverändert.</p>
+    <p role="alert"></p><button class="btn sec full" type="button" id="lampReset">Originalname verwenden</button>
+    <div class="acts"><button class="btn sec" type="button" data-close>Abbrechen</button><button class="btn">Speichern</button></div></form>`,root=>{
+    const form=root.querySelector('form'),input=form.elements.alias;
+    input.focus();input.select();
+    function saveAlias(reset){
+      if(key!==shAliasKey(d.id))return closeSheet();
+      const name=input.value.normalize('NFC').trim().replace(/ +/g,' ');
+      const error=form.querySelector('[role=alert]');
+      if(!reset&&(!name||name.length>40||/[\p{Cc}\p{Cf}<>]/u.test(name))){
+        error.textContent='Bitte 1 bis 40 sichtbare Zeichen ohne spitze Klammern verwenden.';input.focus();return;
+      }
+      try{if(reset)localStorage.removeItem(key);else localStorage.setItem(key,name);}
+      catch{error.textContent='Lokales Speichern nicht möglich.';return;}
+      closeSheet();shUpdate();
+      document.querySelector('[data-rename="'+d.id+'"]')?.focus();
+    }
+    form.onsubmit=e=>{e.preventDefault();saveAlias(false);};
+    $('#lampReset').onclick=()=>saveAlias(true);
+  });
+}
 function shRender() {
   if (!shAvailable()) return viewMore();
   if(sh.auth && sh.mode!=='live') return shPickView();
@@ -4688,7 +4722,7 @@ function shRender() {
   ${reell && sh.devices.length ? `<p id="shStream" role="status">${sh.auth ? sh.stream || 'Verbinde …' : 'Manuell aktualisieren'}</p>` : ''}
   ${sh.auth && basket ? '<a href="#mehr/einkauf" class="btn full">🛒 Einkaufsliste öffnen</a>' : ''}
   ${reell && !sh.devices.length ? '<button class="btn sec full" id="shDisconnect">Trennen</button>' : reell ? `<div class="card sh-session"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : ''}
-  ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b><span aria-hidden="true">${d.id.startsWith('light.')?'💡':d.id.startsWith('fan.')?'🌀':'🔌'}</span> ${esc(d.name)}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
+  ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b><span aria-hidden="true">${d.id.startsWith('light.')?'💡':d.id.startsWith('fan.')?'🌀':'🔌'}</span> ${esc(shAlias(d))}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${shAliasKey(d.id)?`<button type="button" class="btn sec" data-rename="${esc(d.id)}" aria-label="${esc(shAlias(d))} umbenennen">Umbenennen</button>`:''}${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
   ${!reell ? shSetup(cfg, isDemo) : ''}
   ${!DEV && !reell ? `<div class="acts">${isDemo ? '<button type="button" class="btn sec" id="shEndDemo">Demo beenden</button>' : '<button type="button" class="btn sec" id="shTryDemo">Demo ausprobieren</button>'}</div>` : ''}
   <p class="note">${DEV ? 'Testfunktion' : 'Private Geräteverbindung · Finanzmodus unverändert'} · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
@@ -4698,6 +4732,7 @@ function shDisconnect() { sh.stream='';sh.dragging=false;sh.auth=null; sh.choice
 function shBind() {
   if (!shAvailable()) return;
   shBindLogin();bindLevels();
+  for(const button of document.querySelectorAll('#view [data-rename]'))button.onclick=()=>shRename(button);
   const tryDemo=$('#shTryDemo'); if(tryDemo) tryDemo.onclick=()=>{ if(sh.busy)return;forgetBasket(); sh.client.disconnect();sh.proposal='';sh.setupNotice='';sh.mode='demo';sh.devices=CPSmartHome.demo();sh.note='Nur Beispieldaten · keine Geräteverbindung.';shUpdate(); };
   const endDemo=$('#shEndDemo'); if(endDemo) endDemo.onclick=()=>{ if(sh.busy)return;shDisconnect(); };
   const form = $('#shConnect');
