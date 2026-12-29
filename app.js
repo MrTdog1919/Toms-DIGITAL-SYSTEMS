@@ -247,7 +247,7 @@ function nutzZaehlen(h) {
 const MK_SEITE = id => id === 'import' || id === 'ausblick' || id === 'baukasten' ? id : 'mehr/' + id;
 function mkNutzung() { const o = nutzLesen(); const tage = o.seit && C ? Math.round((Date.parse(C.now) - Date.parse(o.seit)) / 864e5) : 0; return { o, tage, n: id => ((o.seiten[MK_SEITE(id)] || {}).n || 0) }; }
 function route() {
-  if (!location.hash.startsWith('#mehr/smarthome')) { sh.proposal = ''; sh.setupNotice = ''; }
+  if (!location.hash.startsWith('#mehr/smarthome')) { sh.proposal = ''; sh.setupNotice = ''; sh.voiceOpen=false; }
   shSetupLink();
   if (/^#mehr\/(hilfe|wissen)$/.test(location.hash)) history.replaceState(history.state, '', '#mehr/pilot'); // Hilfe + Wissen sind jetzt „Pilot“
   // Direkt-Link für Siri-Kurzbefehle / Gemini / Lesezeichen: …/#ki?frage=Morgen%2010%20Uhr%20Zahnarzt → KI öffnet und fragt (Ausführen erst nach Tippen)
@@ -4837,11 +4837,12 @@ function basketVoiceGuide(entity) {
   const valid = typeof entity === 'string' && /^todo\.[a-z0-9_]{1,100}$/.test(entity);
   const target = valid ? entity : 'todo.deine_liste';
   return `<details class="card basket-voice" id="basketVoice"><summary><b>&#127897; Siri &amp; Apple Watch</b><span class="small mut">Einmal einrichten</span></summary>
+    ${valid?'':'<p class="small"><b>Erst verbinden:</b> Wähle deine gemeinsame Alexa-Liste. Die unten angezeigte Listen-ID ist ein Platzhalter.</p>'}
     <p>Sprich den Einkauf direkt in deine Uhr. Siri und CentPilot greifen auf dieselbe Home-Assistant-Liste zu. Wenn diese mit Alexa verbunden ist, bleibt auch Alexa synchron.</p>
     <ol class="basket-steps"><li>Home Assistant auf dem iPhone anmelden. Verwende dieselbe Liste wie hier.</li>
-    <li>In Kurzbefehle einen Befehl <b>CentPilot Einkauf</b> erstellen: <b>Nach Eingabe fragen</b> (Text), danach <b>W&ouml;rterbuch</b> mit <code>entity_id</code> = <code>${esc(target)}</code> und <code>item</code> = eingegebener Text.</li>
+    <li>In Kurzbefehle einen Befehl <b>Einkauf ergänzen</b> erstellen: <b>Nach Eingabe fragen</b> (Text), danach <b>W&ouml;rterbuch</b> mit <code>entity_id</code> = <code>${esc(target)}</code> und <code>item</code> = eingegebener Text.</li>
     <li>Home Assistant: <b>Aktion ausf&uuml;hren</b> / Perform action w&auml;hlen, deinen Server und <code>todo.add_item</code> ausw&auml;hlen. Das W&ouml;rterbuch als Aktionsdaten &uuml;bergeben (JSON). Speichern und auf der Apple Watch anzeigen, falls kompatibel.</li></ol>
-    <p class="small mut">Sage: &bdquo;Hey Siri, CentPilot Einkauf&ldquo; und dann z. B. &bdquo;Milch&ldquo;. Die Liste hier wird beim &Ouml;ffnen und regelm&auml;&szlig;ig aktualisiert.</p>
+    <p class="small mut">Sage: &bdquo;Hey Siri, Einkauf ergänzen&ldquo; und dann z. B. &bdquo;Milch&ldquo;. Die Liste hier wird beim &Ouml;ffnen und regelm&auml;&szlig;ig aktualisiert.</p>
     <a class="btn sec full" href="shortcuts://create-shortcut">Kurzbefehl erstellen</a>
     <a class="btn sec full" href="https://companion.home-assistant.io/docs/integrations/siri-shortcuts/" target="_blank" rel="noopener noreferrer">Offizielle Anleitung</a>
     <p class="small mut">Keine automatische Installation; Apples Best&auml;tigung und die Home-Assistant-Anmeldung bleiben erforderlich. Die Uhr-Unterst&uuml;tzung muss auf dem Ger&auml;t gepr&uuml;ft werden.</p></details>`;
@@ -4974,6 +4975,7 @@ function shSetupLink() {
   if (!location.hash.startsWith('#mehr/smarthome?')) return;
   const hash = location.hash;
   history.replaceState(history.state, '', '#mehr/smarthome');
+  if(hash==='#mehr/smarthome?voice=1'){sh.voiceOpen=true;return;}
   if (DEV || !shAvailable() || sh.busy || sh.mode !== 'offline') return;
   sh.proposal = ''; sh.setupNotice = '';
   try {
@@ -5246,9 +5248,27 @@ function shRename(button){
     $('#lampReset').onclick=()=>saveAlias(true);
   });
 }
+function shAlexaPanel(canWrite) {
+    const choices=sh.echoes||[], selected=choices.find(e=>e.id===sh.echo);
+    return `<section class="card sh-command" id="shAlexa">
+      <h2>🔊 Alexa</h2><p class="small">Deine Geräte bleiben direkt steuerbar. Für den Fernseher kannst du einen Echo wählen.</p><p class="small mut">Die Suche liest das Geräteverzeichnis deines verbundenen Servers. Nur gefundene Echo-Namen und IDs bleiben für diese Sitzung erhalten.</p>
+      <div class="acts"><button class="btn sec" id="shEchoDiscover" ${sh.busy?'disabled':''}>${choices.length?'Echo erneut suchen':'Echo finden'}</button><a class="btn sec" href="#mehr/einkauf">🛒 Einkaufsliste</a></div>
+      ${choices.length?`<label class="f">Echo auswählen<select id="shEchoSelect" ${sh.busy?'disabled':''}><option value="">Bitte auswählen</option>${choices.map(e=>`<option value="${esc(e.id)}" ${e.id===sh.echo?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label>`:''}
+      ${selected?`<p class="small">📺 Fernseher (Alexa-Gerätename „Fernseher“)</p><div class="acts">${[['tvOn','An'],['tvOff','Aus'],['tvLouder','Lauter'],['tvQuieter','Leiser']].map(([key,label])=>`<button class="btn sec" data-alexa-action="${key}" ${canWrite&&!sh.busy?'':'disabled'}>${label}</button>`).join('')}</div>
+      <p class="small mut">${canWrite?'Alexa bestätigt die Weitergabe, nicht den Gerätezustand.':'Echtsteuerung oben freigeben, bevor Befehle gesendet werden.'}</p>`:''}
+      <p role="status" id="shAlexaStatus">${esc(sh.echoNote||'Die Echo-Suche startet erst auf deinen Wunsch.')}</p>
+    </section>`;
+  }
+function guideExtra(){
+    return `<p>Alexa zu Hause, Siri unterwegs: dieselben ausgewählten Geräte und dieselbe gemeinsame Einkaufsliste.</p>
+    <div class="acts"><a class="btn sec" href="#mehr/einkauf">🛒 Einkauf ergänzen</a></div>
+    ${sh.devices.filter(d=>d.id.startsWith('light.')).length?`<p class="small">Wähle in Kurzbefehle exakt dieselbe Lampe: ${sh.devices.filter(d=>d.id.startsWith('light.')).map(d=>esc(shAlias(d))+' ('+esc(d.id)+')').join(', ')}.</p>`:''}
+    ${sh.echo?`<p class="small">Für „Fernseher leiser“: Home Assistant → Aktion ausführen → <code>alexa_devices.send_text_command</code> mit <code>${esc(JSON.stringify({device_id:sh.echo,text_command:CPSmartHome.ALEXA_ACTIONS.tvQuieter}))}</code>. Nur nach Auswahl deines Echos verwenden.</p>`:''}
+    <p class="small">Für „Neue Aufgabe“ den <a href="docs/SIRI-GEMINI.md" target="_blank" rel="noopener noreferrer">KI-Kurzbefehl</a> mit diesem Namen anlegen; die Übernahme bleibt in der App. Für „Fernsehabend“ eine bereits eingerichtete Home-Assistant-Szene auswählen.</p>`;
+  }
 function shVoiceGuide() {
-  return `<details class="card basket-voice" id="shVoice"><summary><b>&#127897; Siri &amp; Apple Watch</b><span class="small mut">Sprache &amp; Szenen</span></summary>
-  <p>Steuere die Ger&auml;te, die du in der Home-Assistant-App freigegeben hast. CentPilot zeigt bei aktiver Verbindung ihren Zustand.</p>
+  return `<details class="card basket-voice" id="shVoice" ${sh.voiceOpen?'open':''}><summary><b>&#127897; Siri &amp; Apple Watch</b><span class="small mut">Sprache &amp; Szenen</span></summary>
+  ${guideExtra()}
   <ol class="basket-steps"><li>Home Assistant auf dem iPhone anmelden.</li><li>Apple Kurzbefehle: Home Assistant &rarr; <b>Licht steuern</b>, <b>Schalter steuern</b> oder <b>Szene aktivieren</b>, danach das gew&uuml;nschte Ger&auml;t bzw. die Szene w&auml;hlen.</li><li>Eindeutigen Namen vergeben, z. B. &bdquo;Wohnzimmerlicht an&ldquo;. Falls kompatibel, auf der Watch anzeigen; dann Siri mit dem Namen aufrufen.</li></ol>
   <a class="btn sec full" href="shortcuts://create-shortcut">Kurzbefehl erstellen</a>
   <a class="btn sec full" href="https://companion.home-assistant.io/docs/apple-watch/" target="_blank" rel="noopener noreferrer">Apple Watch einrichten</a>
@@ -5262,21 +5282,55 @@ function shRender() {
   return `<h1 class="daily-title"><span aria-hidden="true">🏡</span> Smart Home</h1><div class="card sh-command"><p class="sh-status" data-mode="${sh.mode}">${reell ? (sh.devices.length?shDeviceLabel():'Einkaufsliste verbunden') : isDemo ? 'Demo · keine echten Geräteaktionen' : sh.client.listOrigin() ? 'Einkauf verbunden · Geräte ausstehend' : 'Nicht verbunden · keine Geräteaktionen'}</p><p class="small sh-privacy">Licht, Luftreiniger und Schalter. Privat, getrennt von Finanzdaten. Keine Kamera, kein Mikrofon, keine Anwesenheitsdaten.</p></div>
   <div role="status" aria-live="polite" class="small sh-note">${esc(sh.setupNotice || sh.note)}</div>
 
+  ${!isDemo&&sh.voiceOpen?shVoiceGuide():''}
   ${reell && sh.devices.length ? `<p id="shStream" role="status">${sh.auth ? sh.stream || 'Verbinde …' : 'Manuell aktualisieren'}</p>` : ''}
   ${sh.auth && basket ? '<a href="#mehr/einkauf" class="btn full">🛒 Einkaufsliste öffnen</a>' : ''}
   ${reell && !sh.devices.length ? '<button class="btn sec full" id="shDisconnect">Trennen</button>' : reell ? `<div class="card sh-session"><p class="small">${canWrite ? 'Echtsteuerung ist für diese Sitzung aktiv.' : 'Noch nur lesen. Echte Geräte ändern sich erst nach deiner ausdrücklichen Freigabe.'}</p><div class="acts">${canWrite ? '' : '<button type="button" class="btn" id="shEnable">Echtsteuerung freigeben</button>'}<button type="button" class="btn sec" id="shRefresh"${sh.busy ? ' disabled' : ''}>Aktualisieren</button><button type="button" class="btn sec" id="shDisconnect">Trennen</button></div></div>` : ''}
   ${sh.devices.map(d => `<div class="card sh-device"><div class="sh-device-title"><b><span aria-hidden="true">${d.id.startsWith('light.')?'💡':d.id.startsWith('fan.')?'🌀':'🔌'}</span> ${esc(shAlias(d))}</b><span class="sh-device-state" data-state="${esc(d.state)}">${d.state === 'on' ? 'An' : d.state === 'off' ? 'Aus' : 'Nicht verfügbar'}</span></div><p class="small mut sh-id">${esc(d.id)}</p>${shAliasKey(d.id)?`<button type="button" class="btn sec" data-rename="${esc(d.id)}" aria-label="${esc(shAlias(d))} umbenennen">Umbenennen</button>`:''}${d.error ? `<p class="small">${esc(d.error)}</p>` : ''}<div class="acts"><button type="button" class="btn ${d.state === 'on' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="on"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'on' ? ' disabled' : ''}>Einschalten</button><button type="button" class="btn ${d.state === 'off' ? 'sec' : ''}" data-sh-id="${esc(d.id)}" data-sh-state="off"${sh.busy || !canWrite || !['on','off'].includes(d.state) || d.state === 'off' ? ' disabled' : ''} >Ausschalten</button></div>${shExtras(d,canWrite)}</div>`).join('')}
+  ${reell && sh.devices.length ? shAlexaPanel(canWrite) : ''}
   ${!reell ? shSetup(cfg, isDemo) : ''}
   ${!isDemo?shSyncView(reell):''}
-  ${!isDemo?shVoiceGuide():''}
+  ${!isDemo&&!sh.voiceOpen?shVoiceGuide():''}
   ${!DEV && !reell ? `<div class="acts">${isDemo ? '<button type="button" class="btn sec" id="shEndDemo">Demo beenden</button>' : '<button type="button" class="btn sec" id="shTryDemo">Demo ausprobieren</button>'}</div>` : ''}
   <p class="note">${DEV ? 'Testfunktion' : 'Private Geräteverbindung · Finanzmodus unverändert'} · Home Assistant ist zuständig für Verfügbarkeit, Berechtigungen und Automatisierungen. Kein Cloud-Zwischenspeicher.</p>`;
 }
 function shUpdate() { if (location.hash === '#mehr/smarthome') route(); }
-function shDisconnect() { sh.stream='';sh.dragging=false;sh.auth=null; sh.choices=null; forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.proposal=''; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
+function shDisconnect() { sh.echoSearch=null;sh.echoes=[];sh.echo='';sh.echoNote='';sh.stream='';sh.dragging=false;sh.auth=null; sh.choices=null; forgetBasket(); sh.client.disconnect(); sh.mode = DEV ? 'demo' : 'offline'; sh.devices = DEV ? CPSmartHome.demo() : []; sh.busy = false; sh.draft=null; sh.proposal=''; sh.note = DEV ? 'Getrennt. Es werden nur Beispieldaten angezeigt.' : 'Getrennt. Keine Geräteverbindung aktiv.'; shUpdate(); }
+function shBindAlexa(){
+    const echoSearch=$('#shEchoDiscover');
+    if(echoSearch)echoSearch.onclick=async()=>{
+      if(sh.busy||sh.mode!=='live')return;
+      sh.busy=true;sh.echoes=[];sh.echo='';sh.echoNote='Suche Alexa-Geräte …';shUpdate();
+      const generation=sh.echoSearch={};
+      try {
+        const choices=await sh.client.discoverEchoes();
+        if(sh.echoSearch!==generation||sh.mode!=='live')return;
+        sh.echoes=choices;
+        sh.echoNote=choices.length?'Wähle den Echo, der deine Befehle empfängt.':'Kein kompatibler Echo gefunden.';
+      }catch(e){if(sh.echoSearch===generation&&sh.mode==='live')sh.echoNote=e.message;}
+      finally{if(sh.echoSearch===generation){sh.busy=false;shUpdate();}}
+    };
+    const echoSelect=$('#shEchoSelect');
+    if(echoSelect)echoSelect.onchange=()=>{
+      if(sh.busy)return;
+      try{sh.client.selectEcho(echoSelect.value);sh.echo=echoSelect.value;sh.echoNote=sh.echo?'Echo ausgewählt – noch kein Befehl gesendet.':'Echo-Auswahl aufgehoben.';}
+      catch(e){sh.echo='';sh.echoNote=e.message;}
+      shUpdate();$('#shEchoSelect')?.focus({preventScroll:true});
+    };
+    for(const button of document.querySelectorAll('[data-alexa-action]'))button.onclick=async()=>{
+      const action=button.dataset.alexaAction;
+      if(sh.busy||sh.mode!=='live'||!sh.client.writesEnabled()||!sh.echo||!Object.hasOwn(CPSmartHome.ALEXA_ACTIONS,action))return;
+      if(!confirm(CPSmartHome.ALEXA_ACTIONS[action]+' über deinen Echo senden?'))return;
+      sh.busy=true;sh.echoNote='Sende an Alexa …';shUpdate();
+      const generation=sh.echoSearch;
+      try{await sh.client.sendAlexa(action);if(sh.echoSearch===generation&&sh.mode==='live')sh.echoNote='An Alexa gesendet. Gerätezustand nicht bestätigt.';}
+      catch(e){if(sh.echoSearch===generation&&sh.mode==='live')sh.echoNote=e.message+' Nicht automatisch erneut senden.';}
+      finally{if(sh.echoSearch===generation){sh.busy=false;shUpdate();}}
+    };
+  }
 function shBind() {
   if (!shAvailable()) return;
-  shBindLogin();bindLevels();shBindSync();
+  shBindLogin();bindLevels();shBindSync();shBindAlexa();
   for(const button of document.querySelectorAll('#view [data-rename]'))button.onclick=()=>shRename(button);
   const tryDemo=$('#shTryDemo'); if(tryDemo) tryDemo.onclick=()=>{ if(sh.busy)return;forgetBasket(); sh.client.disconnect();sh.proposal='';sh.setupNotice='';sh.mode='demo';sh.devices=CPSmartHome.demo();sh.note='Nur Beispieldaten · keine Geräteverbindung.';shUpdate(); };
   const endDemo=$('#shEndDemo'); if(endDemo) endDemo.onclick=()=>{ if(sh.busy)return;shDisconnect(); };
@@ -5599,7 +5653,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.22 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.23 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.

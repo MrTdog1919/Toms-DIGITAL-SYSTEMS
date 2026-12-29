@@ -46,6 +46,8 @@ jobs:
         run: |
           node test.js
           node tests/smart-home-test.js
+          node tests/alexa-bridge-test.js
+          node tests/shopping-sync-test.js
           node tests/ha-sync-test.js
           node tests/kategorien-test.js
           node tests/wissen-db-test.js
@@ -141,6 +143,8 @@ jobs:
               ;;
             2)
               node tests/smart-home-ui-test.js $U
+              node tests/alexa-bridge-ui-test.js $U
+              node tests/shopping-ui-test.js $U
               node tests/ha-login-test.js
               node tests/ha-sync-ui-test.js
               node tests/personal-cockpit-test.js ${U}freund/
