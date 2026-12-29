@@ -12,7 +12,7 @@
 //   {op:"cleanup", gruppe}      → {ok, moved, ids}   Gruppe = feste Auswahl (logic.mjs), „aus dem Posteingang nehmen + Label“, nie löschen
 //   {op:"undo", ids}            → {ok, back}         zurück in den Posteingang
 //   {op:"disconnect"}           → Postfach trennen (Token löschen; bei Google widerrufen, wenn der Kalender nicht mehr dranhängt)
-import { mailSuggestion, API, apiAus, batchBody, groupQuery, KATEGORIEN, LABEL_NAME, MAX_PER_RUN, okId, projektNr, SAMPLE, senderStats, suggestions, terminMails, TERMIN_QUERY, TOKEN_URL, unseal, zustand } from "./logic.mjs";
+import { AUTO_LIMIT, AUTO_QUERY, autoCleanupEligible, mailSuggestion, API, apiAus, batchBody, groupQuery, KATEGORIEN, LABEL_NAME, MAX_PER_RUN, okId, projektNr, SAMPLE, senderStats, suggestions, terminMails, TERMIN_QUERY, TOKEN_URL, unseal, zustand } from "./logic.mjs";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-mp-token, x-mp-auth, authorization, apikey", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
   let b: any = {}; try { b = await req.json(); } catch { return json({ ok: false, error: "Ungültige Anfrage" }, 400); }
 
   try {
-    if (b.op === "status") return json({ ok: true, configured, ...(configured ? await (async () => { const r = await zeile(); return zustand(r && { ...r, token_enc: await oeffnen(r) }); })() : { connected: false }) });
+    if (b.op === "status") return json({ ok: true, configured, autoCleanup: true, ...(configured ? await (async () => { const r = await zeile(); return zustand(r && { ...r, token_enc: await oeffnen(r) }); })() : { connected: false }) });
     if (!configured) return json({ ok: false, error: "Das Postfach ist noch nicht eingerichtet (Google-Zugang fehlt auf dem Server)." }, 503);
     if (b.op === "start") { // ältere App-Versionen fragen noch hier: an die gemeinsame Anmeldung weitergeben
       const h: Record<string, string> = { "content-type": "application/json" };
@@ -119,6 +119,20 @@ Deno.serve(async (req) => {
       const raw = await Promise.all((l.messages || []).slice(0, 15).map((m: any) => g(at, `/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`).catch(() => null)));
       const h = (m: any, n: string) => (m.payload?.headers || []).find((x: any) => x.name?.toLowerCase() === n)?.value;
       return json({ ok: true, mails: terminMails(raw.filter(Boolean).map((m: any) => ({ from: h(m, "from"), subject: h(m, "subject"), snippet: m.snippet, datum: m.internalDate ? new Date(Number(m.internalDate)).toISOString().slice(0, 10) : "" }))) });
+    }
+    if (b.op === "autoCleanup") {
+      // Fixed server-side query. No arbitrary search or mail IDs from the client.
+      const at = await accessToken();
+      const page = await g(at, "/messages?maxResults=" + AUTO_LIMIT + "&q=" + encodeURIComponent(AUTO_QUERY));
+      const ids: string[] = [];
+      const list = (page.messages || []).slice(0, AUTO_LIMIT).filter((m: any) => okId(m.id));
+      for (let i = 0; i < list.length; i += 5) {
+        const part = await Promise.all(list.slice(i,i+5).map((m:any) => g(at, "/messages/" + m.id + "?format=metadata&metadataHeaders=List-Unsubscribe&metadataHeaders=Subject&fields=id,internalDate,labelIds,payload(headers)")));
+        for (const m of part) if (autoCleanupEligible(m)) ids.push(m.id);
+      }
+      if (!ids.length) return json({ ok: true, moved: 0, ids: [] });
+      await g(at, "/messages/batchModify", { method:"POST", body:JSON.stringify(batchBody(ids,await labelId(at),false)) });
+      return json({ ok:true,moved:ids.length,ids });
     }
     if (b.op === "cleanup") {
       const { q } = groupQuery(b.gruppe);

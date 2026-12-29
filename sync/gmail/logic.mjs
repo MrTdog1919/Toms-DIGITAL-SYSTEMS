@@ -8,6 +8,21 @@ export const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const API = "https://gmail.googleapis.com/gmail/v1/users/me";
 export const LABEL_NAME = "CentPilot/Aufgeräumt";
 export const MAX_PER_RUN = 500;      // höchstens so viele Mails je „Übernehmen“
+export const AUTO_LIMIT = 25;
+export const AUTO_QUERY = "in:inbox category:promotions older_than:60d is:read -is:starred -is:important -subject:rechnung -subject:invoice -subject:bestellung -subject:order -subject:zahlung -subject:payment -subject:vertrag -subject:termin -subject:booking -subject:kündigung -subject:security";
+// Independent metadata check. Ambiguous messages are skipped, not classified by AI.
+export function autoCleanupEligible(m, now = Date.now()) {
+  const labels = Array.isArray(m?.labelIds) ? m.labelIds : [];
+  const date = Number(m?.internalDate);
+  if (!okId(m?.id) || !Number.isSafeInteger(date) || date <= 0 || date > now - 60 * 86400000 ||
+      !labels.includes("INBOX") || !labels.includes("CATEGORY_PROMOTIONS") ||
+      labels.some(x => String(x).startsWith("Label_") || ["UNREAD","STARRED","IMPORTANT","SENT","DRAFT","SPAM","TRASH","CATEGORY_PERSONAL","CATEGORY_UPDATES"].includes(x))) return false;
+  const h = n => (m.payload?.headers || []).find(x => String(x.name).toLowerCase() === n)?.value || "";
+  const subject = String(h("subject")).normalize("NFKC").trim();
+  if (!subject || !String(h("list-unsubscribe")).trim()) return false;
+  const protectedWords = /rechnung|invoice|receipt|quittung|bestell|order|liefer|delivery|versand|shipping|zahlung|payment|mahnung|reminder|vertrag|contract|kündig|cancel|abo|subscription|membership|buchung|booking|termin|appointment|reservier|reservation|bestätig|confirmation|security|sicherheit|password|passwort|konto|account|bank|steuer|tax|versicherung|insurance|gericht|court|anwalt|legal|gesundheit|medical|arzt|doctor|rückerstatt|refund|gutschrift|credit|betrug|fraud|warnung|alert|verification|verifizier/i;
+  return !protectedWords.test(subject) && /angebot|rabatt|sale|deal|aktion|gutschein|coupon|newsletter|special offer|discount|sparangebot|offerta|promotion|promo/i.test(subject);
+}
 export const SAMPLE = 150;           // so viele neueste Posteingangs-Mails werden für die Absender-Auswertung angesehen
 export const KATEGORIEN = { werbung: "CATEGORY_PROMOTIONS", soziales: "CATEGORY_SOCIAL", updates: "CATEGORY_UPDATES", foren: "CATEGORY_FORUMS" };
 export const KAT_NAME = { werbung: "Werbung", soziales: "Soziale Netzwerke", updates: "Benachrichtigungen", foren: "Foren" };
