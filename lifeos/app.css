@@ -295,3 +295,7 @@ html.embed .tabs{gap:3px;margin-top:8px;padding:3px}
 html.embed .tabs a{min-height:44px;white-space:normal;text-align:center;line-height:1.2}
 html.embed .hero{padding-top:10px}
 html.embed .tabs a:focus-visible{outline:2px solid var(--accInk);outline-offset:-2px}
+
+/* CentPilot shared surface; standalone Life OS and personal accent remain unchanged. */
+html.embed:not([data-akzent]){--accent:#8398f5;--accInk:#c1ccff;--bg:#141b2a;--bg2:#26334d;--card:#202a3d;--solid:#202a3d;--sheet:#202a3d;--line:#35415b;--text:#f2f5fc;--muted:#aebbd2}
+html.embed.lt:not([data-akzent]){--accent:#5369c4;--accInk:#4055a6;--bg:#fafbff;--bg2:#eef1fb;--card:#fff;--solid:#fff;--sheet:#fff;--line:#e1e6f1;--text:#202c46;--muted:#53617b}

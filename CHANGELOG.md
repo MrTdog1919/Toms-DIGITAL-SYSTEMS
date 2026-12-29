@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.22 – Ruhiger, freundlicher Alltag
+
+- Einheitliche Farbwelt und freundlichere Funktionsfarben für Heute, KI, Mehr und Planung; persönliche Akzente bleiben. Pawvi-Originalfigur als weitere Charakterwahl.
+- Lokal nutzbare Einkaufsliste mit separater Alexa-Verbindung; lokale Artikel werden nicht automatisch geteilt.
+- Überfällige Aufgaben sichtbar, Finanz-Hinweise klar benannt und Formularfokus beim Schließen wiederhergestellt.
+
 ## 0.46.21 - Ein neuer Tag ohne Neustart
 
 - Heute aktualisiert Datum, Aufgaben und Budget beim Wiederkehren nach Mitternacht, ohne die offene Eingabe oder Kartenbearbeitung zu unterbrechen.

@@ -84,6 +84,7 @@ assert.throws(()=>HA.setupFromHash(new URL(link).hash,base));
   await p.waitForSelector('.sh-note:not(:empty)');
   assert.equal(await p.inputValue('[name=url]'),base);
   await p.goto(app.href+'#mehr/einkauf');
+  await p.click('#basketConnection summary');
   await p.fill('#basketConnect [name=url]',base);
   await p.fill('#basketConnect [name=token]','synthetic-key');
   await p.fill('#basketConnect [name=entity]','todo.sample');
