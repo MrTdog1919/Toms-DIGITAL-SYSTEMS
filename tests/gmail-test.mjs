@@ -1,5 +1,5 @@
 // Gmail, reine Regeln: node tests/gmail-test.mjs   (kein Netz, keine Zugangsdaten)
-import { seal, unseal, zustand, apiAus, projektNr, parseFrom, okDomain, okId, groupQuery, senderStats, suggestions, batchBody, terminMails, TERMIN_QUERY, SCOPE, MAX_PER_RUN } from '../sync/gmail/logic.mjs';
+import { AUTO_LIMIT, AUTO_QUERY, autoCleanupEligible, seal, unseal, zustand, apiAus, projektNr, parseFrom, okDomain, okId, groupQuery, senderStats, suggestions, batchBody, terminMails, TERMIN_QUERY, SCOPE, MAX_PER_RUN } from '../sync/gmail/logic.mjs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 const throws = f => { try { f(); return false; } catch { return true; } };
@@ -27,4 +27,12 @@ ok(throws(() => batchBody([], 'L')) && throws(() => batchBody(Array(MAX_PER_RUN 
 const tm = terminMails([{ from: 'Dr. Weber <praxis@weber-zahn.de>', subject: 'Terminerinnerung Zahnarzt  Freitag', snippet: 'Wir erinnern Sie an Ihren Termin am 18.12. um 15:00 Uhr. ' + 'x'.repeat(400), datum: '2026-12-14' }, { from: 'a@b.de', subject: '', snippet: '' }, ...Array(30).fill({ from: 'x@y.de', subject: 'Hallo', snippet: 'Text' })]);
 ok(tm.length === 15 && tm[0].von === 'Dr. Weber' && tm[0].auszug.length === 200 && tm[0].betreff === 'Terminerinnerung Zahnarzt Freitag' && !JSON.stringify(tm).includes('weber-zahn.de'), 'Termin-Mails: höchstens 15, gekürzt, nie volle Adresse, leere fallen weg');
 ok(/newer_than:14d/.test(TERMIN_QUERY) && /-category:promotions/.test(TERMIN_QUERY) && !/trash|delete/i.test(TERMIN_QUERY), 'Termin-Suche: feste Abfrage, nur 14 Tage, ohne Werbung');
+
+const old = {id:'18c3a1b2d4e5f607',internalDate:String(t0-61*86400000),labelIds:['INBOX','CATEGORY_PROMOTIONS'],payload:{headers:[{name:'Subject',value:'Sommer-Angebot: Rabatt'},{name:'List-Unsubscribe',value:'<https://example.test/optout>'}]}};
+ok(AUTO_LIMIT===25 && /is:read/.test(AUTO_QUERY) && /-is:important/.test(AUTO_QUERY) && /older_than:60d/.test(AUTO_QUERY), 'Auto: fixed bounded query');
+ok(autoCleanupEligible(old,t0), 'Auto: eligible old read promotion');
+for(const label of ['UNREAD','STARRED','IMPORTANT','Label_42','CATEGORY_UPDATES','TRASH','SPAM','SENT'])ok(!autoCleanupEligible({...old,labelIds:[...old.labelIds,label]},t0),'Auto: protect '+label);
+for(const subject of ['Rabatt auf Ihre Rechnung','Sale - order confirmation','Angebot zu Ihrem Vertrag','Newsletter zur Zahlung','Newsletter Termin','Newsletter legal','Newsletter Passwort','Newsletter Steuer','Newsletter Abo','Hallo'])ok(!autoCleanupEligible({...old,payload:{headers:[{name:'Subject',value:subject},old.payload.headers[1]]}},t0),'Auto: protect '+subject);
+ok(!autoCleanupEligible({...old,internalDate:String(t0-59*86400000)},t0)&&!autoCleanupEligible({...old,internalDate:null},t0)&&!autoCleanupEligible({...old,payload:{headers:[old.payload.headers[0]]}},t0)&&!autoCleanupEligible({...old,labelIds:['INBOX']},t0), 'Auto: missing metadata, recent or non-promo protected');
+
 console.log(fails ? fails + ' FEHLER' : 'Gmail-Regeln ok'); process.exit(fails ? 1 : 0);

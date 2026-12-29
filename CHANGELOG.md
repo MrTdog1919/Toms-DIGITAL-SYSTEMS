@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.46.28 - Postfach und Typografie
+
+- Lesbare und responsive Unterhaltung und Postfach-Ansicht.
+- Freiwillige, begrenzte automatische Archivierung alter gelesener Werbe-Newsletter; kein Papierkorb, mit Rueckgaengig.
+
 ## 0.46.27 – Tageskompass
 
 - Gemeinsamer lokaler Tageskompass für Termine, Aufgaben und geplante Zahlungen; höchstens drei konkrete, nachvollziehbare nächste Schritte.

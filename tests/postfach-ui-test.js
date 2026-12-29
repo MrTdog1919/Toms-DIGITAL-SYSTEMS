@@ -16,7 +16,7 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
   vorschlaege: [{ id: 'm1', gruppe: { art: 'kategorie', kategorie: 'werbung', tage: 30 }, titel: 'Werbung älter als 30 Tage', anzahl: 120, grund: 'Meist erledigt.' }, { id: 'm2', gruppe: { art: 'absender', domain: 'shop.example' }, titel: 'Newsletter von Beispiel-Shop', anzahl: 12, grund: '12 Mails.' }] };
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block', timezoneId: 'Europe/Berlin' });
+  const ctx = await b.newContext({ ...devices['iPhone SE'], ...(process.env.VIEWPORT?{viewport:{width:Number(process.env.VIEWPORT),height:844}}:{}), serviceWorkers: 'block', timezoneId: 'Europe/Berlin' });
   const fremd = [], pf = [], ki = [], start = []; let configured = false, connected = false, apiAus = true, pageErrorOnce = true;
   await ctx.route(/^https?:\/\/(?!localhost)/, r => {
     const u = r.request().url();
@@ -30,9 +30,10 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
         if(d.cursor==='next-page')return r.fulfill({json:{ok:true,items:[{...item,ref:'abcd111111',name:'Anderer Salon',status:'Storno'},booking('abc1111111','T0000000001','Änderung','2027-01-16'),booking('abc2222222','T0000000002','Neu','')],cursor:null,limited:false}});
         return r.fulfill({json:{ok:true,items:[item,{...item,ref:'abcd123456'},{...item,ref:'12345abcd',name:'Testabo',source:'abo.example',kind:'abo',currency:'EUR',amount:9.99,interval:1},booking('abc3333333','T0000000001','Neu',''),booking('abc4444444','T0000000002','Änderung','2027-01-17')],limited:true,cursor:'next-page'}});
       }
-      if (d.op === 'status') return r.fulfill({ json: { ok: true, configured, connected } });
+      if (d.op === 'status') return r.fulfill({ json: { ok: true, configured, connected, autoCleanup:true } });
       if (d.op === 'overview' && apiAus) return r.fulfill({ status: 424, json: { ok: false, error: 'Fast fertig: In deinem Google-Projekt ist die Gmail-Schnittstelle noch ausgeschaltet.', hilfe: 'gmail-api', projekt: '123456789012' } });
       if (d.op === 'overview') return r.fulfill({ json: OV });
+      if(d.op==='autoCleanup')return r.fulfill({json:{ok:true,moved:1,ids:['18c3a1b2d4e5f608']}});
       if (d.op === 'cleanup') return r.fulfill({ json: { ok: true, moved: d.gruppe.art === 'kategorie' ? 120 : 12, ids: ['18c3a1b2d4e5f607'] } });
       if (d.op === 'undo') return r.fulfill({ json: { ok: true, back: d.ids.length } });
       if (d.op === 'disconnect') { connected = false; return r.fulfill({ json: { ok: true } }); }
@@ -124,6 +125,20 @@ const OV = { ok: true, counts: { posteingang: 842, ungelesen: 57, alt: { werbung
   await p.click('#kcPf button[data-act=pfRun]'); await p.waitForTimeout(600);
   await p.click('#kcPf button[data-act=pfDo][data-arg=m2]'); await p.waitForTimeout(700);
   ok(pf.filter(x => x.op === 'cleanup').pop().gruppe.domain === 'shop.example', 'Knopf „Aufräumen“ bei Absender-Vorschlag');
+
+  ok(!pf.some(x=>x.op==='autoCleanup'),'Auto: no passive archive');
+  await p.click('[data-act=pfAutoBegin]');
+  await p.waitForSelector('[data-act=pfAutoUndo]');
+  ok(pf.filter(x=>x.op==='autoCleanup').length===1 && Object.keys(pf.find(x=>x.op==='autoCleanup')).join()==='op','Auto: only fixed operation after explicit opt-in');
+  ok(await p.locator('#kcPf .pf-auto p').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=14),'Auto: readable body');
+  ok(await p.locator('[data-act=pfAutoStop]').evaluate(e=>e.getBoundingClientRect().height>=44),'Auto: 44px stop target');
+  ok(await p.locator('#kcPf').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Postfach: no horizontal overflow');
+  await p.click('[data-act=pfAutoStop]');
+  ok((await p.locator('.pf-auto-status').textContent())==='Aus','Auto: stop immediately');
+  await p.click('[data-act=pfAutoUndo]');
+  await p.waitForFunction(()=>!document.querySelector('[data-act=pfAutoUndo]'));
+  ok(pf.filter(x=>x.op==='undo').at(-1).ids.join()==='18c3a1b2d4e5f608','Auto: undo exactly archived mail');
+
   // Trennen
   await p.click('#kcPf button[data-act=pfOff]'); await p.waitForTimeout(700);
   ok(pf.some(x => x.op === 'disconnect') && await p.isVisible('#kcPf button[data-act=gkAuf]'), 'Trennen: wieder „Verbinden“');

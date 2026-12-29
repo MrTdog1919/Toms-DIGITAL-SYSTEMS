@@ -4077,7 +4077,7 @@ async function pfStatus(force) {
   if (!S.sync || !S.sync.token) return null;
   if (!profilOk('postfach')) { pf.data = null; return pf.st = pf.st && !pf.st.err && gkDarf() ? pf.st : { ...GK_OHNE }; }
   if (pf.st && !pf.st.err && !pf.st.ohne && !force) return pf.st;
-  try { const d = await pfPost({ op: 'status' }); pf.st = { configured: !!d.configured, connected: !!d.connected, abgelaufen: !!d.abgelaufen, bis: d.bis || null }; }
+  try { const d = await pfPost({ op: 'status' }); pf.st = { configured: !!d.configured, connected: !!d.connected, autoCleanup: d.autoCleanup === true, abgelaufen: !!d.abgelaufen, bis: d.bis || null }; }
   catch (e) { pf.st = { err: e.message }; }
   return pf.st;
 }
@@ -4104,6 +4104,38 @@ async function pfRueckgaengig() {
   try { const d = await pfPost({ op: 'undo', ids: pf.undo.ids }); pf.msg = `${d.back} Mails sind zurück im Posteingang.`; pf.undo = null; pf.data = null; toast('Zurückgelegt ✓'); }
   catch (e) { pf.err = e.message; }
   pf.busy = false; kiChatRender();
+}
+// Automatic cleanup is opt-in and limited to this visible app session. No mail data in localStorage.
+let pfAuto = null;
+function pfAutoStop() { if (!pfAuto) return; pfAuto.active=false; clearTimeout(pfAuto.timer); pfAuto.timer=null; }
+function pfAutoCard() {
+  if (!pf.st?.autoCleanup) return '<div class="pf-auto"><b>Automatisch aufräumen</b><p>Diese Funktion benötigt die aktualisierte Postfach-Verbindung.</p></div>';
+  if (pfAuto && pfAuto.sync !== S.sync) { pfAutoStop(); pfAuto=null; }
+  const a=pfAuto, active=!!a?.active, busy=!!a?.busy;
+  return '<section class="pf-auto" aria-label="Automatische Postfachreinigung"><div class="pf-auto-head"><b>Automatisch aufräumen</b><span class="pf-auto-status">'+(active?'Aktiv':'Aus')+'</span></div><p>Nur gelesene, unmarkierte Werbe-Newsletter älter als 60 Tage, maximal 25 je Runde. Wichtige und unklare Mails bleiben. Nichts wird gelöscht.</p><p class="pf-auto-note" role="status">'+esc(a?.note||'Nur solange die App sichtbar ist. Nach dem Schließen wieder aus.')+'</p><div class="acts">'+(active?'<button type="button" class="btn sec" data-act="pfAutoStop">Stoppen</button>':'<button type="button" class="btn" data-act="pfAutoBegin" '+(busy||a?.runs>=3?'disabled':'')+'>Automatik starten</button>')+(a?.ids?.length?'<button type="button" class="btn sec" data-act="pfAutoUndo" '+(busy?'disabled':'')+'>Rückgängig ('+a.ids.length+')</button>':'')+'</div></section>';
+}
+async function pfAutoRun() {
+  const a=pfAuto;if(!a?.active||a.busy)return;
+  if(a.sync!==S.sync||!pf.st?.connected||!pf.st.autoCleanup||!profilOk('postfach')){pfAutoStop();a.note='Automatik beendet. Verbindung prüfen.';return kiChatRender();}
+  if(document.hidden||pf.busy){a.timer=setTimeout(pfAutoRun,1800000);return;}
+  if(a.runs>=3){pfAutoStop();a.note='Sitzungslimit erreicht. Bei Bedarf rückgängig machen.';return kiChatRender();}
+  a.runs++;a.busy=true;a.note='Alte Werbe-Newsletter werden geprüft …';kiChatRender();
+  try{
+    const r=await pfPost({op:'autoCleanup'});
+    const ids=Array.isArray(r.ids)?r.ids.filter(x=>typeof x==='string'&&/^[0-9a-f]{8,24}$/.test(x)):[];
+    if(ids.length>25||r.moved!==ids.length)throw new Error('Unvollständige Rückmeldung. Bitte in Gmail prüfen.');
+    a.ids=[...new Set([...a.ids,...ids])];
+    a.note=r.moved? r.moved+' Werbe-Newsletter archiviert · Rückgängig möglich.':'Nichts Passendes gefunden.';
+    if(a.runs>=3)pfAutoStop();if(!a.active)a.note+=' Automatik aus.';
+  }catch(e){pfAutoStop();a.note='Automatik gestoppt: '+e.message;}
+  finally{a.busy=false;if(a.active)a.timer=setTimeout(pfAutoRun,1800000);kiChatRender();}
+}
+async function pfAutoUndo(){
+  const a=pfAuto;if(!a||a.busy||!a.ids.length||a.sync!==S.sync||!pf.st?.connected)return;
+  pfAutoStop();a.busy=true;kiChatRender();
+  try{const r=await pfPost({op:'undo',ids:a.ids});a.note=r.back+' Mails zurück im Posteingang.';a.ids=[];}
+  catch(e){a.note='Rückgängig nicht möglich: '+e.message;}
+  finally{a.busy=false;kiChatRender();}
 }
 // Session-only. Never copy mail suggestions into chat, sync or storage.
 let review=null;
@@ -4212,6 +4244,15 @@ function editReview(ref){
 }
 
 async function pfAct(a, arg) {
+  if(a==='pfAutoBegin'){
+    if(pfAuto?.active||pfAuto?.busy||pfAuto?.runs>=3||!pf.st?.connected||!pf.st.autoCleanup||!profilOk('postfach'))return;
+    if(!await asFreigabe('mail','Automatisch alte gelesene Werbung archivieren'))return;
+    pfAuto={active:true,busy:false,ids:pfAuto?.sync===S.sync?pfAuto.ids:[],runs:pfAuto?.sync===S.sync?pfAuto.runs:0,sync:S.sync,note:'Automatik aktiv',timer:null};
+    return pfAutoRun();
+  }
+  if(a==='pfAutoStop'){pfAutoStop();if(pfAuto)pfAuto.note='Automatik ausgeschaltet.';return kiChatRender();}
+  if(a==='pfAutoUndo')return pfAutoUndo();
+  if(a==='pfOff')pfAutoStop();
   if(a==='pfBegin'&&pf.st?.connected&&!review){
     const start=Date.now();
     review={start,since:start,sync:S.sync,seen:new Set(),changedBookings:new Set(),rows:[],note:'Aktiv ab jetzt · erste Prüfung in 15 Minuten',timer:setTimeout(scanReview,900000)};
@@ -4222,7 +4263,7 @@ async function pfAct(a, arg) {
   if(a==='pfReject')return rejectReview(arg);
   if(a==='pfReview')return editReview(arg);
   try {
-    if (a === 'pfOff') { await pfPost({ op: 'disconnect' }); pf.st = { configured: true, connected: false }; pf.data = null; pf.undo = null; pf.msg = ''; toast(gkAn('kalender') ? 'Postfach getrennt. Der Kalender bleibt verbunden.' : 'Postfach getrennt'); kiChatRender(); }
+    if (a === 'pfOff') { await pfPost({ op: 'disconnect' }); pf.st = { configured: true, connected: false }; pf.data = null; pf.undo = null; pfAuto=null; pf.msg = ''; toast(gkAn('kalender') ? 'Postfach getrennt. Der Kalender bleibt verbunden.' : 'Postfach getrennt'); kiChatRender(); }
     else if (a === 'pfRetry') { pf.st = null; kiChatRender(); }
     else if (a === 'pfRun') await pfAuswerten();
     else if (a === 'pfTermine') await pfTermine();
@@ -4255,11 +4296,11 @@ function pfCard() {
   if (pf.msg) rest += `<p class="small">${esc(pf.msg)} ${pf.undo ? '<button type="button" class="btn sec pf-undo" data-act="pfUndo">Rückgängig</button>' : ''}</p>`;
   if (d) {
     const ab = (d.absender || []).slice(0, 5).map(x => `<li>${esc(x.name)}: ${x.count}${x.newsletter ? ' · Newsletter' : ''}${x.unread ? ' · ' + x.unread + ' ungelesen' : ''}</li>`).join('');
-    if (ab) rest += `<p class="small mut" style="margin:8px 0 2px">Häufigste Absender (neueste ${d.stichprobe || 0} Mails)</p><ul class="small pf-ab">${ab}</ul>`;
+    if (ab) rest += `<p class="small mut pf-section-label">Häufigste Absender (neueste ${d.stichprobe || 0} Mails)</p><ul class="small pf-ab">${ab}</ul>`;
     const vs = (d.vorschlaege || []).map(v => `<div class="pf-v"><span><b>${esc(v.titel)}</b><small>${v.anzahl} Mails · ${esc(v.grund)}</small></span><button type="button" class="btn sec" data-act="pfDo" data-arg="${esc(v.id)}" ${pf.busy ? 'disabled' : ''}>Aufräumen</button></div>`).join('');
-    rest += vs ? `<p class="small mut" style="margin:8px 0 2px">Vorschläge: aus dem Posteingang nehmen, nichts wird gelöscht</p>${vs}` : '<p class="small">Keine Aufräum-Vorschläge. Dein Posteingang ist im grünen Bereich.</p>';
+    rest += vs ? `<p class="small mut pf-section-label">Vorschläge · Archivieren, nicht löschen</p>${vs}` : '<p class="small">Keine Aufräum-Vorschläge. Dein Posteingang ist im grünen Bereich.</p>';
   }
-  rest+=reviewCard();
+  rest+=pfAutoCard()+reviewCard();
   const mOk = localStorage.getItem(KM_KEY) === 'an';
   rest += `<div class="pf-termine"><label class="kc-ctx"><input type="checkbox" ${mOk ? 'checked' : ''} data-act="pfMailOk" data-arg="${mOk ? '0' : '1'}" id="pfMailOk"> Die KI darf Betreff und kurzen Auszug meiner neuesten Mails lesen, um Termine vorzuschlagen (geht an Anthropic, nichts wird gespeichert, ich bestätige jeden Eintrag).</label><button type="button" class="btn" data-act="pfTermine" ${mOk && !pf.busy ? '' : 'disabled'}>📅 Termine in Mails finden</button></div>`;
   return `<div class="kc-gcal on pf-box" id="kcPf"><span aria-hidden="true">📬</span><div><b>Postfach verbunden</b><small>${d ? `${c.posteingang || 0} im Posteingang · ${c.ungelesen || 0} ungelesen` : 'Noch nicht ausgewertet. Es wird nichts verändert.'}</small>${rest}${knopf}</div></div>`;
@@ -5772,7 +5813,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.27 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.28 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
