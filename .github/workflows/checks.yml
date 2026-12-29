@@ -188,6 +188,7 @@ jobs:
               node tests/kochen-test.js $U moneypilot.v1
               node tests/konten-test.js $U moneypilot.v1
               node tests/design-test.js $U moneypilot.v1
+              node tests/premium-pro-test.js $U
               node tests/gespraech-test.js $U moneypilot.v1
               ;;
             *) exit 1 ;;

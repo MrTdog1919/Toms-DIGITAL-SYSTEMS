@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.46.24 – Premium-Alltag mit klarer Priorität
+
+- Eine konkrete, zeitnahe Aufgabe oder ein Termin als Einstieg auf Heute, nur wenn relevante Daten vorliegen. Ruhemodus und individuelle Reihenfolge bleiben erhalten.
+- Sechs Alltagsfavoriten im unveränderten Standard; alle übrigen Funktionen nach Themen, eigene Einstellungen und Reihenfolge bleiben erhalten.
+- KI ohne Verbindung zeigt tatsächlich nutzbare lokale Wege statt inaktiver Beispielanfragen. Einkauf zeigt getrennte Listen und den lokalen Fortschritt.
+- Gemeinsame visuelle Hierarchie für Budget, Umsätze, KI, Planung, Einkauf und Mehr; aktive Navigation mit Screenreader-Status.
+
 ## 0.46.23 – Alexa, Siri und gemeinsamer Einkauf
 
 - Optionale Echo-Auswahl und vier ausdrücklich ausgelöste TV-Aktionen über Alexa Devices; ehrlicher Versandstatus, keine freien Sprachbefehle.
