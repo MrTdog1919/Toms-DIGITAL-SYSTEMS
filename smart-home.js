@@ -6,6 +6,19 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const ENTITY = /^(light|fan|switch)\.[a-z0-9_]{1,100}$/;
+  // Fest vordefinierte Aktionen, keine freie Alexa-Texteingabe.
+  const ALEXA_ACTIONS=Object.freeze({
+    tvOn:'Fernseher einschalten', tvOff:'Fernseher ausschalten',
+    tvLouder:'Fernseher lauter', tvQuieter:'Fernseher leiser'
+  });
+  const ECHO_ID=/^[a-f0-9]{32}$/;
+  function echoChoices(rows) {
+    if(!Array.isArray(rows))throw new Error('Keine gültige Geräteliste.');
+    return rows.filter(d=>d && ECHO_ID.test(d.id) && !d.disabled_by &&
+      Array.isArray(d.identifiers) && d.identifiers.some(i=>Array.isArray(i)&&i[0]==='alexa_devices') &&
+      /\becho\b/i.test(String(d.model||'')))
+      .map(d=>({id:d.id,name:String(d.name_by_user||d.name||d.model||'Echo').slice(0,80)})).slice(0,30);
+  }
   const SAFE_STATES = new Set(['on', 'off', 'unavailable', 'unknown']);
   function origin(value, appOrigin) {
     let url;
@@ -370,6 +383,61 @@
       }
     }
     function enableWrites() { if (!connection) throw new Error('Nicht verbunden.'); writes = true; }
+    // Opt-in search; keep only matching Echo display names and IDs, in memory.
+    async function discoverEchoes() {
+      const session=connection;
+      if(!session || !session.ids.length)throw new Error('Bitte zuerst Smart Home verbinden.');
+      session.echoes=new Set();session.echo=null;
+      const services=await request(session,'/api/services');
+      if(!Array.isArray(services)||!services.some(x=>x.domain==='alexa_devices'&&x.services?.send_text_command))
+        throw new Error('Alexa Devices ist auf diesem Server nicht verfügbar.');
+      const ctl=new AbortController();inflight.add(ctl);
+      let ws,timer;
+      try {
+        const choices=await new Promise((resolve,reject)=>{
+          let phase=0,ended=false;
+          function finish(value){
+            if(ended)return;ended=true;clearTimeout(timer);
+            ctl.signal.removeEventListener('abort',fail);
+            if(ws){ws.onmessage=ws.onerror=ws.onclose=null;try{ws.close();}catch{}}
+            value?resolve(value):reject(new Error('Echo-Auswahl nicht erreichbar. Bitte Verbindung prüfen.'));
+          }
+          function fail(){finish(null);}
+          ctl.signal.addEventListener('abort',fail,{once:true});
+          timer=setTimeout(fail,timeoutMs);
+          try{ws=new WebSocket(session.base.replace(/^https:/,'wss:')+'/api/websocket');}catch{return fail();}
+          ws.onerror=ws.onclose=fail;
+          ws.onmessage=e=>{
+            try{
+              const m=JSON.parse(e.data);
+              if(phase===0&&m.type==='auth_required'){phase=1;ws.send(JSON.stringify({type:'auth',access_token:session.token}));}
+              else if(phase===1&&m.type==='auth_ok'){phase=2;ws.send(JSON.stringify({id:1,type:'config/device_registry/list'}));}
+              else if(phase===2&&m.id===1&&m.type==='result'&&m.success)finish(echoChoices(m.result));
+              else fail();
+            }catch{fail();}
+          };
+        });
+        if(session!==connection)throw new Error('Verbindung getrennt.');
+        session.echoes=new Set(choices.map(d=>d.id));
+        return choices;
+      }finally{clearTimeout(timer);inflight.delete(ctl);}
+    }
+    function selectEcho(id){
+      if(id===''&&connection){connection.echo=null;return;}
+      if(!connection?.echoes?.has(id))throw new Error('Bitte einen gefundenen Echo auswählen.');
+      connection.echo=id;
+    }
+    async function sendAlexa(action){
+      const session=connection;
+      if(!session||!writes||!session.echoes?.has(session.echo)||!Object.hasOwn(ALEXA_ACTIONS,action))
+        throw new Error('Alexa-Aktion nicht freigegeben.');
+      if(session.echoBusy)throw new Error('Alexa-Befehl läuft bereits.');
+      session.echoBusy=true;
+      try{
+        await request(session,'/api/services/alexa_devices/send_text_command',{device_id:session.echo,text_command:ALEXA_ACTIONS[action]});
+        return {sent:true,confirmed:false};
+      }finally{session.echoBusy=false;}
+    }
     async function set(id, state) {
       const session = connection;
       if (!session || !writes || !session.ids.includes(id) || !ENTITY.test(id) || !['on', 'off'].includes(state)) throw new Error('Echtsteuerung ist nicht freigegeben oder Gerät ungültig.');
@@ -465,7 +533,7 @@
       return { connected, close, entity, allow:()=>{check(); allowed=true;}, writable:()=>connected() && allowed,
         read:()=>run(), add:name=>run('add',name), complete:uid=>run('complete',uid) };
     }
-    return { watch, pause:()=>stop?.(), setLevel, login, select, hasLogin:()=>!!oauth, checkExpiry:()=>{if(oauth?.until<=Date.now())expire();}, listOrigin: () => connection && !connection.ids.length ? connection.base : null, readSelected, shopping, connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
+    return { discoverEchoes, selectEcho, sendAlexa, watch, pause:()=>stop?.(), setLevel, login, select, hasLogin:()=>!!oauth, checkExpiry:()=>{if(oauth?.until<=Date.now())expire();}, listOrigin: () => connection && !connection.ids.length ? connection.base : null, readSelected, shopping, connect, disconnect, refresh, set, setColor, setPreset, enableWrites, connected: () => !!connection, writesEnabled: () => writes };
   }
-  return { oauthAvailable, origin, ids, create, demo, setupLink, setupFromHash };
+  return { ALEXA_ACTIONS, oauthAvailable, origin, ids, create, demo, setupLink, setupFromHash };
 });

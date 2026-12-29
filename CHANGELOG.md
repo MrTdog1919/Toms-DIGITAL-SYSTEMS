@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.46.23 – Alexa, Siri und gemeinsamer Einkauf
+
+- Optionale Echo-Auswahl und vier ausdrücklich ausgelöste TV-Aktionen über Alexa Devices; ehrlicher Versandstatus, keine freien Sprachbefehle.
+- Verständliche Kurzbefehl-Namen und gerätebezogene Anleitung für gemeinsame Einkaufsliste, Siri und Watch; getrennte Anmeldungen bleiben erhalten.
+
 ## 0.46.22 – Ruhiger, freundlicher Alltag
 
 - Einheitliche Farbwelt und freundlichere Funktionsfarben für Heute, KI, Mehr und Planung; persönliche Akzente bleiben. Pawvi-Originalfigur als weitere Charakterwahl.

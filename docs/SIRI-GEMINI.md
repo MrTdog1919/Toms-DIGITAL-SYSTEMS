@@ -28,7 +28,7 @@ Der gemeinsame Datenspeicher ist die schon in CentPilot ausgewaehlte Home-Assist
 
 1. Home Assistant Companion auf dem iPhone anmelden. In CentPilot unter **Mehr > Einkaufsliste > Siri & Apple Watch** die Einrichtung oeffnen; dort wird die ausgewaehlte Entitaets-ID angezeigt.
 2. **Kurzbefehl erstellen** oeffnet Apples Editor. In Kurzbefehle **Nach Eingabe fragen** (Text) und ein **Woerterbuch** mit `entity_id` (die angezeigte Listen-ID) und `item` (die Eingabevariable) erstellen. In Home Assistant **Perform action / Aktion ausfuehren** auf dem privaten Server mit `todo.add_item` und dem Woerterbuch als JSON-Aktionsdaten einrichten.
-3. Den Kurzbefehl **CentPilot Einkauf** nennen, auf der Watch anzeigen, sofern kompatibel, und Siri bitten: "CentPilot Einkauf"; danach den Artikel diktieren. Auf dem echten iPhone und der Uhr einmal ausprobieren. Es wird kein Kurzbefehl still installiert.
+3. Den Kurzbefehl **Einkauf ergänzen** nennen, auf der Watch anzeigen, sofern kompatibel, und Siri bitten: "Einkauf ergänzen"; danach den Artikel diktieren. Auf dem echten iPhone und der Uhr einmal ausprobieren. Es wird kein Kurzbefehl still installiert.
 
 Fuer Smart Home denselben Companion-Weg mit **Control light**, **Control switch** bzw. **Activate scene** verwenden. Ein expliziter Name wie "Wohnzimmerlicht an" verhindert Verwechslungen. Keine Kamera, keine neue oeffentliche Freigabe und kein universeller Schreibschluessel sind erforderlich. CentPilots optionaler Geraeteschutz und Apples Autorisierungen sind getrennt.
 
@@ -41,3 +41,9 @@ Quellen:
 - https://support.apple.com/de-de/guide/watch/-apd99050d435/watchos
 - https://support.apple.com/de-de/guide/shortcuts/-apdb3a4240b0/ios
 - https://companion.home-assistant.io/docs/integrations/ios-reminders-sync/
+
+## Alexa und kurze Siri-Namen
+
+In CentPilot → Mehr → Smart Home: Echo finden, auswählen, Echtsteuerung ausdrücklich freigeben. Die vier fest vorgegebenen Fernseher-Aktionen werden über Alexa Devices gesendet; sie bestätigen keinen tatsächlichen TV-Zustand. Direkte Lampenaktionen verwenden weiterhin Home Assistants gemeldete Zustände. Für Siri/Watch dieselben ausgewählten Geräte und dieselbe `todo.`-Liste verwenden. Ein gemeinsamer Einstieg: https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/#mehr/smarthome?voice=1 . Die App zeigt passende Daten für Apples Kurzbefehle. Es gibt keine automatische Installation und keine neuen iCloud-Importlinks; die echte Watch-Kompatibilität muss geprüft werden.
+
+Referenz für Alexa-Aktionen: https://www.home-assistant.io/actions/alexa_devices.send_text_command/ . Die Echo-Suche liest das Geräteverzeichnis ausschließlich auf dem bereits verbundenen privaten Server und hält nur passende Echo-Namen/IDs in dieser Sitzung. Sie kann bei fehlender Berechtigung oder nicht unterstützter Modellkennung scheitern; dann bleibt die direkte Gerätesteuerung verfügbar. Keine anderen Anmeldungen notwendig.
