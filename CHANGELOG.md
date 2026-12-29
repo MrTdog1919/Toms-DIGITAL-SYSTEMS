@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.46.25 – Eigenständiges Premium-Interface
+
+- Tagesbudget zuerst, Kontostand als zweite Information; Erfassung direkt im Kopf statt über dem Inhalt.
+- Gemeinsame, neutrale Design-Sprache mit konsistenten Vektorsymbolen, typografischer Hierarchie, gruppierten Schnellzugriffen und kontrastreichen Zuständen.
+- KI-Verbindung kompakt; aktiver Chat, Einstellungen, personalisierte Auswahl und Offline-Einkauf bleiben erhalten.
+- Eingebettete Planung mit dem gleichen Flächensystem; keine Änderungen an Finanzdaten, Anmeldungen oder Smart-Home-Geräten.
+
 ## 0.46.24 – Premium-Alltag mit klarer Priorität
 
 - Eine konkrete, zeitnahe Aufgabe oder ein Termin als Einstieg auf Heute, nur wenn relevante Daten vorliegen. Ruhemodus und individuelle Reihenfolge bleiben erhalten.

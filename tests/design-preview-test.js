@@ -41,13 +41,20 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
         assert.equal(await p.locator('html').getAttribute('data-akzent'), theme.akzent || null);
         assert.equal(await p.locator('html').getAttribute('data-theme'), theme.theme === 'hell' ? 'light' : 'dark');
         const colors = await p.locator('html').evaluate(h => [getComputedStyle(h).getPropertyValue('--bg').trim(), getComputedStyle(h).getPropertyValue('--accInk').trim()]);
-        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#141b2a','#c1ccff']);
-        if (theme.theme === 'hell') assert.deepEqual(colors, ['#fafbff','#4055a6']);
+        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#111319','#bac7ff']);
+        if (theme.theme === 'hell') assert.deepEqual(colors, ['#f4f4f7','#3e51a6']);
         const apps = p.locator('.day-apps a');
         assert.deepEqual(await apps.evaluateAll(nodes => nodes.map(n => n.hash)),
           ['#planen','#planen/aufgaben',...(beta ? ['#mehr/goals','#umsaetze'] : ['#mehr/goals','#ki'])]);
         assert.ok(await apps.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 1 &&
           n.offsetHeight >= 44 && n.querySelector('span').offsetHeight >= 32 && n.getAttribute('aria-label'))));
+        if(beta && name==='iPhone SE' && theme.kontrast){
+          // A wider platform font / translated build badge must not push
+          // capture, search or settings outside the 320px toolbar.
+          const stress=await p.addStyleTag({content:'.top-in>.tag.dev{min-width:76px!important;font-family:monospace!important}.top-in>b{font-family:monospace!important}'});
+          assert.ok(await p.evaluate(()=>{const h=document.querySelector('.top-in');return h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&['#addBtn','#searchBtn','#setBtn'].every(q=>{const r=document.querySelector(q).getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth+1;});}),'Beta with wide badge: no overflow or lost capture/search/settings');
+          await stress.evaluate(e=>e.remove());
+        }
         const buy = p.locator('#price');
         await buy.fill('5');
         await p.locator('#verdict').waitFor();

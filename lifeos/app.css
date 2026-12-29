@@ -313,3 +313,19 @@ html.embed.cp-contrast.lt{--bg:#fff;--bg2:#f0f3f6;--card:#fff;--solid:#fff;--she
 html.embed.cp-contrast.lt .week [aria-pressed=true],html.embed.cp-contrast.lt .week [aria-pressed=true] small,html.embed.cp-contrast.lt .week [aria-pressed=true] b{color:#fff}
 html.embed.cp-contrast.lt .week [aria-pressed=true] i{background:#fff}
 html.embed.cp-contrast :is(.item,.card,.goal,.tabs){border-width:2px}
+
+/* Embedded planner: shared CentPilot surface, compact navigation, clear task rows. */
+html.embed:not(.cp-contrast):not([data-akzent]){--bg:#111319;--bg2:#212530;--card:#1c1f27;--solid:#1c1f27;--sheet:#1c1f27;--line:#323641;--text:#f4f5f8;--muted:#b2b7c5;--accent:#9aabf6;--accInk:#bac7ff}
+html.embed.lt:not(.cp-contrast):not([data-akzent]){--bg:#f4f4f7;--bg2:#eeeff4;--card:#fff;--solid:#fff;--sheet:#fff;--line:#e4e5e9;--text:#1b1d25;--muted:#5c6170;--accent:#5267bb;--accInk:#3e51a6}
+html.embed:not(.cp-contrast) .tabs{border:0;border-radius:13px;box-shadow:none}
+html.embed:not(.cp-contrast) .tabs a[aria-current=page]{box-shadow:none}
+html.embed:not(.cp-contrast) :is(.item,.card,.goal){border-color:transparent;box-shadow:none;border-radius:16px}
+html.embed:not(.cp-contrast) .item .emo{background:transparent;border:0}
+html.embed:not(.cp-contrast) h1{font-size:clamp(28px,6vw,34px);letter-spacing:-.037em}
+
+html.embed:not(.cp-contrast) .item .check{border-color:var(--accInk)}
+html.embed:not(.cp-contrast) .item .cp-default-task{color:var(--accInk);font-weight:650;font-size:1.25em}
+
+html.embed:not(.cp-contrast) .item .check{border:7px solid transparent;box-shadow:inset 0 0 0 2px var(--c,var(--accent))}
+html.embed:not(.cp-contrast) .item:has(.cp-default-task){--c:var(--accInk)}
+html.embed:not(.cp-contrast) .item:has(.cp-default-task) .cp-default-task{display:none}

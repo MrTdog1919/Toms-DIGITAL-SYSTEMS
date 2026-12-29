@@ -153,7 +153,7 @@
     const meta = [t.due && (late ? `⚠️ seit ${short(t.due)}` : short(t.due)), t.time && `${t.time} · ${t.dur} Min.`, t.repeat !== 'none' && '🔁 ' + REPEAT[t.repeat], t.src && '📥 importiert'].filter(Boolean).join(' · ');
     const check = h('button', { class: 'check', role: 'checkbox', 'aria-checked': String(t.done), 'aria-label': `${t.title} erledigt`, onclick: e => toggle(t, e.currentTarget) });
     return enter(h('div', { class: `item c-${t.color}${t.done ? ' done' : ''}${t.prio === 1 ? ' p1' : ''}`, 'data-id': t.id },
-      check, h('span', { class: 'emo', 'aria-hidden': 'true' }, t.emoji),
+      check, h('span', { class: 'emo'+(EMBED&&t.emoji==='✅'?' cp-default-task':''), 'aria-hidden': 'true' }, EMBED&&t.emoji==='✅'?'✓':t.emoji),
       h('button', { class: 'body', 'aria-label': `${t.title} bearbeiten`, onclick: () => sheet('task', t) }, h('span', { class: 't' }, t.title), meta && h('span', { class: 'm' }, meta)),
       focusBtn && !t.done && h('button', { class: 'go', 'aria-label': `Fokus für ${t.title} starten`, title: 'Fokus starten', onclick: () => startFocus(t) }, '⏱️')), i);
   }
@@ -327,7 +327,7 @@
     if (img && !bg) { bg = h('div', { id: 'bgimg', 'aria-hidden': 'true' }); document.body.prepend(bg); }
     if (bg) bg.style.backgroundImage = img ? `url("${img}")` : '';
     document.documentElement.classList.toggle('bgimg', !!img);
-    if (tab !== 'heute') { el.replaceChildren(h('div', { class: 'top' }, h('h1', {}, { aufgaben: '✅ Aufgaben', mehr: '⚙️ Mehr' }[tab]))); return; }
+    if (tab !== 'heute') { el.replaceChildren(h('div', { class: 'top' }, h('h1', {}, { aufgaben: EMBED ? 'Aufgaben' : '✅ Aufgaben', mehr: EMBED ? 'Mehr' : '⚙️ Mehr' }[tab]))); return; }
     const v = LP.todayView(state, today(), new Date().getHours());
     const pr = LP.dayProgress(state, day);
     el.replaceChildren(
@@ -377,7 +377,7 @@
       const t0 = today(), t1 = LP.addDays(t0, 1), t7 = LP.addDays(t0, 7);
       const sortT = a => a.sort((x, y) => (x.due || '9').localeCompare(y.due || '9') || (x.time || '99').localeCompare(y.time || '99') || x.prio - y.prio);
       const groups = [
-        ['⚠️ Überfällig', open.filter(t => t.due && t.due < t0)], ['☀️ Heute', open.filter(t => t.due === t0)], ['🌙 Morgen', open.filter(t => t.due === t1)],
+        ['⚠️ Überfällig', open.filter(t => t.due && t.due < t0)], [EMBED?'Heute':'☀️ Heute', open.filter(t => t.due === t0)], [EMBED?'Morgen':'🌙 Morgen', open.filter(t => t.due === t1)],
         ['📆 Diese Woche', open.filter(t => t.due > t1 && t.due <= t7)], ['🗓️ Später', open.filter(t => t.due > t7)], ['📥 Ohne Datum', open.filter(t => !t.due)],
       ];
       const done = state.tasks.filter(t => t.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')).slice(0, 10);

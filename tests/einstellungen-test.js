@@ -43,6 +43,7 @@ const seed = (k, old) => {
   const h = await p.evaluate(() => document.documentElement.scrollHeight);
   ok(h <= 1000, `Grundansicht iPhone SE ≤ 1000 px (${h} px)`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Kein seitliches Scrollen');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.set-nav-link,#view > .guideLink,#setQ,#view .ew-knopf')].filter(e => e.offsetParent).every(e => { const r=e.getBoundingClientRect();return r.height>=44 && r.width>=44; })), 'Übersicht: alle Aktionen mindestens 44 px');
   // Jede eigene Unterseite: alle sichtbaren Tippflaechen und Texte weiterhin pruefen.
   const small=[], tiny=[];
   for(const g of ['anzeige','verbindungen','daten','konto','bedienung','fokus','geld','hinweise']){
@@ -61,6 +62,7 @@ const seed = (k, old) => {
   ok(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fs').trim() === '1.25' && parseFloat(getComputedStyle(document.body).zoom) === 1.25), 'Schriftgröße: CSS-Variable --fs = 1.25 wirkt');
   ok((await toastTxt()).includes('Gespeichert'), 'Sofort gespeichert mit Toast');
   ok((await ger()).fs === 'sehrgross', 'Schriftgröße liegt im Gerätespeicher (.geraet)');
+  ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.set-nav-link')].every(e => e.getBoundingClientRect().height >= 44 && parseFloat(getComputedStyle(e.querySelector('.gt small')).fontSize) >= 14)), 'Sehr groß: Einstellungsübersicht lesbar, alle Gruppen erreichbar');
   await go('#heute');
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Sehr groß: Heute ohne seitliches Scrollen');
   await p.click('#addBtn'); await p.waitForTimeout(400);
@@ -74,7 +76,7 @@ const seed = (k, old) => {
   await openGrp('anzeige');
   await pick('theme', 'dunkel'); await p.waitForTimeout(150);
   ok((await html()).theme === 'dark', 'Farbschema Dunkel: data-theme=dark');
-  ok(await p.evaluate(() => getComputedStyle(document.body).backgroundColor === (document.documentElement.dataset.akzent === 'salbei' ? 'rgb(20, 35, 31)' : 'rgb(20, 27, 42)')), 'Dunkel: Hintergrund passend zur Farbwahl');
+  ok(await p.evaluate(() => getComputedStyle(document.body).backgroundColor === (document.documentElement.dataset.akzent === 'salbei' ? 'rgb(20, 35, 31)' : 'rgb(17, 19, 25)')), 'Dunkel: Hintergrund passend zur Farbwahl');
   ok(await p.evaluate(() => document.querySelector('details[data-grp=anzeige]').open), 'Gruppe bleibt nach dem Speichern offen');
   await p.click('details[data-grp=anzeige] .setrow:has([data-set=kontrast])'); await p.waitForTimeout(150);
   ok((await html()).cls.includes('kontrast'), 'Hoher Kontrast: Klasse kontrast');

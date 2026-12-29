@@ -2181,3 +2181,224 @@ html #view .mk-directory .mk-auch a:nth-child(odd):last-child{grid-column:1/-1}
 }
 @keyframes cpNextReveal{from{opacity:.6;transform:translateY(3px)}to{opacity:1;transform:none}}
 @keyframes cpPawviBreathe{50%{transform:translateY(-2px) scale(1.025)}}
+
+/* 0.46.25 | CentPilot product system. Neutral canvas, one brand accent, text
+   before decoration, grouped native-feeling surfaces. Personal modes retained. */
+.pi {position:relative;display:inline-grid;place-items:center;width:24px;height:24px;flex:none;vertical-align:middle}
+.pi svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor}
+.pi-original{position:absolute;inset:0;opacity:0;pointer-events:none;overflow:hidden;font-size:14px}
+html:not(.kontrast):not([data-akzent=salbei]){
+ --bg:#f4f4f7;--card:#fff;--ink:#1b1d25;--mut:#5c6170;--line:#e4e5e9;
+ --zone:#eeeff4;--zoneInk:#1b1d25;--zoneMut:#5c6170;--zoneLine:#dddfe6;
+}
+html:not(.kontrast):not([data-akzent]){--acc:#5267bb;--accInk:#3e51a6;--soft:#eceffa}
+html:not(.kontrast)[data-theme=dark]:not([data-akzent=salbei]){
+ --bg:#111319;--card:#1c1f27;--ink:#f4f5f8;--mut:#b2b7c5;--line:#323641;
+ --zone:#212530;--zoneInk:#f4f5f8;--zoneMut:#b2b7c5;--zoneLine:#323641
+}
+html:not(.kontrast)[data-theme=dark]:not([data-akzent]){--acc:#9aabf6;--accInk:#bac7ff;--soft:#2b3453}
+@media(prefers-color-scheme:dark){
+ html:not(.kontrast):not([data-theme=light]):not([data-akzent=salbei]){--bg:#111319;--card:#1c1f27;--ink:#f4f5f8;--mut:#b2b7c5;--line:#323641;--zone:#212530;--zoneInk:#f4f5f8;--zoneMut:#b2b7c5;--zoneLine:#323641}
+ html:not(.kontrast):not([data-theme=light]):not([data-akzent]){--acc:#9aabf6;--accInk:#bac7ff;--soft:#2b3453}
+}
+html:not(.kontrast):not(.ecken-eckig):not(.ecken-sehrrund){--r:16px;--r2:12px;--r-z:22px}
+html:not(.kontrast) body{letter-spacing:-.011em}
+html:not(.kontrast) .top{background:var(--bg);color:var(--ink);border:0;box-shadow:none;padding-block:calc(env(safe-area-inset-top,0px) + 6px) 6px}
+html:not(.kontrast) .top-in{gap:7px;min-height:44px}
+html:not(.kontrast) .top-in .logo{width:25px;height:25px;border-radius:8px;box-shadow:none}
+html:not(.kontrast) .top-in>b{font-size:1.04rem;letter-spacing:-.025em}
+html:not(.kontrast) .top .hsearch,html:not(.kontrast) .top .day-switch a {background:transparent!important;border-color:transparent;box-shadow:none;color:var(--ink)}
+html:not(.kontrast) :is(.top .hsearch,.top .day-switch a) svg{width:22px;height:22px}
+html:not(.kontrast) main{padding-top:12px}
+html:not(.kontrast) h1{font-size:clamp(28px,5vw,34px);line-height:1.13;letter-spacing:-.037em;margin-bottom:16px}
+html:not(.kontrast) h2{font-weight:650;letter-spacing:-.025em}
+html:not(.kontrast) .card,html:not(.kontrast) .list{border-color:transparent;border-radius:var(--r);box-shadow:none}
+html:not(.kontrast) .li{border-top-color:var(--line)}
+html:not(.kontrast) .btn.sec{border-color:transparent;background:var(--zone);color:var(--ink);box-shadow:none}
+html:not(.kontrast) .btn{border-radius:var(--r2)}
+html:not(.kontrast) :is(.search,.f input,.f select,.f textarea,#txQ,.mk-search input,.basket-local .row input){border:1px solid transparent;background:var(--zone);border-radius:var(--r2)}
+html:not(.kontrast) :is(.search,.f input,.f select,.f textarea,#txQ,.mk-search input,.basket-local .row input):focus-visible{outline:2px solid var(--accInk);outline-offset:1px}
+html:not(.kontrast) .sheet-card{background:var(--bg);border:0;border-radius:24px 24px 0 0;box-shadow:0 -16px 48px #0002}
+html:not(.kontrast) .sheet-bg{background:#10131a80;backdrop-filter:blur(4px)}
+html:not(.kontrast) .tabs{background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(18px);box-shadow:none;border-top:1px solid var(--line);padding-top:5px}
+html:not(.kontrast) .tabs a{min-height:48px;gap:3px}
+html:not(.kontrast) .tabs a.on:not(.ki) svg{background:none;box-shadow:none;stroke-width:2.2}
+html:not(.kontrast) .tabs a:not(.ki) svg{background:none;border-radius:0;width:25px;height:25px;padding:1px;box-shadow:none}
+html:not(.kontrast) .tabs a.ki .kib,html:not(.kontrast)[data-akzent] .tabs a.ki .kib,html:not(.kontrast) .tabs a.ki.on .kib,html:not(.kontrast)[data-akzent] .tabs a.ki.on .kib{background:none;box-shadow:none;height:25px;color:inherit}
+html:not(.kontrast) .tabs a.ki svg{width:25px;height:25px}
+html:not(.kontrast) .tabs a.on{font-weight:650}
+html:not(.kontrast) .fab{border-radius:50%;box-shadow:0 6px 18px #13171f26}
+html:not(.kontrast) .greet-row{gap:6px;margin-bottom:0}
+html:not(.kontrast) .greet-row .pill{background:transparent;border-color:transparent;box-shadow:none}
+html:not(.kontrast) .h1-tag{margin-top:0;font-size:clamp(27px,6.6vw,34px)}
+html:not(.kontrast):not([data-akzent]) #view .cp-budget{
+ background:#222738!important;color:#fff;--zoneInk:#fff;--zoneMut:#c4cadb;--zoneLine:#676d80;
+ border:0;border-radius:var(--r-z);box-shadow:none;padding:18px 20px;gap:6px 10px
+}
+html:not(.kontrast) #view .cp-budget .hero-konto{border-top:1px solid var(--zoneLine);border-bottom:0;margin:7px 0 0;padding:13px 0 0;grid-row:auto}
+html:not(.kontrast) .cp-budget>.sub{margin-top:4px}
+html:not(.kontrast) .cp-budget .big{font-size:clamp(44px,13vw,60px);font-weight:700;letter-spacing:-.055em}
+html:not(.kontrast) .hero .pi{width:18px;height:18px}
+html:not(.kontrast) .hero .pi svg{width:17px;height:17px}
+html:not(.kontrast) .cp-budget .meter{height:5px;margin-top:8px}
+html:not(.kontrast) .cp-budget .meter b svg{display:none}
+html:not(.kontrast) .cp-budget .meter b{height:5px;top:0;width:2px}
+html:not(.kontrast) .cp-budget .lamp{border-radius:var(--r2);padding:7px 10px;font-weight:600;box-shadow:none;background:#ffffff16;color:white}
+html:not(.kontrast) .cp-budget .hero-aus{text-decoration:none}
+html:not(.kontrast) .cp-next{min-height:68px;padding:12px 14px;border:0;border-radius:var(--r);background:var(--card);grid-template-columns:38px minmax(0,1fr) 14px}
+html:not(.kontrast) .cp-next-plan,html:not(.kontrast) .cp-next-task{background:var(--card)}
+html:not(.kontrast) .cp-next-icon,html:not(.kontrast) .cp-next-task .cp-next-icon{background:color-mix(in srgb,#58a77d 13%,var(--card));border-radius:var(--r2);color:var(--greenInk)}
+html:not(.kontrast) .cp-next-copy small{color:var(--mut);font-weight:500}
+html:not(.kontrast) .cp-next-copy b{font-weight:650}
+html:not(.kontrast) .day-apps{gap:1px;background:var(--card);border-radius:var(--r);overflow:hidden}
+html:not(.kontrast) .day-apps a{border:0!important;border-radius:0;background:var(--card)!important;box-shadow:inset 0 0 0 1px var(--bg);min-height:64px;gap:2px 8px;padding:10px 12px}
+html:not(.kontrast) .day-apps a>span{background:transparent!important;border:0;color:var(--accInk);border-radius:0;min-height:34px}
+html:not(.kontrast) .day-apps a>span .pi{width:25px;height:25px}
+html:not(.kontrast) .day-apps .day-green>span{color:var(--greenInk)}
+html:not(.kontrast) .basketLink{background:var(--card);border:0;border-radius:var(--r);min-height:54px}
+html:not(.kontrast) .basketLink>span{color:var(--greenInk)}
+html:not(.kontrast) #view .kb-card.kb-compact{background:var(--card);border:0;box-shadow:none;border-radius:var(--r);padding:12px}
+html:not(.kontrast) .kc-header-actions button{border:0;box-shadow:none;background:var(--zone)}
+html:not(.kontrast) .kc-connect-card{border:0;box-shadow:none;border-radius:var(--r);background:var(--card);padding:16px;column-gap:12px}
+html:not(.kontrast) .kc-local-actions{gap:1px;background:var(--card);border-radius:var(--r);overflow:hidden}
+html:not(.kontrast) .kc-local-actions a{border:0;border-radius:0;box-shadow:inset 0 -1px var(--line);min-height:52px}
+html:not(.kontrast) .kc-local-actions a:last-child{box-shadow:none}
+html:not(.kontrast) .kc-local-actions a>span{background:none!important;color:var(--accInk)}
+html:not(.kontrast) .kc-local-intro{padding:10px 0 0}
+html:not(.kontrast) .kc-hero h1{font-size:clamp(26px,6vw,34px)}
+html:not(.kontrast) .kc-chips .pchip{background:var(--card)!important;border-color:transparent;border-radius:var(--r2)}
+html:not(.kontrast) .kc-form{border:0;box-shadow:0 -2px 15px #1617210c;border-radius:var(--r);background:var(--card)}
+html:not(.kontrast) .kc-feld textarea{border-color:transparent;background:var(--zone)}
+html:not(.kontrast) #view #mkFavorite .mkt{border:0!important;box-shadow:none;background:var(--card)!important;border-radius:var(--r2);min-height:66px}
+html:not(.kontrast) #view #mkFavorite .mk-bild,html:not(.kontrast) .mk-directory .mk-bild{background:transparent!important;color:var(--accInk);border:0;box-shadow:none}
+html:not(.kontrast) #view .mk-bild svg{width:24px;height:24px;fill:none;stroke:currentColor}
+html:not(.kontrast) #view .mk-directory .mk-auch{border:0;background:var(--card);border-radius:var(--r)}
+html:not(.kontrast) #view .mk-directory .mk-auch a{border-color:var(--line);min-height:48px}
+html:not(.kontrast) #view .mk-directory .mk-bereich{font-weight:650;margin-top:20px}
+html:not(.kontrast) .mk-search{margin-bottom:10px}
+html:not(.kontrast) .mk-head .cp-subheading{margin-bottom:4px}
+html:not(.kontrast) .cp-tx-overview{border:0;border-radius:var(--r);padding:8px}
+html:not(.kontrast) .cp-tx-overview .cp-tx-net{background:transparent;border-radius:0}
+html:not(.kontrast) .cp-tx-overview div{padding:10px 8px}
+html:not(.kontrast) .cp-tx-overview div b{font-size:1.15em;font-weight:650}
+html:not(.kontrast) .filters{gap:5px}
+html:not(.kontrast) .filters button{background:var(--zone);border:0;border-radius:var(--r2)}
+html:not(.kontrast) .filters button[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 0 0 1px var(--accInk);color:var(--accInk)}
+html:not(.kontrast) .basket-local{border:0}
+html:not(.kontrast) .basket-local .cp-basket-count{background:transparent;border:0;padding:0;color:var(--mut)}
+html:not(.kontrast) .basket-local-row{border:0;border-top:1px solid var(--line);margin:0;border-radius:0}
+html:not(.kontrast) .basket-local-row b{font-weight:550}
+html:not(.kontrast) .basket-connection,html:not(.kontrast) .basket-voice{border:0;box-shadow:none}
+html:not(.kontrast) .set-nav-link{border-color:var(--line);box-shadow:none}
+@media(max-width:370px){
+ html:not(.kontrast):not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view .mk-directory .mk-bereich{margin-top:11px}
+ html:not(.kontrast):not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view #mkFavorite .mkt{min-height:64px}
+ html:not(.kontrast):not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view .mk-directory .mk-auch a{min-height:44px}
+}
+@media(min-width:850px){
+ html:not(.kontrast) main,html:not(.kontrast) .top-in{max-width:780px}
+ html:not(.kontrast) .tabs{max-width:780px;margin:auto;border-radius:var(--r) 20px 0 0;border:1px solid var(--line)}
+}
+html:not(.kontrast).fs-sehrgross h1{font-size:1.75em}
+html:not(.kontrast).fs-gross h1{font-size:1.85em}
+
+/* Capture lives in the header, so no content is obscured by a floating action. */
+#addBtn.cp-header-add{position:relative;inset:auto;z-index:auto;display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;margin:0;border-radius:var(--r2);box-shadow:none;transform:none;opacity:1;visibility:visible}
+#addBtn.cp-header-add svg{width:24px;height:24px}
+html:not(.kontrast):not([data-akzent]) #addBtn.cp-header-add{background:#4055a6;color:#fff}
+html:not(.kontrast) .cp-budget .meter{overflow:hidden;margin:6px 0 2px;height:5px}
+html:not(.kontrast) .cp-budget .meter b::after{content:none}
+html:not(.kontrast) .cp-budget .meter b{background:#ffffffb3;bottom:0;transform:none}
+html:not(.kontrast):not([data-akzent]) #view .cp-budget{padding:16px 18px;gap:4px 8px}
+html:not(.kontrast) #view .cp-budget .hero-konto{padding-top:8px;margin-top:3px;column-gap:5px}
+html:not(.kontrast) .cp-budget .hero-konto b{font-size:1.15em}
+html:not(.kontrast) .cp-budget .lamp{background:#ffffff18;color:#fff;font-size:.875em;padding:6px 8px}
+html:not(.kontrast) .cp-next-task{background:color-mix(in srgb,#58a77d 4%,var(--card))}
+html:not(.kontrast) .cp-budget .sub{padding:0;margin:0}
+html:not(.kontrast) #view .kb-card.kb-compact{background:color-mix(in srgb,#a68be7 8%,var(--card))}
+html:not(.kontrast) .cp-connect-simple{display:flex;justify-content:space-between;align-items:center;gap:12px;background:transparent;padding:0 4px;margin:0 0 18px}
+html:not(.kontrast) .cp-connect-simple p{margin:0;max-width:57%}
+html:not(.kontrast) .cp-connect-simple a{white-space:nowrap;flex:none}
+html:not(.kontrast) .kc-local-intro+ .kc-section-label{margin-top:8px}
+html:not(.kontrast) #view #mkFavorite{background:var(--card);border-radius:var(--r);gap:1px;overflow:hidden}
+html:not(.kontrast) #view #mkFavorite .mkt{border-radius:0;box-shadow:inset 0 0 0 1px var(--bg)}
+html:not(.kontrast) #view .mk-directory .mk-auch a:nth-child(even){border-left:0}
+html:not(.kontrast) #view .mk-directory .mk-auch a{gap:8px}
+html:not(.kontrast) #view .mk-directory .mk-auch a .mk-bild{flex:0 0 26px}
+html:not(.kontrast) #view .mk-directory .mk-auch a .mk-chevron{color:var(--mut);opacity:.62}
+html:not(.kontrast) #view .mk-search input{border-color:transparent;background:var(--zone)}
+html:not(.kontrast) #view .mk-search input:focus-visible{outline:2px solid var(--accInk);outline-offset:1px}
+html:not(.kontrast) #view .mk-search:not(:focus-within){outline:0;box-shadow:none}
+@media(max-width:370px){
+ html:not(.kontrast) .cp-connect-simple{flex-wrap:wrap}
+ html:not(.kontrast) .cp-connect-simple p{max-width:100%}
+ .top-in #addBtn.cp-header-add{flex-basis:44px}
+ .top-in>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .top-in .day-switch{gap:2px}
+}
+
+#addBtn.cp-header-add .cp-capture-label{display:none}
+@media(min-width:380px){
+ #addBtn.cp-header-add.cp-capture-home{display:flex;align-items:center;justify-content:center;gap:4px;padding-inline:9px;flex-basis:auto;width:auto}
+ #addBtn.cp-header-add.cp-capture-home .cp-capture-label{display:inline;font-size:14px;font-weight:600;white-space:nowrap}
+ #addBtn.cp-header-add.cp-capture-home svg{width:18px;height:18px}
+}
+html:not(.kontrast) .day-apps a>small{color:var(--mut)}
+html:not(.kontrast) .day-apps a{box-shadow:inset 0 0 0 .5px var(--line)}
+html:not(.kontrast) #view #mkFavorite .mkt{box-shadow:inset 0 0 0 .5px var(--line)}
+html:not(.kontrast) #view .list.tg .li .t{color:var(--ink)}
+html:not(.kontrast) #view .list.tg .li.tg-vorbei .t{color:var(--mut)}
+html:not(.kontrast) #view .list.tg .li{border-color:var(--line)}
+
+/* On compact screens with multiple enabled home shortcuts, let the toolbar
+   breathe on a second row, keeping every action reachable at 44 pixels. */
+@media(max-width:500px){
+ .top-in.with-switch:has(>#addBtn:not([hidden])):has(#daySwitch a:nth-child(2)){flex-wrap:wrap;gap:4px}
+ .top-in.with-switch:has(>#addBtn:not([hidden])):has(#daySwitch a:nth-child(2)) #daySwitch{order:4;flex:0 0 100%;justify-content:flex-end;margin-left:0;gap:4px}
+ .top-in.with-switch:has(>#addBtn:not([hidden])):has(#daySwitch a:nth-child(2)) #daySwitch a{padding-inline:7px}
+ .top-in.with-switch:has(>#addBtn:not([hidden])):has(#daySwitch a:nth-child(2)) #daySwitch small{display:inline}
+}
+@media(max-width:370px){
+ .top-in.with-switch:has(>#addBtn:not([hidden])){flex-wrap:wrap;gap:3px}
+ .top-in.with-switch:has(>#addBtn:not([hidden])) #daySwitch{order:4;flex:0 0 100%;justify-content:flex-end;margin-left:0}
+}
+
+@media(max-width:500px){
+ .top-in:has(>#addBtn:not([hidden]))>.back{max-width:76px;min-width:44px;overflow:hidden;flex:0 1 auto}
+ .top-in:has(>#addBtn:not([hidden]))>.back span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .top-in:has(>#addBtn:not([hidden]))>.back svg{flex:none}
+}
+@media(max-width:430px){
+ html.fs-gross #addBtn.cp-header-add.cp-capture-home,html.fs-sehrgross #addBtn.cp-header-add.cp-capture-home{width:44px;flex-basis:44px;padding:0}
+ html.fs-gross #addBtn.cp-header-add.cp-capture-home .cp-capture-label,html.fs-sehrgross #addBtn.cp-header-add.cp-capture-home .cp-capture-label{display:none}
+}
+
+/* Hide-on-scroll preserves the action's header slot and restores it on
+   upward scroll. The embedded planner never sits underneath a wrapped bar. */
+#addBtn.cp-header-add.weg{transform:none;opacity:0;visibility:hidden;pointer-events:none}
+.lo-frame{top:var(--cp-header-height,calc(56px + env(safe-area-inset-top,0px)));height:calc(100dvh / var(--fs,1) - var(--cp-header-height,calc(56px + env(safe-area-inset-top,0px))) - var(--cp-tabs-height,calc(62px + var(--safeB))))}
+
+/* User-selected title images must never show through text controls. */
+html.cp-bg #view .greet-row .pill{background:var(--card);border-color:transparent;color:var(--ink)}
+
+/* Internal DEV/Beta badges must remain visible alongside all controls on
+   narrow screens even when the platform font is wider or text is zoomed. */
+@media(max-width:430px){
+ .top-in:has(>.tag.dev){flex-wrap:wrap;gap:4px}
+ .top-in:has(>.tag.dev)>.tag.dev{margin-left:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+ .top-in:has(>.tag.dev)>.hsearch,.top-in:has(>.tag.dev)>.hsearch+.hset{flex:0 0 44px;margin:0}
+ .top-in:has(>.tag.dev)>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .top-in:has(>.tag.dev) #addBtn.cp-header-add{flex:0 0 44px;width:44px;padding:0}
+ .top-in:has(>.tag.dev) #addBtn.cp-header-add .cp-capture-label{display:none}
+}
+
+/* Compact settings overview on short phones: keep every group and its summary,
+   with native list-row spacing and at least 48px targets. Respect larger text
+   and explicitly selected spacious density. */
+@media(max-height:680px) and (max-width:480px){
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub]>.set-nav-list{gap:2px;margin:4px 0 6px}
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link.card{min-height:48px;padding-block:3px}
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link .gt{gap:1px}
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link .gt b{line-height:1.2}
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link .gt small{line-height:1.2}
+}
