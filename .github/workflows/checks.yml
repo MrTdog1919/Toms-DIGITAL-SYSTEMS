@@ -323,6 +323,7 @@ jobs:
           python3 -m http.server 8000 >/dev/null 2>&1 &
           sleep 1
           node tests/widget-test.js http://localhost:8000/native/www/
+          node tests/day-rollover-test.js http://localhost:8000/native/www/
           node tests/update-test.js http://localhost:8000/native/www/
 
   test:
