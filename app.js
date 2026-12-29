@@ -7363,7 +7363,41 @@ function schnellMenue() {
     });
   });
 }
-// The capture action is in the persistent header, not floating over content.
+// The header control still hides while the user scrolls down and returns
+// on upward scrolling; the occupied space is retained to avoid reflow.
+{ // „+“ macht beim Runterscrollen Platz und kommt beim Hochscrollen zurück. Der erste Wert nach einem Seitenwechsel zählt nur als Ausgangspunkt.
+  const b = $('#addBtn'); let hand = 0; // nur eigenes Scrollen (Finger, Mausrad): springt die App selbst zu einem Feld, bleibt „+“ da
+  ['touchmove', 'wheel'].forEach(t => addEventListener(t, () => { hand = Date.now(); }, { passive: true }));
+  addEventListener('scroll', () => {
+    const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight)), alt = ui.plusY; // ohne Nachfedern am Rand (iPhone)
+    if (alt == null || alt.h !== location.hash) { ui.plusY = { h: location.hash, y }; b.classList.remove('weg'); return; }
+    if (Math.abs(y - alt.y) < 8 && y > 40) return;
+    b.classList.toggle('weg', y > 40 && y > alt.y && Date.now() - hand < 3000 && document.activeElement !== b); alt.y = y;
+  }, { passive: true });
+  addEventListener('hashchange', () => { ui.plusY = null; b.classList.remove('weg'); });
+}
+// Embedded Planen must start below the *actual* header and end above the
+// actual tab bar, including wrapping, safe areas and device zoom.
+{
+  const header = $('.top'), tabs = $('.tabs'), root = document.documentElement;
+  const measure = () => {
+    for (const [el,prop] of [[header,'--cp-header-height'],[tabs,'--cp-tabs-height']]) {
+      const px=el.offsetHeight+'px';
+      if(root.style.getPropertyValue(prop)!==px)root.style.setProperty(prop,px);
+    }
+  };
+  // ResizeObserver runs during layout. Defer CSS writes to the next
+  // animation frame rather than mutating layout inside the observer callback.
+  let pending = false;
+  const schedule = () => {
+    if(pending)return;
+    pending=true; requestAnimationFrame(()=>{pending=false;measure();});
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(schedule); ro.observe(header);ro.observe(tabs);
+  }
+  addEventListener('resize',schedule,{passive:true}); measure();
+}
 { // langes Drücken auf „+“
   const b = $('#addBtn'); let t = null;
   const stop = () => { clearTimeout(t); t = null; };

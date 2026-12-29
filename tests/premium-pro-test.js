@@ -40,6 +40,9 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    await p.keyboard.press('Escape');assert.ok(await p.locator('#sheet').isHidden())
    await p.locator('.cp-next-task').click();
    await p.frameLocator('.lo-frame').getByText('Musteraufgabe',{exact:true}).first().waitFor();
+   const frameFits=()=>p.evaluate(()=>{const a=document.querySelector('.top').getBoundingClientRect(),b=document.querySelector('.lo-frame').getBoundingClientRect(),c=document.querySelector('nav.tabs').getBoundingClientRect();return b.top>=a.bottom-1&&b.bottom<=c.top+1;});
+   assert.ok(await frameFits(),'planner frame is outside both bars');
+   await p.frameLocator('.lo-frame').locator('nav.tabs a[data-tab=aufgaben]').click();
    await inspect('planen');
    await p.goto(url.href+'#ki');
    await p.locator('.kc-local-actions').waitFor();
@@ -109,6 +112,8 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    await p.evaluate(k=>localStorage.setItem(k+'.geraet',JSON.stringify({theme:'hell',kontrast:true,fs:'gross'})),key);
    await p.goto(url.href+'#planen/aufgaben');await p.reload();
    await p.frameLocator('.lo-frame').locator('html.cp-contrast.lt').waitFor();
+   assert.ok(await frameFits(),'large-text high contrast frame is not covered');
+   await p.frameLocator('.lo-frame').locator('nav.tabs a[data-tab=aufgaben]').click();
    assert.ok(await p.frameLocator('.lo-frame').locator('html').evaluate(x=>getComputedStyle(x).getPropertyValue('--text').trim()==='#101010'&&x.scrollWidth<=x.clientWidth+1));
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    assert.deepEqual(errors,[]);

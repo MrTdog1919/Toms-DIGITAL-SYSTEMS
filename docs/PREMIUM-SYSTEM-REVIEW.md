@@ -15,3 +15,5 @@
 Isolierte Beispieldaten, keine externen Requests im Premium-Test; 320/393/1280, echtes Layout und Bedienhandlung, Budgetreihenfolge, 44px Erfassungsaktion und Vektoricons, sechs Favoriten / bestehende Links / individuelle Sortierung, lokale Einkaufspersistenz, Terminanbindung, KI, Smart-Home-Sprachanleitung, Finanzzustand unverändert. Separate technische und visuelle Regressionen; echte iPhone-/Apple-Watch-/Geräteprüfung nicht Teil dieses Releases.
 
 Referenz für Designprinzipien (keine Kopie): Apple HIG Design Principles, Layout, Typography, Materials, Tab Bars. Board-Feedback wird von Pawvi separat dokumentiert.
+
+CI-Nachprüfung: der ursprüngliche Scroll-Schutz des + bleibt aktiv (nur manuelles Runterscrollen blendet ihn aus; Hochscrollen zeigt ihn wieder). Der eingebettete Planungsrahmen misst die tatsächliche Höhe von Kopf- und Tableiste, auch bei zweizeiligen Werkzeugleisten und vergrößerter Schrift. Keine alte Testanforderung entfernt; die alte exakte Dunkel-Palettenfarbe ist an die neue Graphit-Entscheidung angepasst, Salbei bleibt identisch.

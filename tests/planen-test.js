@@ -34,6 +34,7 @@ const seed = k => {
   ok(await fr.locator('html.embed').count() === 1, 'Planen: eingebettete Darstellung aktiv');
   ok(await fr.locator('nav.tabs a[data-tab=mehr]').innerText() === 'Optionen', 'Planen: „Mehr“ heißt im Bereich „Optionen“ (kein zweites „Mehr“)');
   ok(await p.getAttribute('#addBtn', 'aria-label') === 'Neu in Planen: Aufgabe oder Termin', '„+“ von CentPilot ist im Bereich Planen beschriftet');
+  ok(await p.evaluate(() => {const a=document.querySelector('.top').getBoundingClientRect(),b=document.querySelector('.lo-frame').getBoundingClientRect(),c=document.querySelector('nav.tabs').getBoundingClientRect();return b.top>=a.bottom-1&&b.bottom<=c.top+1;}), 'Planen: Rahmen füllt sichtbaren Bereich zwischen tatsächlicher Kopf- und Tableiste');
   await fr.locator('nav.tabs a[data-tab=aufgaben]').click(); await p.waitForTimeout(300);
   ok(p.url().endsWith('#planen'), 'Bereichs-Navigation ändert die CentPilot-Adresse nicht');
   await p.click('#addBtn'); await p.waitForTimeout(400);

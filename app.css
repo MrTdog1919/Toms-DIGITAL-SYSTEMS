@@ -2372,3 +2372,8 @@ html:not(.kontrast) #view .list.tg .li{border-color:var(--line)}
  html.fs-gross #addBtn.cp-header-add.cp-capture-home,html.fs-sehrgross #addBtn.cp-header-add.cp-capture-home{width:44px;flex-basis:44px;padding:0}
  html.fs-gross #addBtn.cp-header-add.cp-capture-home .cp-capture-label,html.fs-sehrgross #addBtn.cp-header-add.cp-capture-home .cp-capture-label{display:none}
 }
+
+/* Hide-on-scroll preserves the action's header slot and restores it on
+   upward scroll. The embedded planner never sits underneath a wrapped bar. */
+#addBtn.cp-header-add.weg{transform:none;opacity:0;visibility:hidden;pointer-events:none}
+.lo-frame{top:var(--cp-header-height,calc(56px + env(safe-area-inset-top,0px)));height:calc(100dvh / var(--fs,1) - var(--cp-header-height,calc(56px + env(safe-area-inset-top,0px))) - var(--cp-tabs-height,calc(62px + var(--safeB))))}
