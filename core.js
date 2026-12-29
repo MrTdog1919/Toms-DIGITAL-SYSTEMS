@@ -788,6 +788,101 @@ const MP = (() => {
     return out.sort((a, b) => rang[a.kind] - rang[b.kind] || b.score - a.score || b.amount - a.amount);
   }
 
+  // Finanzradar: eine schreibfreie Sicht auf den vorhandenen Erkennungskern.
+  // Mailbelege werden ausschließlich im Arbeitsspeicher verglichen; keine Speicherung,
+  // kein Abruf, keine automatische Kündigung oder neue Vertragszuordnung.
+  const radarDate = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
+  const radarName = s => fold(s).normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const radarGeneric = n => !n || /^(apple|apple com|itunes|google|google play|paypal|amazon|amzn|stripe|klarna|visa|mastercard|bank|abo|subscription)$/.test(n);
+  const radarClose = (a,b) => radarDate(a) && radarDate(b) && Math.abs(dayNum(a) - dayNum(b)) <= 7;
+  const radarMoney = (a,b) => Number.isFinite(+a) && Number.isFinite(+b) && +a > 0 && +b > 0 && Math.round(+a * 100) === Math.round(+b * 100);
+  const radarOwners = (state,name) => [...(state.recurring||[]),...(state.debts||[]),...(state.incomes||[])].filter(r=>radarName(r.name)===radarName(name));
+  function radarBlocked(state,s) {
+    if(s.kind==='neu')return '';
+    const owners=radarOwners(state,s.name);
+    if(owners.length>1)return 'Gleicher Name bei mehreren Einträgen. Bitte eindeutige Zuordnung prüfen.';
+    if(owners.some(r=>r.active===false))return 'Eintrag ist deaktiviert. Bitte Vertragsstatus prüfen.';
+    return '';
+  }
+  function finanzRadar(state, now = today(state), suggestions = [], mails = [], snoozed = {}) {
+    const dated = (state.tx || []).filter(t => radarDate(t.date) && t.date <= now && Number.isFinite(+t.amount) && +t.amount !== 0);
+    const dates = dated.map(t => t.date).sort();
+    const lastObserved = dates[dates.length - 1] || '', firstObserved = dates[0] || '';
+    const debit = ausgaben({ ...state, tx: dated }), W = vertragsWissen(state, debit);
+    const known = (state.recurring || []).filter(r => r.type === 'Abo' && r.name).map(r => {
+      const ambiguous=radarOwners(state,r.name).length>1, inactive=r.active===false;
+      const g = ambiguous ? null : W.get(r.name), list = g?.list || [], last = list[list.length - 1], iv = +r.interval || 1;
+      const next = ambiguous || inactive ? '' : last ? addMonths(last.date, iv) : radarDate(r.first) ? r.first : '';
+      const confirmedEnd = radarDate(r.cancelled) ? r.cancelled : '';
+      const grace = next ? addDays(next, fenster(iv)) : '';
+      let status = 'eingetragen', warning = '';
+      if (confirmedEnd) status = confirmedEnd < now ? 'beendet' : 'gekündigt';
+      else if (inactive) status = 'pausiert';
+      else if (ambiguous) { status = 'zuordnung'; warning = 'Mehrere Einträge haben denselben Namen. Abbuchungen keinem davon eindeutig zugeordnet.'; }
+      else if (grace && now > grace) {
+        status = lastObserved && lastObserved >= grace ? 'prüfen' : 'datenalt';
+        warning = status === 'prüfen' ? 'Erwartete Abbuchung fehlt in den vorhandenen Umsätzen. Vertrag prüfen; keine Kündigung abgeleitet.' : 'Umsatzdaten reichen nicht bis zum erwarteten Abbuchungstermin. Status offen.';
+      } else if (last) status = 'belegt';
+      return { id: r.id, name: r.name, amount: +r.amount || 0, interval: iv, first: r.first || '', last: last?.date || '', lastAmount: last?.a || 0, count: list.length, next, confirmedEnd, status, warning, ambiguous, inactive, g };
+    });
+    const alerts = [];
+    // Ein nach Vertragsende erfolgter, bereits zugeordneter Umsatz ist ein konkreter Prüfhinweis.
+    // Ohne Zuordnung nur ein eindeutiger früher bestätigter Empfänger + centgenauer Betrag.
+    const postEnd = new Map();
+    for (const t of debit) {
+      const candidates = known.filter(k => !k.ambiguous && k.confirmedEnd && t.date > k.confirmedEnd &&
+        (t.ref === k.name || !t.ref && k.g?.keys.get(t.key) > 0 && !allgemeinKey(t.key) && !radarGeneric(radarName(t.key)) && radarMoney(t.a,k.amount)));
+      if (candidates.length === 1) {
+        const k = candidates[0], prior = postEnd.get(k.id);
+        if (!prior || t.date > prior.date) postEnd.set(k.id,t);
+      }
+    }
+    for (const k of known) {
+      const endDebit = postEnd.get(k.id);
+      if (endDebit) alerts.push({ kind:'nachEnde', id:k.id, name:k.name, date:endDebit.date, amount:endDebit.a, reason:'Abbuchung nach eingetragenem Vertragsende. Bitte beim Anbieter prüfen.' });
+      else if (k.status === 'prüfen') alerts.push({ kind:'fehlt', id:k.id, name:k.name, date:k.next, amount:k.amount, reason:k.warning });
+    }
+    // Nur ein Hinweis: gleiche Zahlung kann auch ein legitimer zweiter Kauf sein.
+    // Nur bekannte oder erkannte Abos, keine allgemeinen Händler-/Zahlungsdienst-Gruppen.
+    const relevant = new Set(suggestions.filter(x=>!radarBlocked(state,x) && (x.type==='Abo'||known.some(k=>!k.ambiguous&&!k.inactive&&k.name===x.name))).flatMap(x=>x.txIds||[]));
+    const duplicates = new Map();
+    for (const t of debit) {
+      if (!t.key || allgemeinKey(t.key) || radarGeneric(radarName(t.key))) continue;
+      const k = known.find(k=>!k.ambiguous&&k.name===t.ref);
+      if (!k && !relevant.has(t.id)) continue;
+      const key = JSON.stringify([t.key,t.date,Math.round(t.a*100)]);
+      if (!duplicates.has(key)) duplicates.set(key,[]);
+      duplicates.get(key).push(t);
+    }
+    for (const group of duplicates.values()) {
+      if (new Set(group.map(t=>t.id)).size < 2) continue;
+      const t=group[0]; alerts.push({kind:'doppelt',id:'',name:t.ref||prettyName(t.key),date:t.date,amount:t.a,reason:'Mehrere gleich hohe Abbuchungen beim selben Empfänger am selben Tag. Kann berechtigt sein; beide Buchungen prüfen.'});
+    }
+    const candidate = suggestions.map(s=>({ ...s, blockedReason:radarBlocked(state,s), snoozed:radarDate(snoozed[s.sig])&&snoozed[s.sig]>now }));
+    // Nur eindeutig gleiche Identität, Währung, Preis, Intervall und zeitnahes Datum.
+    // Keine Normalisierung über Teilnamen oder Zahlungsdienstleister hinweg.
+    const targets = [
+      ...known.filter(k=>!k.confirmedEnd || k.confirmedEnd>now).map(k=>({kind:'vertrag',id:k.id,name:k.name,amount:k.amount,interval:k.interval,dates:[k.first,k.last,k.next]})),
+      ...candidate.filter(x=>x.kind==='neu'&&x.type==='Abo').map(x=>({kind:'vorschlag',id:x.sig,name:x.name,amount:x.amount,interval:x.interval,dates:[x.first,x.last,x.next]}))
+    ];
+    const mailBy = new Map(), unmatched = [], seen = new Set();
+    for (const m of mails) {
+      if (m?.kind !== 'abo' || typeof m.ref !== 'string' || seen.has(m.ref)) continue;
+      seen.add(m.ref);
+      const n = radarName(m.name);
+      const matches = m.status === 'Neu' && m.currency === 'EUR' && +m.interval > 0 && !radarGeneric(n) && radarDate(m.day) ?
+        targets.filter(t=>radarName(t.name)===n && radarMoney(t.amount,m.amount) && +t.interval===+m.interval && t.dates.some(d=>radarClose(d,m.day))) : [];
+      if (matches.length === 1) {
+        const key = matches[0].kind + ':' + matches[0].id;
+        if(!mailBy.has(key))mailBy.set(key,[]);
+        mailBy.get(key).push(m);
+      } else unmatched.push(m);
+    }
+    const order = {nachEnde:0,doppelt:1,fehlt:2};
+    alerts.sort((a,b)=>order[a.kind]-order[b.kind]||b.date.localeCompare(a.date));
+    return { lastObserved, firstObserved, known: known.map(({g,...k})=>k), candidate, alerts, mailBy, unmatched };
+  }
+
   // Vorschlag übernehmen: legt den Posten an (neu) oder passt ihn an (preis, abstand) und ordnet die Buchungen zu.
   // Gibt das „Merkmal“ zurück: damit lässt sich alles zurücknehmen, und es hilft, falls die Zuordnungen auf dem Gerät fehlen.
   function acceptDetection(state, s, edit = {}) {
@@ -1365,7 +1460,7 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { normalizeSmartHomeSetup, contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, offenSeit, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { finanzRadar, radarBlocked, normalizeSmartHomeSetup, contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, offenSeit, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.

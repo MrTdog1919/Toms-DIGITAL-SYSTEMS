@@ -94,7 +94,7 @@ let C;
 // Diese Kopie hilft nur, wenn ein anderer Stand die Zuordnungen oder das „Nein“ überschrieben hat:
 // no = abgelehnte Vorschläge (Kennung → id in S.vertragNein), yes = bestätigte Merkmale.
 const ERK_KEY = KEY + '.erkennung';
-function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) || '{}') || {}; return { no: x.no || {}, yes: Array.isArray(x.yes) ? x.yes : [], ki: x.ki || {}, nicht: x.nicht || {} }; } catch (e) { return { no: {}, yes: [], ki: {}, nicht: {} }; } }
+function erkLoad() { try { const x = JSON.parse(localStorage.getItem(ERK_KEY) || '{}') || {}; return { no: x.no || {}, yes: Array.isArray(x.yes) ? x.yes : [], ki: x.ki || {}, nicht: x.nicht || {}, snoozed: x.snoozed && typeof x.snoozed === "object" ? x.snoozed : {} }; } catch (e) { return { no: {}, yes: [], ki: {}, nicht: {}, snoozed: {} }; } }
 const ERK = erkLoad();
 function erkSave() { try { localStorage.setItem(ERK_KEY, JSON.stringify(ERK, (k, v) => k === 'war' ? undefined : v)); } catch (e) { } }
 let SUG = [];
@@ -4154,18 +4154,21 @@ async function scanReview(){
   }catch{r.note='Scan nicht verfügbar. Bitte Verbindung prüfen.';}
   finally{
     r.busy=false;
-    if(review===r&&$('#kcPf')&&$('#sheet').hidden&&!document.activeElement.matches('input,textarea,[contenteditable]'))kiChatRender();
+    if(review===r&&($('#kcPf')||location.hash==='#mehr/recurring')&&$('#sheet').hidden&&!document.activeElement.matches('input,textarea,[contenteditable]'))reviewRadarRefresh();
   }
 }
 function rejectReview(ref){
   if(review)review.rows=review.rows.filter(x=>x.ref!==ref);
-  kiChatRender();
+  reviewRadarRefresh();
 }
 function editReview(ref){
   const r=review,x=r?.rows.find(item=>item.ref===ref);
   if(!x||x.status!=='Neu')return;
   if(x.kind==='abo'){
     if(x.currency&&x.currency!=='EUR')return;
+    // Matched records are reviewed in the existing finance Inbox, never created twice.
+    const matching=[...radarView().mailBy.entries()].find(([,rows])=>rows.some(item=>item.ref===ref));
+    if(matching){ nav('#mehr/recurring'); toast('Passender Umsatz oder Vertrag vorhanden – bitte dort prüfen.'); return; }
     if(S.recurring.some(a=>String(a.name).toLowerCase()===x.name.toLowerCase())&&!confirm('Ähnlicher Vertrag vorhanden. Trotzdem prüfen?'))return;
     return entSheet('recurring',-1,{type:'Abo',name:x.name,amount:x.amount||'',first:x.day,interval:x.interval||1},()=>rejectReview(ref));
   }
@@ -4422,21 +4425,65 @@ const ERK_ART = {
   abstand: x => ({ t: 'Anderer Abstand: ' + x.name, s: [x.reason, `Übernehmen stellt auf ${MP.IV_TXT[x.interval]} um${x.altBetrag ? ` und trägt ${fm(x.amount)} ein` : ''}.`], chip: 'ziemlich sicher' }),
   neu: x => ({ t: x.name, s: [`${x.type} · ${MP.IV_TXT[x.interval]} · ${x.cat}`, x.reason], chip: 'ziemlich sicher' })
 };
-const erkSicher = () => SUG.filter(x => x.level === 'sicher');
+const erkLater = x => typeof ERK.snoozed?.[x.sig] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ERK.snoozed[x.sig]) && ERK.snoozed[x.sig] > C.now;
+const erkSicher = () => SUG.filter(x => x.level === 'sicher' && !erkLater(x) && !MP.radarBlocked(S,x));
+function radarView() {
+  const mails = review && review.sync === S.sync && pf.st?.connected && profilOk('postfach') ? review.rows : [];
+  return MP.finanzRadar(S,C.now,SUG,mails,ERK.snoozed||{});
+}
+function radarMailHint(rows) {
+  return rows?.length ? '<span class="radar-source">Gmail-Hinweis passt zum Betrag, Rhythmus und Datum · bitte Original prüfen</span>' : '';
+}
+function radarBrief(r) {
+  const knownLabels={eingetragen:'Eingetragen · ohne zugeordnete Zahlung',belegt:'Abbuchung belegt',beendet:'Beendet laut Eintrag',gekündigt:'Vertragsende eingetragen',prüfen:'Abbuchung prüfen',datenalt:'Umsatzdaten unvollständig',pausiert:'Eintrag deaktiviert',zuordnung:'Zuordnung prüfen'};
+  const alerts=r.alerts.map(x=>'<div class="radar-item"><b>'+esc(x.name)+'</b><span>'+esc([x.kind==='nachEnde'?'Nach Vertragsende':x.kind==='doppelt'?'Mögliche Doppelzahlung':'Abbuchung fehlt',dDE(x.date),fm(x.amount)].join(' · '))+'</span><small>'+esc(x.reason)+'</small>'+(x.id?'<button class="btn sec" data-act="radarContract" data-arg="'+esc(x.id)+'">Vertrag prüfen</button>':'<a class="btn sec" href="#umsaetze">Umsätze prüfen</a>')+'</div>');
+  const mail=r.unmatched.map(m=>{
+    const ready=m.status==='Neu'&&(!m.currency||m.currency==='EUR');
+    const info=[m.status==='Neu'?'Neuer Abo-Hinweis':m.status==='Storno'?'Storno-/Kündigungshinweis':'Änderungshinweis',m.amount>0?(GER.verbergen?'Betrag verborgen':m.currency==='EUR'?fm(m.amount):m.amount.toLocaleString('de-DE',{minimumFractionDigits:2})+' '+(m.currency||'(Währung offen)')):'Preis offen',MP.IV_TXT[m.interval]||'Intervall offen',m.day?dDE(m.day):'Datum offen'].join(' · ');
+    return '<div class="radar-item"><b>'+esc(m.name)+'</b><span>'+esc(info)+'</span><small>Gmail · '+esc(m.source)+' · ungeprüft. '+(ready?'Mit Original abgleichen.':'Keine Vertragsänderung abgeleitet; Original prüfen.')+'</small><div class="radar-acts">'+(ready?'<button class="btn" data-act="pfReview" data-arg="'+esc(m.ref)+'">Prüfen &amp; übernehmen</button>':'<a class="btn sec" href="#ki" data-act="radarMail">Postfach prüfen</a>')+'<button class="btn sec" data-act="pfReject" data-arg="'+esc(m.ref)+'">Ablehnen</button></div></div>';
+  });
+  const notices=[...alerts,...mail];
+  const known=r.known.map(k=>'<div class="radar-item"><b>'+esc(k.name)+'</b><span>'+esc(knownLabels[k.status]||'Eingetragen')+' · '+esc(MP.IV_TXT[k.interval]||'Intervall offen')+'</span><small>'+esc(k.confirmedEnd?'Vertragsende '+dDE(k.confirmedEnd):k.last?'Letzte zugeordnete Abbuchung: '+dDE(k.last)+' · '+fm(k.lastAmount):k.warning||'Kein zugeordneter Umsatz vorhanden.')+'</small>'+(k.warning&&k.last?'<small>'+esc(k.warning)+'</small>':'')+radarMailHint(r.mailBy.get('vertrag:'+k.id))+'<button class="btn sec" data-act="radarContract" data-arg="'+esc(k.id)+'">Vertrag ansehen</button></div>').join('');
+  const n=r.candidate.filter(x=>!x.snoozed).length, later=r.candidate.length-n;
+  const week=(C.forecast?.list||[]).filter(f=>!f.late&&f.type==='Abo'&&f.amount<0&&f.date>=C.now&&f.date<MP.addDays(C.now,7)&&r.known.some(k=>k.name===f.name&&!k.inactive&&!k.ambiguous&&(!k.confirmedEnd||f.date<=k.confirmedEnd)));
+  const weekTotal=MP.round2(week.reduce((sum,f)=>sum-f.amount,0));
+  return '<section class="card radar" aria-labelledby="radarTitle"><div class="radar-head"><div><h2 id="radarTitle">Finanzradar</h2><p class="small mut">Deine Abos im Blick. Du entscheidest.</p></div><span class="radar-count">'+(n+notices.length)+'</span></div>'+
+    '<p class="radar-fresh">'+(r.lastObserved?'Letzter vorhandener Umsatz: <b>'+esc(dDE(r.lastObserved))+'</b>. Daten möglicherweise unvollständig.':'Noch keine gültigen Umsätze vorhanden. <a href="#import">Umsätze importieren</a>.')+' Fehlende Abbuchungen beweisen keine Kündigung.</p>'+
+    '<div class="radar-meta"><span>'+n+' Umsatz-'+(n===1?'Vorschlag':'Vorschläge')+'</span><span>'+notices.length+' '+(notices.length===1?'Prüfhinweis':'Prüfhinweise')+'</span><a href="#ki" data-act="radarMail">Gmail-Erkennung öffnen ›</a></div>'+
+    '<p class="radar-week"><b>Nächste 7 Tage</b> · '+(week.length?week.length+' geplante Abo-'+(week.length===1?'Abbuchung':'Abbuchungen')+' · ca. '+fm(weekTotal):'Keine geplanten Abo-Abbuchungen laut Einträgen')+'</p>'+
+    (notices.length?'<div class="radar-list">'+notices.slice(0,3).join('')+'</div>':'')+
+    (notices.length>3?'<details><summary>Weitere '+(notices.length-3)+' Hinweise</summary><div class="radar-list">'+notices.slice(3).join('')+'</div></details>':'')+
+    (known?'<details><summary>Status: '+r.known.length+' '+(r.known.length===1?'Abo':'Abos')+' ansehen</summary><div class="radar-list">'+known+'</div></details>':'')+
+    (later?'<p class="small"> '+later+' zurückgestellte '+(later===1?'Prüfung':'Prüfungen')+' · <button type="button" class="linkbtn" data-act="erkLaterReset">Wieder anzeigen</button></p>':'')+
+    '</section>';
+}
+function radarContract(id){
+  const idx=S.recurring.findIndex(x=>String(x.id)===id);
+  if(idx>=0)entSheet('recurring',idx);
+}
+function reviewRadarRefresh(){
+  if(location.hash==='#mehr/recurring' && $('#sheet').hidden)route();
+  else if(location.hash==='#ki')kiChatRender();
+}
 function erkBox() {
+  const radar=radarView(), brief=radarBrief(radar), visible=radar.candidate.filter(x=>!x.snoozed);
   const weg = new Set((S.vertragNein || []).map(n => n.sig || n.id)).size, wieder = weg ? `<p class="note erk-weg">${weg} ${weg === 1 ? 'Vorschlag' : 'Vorschläge'} mit „Nein“ ausgeblendet. <button type="button" class="linkbtn" data-act="erkWieder">Wieder anzeigen</button></p>` : '';
-  if (!SUG.length) return S.tx.length ? '<p class="note erk-none">🤖 Erkennung: gerade keine neuen Abos oder Fixkosten in deinen Umsätzen gefunden.</p>' + wieder + kiBox() : '';
+  if (!visible.length) return brief + (S.tx.length ? '<p class="note erk-none">🤖 Erkennung: gerade keine offenen Vorschläge aus deinen Umsätzen.</p>' + wieder + kiBox() : '');
   const sure = erkSicher();
   const row = x => {
     const a = ERK_ART[x.kind](x), sicher = x.level === 'sicher';
+    const delta=x.kind==='preis' && +x.alt>0 && +x.interval>0 ? MP.round2((x.amount-x.alt)*12/x.interval) : 0;
+    if(x.blockedReason)a.s.push(x.blockedReason);
+    if(delta)a.s.push('Falls bestätigt: ca. '+fm(Math.abs(delta))+(delta>0?' mehr':' weniger')+' pro Jahr.');
     return `<div class="li erk" data-sig="${esc(x.sig)}"><span class="main"><span class="t">${esc(a.t)}</span>
       ${a.s.map(z => `<span class="s">${esc(z)}</span>`).join('')}
+      <span class="radar-source">Umsätze · ${x.count ? x.count + (x.count===1?' Buchung':' Buchungen') : 'bereits zugeordnete Buchungen'}${x.last ? ' · zuletzt ' + esc(dDE(x.last)) : ''}${x.interval ? ' · ' + esc(MP.IV_TXT[x.interval] || '') : ''}</span>${radarMailHint(radar.mailBy.get('vorschlag:'+x.sig))}
       <span class="chip ${sicher ? '' : 'warn'}">${sicher ? a.chip : 'wahrscheinlich'}</span>${x.source === 'ki' ? ' <span class="chip">🤖 KI</span>' : ''}
-      <span class="erk-acts"><button type="button" class="btn" data-act="erkYes" data-arg="${esc(x.sig)}">Übernehmen</button>${x.kind === 'neu' ? `<button type="button" class="btn sec" data-act="erkEdit" data-arg="${esc(x.sig)}">Anpassen</button>` : ''}<button type="button" class="btn sec" data-act="erkNo" data-arg="${esc(x.sig)}">Nein</button></span></span>
+      <span class="erk-acts">${x.blockedReason?'':'<button type="button" class="btn" data-act="erkYes" data-arg="'+esc(x.sig)+'">Übernehmen</button>'}${x.kind === 'neu' ? `<button type="button" class="btn sec" data-act="erkEdit" data-arg="${esc(x.sig)}">Anpassen</button>` : ''}<button type="button" class="btn sec" data-act="erkLater" data-arg="${esc(x.sig)}">Später</button><button type="button" class="btn sec" data-act="erkNo" data-arg="${esc(x.sig)}">Nein</button></span></span>
       <span class="amt">${fm(-x.amount)}</span></div>`;
   };
-  return `<h2 class="erk-h">🤖 Automatisch erkannt</h2><p class="note" style="margin-top:0">Auf diesem Gerät aus deinen Umsätzen berechnet. Neue Verträge und Preise gelten erst, wenn du sie übernimmst. Passende Buchungen zu bestätigten Verträgen ordnet CentPilot selbst zu.</p>
-  <div class="list">${SUG.map(row).join('')}</div>
+  return brief + `<h2 class="erk-h">🤖 Automatisch erkannt</h2><p class="note" style="margin-top:0">Auf diesem Gerät aus deinen Umsätzen berechnet. Neue Verträge und Preise gelten erst, wenn du sie übernimmst. Passende Buchungen zu bestätigten Verträgen ordnet CentPilot selbst zu.</p>
+  <div class="list">${visible.map(row).join('')}</div>
   ${sure.length > 1 ? `<button type="button" class="btn sec full" data-act="erkAll" style="margin-bottom:16px">Alle sicheren übernehmen (${sure.length})</button>` : ''}
   ${wieder}${kiBox()}
   <h2>Deine Fixkosten & Abos</h2>`;
@@ -4506,6 +4553,11 @@ function erkNeinWeg(list) {
 function erkForget(rec) { if (!rec) return; ERK.yes = ERK.yes.filter(m => !(m.rec && m.rec.id === rec.id) && m.name !== rec.name); erkSave(); }
 function erkAct(a, arg) {
   const x = SUG.find(y => y.sig === arg);
+  if (a === 'erkLaterReset') { ERK.snoozed = {}; erkSave(); route(); return; }
+  if (a === 'erkLater' && x) {
+    ERK.snoozed = Object.fromEntries(Object.entries(ERK.snoozed||{}).filter(([,until])=>typeof until==='string' && until>C.now).slice(-299));
+    ERK.snoozed[x.sig] = MP.addDays(C.now,7); erkSave(); route(); toast('7 Tage zurückgestellt'); return;
+  }
   if (a === 'erkAll') {
     const list = erkSicher();
     const marks = list.map(y => { if (y.source === 'ki') delete ERK.ki[y.sig]; return erkTake(y); });
@@ -4516,6 +4568,7 @@ function erkAct(a, arg) {
   if (a === 'erkKiNo') { ui.kiAsk = false; route(); return; }
   if (a === 'erkKiGo') { ui.kiAsk = false; kiCheck(); return; }
   if (!x) return;
+  if ((a==='erkYes'||a==='erkEdit') && MP.radarBlocked(S,x)) { toast(MP.radarBlocked(S,x)); return; }
   if (x.source === 'ki' && (a === 'erkYes' || a === 'erkNo')) { delete ERK.ki[x.sig]; erkSave(); }
   if (a === 'erkYes') { const m = erkTake(x); refresh(); toast(x.kind === 'neu' ? `„${m.name}“ angelegt und ${x.txIds.length} ${x.txIds.length === 1 ? 'Buchung' : 'Buchungen'} zugeordnet ✓` : x.kind === 'preis' ? `„${m.name}“ kostet jetzt ${fm(x.amount)} ✓` : x.kind === 'abstand' ? `„${m.name}“ läuft jetzt ${MP.IV_TXT[x.interval]} ✓` : `${x.txIds.length} zugeordnet zu „${m.name}“ ✓`, () => erkUndo([m])); }
   if (a === 'erkNo') erkNein(x);
@@ -5703,7 +5756,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.25 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.26 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -6949,6 +7002,8 @@ function bind(v, sub) {
     if (a === 'logos') { try { localStorage.setItem(LOGO_KEY, logosOn() ? 'aus' : 'an'); } catch (e) { } route(); toast(logosOn() ? 'Logos an' : 'Logos aus'); return; }
     if (a === 'todoJump') { const h = $('#todoH'); if (h) h.scrollIntoView({ behavior: scrollArt(), block: 'start' }); else homeAct('hbOpen', 'todo'); return; }
     if (a.startsWith('hb')) { e.preventDefault(); homeAct(a, arg); return; }
+    if (a === 'radarContract') { radarContract(arg); return; }
+    if (a === 'radarMail') { kcPrefs.connections=true; nav('#ki'); return; }
     if (a.startsWith('erk')) { erkAct(a, arg); return; }
     if (a.startsWith('mk')) { mkAct(a, arg); return; }
     if (a === 'kochKi' || a.startsWith('ek')) { kochAct(a, arg); return; }
