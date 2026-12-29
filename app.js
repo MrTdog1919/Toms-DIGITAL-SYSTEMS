@@ -274,7 +274,7 @@ function route() {
   } catch (e) { console.error(e); SUG = []; }
   $('#demoTag').hidden = !S.demo;
   const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute', ausblick: 'umsaetze', konten: 'umsaetze', vertraege: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === on));
+  document.querySelectorAll('.tabs a').forEach(a => { const active=a.dataset.v===on; a.classList.toggle('on',active); if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current'); });
   $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Termin' : 'Ausgabe eintragen');
   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
   kiBridgeSet(v === 'ki' || v === 'baukasten');
@@ -820,7 +820,7 @@ function viewToday() {
   const bankAn = !!(S.sync && S.sync.token), kAlt = C.konto.vonBank ? saldenAlt() : '', kArt = kAlt || (bankAn && !C.konto.vonBank && (S.syncStatus || []).length ? 'geschätzt' : '');
   const konto = C.tx.length || C.konto.vonBank ? `<a class="hero-konto" href="${bankAn ? '#konten' : '#umsaetze'}" aria-label="Kontostand ${fm0(C.konto.stand)}${C.konto.vonBank ? ', Summe deiner Konten' : ''}${kArt ? ', ' + kArt : ''}, ${bankAn ? 'Konten öffnen' : 'Umsätze öffnen'}"><span class="lbl"><span aria-hidden="true">💳</span> Kontostand${kArt ? ` <small>(${kArt})</small>` : ''}${bankAn ? ' ›' : ''}</span><b>${fm0(C.konto.stand)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
   const hero = start ? startHtml() : `<section class="hero" aria-label="Tagesbudget">${konto}
-    <div><div class="lbl"><span aria-hidden="true">🪙</span> Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
+    <div><div class="lbl"><span aria-hidden="true">💶</span> Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
     <div class="meter" title="Balken = ausgegeben, Flieger = heute im Monat"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${Math.min(97, Math.max(3, C.monthGone * 100)).toFixed(1)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 11.5l7 2.5z"/><path class="h" d="M21 3L10 14l3.5 7z"/></svg></b></div>
     <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span><a class="hero-aus" href="#ausblick">Ausblick ›</a></div>
@@ -1061,6 +1061,18 @@ function morgenBlick(){
   const tasks=st?st.tasks.filter(t=>!t.done&&t.due===d).length:0, payments=(C.forecast?.list||[]).filter(f=>f.date===d&&f.amount<0).length;
   return '<details class="more tg-more cp-evening"><summary>🌙 Morgen vorbereiten</summary><div class="cp-evening-body"><p><b>'+events.length+'</b> '+(events.length===1?'Termin':'Termine')+' · <b>'+tasks+'</b> '+(tasks===1?'Aufgabe':'Aufgaben')+' · <b>'+payments+'</b> '+(payments===1?'geplante Ausgabe':'geplante Ausgaben')+'</p>'+events.slice(0,3).map(e=>'<p class="cp-evening-event">'+esc(e.time||'Ganztägig')+' · '+esc(e.title)+'</p>').join('')+'<div class="acts"><a class="btn sec" href="#planen">Tagesplan öffnen</a><a class="btn sec" href="#ausblick">Finanzen ansehen</a></div>'+(shFeatured()?'<div class="acts"><a class="btn sec" href="#mehr/smarthome">🏡 Licht & Geräte einstellen</a></div>':'')+'<p class="small mut">Deine Planung auf einen Blick.'+(shFeatured()?' Geräte werden nicht automatisch verändert.':'')+'</p></div></details>';
 }
+function dayNextAction() {
+  const t=meinTag(), now=nowHHMM();
+  const next=t.termine.find(e=>e.von&&e.von>=now&&minBis(now,e.von)<=180);
+  const running=t.termine.find(e=>e.von&&e.bis&&e.von<=now&&e.bis>=now);
+  const event=running||next;
+  const row=(href,icon,heading,title,sub,kind)=>`<a class="cp-next cp-next-${kind}" href="${href}" aria-label="${esc(heading+', '+title+', '+sub)}"><span class="cp-next-icon" aria-hidden="true">${icon}</span><span class="cp-next-copy"><small>${heading}</small><b>${esc(title)}</b><span>${esc(sub)}</span></span><i aria-hidden="true">›</i></a>`;
+  if(event)return row('#planen','📅',running?'Läuft gerade':'Als Nächstes',event.t,running?'Bis '+event.bis:'Heute um '+event.von,'plan');
+  if(t.ueber){const task=t.aufgaben.find(a=>a.s==='überfällig');return row('#planen/aufgaben','✅','Dein nächster Schritt',task?task.t:'Offene Aufgaben ansehen',t.ueber+(t.ueber===1?' Aufgabe überfällig':' Aufgaben überfällig'),'task');}
+  const due=t.aufgaben.find(a=>a.s==='heute');
+  if(due)return row('#planen/aufgaben','✅','Dein nächster Schritt',due.t,'Heute fällig','task');
+  return '';
+}
 function tagHtml(size) {
   googleLaden();
   const T = meinTag(), jetzt = nowHHMM();
@@ -1079,7 +1091,7 @@ function tagHtml(size) {
   const rest = zeilen.filter(z => !zeig.has(z));
   const wetter = tagWetter(), ortFehlt = !dienste().wetter;
   return `<h2 class="tg-h2"><span>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</span>${ortFehlt ? wetter : ''}</h2>
-  ${ortFehlt ? '' : wetter}${uhr}<div class="list tg">${gkTag()}${leer ? '<div class="empty tg-leer">Heute nichts geplant.</div>' : ''}${html(zeilen.filter(z => zeig.has(z)))}</div>
+  ${ortFehlt ? '' : wetter}${uhr}<div class="list tg">${gkTag()}${leer ? '<div class="empty tg-leer cp-day-empty"><span>Heute nichts geplant.</span><a class="btn sec" href="#planen">Tag planen ›</a></div>' : ''}${html(zeilen.filter(z => zeig.has(z)))}</div>
   ${rest.length ? `<details class="more tg-more"><summary>Alle ${zeilen.length} anzeigen</summary><div class="list tg">${html(rest)}</div></details>` : ''}${morgenBlick()}`;
 }
 // --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
@@ -1766,6 +1778,12 @@ function homeGrid(x) {
   }
   const restNames=[],restHtml=renderRows(rest,restNames).join('');
   const zellen=renderRows(top);
+  // One actionable highlight, based on the real local planner. Respect the user's
+  // hidden/reordered cards and the calm mode; no new persistent dashboard state.
+  if(!ed&&!S.settings.calm&&top.some(([id])=>id==='tag')){
+    const focus=dayNextAction(), anchor=zellen.findIndex(s=>s.includes('data-hb="budget"'));
+    if(focus&&anchor>=0)zellen.splice(anchor+1,0,focus);
+  }
   if(!ed&&x.einstieg){
     const anchor=zellen.findLastIndex(s=>s.includes('data-hb="budget"')||s.includes('data-hb="tag"'));
     zellen.splice(anchor+1,0,`<div class="hb-einstieg">${x.einstieg}</div>`);
@@ -2179,7 +2197,7 @@ function viewTx(sub) {
   ${S.sync && S.sync.token ? `<p class="small mut upd-line">🔄 Automatisch: ${esc(lastPullTxt())} Zum Aktualisieren nach unten ziehen.</p>` : ''}
   ${nNew ? `<div class="newbar"><button class="pill${ui.filter === 'neu' ? ' on' : ''}" data-act="filter" data-arg="neu" aria-pressed="${ui.filter === 'neu'}">✨ ${nNew} neu von der Bank</button><button class="linkbtn" data-act="seenAll">Alle gesehen ✓</button></div>` : ''}
   ${ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
-  <div class="sumrow"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
+  <div class="sumrow cp-tx-overview" role="group" aria-label="Monatssumme"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div class="cp-tx-net" title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
   ${vgl}
   <section class="tx-reports" aria-label="Ausgaben analysieren">${catBreakdown(m)}${merchantBox(m)}</section>`}
   <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
@@ -3333,7 +3351,8 @@ function viewKiChat() {
   const msgs = kc.msgs.map(kiMsgHtml).join('');
   const off = ready && !kc.busy ? '' : 'disabled';
   // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
-  const start = !kc.msgs.length ? `<div class="kc-hero"><h1>Wie kann ich dir helfen?</h1><p class="mut">Finanzen, Planung und Alltag. Schreib einfach, was du brauchst.</p>${kw.an ? '<p class="small kc-kw">Oder sag „Hey CentPilot“.</p>' : ''}</div>
+  const localOnly = !S.sync || !S.sync.token;
+  const start = !kc.msgs.length && localOnly ? '<div class="kc-hero kc-local-intro"><h1>Dein Alltag. Dein Assistent.</h1><p class="mut">Auch ohne KI kannst du deinen Alltag direkt organisieren.</p></div><div class="kc-section-label">Direkt weitermachen</div><nav class="kc-local-actions" aria-label="Ohne KI öffnen"><a href="#heute"><span aria-hidden="true">💶</span><b>Mein Budget</b><i aria-hidden="true">›</i></a><a href="#planen"><span aria-hidden="true">📅</span><b>Tag planen</b><i aria-hidden="true">›</i></a><a href="#mehr/einkauf"><span aria-hidden="true">🛒</span><b>Einkaufsliste</b><i aria-hidden="true">›</i></a></nav>' : !kc.msgs.length ? `<div class="kc-hero"><h1>Wie kann ich dir helfen?</h1><p class="mut">Finanzen, Planung und Alltag. Schreib einfach, was du brauchst.</p>${kw.an ? '<p class="small kc-kw">Oder sag „Hey CentPilot“.</p>' : ''}</div>
     <div class="kc-section-label">Schnell starten</div>
     <div class="pchips kc-chips">${KI_START.map((x,i) => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}><span class="kc-quick-icon" aria-hidden="true">${['⚡','📅','💶','🍳'][i]}</span><span>${esc(x)}</span><span class="kc-quick-arrow" aria-hidden="true">›</span></button>`).join('')}</div>`
     : `<div class="kc-top"><h1 class="kc-h">Unterhaltung</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
@@ -3358,9 +3377,9 @@ function viewKiChat() {
   <p class="small mut kc-ki">${esc(asD().name || 'Der Assistent')} ist eine KI und kann sich irren.</p>
   <form id="kcForm" class="kc-form" autocomplete="off">
     <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${kc.hoert ? ' an' : ''}" data-act="kiMic" aria-pressed="${kc.hoert}" aria-label="${kc.hoert ? 'Spracheingabe stoppen' : 'Sprechen'}" ${off}>${kc.hoert ? '⏹' : '🎤'}</button>` : ''}
-      <label class="f kc-feld"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="1" maxlength="2000" ${off} placeholder="${kc.hoert ? 'Ich höre zu …' : kiSprache() ? 'Schreib oder sprich …' : 'Schreib, was du brauchst …'}"></textarea></label>
+      <label class="f kc-feld"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="1" maxlength="2000" ${off} placeholder="${localOnly ? 'Erst KI verbinden' : kc.hoert ? 'Ich höre zu …' : kiSprache() ? 'Schreib oder sprich …' : 'Schreib, was du brauchst …'}"></textarea></label>
       ${kc.busy ? '<button type="button" class="kc-rund kc-send kc-stop" data-act="kiStop" aria-label="Antwort stoppen">■</button>' : `<button class="kc-rund kc-send" type="submit" aria-label="Senden" ${off}>➤</button>${kiSprache() || kiVorlesenGeht() ? `<button type="button" class="kc-rund kc-gs" data-act="gsAn" aria-label="Gespräch starten" ${off}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10v4M9 6.5v11M13 4v16M17 8v8M21 10.5v3"/></svg></button>` : ''}`}</div>
-    <label class="kc-ctx"><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> Überblick mitschicken <span class="kc-ctx-extra">· Details in KI-Einstellungen</span></label>
+    <label class="kc-ctx" ${localOnly?'hidden':''}><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> <span>Überblick mitschicken</span><span class="kc-ctx-extra">· Datenschutz in Einstellungen</span></label>
   </form>`;
 }
 function kiChatRender() { kiMerken(); if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); nachzeichnen(); } }
@@ -4240,6 +4259,7 @@ function viewPlanen(sub) {
   const q = new URLSearchParams({ embed: '1' });
   { const th = themaJetzt(); if (th !== 'auto') q.set('theme', th === 'hell' ? 'light' : 'dark'); }
   if (GER.bewegung) q.set('motion', 'reduce');
+  if (GER.kontrast) q.set('contrast','1'); // gleiche Barrierefreiheit auch im eingebetteten Planer
   if (loeschSec() !== 2) q.set('loesch', loeschSec()); // Hinweis nach dem Löschen: gleiche Dauer wie in CentPilot
   if (GER.akzent !== 'blau') q.set('akzent', GER.akzent); // gleiche Farbwahl auch in Planen
   return `<iframe class="lo-frame" src="lifeos/index.html?${q}#${sub === 'aufgaben' ? 'aufgaben' : 'heute'}" title="Planen: Aufgaben, Termine, Ziele"></iframe>`;
@@ -4785,7 +4805,7 @@ function basketLocalWrite(rows) {
   catch { return false; }
 }
 function basketLocalPanel() {
-  return `<section class="card basket-local" aria-labelledby="localBasketTitle"><h2 id="localBasketTitle">🛍️ Meine lokale Liste</h2>
+  return `<section class="card basket-local" aria-labelledby="localBasketTitle"><div class="cp-basket-head"><h2 id="localBasketTitle">🛍️ Meine lokale Liste</h2><span class="cp-basket-count" id="localBasketProgress" aria-live="polite"></span></div>
     <p class="small mut">Nur auf diesem Gerät. Nicht mit Alexa synchronisiert.</p>
     <form id="localBasketAdd"><label for="localBasketItem">Artikel hinzufügen</label><div class="row"><input id="localBasketItem" name="item" maxlength="150" required placeholder="z. B. Milch" autocomplete="off"><button type="submit" class="btn" aria-label="Artikel hinzufügen">＋</button></div></form>
     <p role="status" id="localBasketInfo" class="small"></p><div id="localBasketRows"></div></section>`;
@@ -4796,6 +4816,7 @@ function basketLocalBind() {
   const info=$('#localBasketInfo');
   function paint() {
     const rows=basketLocalRead(), open=rows.filter(i=>!i.done), done=rows.filter(i=>i.done);
+    const progress=$('#localBasketProgress');if(progress)progress.textContent=open.length+' offen · '+done.length+' erledigt';
     list.innerHTML = (open.length ? '<h3>Offen · '+open.length+'</h3>' : '<p class="empty">Platz für deinen nächsten Einkauf.</p>') +
       open.map(i=>row(i)).join('') + (done.length ? '<h3>Erledigt · '+done.length+'</h3>'+done.map(i=>row(i)).join('')+'<button type="button" class="btn sec full" data-local-clear>Erledigte entfernen</button>' : '');
   }
@@ -4862,7 +4883,7 @@ function basketView() {
     <span role="status" id="basketInfo">Nur für diese Sitzung. Keine Amazon-Anmeldedaten eingeben.</span>
     </form></details>` + basketVoiceGuide(null);
   return title + `<section class="basket card">
-    <b>${esc(basket.api.entity)}</b>
+    <div class="cp-basket-head"><h2>🌐 Gemeinsame Liste</h2><span class="cp-basket-count">Home Assistant</span></div><p class="small mut cp-entity">${esc(basket.api.entity)}</p>
     <div class="acts"><button id="basketRefresh" class="btn sec">↻ Aktualisieren</button>
     <button class="btn sec" id="basketClose">Trennen</button></div>
     <span id="basketInfo" role="status"></span>
@@ -5613,7 +5634,7 @@ function viewMore(sub) {
   const ICON = { categories: '🏷️', rules: '🔎', tarif: '⭐', einstellungen: '⚙️', bank: '🔄', verbindungen: '🔌', daten: '💾' };
   const all = tiles.map(([h, i, t, s]) => ({ id: h.replace(/^#(mehr\/)?/, ''), h, i, t, s }))
     .concat(items.filter(([k]) => !tiles.some(([h]) => h === '#mehr/' + k)).map(([k, t, s]) => ({ id: k, h: '#mehr/' + k, i: ICON[k] || '📌', t, s: String(s) }))).filter(x => !(window.CP_FREUND && x.id === 'verbindungen'));
-  const KURZ = { feedback: 'Feedback', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank' }; // Kachelname = Seitenname (Dev-Patch 99zh)
+  const KURZ = { feedback: 'Feedback', kochen: 'Kochen', recurring: 'Fixkosten', import: 'Import', categories: 'Kategorien', bank: 'Sync & Bank', pilot: 'Pilot & Wissen', assistent: 'KI-Lernregeln' }; // Kachelname = Seitenname (Dev-Patch 99zh)
   all.forEach(x => { if (KURZ[x.id]) { x.lang = x.t; x.t = KURZ[x.id]; } });
   const cfg = mkCfg(), ids = all.map(x => x.id);
   const bereiche = MEHR_BEREICHE.map(([t, l]) => [t, l.filter(id => ids.includes(id))]);
@@ -5624,7 +5645,7 @@ function viewMore(sub) {
   const ordered = order.map(id => byId.get(id));
   const bild = x => `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span>`;
   const words = x => esc([x.t,x.lang,x.s,bereiche.find(([,l])=>l.includes(x.id))?.[0]].filter(Boolean).join(' '));
-  const label = x => esc(x.lang || x.t);
+  const label = x => esc(x.lang && x.lang.includes(x.t) ? x.lang : x.t); // sichtbare Bezeichnung bleibt Teil des zugänglichen Namens
   const tile = (x,n) => `<a class="tile mkt" style="--i:${n}" href="${x.h}" data-id="${x.id}" data-words="${words(x)}" aria-label="${label(x)}: ${esc(x.s)}">${bild(x)}<span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span></a>`;
   const editor = (x,n) => {
     const hid=cfg.hidden.includes(x.id);
@@ -5635,7 +5656,7 @@ function viewMore(sub) {
   const sektion = ([t,l]) => {
     const klein = ordered.filter(x => l.includes(x.id) && cfg.hidden.includes(x.id));
     if(!klein.length)return '';
-    return `<section class="mk-directory"><h2 class="mk-bereich">${esc(t)}</h2><nav class="mk-weitere mk-auch" aria-label="${esc(t)}">${klein.map(x=>`<a href="${x.h}" data-id="${x.id}" data-words="${words(x)}" aria-label="${label(x)}">${bild(x)}<span>${esc(x.t)}</span><span class="mk-chevron" aria-hidden="true">›</span></a>`).join('')}</nav></section>`;
+    return `<section class="mk-directory"><h2 class="mk-bereich">${esc(t)}</h2><nav class="mk-weitere mk-auch" aria-label="${esc(t)}">${klein.map(x=>`<a href="${x.h}" data-id="${x.id}" data-words="${words(x)}" aria-label="${label(x)}">${bild(x)}<span>${esc(x.t)}</span><span class="mk-chevron" aria-hidden="true"></span></a>`).join('')}</nav></section>`;
   };
   const hinweis = !mk.edit && cfg.hinweis ? `<div class="card mk-hinweis" role="status"><b>Dein Schnellzugriff</b><p class="small">Häufiges bleibt oben, der Rest ist nach Themen sortiert. Nichts wurde gelöscht.</p>
     <div class="acts"><button type="button" class="btn" data-act="mkHinweisWeg">Gut so</button><button type="button" class="btn sec" data-act="mkVorher">Alles wie vorher</button></div></div>` : '';
@@ -5644,7 +5665,7 @@ function viewMore(sub) {
     <div class="tiles mk edit" id="mkEditor">${ordered.map(editor).join('')}</div>
     <div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button><button type="button" class="btn sec" data-act="mkAlle">Alle im Schnellzugriff</button></div>`;
   const gross=ordered.filter(x=>!cfg.hidden.includes(x.id));
-  return `<div class="mk-head"><h1>Mehr</h1></div>
+  return `<div class="mk-head"><h1>Mehr</h1><p class="cp-subheading">Alle Funktionen, übersichtlich nach Themen.</p></div>
   ${umzugHinweis()+hinweis}
   <label class="mk-search"><span class="sr">Funktion suchen</span><input id="mkQuery" type="search" autocomplete="off" placeholder="Funktion suchen"></label>
   <div class="mk-shortcuts"><h2 class="mk-bereich">Schnellzugriff</h2><p class="mut small mk-hold-hint">Lange drücken und ziehen, um die Reihenfolge zu ändern.</p>
@@ -5653,7 +5674,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.23 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.24 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5689,7 +5710,10 @@ const MK_BILD = {
 const MK_KEY = KEY + '.mehr', mk = { edit: false, long: 0 };
 // Vorhandener Standard: Diese Funktionen bleiben in der thematischen Sammlung statt im Schnellzugriff.
 // Reihenfolge wird nur durch ausdrückliche Gesten oder freigegebene Änderungen angepasst.
-const MK_KLEIN = ['debts', 'statistik', 'ausblick', 'import', 'categories', 'rules', 'profil', 'konto', 'tarif', 'bank'];
+const MK_KLEIN_LEGACY = ['debts', 'statistik', 'ausblick', 'import', 'categories', 'rules', 'profil', 'konto', 'tarif', 'bank'];
+// Only uncustomized defaults become six daily favorites. All other functions
+// remain in the grouped directory, searchable and pin-able with the same gesture.
+const MK_KLEIN = [...MK_KLEIN_LEGACY,'pilot','assistent','rueckmeldung','verbindungen','daten','einstellungen'];
 function mkKleinStart() { // nur beim einmaligen Umstieg: was schon eigene Einträge hat, bleibt groß
   const hat = { debts: !!(S && (S.debts || []).length) };
   return MK_KLEIN.filter(id => !hat[id]);
@@ -5717,10 +5741,20 @@ function ausMenueKarte() {
 }
 function mkCfg() {
   let c = {}; try { c = JSON.parse(localStorage.getItem(MK_KEY) || '{}') || {}; } catch (e) { }
-  if (c.v5) return { order: Array.isArray(c.order) ? [...new Set(c.order.filter(id=>typeof id==='string'))] : [], hidden: Array.isArray(c.hidden) ? c.hidden : [], vorschlagWeg: true, v4: true, v5: true, vorher: Array.isArray(c.vorher) ? c.vorher : [], hinweis: !!c.hinweis };
+  if(c.v5){
+    const n={order:Array.isArray(c.order)?[...new Set(c.order.filter(id=>typeof id==='string'))]:[],hidden:Array.isArray(c.hidden)?c.hidden:[],vorschlagWeg:true,v4:true,v5:true,v6:true,vorher:Array.isArray(c.vorher)?c.vorher:[],hinweis:!!c.hinweis};
+    const legacy=MK_KLEIN_LEGACY.filter(id=>id!=='debts'||!(S.debts||[]).length);
+    if(!c.v6&&!n.order.length&&n.hidden.length===legacy.length&&legacy.every(id=>n.hidden.includes(id))){
+      n.hidden=[...new Set(n.hidden.concat(MK_KLEIN.filter(id=>!MK_KLEIN_LEGACY.includes(id))))];
+    }
+    if(!c.v6)mkSave(n);
+    return n;
+  }
   // Einmaliger Umstieg auf v5: selbst Ausgeblendetes (v4) bleibt klein, dazu der aufgeräumte Standard. „Alles wie vorher“ stellt den alten Stand her.
   const alt = c.v4 && Array.isArray(c.hidden) ? c.hidden : [];
-  const n = { order: Array.isArray(c.order) ? c.order.filter(id=>typeof id==='string') : [], hidden: [...new Set(alt.concat(mkKleinStart()))], vorschlagWeg: true, v4: true, v5: true, vorher: alt, hinweis: !!(S && !S.welcome) };
+  const legacyCustom=c.v4&&(alt.length||(Array.isArray(c.order)&&c.order.length));
+  const defaults=legacyCustom?MK_KLEIN_LEGACY.filter(id=>id!=='debts'||!(S.debts||[]).length):mkKleinStart();
+  const n = { order: Array.isArray(c.order) ? c.order.filter(id=>typeof id==='string') : [], hidden: [...new Set(alt.concat(defaults))], vorschlagWeg: true, v4: true, v5: true, v6: true, vorher: alt, hinweis: !!(S && !S.welcome) };
   mkSave(n); return n;
 }
 function mkSave(c) { try { localStorage.setItem(MK_KEY, JSON.stringify(c)); } catch (e) { } }

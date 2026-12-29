@@ -72,6 +72,11 @@ const WETTER = () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); const time
   await p.goto(url + '#mehr'); await p.waitForTimeout(400);
   const kacheln = await p.evaluate(() => [...document.querySelectorAll('.mk-txt b, .mk-auch a')].map(x => x.textContent));
   ok(!kacheln.includes('Lab') && kacheln.includes('Verbindungen'), 'Mehr: Lab entfernt, Verbindungen da (ein Name für Kachel und Seite)');
+  const services = p.locator('#mkFavorite a[href="#mehr/verbindungen"], .mk-auch a[href="#mehr/verbindungen"]');
+  ok(await services.count() === 1 && await services.isVisible() && (await services.getAttribute('aria-label')).split(':')[0] === 'Verbindungen', 'Verbindungen genau einmal sichtbar, eindeutig benannt');
+  ok(await p.locator('#mkFavorite a[href="#mehr/lab"], .mk-auch a[href="#mehr/lab"]').count() === 0, 'Kein Lab-Link in Mehr');
+  await services.click(); await p.waitForURL('**/#mehr/verbindungen');
+  ok((await p.locator('#view h1').innerText()) === 'Verbindungen', 'Menüeintrag öffnet tatsächlich die gleichnamige Seite');
   await p.goto(url + '#mehr/lab'); await p.waitForTimeout(400);
   ok(p.url().endsWith('#mehr'), 'Alter Link #mehr/lab führt zu Mehr');
   ok(fremd.length === 0, 'Keine sonstigen Aufrufe nach außen' + (fremd.length ? ': ' + fremd.join(', ') : ''));

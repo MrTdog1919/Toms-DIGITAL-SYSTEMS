@@ -31,7 +31,7 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    assert.ok(await p.locator(q).evaluate(e=>e.getBoundingClientRect().bottom<innerHeight));
   }
   assert.match(await p.innerText('.hero-konto'),/💳/);
-  assert.match(await p.innerText('.hero'),/🪙/);
+  assert.match(await p.innerText('.hero'),/💶/);
   console.log('1 Budget und Konto sichtbar');
   assert.match(await p.innerText('.day-green'),/1 heute fällig/);
   await click('.day-green');

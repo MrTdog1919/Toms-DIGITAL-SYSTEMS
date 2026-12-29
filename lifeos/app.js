@@ -24,7 +24,7 @@
     const root = document.documentElement, th = QS.get('theme');
     const mq = matchMedia('(prefers-color-scheme: light)');
     const light = () => root.classList.toggle('lt', th === 'light' || (th !== 'dark' && mq.matches));
-    root.classList.add('embed'); root.classList.toggle('still', STILL); light();
+    root.classList.add('embed'); root.classList.toggle('still', STILL); root.classList.toggle('cp-contrast',QS.get('contrast')==='1'); light();
     { const ak = QS.get('akzent') || ''; if (/^[a-z]{3,12}$/.test(ak)) root.dataset.akzent = ak; } // Farbwahl aus CentPilot
     if (!th && mq.addEventListener) mq.addEventListener('change', light);
     const nav = document.querySelector('.tabs');
