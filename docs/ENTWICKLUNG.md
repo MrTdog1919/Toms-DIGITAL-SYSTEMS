@@ -63,7 +63,7 @@ node tests/dev-test.js http://localhost:8000/dev/      # Dev schreibt nie zurüc
 
 Browser-Tests nutzen Playwright/Chromium und blockieren bzw. spielen den Server. **Nie** einen echten Bankabruf auslösen („Jetzt abrufen“ in Dev = echter Abruf, PSD2-Limit ca. 4/Tag).
 
-Tägliche Gesamtprüfung: `node tools/tagescheck.mjs dev` bzw. `node tools/tagescheck.mjs beta <Beta-Repo>` (optional `--url http://localhost:8000/dev/`, `--json <Datei>`).
+Tägliche Gesamtprüfung: `node tools/tagescheck.mjs main` (Haupt-App samt Umzugsseiten `/dev/` und `/freund/`) bzw. `node tools/tagescheck.mjs beta <Beta-Repo>` (Umzugsseite der eingestellten Beta; optional `--url`, `--json <Datei>`).
 
 ## 6. Freigabe-Ablauf
 

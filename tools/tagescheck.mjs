@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Tägliche Fehlerprüfung für CentPilot – getrennt für Entwickler-Version und Beta.
+// Tägliche Fehlerprüfung für CentPilot – Haupt-App (mit den Umzugsseiten /dev/ und /freund/) und eingestellte Beta.
+// Seit 28.12.2026 gibt es nur noch eine App. Die alten Adressen zeigen Umzugsseiten, darum laufen dort keine App-Tests mehr.
 //
 //   node tools/tagescheck.mjs main                       → prüft https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/
 //   node tools/tagescheck.mjs beta <Pfad-zum-Beta-Repo> → prüft https://centpilot-beta.github.io/Centpilot-beta/
@@ -22,7 +23,7 @@ const BETA_REPO = mode === 'beta' ? (args[1] && !args[1].startsWith('--') ? args
 if (mode === 'beta' && !BETA_REPO) { console.error('Beta braucht den Pfad zum Beta-Repo (Centpilot-beta/Centpilot-beta).'); process.exit(2); }
 
 const URL_ = opt('--url') || (mode === 'main' ? 'https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/' : 'https://centpilot-beta.github.io/Centpilot-beta/app/');
-const KEY = mode === 'main' ? 'moneypilot.v1' : 'moneypilot.public-beta.v1';
+const KEY = 'moneypilot.v1';
 const results = [];
 // Playwright ist in der Cloud global installiert: Pfad für require('playwright') mitgeben
 const GLOBAL = spawnSync('npm', ['root', '-g'], { encoding: 'utf8' }).stdout.trim();
@@ -91,6 +92,7 @@ if (mode === 'main') {
   run('Erkennung Abos & Fixkosten (Rechenkern)', 'node', ['tests/erkennung-test.js'], { area: A });
   run('Lernende Verträge (Rechenkern)', 'node', ['tests/vertrag-lernen-test.js'], { area: A });
   run('Nur eine veröffentlichte App', 'node', ['tests/single-app-retirement-test.mjs'], { area: A });
+  run('Umzugsseiten /dev/ und /freund/ (Daten sichern)', 'node', ['tests/legacy-move-ui-test.js', URL_], { area: A });
   secretScan(LIVE, A);
   await pageCheck(A, URL_, LIVE, ['app.js', 'core.js', 'app.css', 'sw.js']);
   const T = [['start-test.js', [URL_], 'Start der Haupt-App'], ['quickfix-test.js', [URL_, KEY], 'Schnell-Fixes'],
@@ -101,20 +103,13 @@ if (mode === 'main') {
   for (const [f, a, n] of T) run(n, 'node', ['tests/' + f, ...a], { area: A });
 } else {
   const A = 'Beta';
-  run('Rechenkern', 'node', ['tests/unit.test.js'], { cwd: BETA_REPO, area: A });
+  const site = URL_.replace(/app\/$/, '');
+  run('Umzugsseiten und Datensicherung (Rechenkern)', 'node', ['tests/retirement-test.js'], { cwd: BETA_REPO, area: A });
   run('Datenschutz-Scan (kein Server, keine Schlüssel, kein Tracking)', 'node', ['tests/privacy-scan.js'], { cwd: BETA_REPO, area: A });
   secretScan(BETA_REPO, A);
-  run('Klick-Test (Startseite, Zustimmung, Beispieldaten)', 'node', ['tests/e2e.js'], { cwd: BETA_REPO, area: A });
-  const site = URL_.replace(/app\/$/, '');
-  await pageCheck(A, site, BETA_REPO, ['index.html', 'feedback.html', 'datenschutz.html']);
-  await pageCheck(A, URL_, join(BETA_REPO, 'app'), ['app.js', 'core.js', 'app.css', 'sw.js']);
-  const T = [['tests/nav-test.js', [URL_], 'Navigation'], ['tests/ux-test.js', [URL_], 'Layout iPhone/Android'],
-    ['tests/feature-test.js', [URL_], 'Buchungen, Abos, Kernfunktionen'], ['tests/quickfix-test.js', [URL_, KEY], 'Schnell-Fixes'],
-    ['tests/home-test.js', [URL_, KEY], 'Startseite anpassen']];
-  for (const [f, a, n] of T) run(n, 'node', [f, ...a], { cwd: BETA_REPO, area: A });
-  // Neue Funktionen (Suche, Wissen, Erkennung) mit den Tests der Haupt-App, im Beta-Modus (keine Logos, keine KI)
-  for (const [f, n] of [['suche-test.js', 'Suche (Beta: Logos fest aus)'], ['wissen-test.js', 'Wissen'], ['erkennung-test.js', 'Erkennung (Beta: ohne KI)']])
-    run(n, 'node', [join(LIVE, 'tests', f), URL_, KEY], { env: { BETA: '1' }, area: A });
+  await pageCheck(A, site, BETA_REPO, ['index.html', 'feedback.html', 'datenschutz.html', 'js/retired.js']);
+  await pageCheck(A, URL_, join(BETA_REPO, 'app'), ['index.html', 'sw.js']);
+  run('Umzug im Browser (Link zur Haupt-App, Daten sichern)', 'node', ['tests/retirement-ui-test.js', site], { cwd: BETA_REPO, area: A });
 }
 
 const bad = results.filter(r => !r.ok);
