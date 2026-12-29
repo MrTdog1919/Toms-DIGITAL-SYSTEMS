@@ -276,6 +276,7 @@ function route() {
   const tabOf = { import: 'mehr', baukasten: 'mehr', woche: 'heute', ausblick: 'umsaetze', konten: 'umsaetze', vertraege: 'mehr' }; const on = VIEWS[v] ? (tabOf[v] || v) : 'heute';
   document.querySelectorAll('.tabs a').forEach(a => { const active=a.dataset.v===on; a.classList.toggle('on',active); if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current'); });
   $('#addBtn').setAttribute('aria-label', v === 'planen' ? 'Neu in Planen: Aufgabe oder Termin' : 'Ausgabe eintragen');
+  $('#addBtn').classList.toggle('cp-capture-home',v==='heute');
   $('#addBtn').hidden = v === 'ki' || v === 'mehr' || v === 'baukasten'; // KI-Zentrale und Mehr ohne „+“
   kiBridgeSet(v === 'ki' || v === 'baukasten');
   updateBack();
@@ -406,7 +407,7 @@ function daySwitch(v, sub) {
   }
   const back = $('#backBtn').hidden ? '' : history.state?.from || parentOf(location.hash);
   const html = links.filter(([hash])=>hash!==location.hash && hash!==back)
-    .map(([hash,icon,title])=>`<a href="${hash}" aria-label="${title}" title="${title}"><span aria-hidden="true">${icon}</span><small>${title}</small></a>`).join('');
+    .map(([hash,icon,title])=>`<a href="${hash}" aria-label="${title}" title="${title}"><span aria-hidden="true">${premiumIcon(hash.includes('aufgaben')?'check':hash.includes('einkauf')?'cart':'home')}</span><small>${title}</small></a>`).join('');
   if (bar.dataset.links !== html) {
     bar.innerHTML = html;
     bar.dataset.links = html;
@@ -818,12 +819,13 @@ function viewToday() {
   const mIn = mT.filter(t => t.amount > 0).reduce((x, t) => x + t.amount, 0), mOut = -mT.filter(t => t.amount < 0).reduce((x, t) => x + t.amount, 0);
   // Kontostand (v0.38.3): mit Bankabruf genau die Summe der Seite „Konten“, sonst gerechnet. Ist die Bank verbunden, aber (noch) keine vollständige Summe da, steht „geschätzt“ dabei.
   const bankAn = !!(S.sync && S.sync.token), kAlt = C.konto.vonBank ? saldenAlt() : '', kArt = kAlt || (bankAn && !C.konto.vonBank && (S.syncStatus || []).length ? 'geschätzt' : '');
-  const konto = C.tx.length || C.konto.vonBank ? `<a class="hero-konto" href="${bankAn ? '#konten' : '#umsaetze'}" aria-label="Kontostand ${fm0(C.konto.stand)}${C.konto.vonBank ? ', Summe deiner Konten' : ''}${kArt ? ', ' + kArt : ''}, ${bankAn ? 'Konten öffnen' : 'Umsätze öffnen'}"><span class="lbl"><span aria-hidden="true">💳</span> Kontostand${kArt ? ` <small>(${kArt})</small>` : ''}${bankAn ? ' ›' : ''}</span><b>${fm0(C.konto.stand)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
-  const hero = start ? startHtml() : `<section class="hero" aria-label="Tagesbudget">${konto}
-    <div><div class="lbl"><span aria-hidden="true">💶</span> Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
+  const konto = C.tx.length || C.konto.vonBank ? `<a class="hero-konto" href="${bankAn ? '#konten' : '#umsaetze'}" aria-label="Kontostand ${fm0(C.konto.stand)}${C.konto.vonBank ? ', Summe deiner Konten' : ''}${kArt ? ', ' + kArt : ''}, ${bankAn ? 'Konten öffnen' : 'Umsätze öffnen'}"><span class="lbl"><span aria-hidden="true">${premiumIcon("card","💳")}</span> Kontostand${kArt ? ` <small>(${kArt})</small>` : ''}${bankAn ? ' ›' : ''}</span><b>${fm0(C.konto.stand)}</b><span class="hk-m"><i class="pos">↑ ${fm0(mIn)}</i><i>↓ ${fm0(mOut)}</i><small>${MONTHS[+C.cur.slice(5, 7) - 1].slice(0, 3)}</small></span></a>` : '';
+  const hero = start ? startHtml() : `<section class="hero cp-budget" aria-label="Tagesbudget">
+    <div><div class="lbl"><span aria-hidden="true">${premiumIcon("euro","💶")}</span> Pro Tag bis Monatsende</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
     <div class="meter" title="Balken = ausgegeben, Flieger = heute im Monat"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${Math.min(97, Math.max(3, C.monthGone * 100)).toFixed(1)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 11.5l7 2.5z"/><path class="h" d="M21 3L10 14l3.5 7z"/></svg></b></div>
     <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span><a class="hero-aus" href="#ausblick">Ausblick ›</a></div>
+    ${konto}
   </section>
   ${C.light === 'green' && !noFix && !(nFix < 3 && !C.tx.length) ? '' : `<p class="say">${say}</p>`}`; // Heute kürzer (v0.38.0): bei „Alles gut“ reicht die Pille, der Satz kommt nur, wenn es etwas zu tun gibt
   // ADHS-Leitfaden (v0.36.0): oben eine ruhige Zeile (Gruß + Ruhig), dann der Tag als Überschrift, dann sofort die Geldzahl.
@@ -1066,7 +1068,7 @@ function dayNextAction() {
   const next=t.termine.find(e=>e.von&&e.von>=now&&minBis(now,e.von)<=180);
   const running=t.termine.find(e=>e.von&&e.bis&&e.von<=now&&e.bis>=now);
   const event=running||next;
-  const row=(href,icon,heading,title,sub,kind)=>`<a class="cp-next cp-next-${kind}" href="${href}" aria-label="${esc(heading+', '+title+', '+sub)}"><span class="cp-next-icon" aria-hidden="true">${icon}</span><span class="cp-next-copy"><small>${heading}</small><b>${esc(title)}</b><span>${esc(sub)}</span></span><i aria-hidden="true">›</i></a>`;
+  const row=(href,icon,heading,title,sub,kind)=>`<a class="cp-next cp-next-${kind}" href="${href}" aria-label="${esc(heading+', '+title+', '+sub)}"><span class="cp-next-icon" aria-hidden="true">${premiumIcon(kind==="task"?"check":"calendar")}</span><span class="cp-next-copy"><small>${heading}</small><b>${esc(title)}</b><span>${esc(sub)}</span></span><i aria-hidden="true">›</i></a>`;
   if(event)return row('#planen','📅',running?'Läuft gerade':'Als Nächstes',event.t,running?'Bis '+event.bis:'Heute um '+event.von,'plan');
   if(t.ueber){const task=t.aufgaben.find(a=>a.s==='überfällig');return row('#planen/aufgaben','✅','Dein nächster Schritt',task?task.t:'Offene Aufgaben ansehen',t.ueber+(t.ueber===1?' Aufgabe überfällig':' Aufgaben überfällig'),'task');}
   const due=t.aufgaben.find(a=>a.s==='heute');
@@ -1691,6 +1693,33 @@ function homeBlock(id, size, x) {
   }
   return '';
 }
+// Premium shell: one consistent outline vocabulary, native text and semantic navigation.
+const PREMIUM_ICONS={
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5h2m4 0h2"/>',
+  check:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7.5 12 3 3 6-6"/>',
+  home:'<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 21v-7h6v7"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  sparkle:'<path d="M12 2c0 5-3 8-8 9 5 1 8 4 8 9 1-5 4-8 9-9-5-1-8-4-9-9Z"/><path d="M4 3v4M2 5h4m13 13v4m-2-2h4"/>',
+  cart:'<path d="M2 3h3l3 13h11l3-10H6"/><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/>',
+  card:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/>',
+  euro:'<circle cx="12" cy="12" r="9"/><path d="M16 7a5 5 0 1 0 0 10M6 10h9m-9 4h7"/>',
+  coins:'<ellipse cx="9" cy="6" rx="6" ry="3"/><path d="M3 6v5c0 4 12 4 12 0V6M3 11v5c0 4 12 4 12 0m3-4 3-3v10m-3-7 3-3"/>',
+  debt:'<path d="M3 4v16h18M6 8l5 4 4-2 6 6m-5 0h5v-5"/>',
+  stats:'<path d="M3 20h18M5 16v-4h3v4m3 0V7h3v9m3 0V4h3v12"/>',
+  forecast:'<path d="M3 20V4m0 16h18M6 16l4-4 4 1 4-5m-4 0h4v4"/><path d="M6 7h3"/>',
+  trend:'<path d="M3 20V4m0 16h18M6 15l5-5 4 3 6-7m-5 0h5v5"/>',
+  cook:'<path d="M4 9h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9ZM2 9h2m16 0h2M8 3v3m4-4v4m4-3v3"/>',
+  file:'<path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h7"/>',
+  tag:'<path d="M3 4h9l9 9-8 8-10-10Z"/><circle cx="8" cy="8" r="1"/>',
+  search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
+  profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-7 8-7s8 2 8 7"/>',
+  link:'<path d="m9 15 6-6m-7 4-2 2a4 4 0 0 0 6 6l3-3m-6-12 3-3a4 4 0 0 1 6 6l-2 2"/>',
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9 8a3 3 0 0 1 6 1c0 3-3 2-3 5m0 3h.01"/>',
+  book:'<path d="M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2Zm9 2v15"/>'
+};
+function premiumIcon(name,original=''){return '<span class="pi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(PREMIUM_ICONS[name]||PREMIUM_ICONS.help)+'</svg>'+(original?'<span class="pi-original">'+original+'</span>':'')+'</span>';}
+const PREMIUM_MORE={recurring:'calendar',incomes:'coins',goals:'target',einkauf:'cart',kochen:'cook',smarthome:'home',debts:'debt',statistik:'stats',ausblick:'forecast',import:'file',categories:'tag',rules:'search',pilot:'book',assistent:'sparkle',feedback:'help',profil:'profile',konto:'card',tarif:'euro',bank:'card',verbindungen:'link',einstellungen:'settings',installieren:'file'};
 function dayWidgets() {
   const day = meinTag();
   const due = planenLesen()?.tasks.filter(t => !t.done && t.due === C.now).length || 0;
@@ -1702,10 +1731,10 @@ function dayWidgets() {
     `<a data-home="${id}" href="#${href}" class="day-${color}" aria-label="${name}, ${hint}"><span aria-hidden="true">${icon}</span><b>${name}</b><small>${hint}</small></a>`;
   return {
     planLink: tile('planLink', 'planen', `<i class="day-date">${Number(C.now.slice(-2))}</i>`, 'Tagesplan', esc(schedule), 'blue'),
-    taskLink: tile('taskLink', 'planen/aufgaben', '✅', 'Aufgaben', overdue ? overdue + ' überfällig' + (due ? ' · ' + due + ' heute' : '') : due ? due + ' heute fällig' : 'Liste öffnen', 'green'),
-    houseLink: shFeatured() ? tile('houseLink', 'mehr/smarthome', '🏡', 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('houseLink', 'mehr/goals', '🎯', 'Sparziele', 'Ziele ansehen', 'orange'),
-    assistantLink: !window.CP_FREUND ? tile('assistantLink', 'ki', '✨', 'KI', 'Frage stellen', 'purple') : tile('assistantLink', 'umsaetze', '💳', 'Umsätze', 'Buchungen', 'purple'),
-    basketLink: shAvailable() ? `<a data-home="basketLink" class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">🛒</span> Einkaufsliste <small>${shopping}</small><i aria-hidden="true">›</i></a>` : ''
+    taskLink: tile('taskLink', 'planen/aufgaben', premiumIcon('check'), 'Aufgaben', overdue ? overdue + ' überfällig' + (due ? ' · ' + due + ' heute' : '') : due ? due + ' heute fällig' : 'Liste öffnen', 'green'),
+    houseLink: shFeatured() ? tile('houseLink', 'mehr/smarthome', premiumIcon('home'), 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('houseLink', 'mehr/goals', premiumIcon('target'), 'Sparziele', 'Ziele ansehen', 'orange'),
+    assistantLink: !window.CP_FREUND ? tile('assistantLink', 'ki', premiumIcon('sparkle'), 'KI', 'Frage stellen', 'purple') : tile('assistantLink', 'umsaetze', premiumIcon('card'), 'Umsätze', 'Buchungen', 'purple'),
+    basketLink: shAvailable() ? `<a data-home="basketLink" class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">${premiumIcon("cart")}</span> Einkaufsliste <small>${shopping}</small><i aria-hidden="true">›</i></a>` : ''
   };
 }
 
@@ -3343,7 +3372,7 @@ function kiBuddyEdit(){
 const kcPrefs={open:false,sections:new Set(),connections:false};
 function viewKiChat() {
   const st = kc.status, ready = !!(st && st.ready);
-  const head = !S.sync || !S.sync.token ? '<div class="card kc-connect-card"><b>KI verbinden</b><p class="small mut">Einmal mit deinem Sync-Passwort anmelden.</p><a class="btn" href="#mehr/bank">Jetzt verbinden</a></div>'
+  const head = !S.sync || !S.sync.token ? '<div class="kc-connect-card cp-connect-simple"><p class="small mut">Mit deinem bestehenden Sync-Konto anmelden.</p><a class="btn" href="#mehr/bank">KI verbinden</a></div>'
     : !st ? '<p class="small mut kc-state" id="kiState">Verbindung wird geprüft …</p>'
     : st.err ? `<div class="card" id="kiState"><b>Gerade nicht erreichbar.</b><p class="small mut">${esc(st.err)}</p><div class="acts"><button type="button" class="btn sec" data-act="kiRetry">Erneut prüfen</button></div></div>`
     : !ready ? '<div class="card" id="kiState"><b>Die KI ist noch nicht eingerichtet.</b><p class="small mut">Es fehlt der API-Schlüssel auf dem Server. Bis dahin kostet nichts. Anleitung: sync/KI-CHAT.md</p></div>'
@@ -3352,7 +3381,7 @@ function viewKiChat() {
   const off = ready && !kc.busy ? '' : 'disabled';
   // Wie ein Chat: kurzer Einstieg, Verlauf, Eingabe unten fest über der Leiste (Mikrofon · Text · Senden)
   const localOnly = !S.sync || !S.sync.token;
-  const start = !kc.msgs.length && localOnly ? '<div class="kc-hero kc-local-intro"><h1>Dein Alltag. Dein Assistent.</h1><p class="mut">Auch ohne KI kannst du deinen Alltag direkt organisieren.</p></div><div class="kc-section-label">Direkt weitermachen</div><nav class="kc-local-actions" aria-label="Ohne KI öffnen"><a href="#heute"><span aria-hidden="true">💶</span><b>Mein Budget</b><i aria-hidden="true">›</i></a><a href="#planen"><span aria-hidden="true">📅</span><b>Tag planen</b><i aria-hidden="true">›</i></a><a href="#mehr/einkauf"><span aria-hidden="true">🛒</span><b>Einkaufsliste</b><i aria-hidden="true">›</i></a></nav>' : !kc.msgs.length ? `<div class="kc-hero"><h1>Wie kann ich dir helfen?</h1><p class="mut">Finanzen, Planung und Alltag. Schreib einfach, was du brauchst.</p>${kw.an ? '<p class="small kc-kw">Oder sag „Hey CentPilot“.</p>' : ''}</div>
+  const start = !kc.msgs.length && localOnly ? '<div class="kc-hero kc-local-intro"><h1>Wie kann ich dir helfen?</h1><p class="mut">Auch ohne KI stehen dir diese Alltagsaktionen zur Verfügung.</p></div><div class="kc-section-label">Direkt weitermachen</div><nav class="kc-local-actions" aria-label="Ohne KI öffnen"><a href="#heute"><span aria-hidden="true">' + premiumIcon('euro') + '</span><b>Mein Budget</b><i aria-hidden="true">›</i></a><a href="#planen"><span aria-hidden="true">' + premiumIcon('calendar') + '</span><b>Tag planen</b><i aria-hidden="true">›</i></a><a href="#mehr/einkauf"><span aria-hidden="true">' + premiumIcon('cart') + '</span><b>Einkaufsliste</b><i aria-hidden="true">›</i></a></nav>' : !kc.msgs.length ? `<div class="kc-hero"><h1>Wie kann ich dir helfen?</h1><p class="mut">Finanzen, Planung und Alltag. Schreib einfach, was du brauchst.</p>${kw.an ? '<p class="small kc-kw">Oder sag „Hey CentPilot“.</p>' : ''}</div>
     <div class="kc-section-label">Schnell starten</div>
     <div class="pchips kc-chips">${KI_START.map((x,i) => `<button type="button" class="pchip" data-act="kiAsk" data-arg="${esc(x)}" ${off}><span class="kc-quick-icon" aria-hidden="true">${['⚡','📅','💶','🍳'][i]}</span><span>${esc(x)}</span><span class="kc-quick-arrow" aria-hidden="true">›</span></button>`).join('')}</div>`
     : `<div class="kc-top"><h1 class="kc-h">Unterhaltung</h1><div class="kc-topb"><button type="button" class="btn sec kc-neu" data-act="kiClear" ${kc.busy ? 'disabled' : ''}>Neu anfangen</button></div></div>`;
@@ -3374,8 +3403,8 @@ function viewKiChat() {
   return `${kiBuddyCard()}${preferences}${sperre ? head : ''}${hasTasks ? kiTaskStrip() : ''}${start}${sperre?'':head}${connections}
   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
-  <p class="small mut kc-ki">${esc(asD().name || 'Der Assistent')} ist eine KI und kann sich irren.</p>
-  <form id="kcForm" class="kc-form" autocomplete="off">
+  <p class="small mut kc-ki" ${localOnly?'hidden':''}>${esc(asD().name || 'Der Assistent')} ist eine KI und kann sich irren.</p>
+  <form id="kcForm" class="kc-form" autocomplete="off" ${localOnly?'hidden':''}>
     <div class="kc-row">${kiSprache() ? `<button type="button" class="kc-rund kc-mic${kc.hoert ? ' an' : ''}" data-act="kiMic" aria-pressed="${kc.hoert}" aria-label="${kc.hoert ? 'Spracheingabe stoppen' : 'Sprechen'}" ${off}>${kc.hoert ? '⏹' : '🎤'}</button>` : ''}
       <label class="f kc-feld"><span class="sr">Deine Nachricht</span><textarea id="kcQ" rows="1" maxlength="2000" ${off} placeholder="${localOnly ? 'Erst KI verbinden' : kc.hoert ? 'Ich höre zu …' : kiSprache() ? 'Schreib oder sprich …' : 'Schreib, was du brauchst …'}"></textarea></label>
       ${kc.busy ? '<button type="button" class="kc-rund kc-send kc-stop" data-act="kiStop" aria-label="Antwort stoppen">■</button>' : `<button class="kc-rund kc-send" type="submit" aria-label="Senden" ${off}>➤</button>${kiSprache() || kiVorlesenGeht() ? `<button type="button" class="kc-rund kc-gs" data-act="gsAn" aria-label="Gespräch starten" ${off}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10v4M9 6.5v11M13 4v16M17 8v8M21 10.5v3"/></svg></button>` : ''}`}</div>
@@ -5643,7 +5672,7 @@ function viewMore(sub) {
   const byId = new Map(all.map(x => [x.id, x]));
   const order = mkOrder(bereiche.flatMap(([, l]) => l), cfg);
   const ordered = order.map(id => byId.get(id));
-  const bild = x => `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span>`;
+  const bild = x => `<span class="mk-bild" aria-hidden="true">${premiumIcon(PREMIUM_MORE[x.id]||"help")}</span>`;
   const words = x => esc([x.t,x.lang,x.s,bereiche.find(([,l])=>l.includes(x.id))?.[0]].filter(Boolean).join(' '));
   const label = x => esc(x.lang && x.lang.includes(x.t) ? x.lang : x.t); // sichtbare Bezeichnung bleibt Teil des zugänglichen Namens
   const tile = (x,n) => `<a class="tile mkt" style="--i:${n}" href="${x.h}" data-id="${x.id}" data-words="${words(x)}" aria-label="${label(x)}: ${esc(x.s)}">${bild(x)}<span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span></a>`;
@@ -5674,7 +5703,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.24 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.25 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -7334,17 +7363,7 @@ function schnellMenue() {
     });
   });
 }
-{ // „+“ macht beim Runterscrollen Platz und kommt beim Hochscrollen zurück. Der erste Wert nach einem Seitenwechsel zählt nur als Ausgangspunkt.
-  const b = $('#addBtn'); let hand = 0; // nur eigenes Scrollen (Finger, Mausrad): springt die App selbst zu einem Feld, bleibt „+“ da
-  ['touchmove', 'wheel'].forEach(t => addEventListener(t, () => { hand = Date.now(); }, { passive: true }));
-  addEventListener('scroll', () => {
-    const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight)), alt = ui.plusY; // ohne Nachfedern am Rand (iPhone)
-    if (alt == null || alt.h !== location.hash) { ui.plusY = { h: location.hash, y }; b.classList.remove('weg'); return; }
-    if (Math.abs(y - alt.y) < 8 && y > 40) return;
-    b.classList.toggle('weg', y > 40 && y > alt.y && Date.now() - hand < 3000 && document.activeElement !== b); alt.y = y;
-  }, { passive: true });
-  addEventListener('hashchange', () => { ui.plusY = null; b.classList.remove('weg'); });
-}
+// The capture action is in the persistent header, not floating over content.
 { // langes Drücken auf „+“
   const b = $('#addBtn'); let t = null;
   const stop = () => { clearTimeout(t); t = null; };

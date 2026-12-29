@@ -31,6 +31,13 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
      if(process.env.CP_PRO_SHOTS&&width===393){await p.waitForTimeout(350);await p.screenshot({path:path.join(process.env.CP_PRO_SHOTS,'cp-pro-after-'+name+'.png')});}
    };
    await inspect('heute');
+   assert.ok(await p.locator('header #addBtn').isVisible(),'capture control belongs to header, not floating over content');
+   const budgetOrder=await p.locator('.cp-budget').evaluate(e=>e.querySelector('.big').getBoundingClientRect().top<e.querySelector('.hero-konto').getBoundingClientRect().top);
+   assert.ok(budgetOrder,'daily available amount takes visual priority over balance');
+   assert.ok(await p.locator('.day-apps .pi svg').count()>=3,'consistent vector icons');
+   assert.ok(await p.locator('#addBtn').evaluate(e=>e.getBoundingClientRect().height>=44&&getComputedStyle(e).position!=='fixed'));
+   await p.locator('#addBtn').click();await p.locator('#txForm').waitFor();
+   await p.keyboard.press('Escape');assert.ok(await p.locator('#sheet').isHidden())
    await p.locator('.cp-next-task').click();
    await p.frameLocator('.lo-frame').getByText('Musteraufgabe',{exact:true}).first().waitFor();
    await inspect('planen');
@@ -38,6 +45,7 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    await p.locator('.kc-local-actions').waitFor();
    assert.equal(await p.locator('.kc-chips .pchip').count(),0,'no disabled sample prompts instead of useful local paths');
    assert.equal(await p.isDisabled('#kcQ'),true);
+   assert.equal(await p.isHidden('#kcForm'),true,'disconnected composer is not a redundant dead control');
    assert.equal(await p.locator('.kc-local-actions a').count(),3);
    await inspect('ki');
    await p.locator('.kc-local-actions a[href="#mehr/einkauf"]').click();
@@ -57,6 +65,11 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    for(const h of ['#mehr/assistent','#mehr/pilot','#mehr/einstellungen','#mehr/bank','#mehr/smarthome','#mehr/einkauf'])assert.ok(links.includes(h),h+' retained');
    await p.fill('#mkQuery','Verbindungen');assert.ok(await p.isVisible('#view [href="#mehr/verbindungen"]'));await p.fill('#mkQuery','');
    await inspect('mehr');
+   assert.equal(await p.locator('#mkFavorite .mkt .pi svg').count(),6);
+   const financialIcons=await p.locator('.mk-directory [data-id=debts] svg,.mk-directory [data-id=statistik] svg,.mk-directory [data-id=ausblick] svg').evaluateAll(a=>a.map(e=>e.innerHTML));
+   assert.equal(new Set(financialIcons).size,3,'distinct financial navigation symbols');
+   await p.locator('#mkQuery').blur();
+   if(process.env.CP_PRO_SHOTS&&width===393)await p.screenshot({path:path.join(process.env.CP_PRO_SHOTS,'cp-pro-after-mehr.png')});
    // Exactly unchanged legacy defaults migrate; actual customized ordering and hidden selection never do.
    const legacy=['debts','statistik','ausblick','import','categories','rules','profil','konto','tarif','bank'];
    await p.evaluate(([k,h])=>localStorage.setItem(k+'.mehr',JSON.stringify({v5:true,order:[],hidden:h})),[key,legacy]);await p.reload();
