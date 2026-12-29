@@ -2162,6 +2162,18 @@ html:not(.kontrast) .basket-local .cp-basket-count{background:color-mix(in srgb,
 html #view .mk-head:has(.cp-subheading){display:block}
 html #view .mk-head .cp-subheading{margin-top:-2px}
 html #view .mk-directory .mk-auch a:nth-child(odd):last-child{grid-column:1/-1}
+/* Compact phones: save space, not features or touch targets. Larger text and
+   user-selected airy density keep their full spacing. */
+@media(max-width:370px){
+  html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view .mk-head .cp-subheading{display:none}
+  html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view #mkFavorite .mkt{min-height:64px}
+  html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view .mk-directory .mk-auch a{min-height:44px;padding-block:5px}
+  html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view .mk-directory .mk-bereich{margin-top:11px;margin-bottom:5px}
+  html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view:has(.mk-head) .cp-quick:has(a+a){grid-template-columns:repeat(2,minmax(0,1fr))}
+  html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view:has(.mk-head) .cp-quick:has(a+a)>a.btn{padding-inline:7px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+
+}
+
 .kc-form .kc-ctx[hidden]{display:none}
 @media (prefers-reduced-motion:no-preference){
   html:not(.wenig-bewegung):not(.anim-dezent) .cp-next{animation:cpNextReveal .22s ease-out 1}
