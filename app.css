@@ -2391,3 +2391,14 @@ html.cp-bg #view .greet-row .pill{background:var(--card);border-color:transparen
  .top-in:has(>.tag.dev) #addBtn.cp-header-add{flex:0 0 44px;width:44px;padding:0}
  .top-in:has(>.tag.dev) #addBtn.cp-header-add .cp-capture-label{display:none}
 }
+
+/* Compact settings overview on short phones: keep every group and its summary,
+   with native list-row spacing and at least 48px targets. Respect larger text
+   and explicitly selected spacious density. */
+@media(max-height:680px) and (max-width:480px){
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub]>.set-nav-list{gap:2px;margin:4px 0 6px}
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link.card{min-height:48px;padding-block:3px}
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link .gt{gap:1px}
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link .gt b{line-height:1.2}
+ html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link .gt small{line-height:1.2}
+}

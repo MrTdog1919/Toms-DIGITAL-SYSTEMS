@@ -19,3 +19,5 @@ Referenz für Designprinzipien (keine Kopie): Apple HIG Design Principles, Layou
 CI-Nachprüfung: der ursprüngliche Scroll-Schutz des + bleibt aktiv (nur manuelles Runterscrollen blendet ihn aus; Hochscrollen zeigt ihn wieder). Der eingebettete Planungsrahmen misst die tatsächliche Höhe von Kopf- und Tableiste, auch bei zweizeiligen Werkzeugleisten und vergrößerter Schrift. Keine alte Testanforderung entfernt; die alte exakte Dunkel-Palettenfarbe ist an die neue Graphit-Entscheidung angepasst, Salbei bleibt identisch.
 
 Titelbild-Prüfung: Schaltertexte erhalten weiterhin eine deckende Fläche. Interne DEV/Beta-Kennzeichen und Werkzeugleisten bleiben bei abweichenden Schriftmetriken auf schmalen Bildschirmen innerhalb der Ansicht; zusätzliche Stressprüfung mit breiterem Label.
+
+Kurze Einstellungsübersicht: Alle acht Gruppen bleiben sichtbar und behalten mindestens 48 px Zeilenhöhe sowie lesbare Zusammenfassungen. Große Schrift und bewusst luftige Dichte werden nicht komprimiert. Die unveränderte Höhengrenze und ergänzende Tippflächen-/Lesbarkeitsprüfungen bestätigen den kompakten Aufbau.
