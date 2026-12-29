@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.26 – Finanzradar
+
+- Abo-Inbox bündelt belegte Umsätze, vorhandene Verträge, Preisänderungen und freiwillige Gmail-Hinweise. Fehlende Zahlungen sind kein Kündigungsnachweis.
+- Datenstand, Wochenvorschau geplanter Abo-Abbuchungen, mögliche Doppelzahlungen, Abbuchung nach Vertragsende, sieben Tage zurückstellen und Wiederanzeigen. Keine zusätzlichen Berechtigungen oder automatischen Vertragsänderungen.
+- Gmail-Vorschläge bleiben ausschließlich im Arbeitsspeicher; die bestehende manuelle Prüfung bleibt erhalten.
+
 ## 0.46.25 – Eigenständiges Premium-Interface
 
 - Tagesbudget zuerst, Kontostand als zweite Information; Erfassung direkt im Kopf statt über dem Inhalt.

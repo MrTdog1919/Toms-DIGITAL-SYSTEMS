@@ -2402,3 +2402,26 @@ html.cp-bg #view .greet-row .pill{background:var(--card);border-color:transparen
  html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link .gt b{line-height:1.2}
  html:not(.fs-gross):not(.fs-sehrgross):not(.dichte-luftig) #view[data-settings-page=hub] .set-nav-link .gt small{line-height:1.2}
 }
+
+
+/* 0.46.26 | Read-only finance review, integrated into Fixkosten & Abos. */
+.radar{margin:12px 0 18px;min-width:0}
+.radar-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.radar-head h2{margin:0;font-size:1.15rem;line-height:1.4}
+.radar-head p{margin:4px 0 0}
+.radar-count{flex:0 0 auto;min-width:38px;padding:8px 12px;border-radius:20px;text-align:center;background:var(--bg);color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.radar-fresh{font-size:.875rem;line-height:1.5;margin:12px 0;overflow-wrap:anywhere}
+.radar-week{font-size:.875rem;line-height:1.55;margin:5px 0 10px;overflow-wrap:anywhere}
+.radar-meta{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;font-size:.875rem;line-height:1.45}
+.radar a:not(.btn),.radar .linkbtn{color:var(--accInk);font-weight:600;text-decoration:none}.radar a:not(.btn):focus-visible{text-decoration:underline}.radar-meta a,.radar .linkbtn{display:inline-flex;align-items:center;min-height:44px}
+.radar details{border-top:1px solid var(--line);margin-top:8px}
+.radar summary{padding:10px 0;min-height:44px;display:list-item;cursor:pointer;font-size:.9rem;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.radar-list{display:grid;gap:0;min-width:0}
+.radar-item{display:grid;justify-items:start;gap:6px;border-top:1px solid var(--line);padding:12px 0;min-width:0;overflow-wrap:anywhere}
+.radar-item b,.radar-item span,.radar-item small,.radar-source{font-size:.875rem;line-height:1.45;overflow-wrap:anywhere}
+.radar-item b{font-size:1rem}
+.radar-item small,.radar-source{display:block;color:var(--mut)}
+.radar-source{margin-top:4px}
+.radar-acts,.erk-acts{display:flex;flex-wrap:wrap;gap:8px;max-width:100%}
+.radar-item .btn,.erk-acts .btn{min-height:44px;white-space:normal;max-width:100%}
+@media (max-width:360px){.radar-acts{width:100%}.radar-acts .btn{flex:1 1 100%}}
