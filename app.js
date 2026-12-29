@@ -1662,9 +1662,9 @@ function homeBlock(id, size, x) {
       return offen.length ? tileHtml('#ausblick', '', '📋', `Noch offen im Monat (${offen.length})`, fm0(sum)) : tileHtml('#mehr/recurring', '', '📋', 'Fixkosten: Monat erledigt', fm0(F.monthlyFixed));
     }
     case 'todo':
-      if (!big) return tileHtml('#heute', 'hbOpen', todos.length ? '📌' : '✅', 'Zu erledigen', todos.length ? `${todos.length} offen` : 'Alles ok', 'data-arg="todo"');
-      return `<h2 id="todoH">Zu erledigen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
-  <div class="list todo-jetzt">${todos.length ? todos.slice(0, 1).map(todoRow).join('') : '<div class="empty">Nichts offen. 👍</div>'}</div>
+      if (!big) return tileHtml('#heute', 'hbOpen', todos.length ? '📌' : '✅', 'Finanzen prüfen', todos.length ? `${todos.length} offen` : 'Alles ok', 'data-arg="todo"');
+      return `<h2 id="todoH">Finanzen prüfen ${todos.length ? `<span class="chip warn">${todos.length}</span>` : ''}</h2>
+  <div class="list todo-jetzt">${todos.length ? todos.slice(0, 1).map(todoRow).join('') : '<div class="empty">Keine offenen Finanz-Hinweise. 👍</div>'}</div>
   ${x.todoWeg ? `<p class="todo-weg small mut">${x.todoWeg} ausgeblendet oder verschoben · <button type="button" class="linkbtn" data-act="todoZurueck">alle zurückholen</button></p>` : ''}
   ${todos.length > 1 ? `<details class="more todo-more"><summary>Alle ${todos.length} anzeigen</summary><div class="list">${todos.slice(1).map(todoRow).join('')}</div></details>` : ''}`;
     case 'pots':
@@ -1681,15 +1681,16 @@ function homeBlock(id, size, x) {
 }
 function dayWidgets() {
   const day = meinTag();
-  const due = planenLesen()?.tasks.filter(t => !t.done && t.due === C.now).length;
+  const due = planenLesen()?.tasks.filter(t => !t.done && t.due === C.now).length || 0;
+  const overdue = planenLesen()?.tasks.filter(t => !t.done && t.due && t.due < C.now).length || 0;
   const next = day.termine.find(t=>t.von && t.von >= nowHHMM());
   const schedule = next ? 'Ab ' + next.von : day.termine.length ? day.termine.length + (day.termine.length === 1 ? ' Termin' : ' Termine') : 'Kalender öffnen';
-  const shopping = basket?.api.connected() ? (basket.stale ? 'Stand prüfen' : basket.rows.filter(i=>!i.done).length + ' offen') : 'Öffnen';
+  const shopping = basket?.api.connected() ? (basket.stale ? 'Stand prüfen' : basket.rows.filter(i=>!i.done).length + ' offen') : basketLocalRead().filter(i=>!i.done).length + ' lokal offen';
   const tile = (id, href, icon, name, hint, color) =>
     `<a data-home="${id}" href="#${href}" class="day-${color}" aria-label="${name}, ${hint}"><span aria-hidden="true">${icon}</span><b>${name}</b><small>${hint}</small></a>`;
   return {
     planLink: tile('planLink', 'planen', `<i class="day-date">${Number(C.now.slice(-2))}</i>`, 'Tagesplan', esc(schedule), 'blue'),
-    taskLink: tile('taskLink', 'planen/aufgaben', '✅', 'Aufgaben', due ? due + ' heute fällig' : 'Liste öffnen', 'green'),
+    taskLink: tile('taskLink', 'planen/aufgaben', '✅', 'Aufgaben', overdue ? overdue + ' überfällig' + (due ? ' · ' + due + ' heute' : '') : due ? due + ' heute fällig' : 'Liste öffnen', 'green'),
     houseLink: shFeatured() ? tile('houseLink', 'mehr/smarthome', '🏡', 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('houseLink', 'mehr/goals', '🎯', 'Sparziele', 'Ziele ansehen', 'orange'),
     assistantLink: !window.CP_FREUND ? tile('assistantLink', 'ki', '✨', 'KI', 'Frage stellen', 'purple') : tile('assistantLink', 'umsaetze', '💳', 'Umsätze', 'Buchungen', 'purple'),
     basketLink: shAvailable() ? `<a data-home="basketLink" class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">🛒</span> Einkaufsliste <small>${shopping}</small><i aria-hidden="true">›</i></a>` : ''
@@ -3262,13 +3263,14 @@ function kiProfilHtml() {
 
 /* Personal companion: entirely local, fixed artwork and explicit settings. */
 const KB_KEY=KEY+'.ki-buddy';
-const KB_TYPES={hund:'Hund',fuchs:'Fuchs',roboter:'Roboter'};
+const KB_TYPES={pawvi:'Pawvi (Original)',hund:'Hund',fuchs:'Fuchs',roboter:'Roboter'};
 const KB_COLORS={honig:'#e7a65a',meer:'#53b7cf',flieder:'#ae98e8',salbei:'#8eb893'};
 function kiBuddyPrefs(){
   let p={};try{p=JSON.parse(localStorage.getItem(KB_KEY)||'{}')||{};}catch(e){}
-  return {enabled:p.enabled!==false,type:Object.hasOwn(KB_TYPES,p.type)?p.type:'hund',color:Object.hasOwn(KB_COLORS,p.color)?p.color:'honig'};
+  return {enabled:p.enabled!==false,type:Object.hasOwn(KB_TYPES,p.type)?p.type:'pawvi',color:Object.hasOwn(KB_COLORS,p.color)?p.color:'honig'};
 }
 function kiBuddySvg(p=kiBuddyPrefs()){
+  if(p.type==='pawvi')return '<svg class="kb-pet kb-pawvi" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><image href="icons/pawvi.png" width="100" height="100" preserveAspectRatio="xMidYMid meet"/></svg>';
   const fur=KB_COLORS[p.color], ears=p.type==='fuchs'?'<path d="M25 42 17 10 46 27M75 42 83 10 54 27" fill="VAR" stroke="#262c38" stroke-width="3"/>':p.type==='roboter'?'<path d="M50 25V10" stroke="#303746" stroke-width="4"/><circle cx="50" cy="8" r="6" fill="VAR"/><rect x="14" y="40" width="12" height="22" rx="5" fill="#303746"/><rect x="74" y="40" width="12" height="22" rx="5" fill="#303746"/>':'<ellipse class="kb-ear" cx="25" cy="38" rx="13" ry="22" transform="rotate(16 25 38)" fill="#66503e"/><ellipse class="kb-ear" cx="75" cy="38" rx="13" ry="22" transform="rotate(-16 75 38)" fill="#66503e"/>';
   const mask=p.type==='fuchs'?'<path d="M17 51Q32 47 50 62Q68 47 83 51Q78 83 50 85Q22 83 17 51" fill="#fff1d9"/>':p.type==='roboter'?'<rect x="27" y="40" width="46" height="33" rx="12" fill="#273248"/>':'<ellipse cx="50" cy="64" rx="24" ry="17" fill="#fff0d6"/>';
   const eyes=p.type==='roboter'?'#9ee9ff':'#252a36';
@@ -3309,10 +3311,11 @@ function kiBuddyCard(){
 }
 function kiBuddyEdit(){
   const p=kiBuddyPrefs(), q=$('#kcQ');if(q)kc.entwurf=q.value;
-  openSheet('<h2>Dein KI-Begleiter</h2><form id="kbForm"><div class="kb-preview" aria-hidden="true">'+kiBuddySvg(p)+'</div><label class="f"><span>Name</span><input name="name" maxlength="24" autocomplete="off" value="'+esc(asD().name||'')+'"></label><label class="f"><span>Charakter</span><select name="type">'+Object.entries(KB_TYPES).map(([v,n])=>'<option value="'+v+'" '+(v===p.type?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="f"><span>Farbe</span><select name="color">'+Object.entries({honig:'Honig',meer:'Meer',flieder:'Flieder',salbei:'Salbei'}).map(([v,n])=>'<option value="'+v+'" '+(v===p.color?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="kc-ctx"><input name="enabled" type="checkbox" '+(p.enabled?'checked':'')+'> Begleiter anzeigen</label><p class="small mut">Erstellung und Animation bleiben auf diesem Gerät. Nur der Name wird wie bisher mit der KI-Anfrage gesendet.</p><div class="acts"><button class="btn sec" type="button" id="kbRandom">Überrasch mich</button><button class="btn" type="submit">Speichern</button></div></form>',root=>{
+  openSheet('<h2>Dein KI-Begleiter</h2><form id="kbForm"><div class="kb-preview" aria-hidden="true">'+kiBuddySvg(p)+'</div><label class="f"><span>Name</span><input name="name" maxlength="24" autocomplete="off" value="'+esc(asD().name||'')+'"></label><label class="f"><span>Charakter</span><select name="type">'+Object.entries(KB_TYPES).map(([v,n])=>'<option value="'+v+'" '+(v===p.type?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="f"><span>Farbe</span><select name="color">'+Object.entries({honig:'Honig',meer:'Meer',flieder:'Flieder',salbei:'Salbei'}).map(([v,n])=>'<option value="'+v+'" '+(v===p.color?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="kc-ctx"><input name="enabled" type="checkbox" '+(p.enabled?'checked':'')+'> Begleiter anzeigen</label><p class="small mut">Pawvi behält seine Originalfarben. Erstellung und Animation bleiben auf diesem Gerät. Nur der Name wird wie bisher mit der KI-Anfrage gesendet.</p><div class="acts"><button class="btn sec" type="button" id="kbRandom">Überrasch mich</button><button class="btn" type="submit">Speichern</button></div></form>',root=>{
     const f=root.querySelector('#kbForm'), preview=root.querySelector('.kb-preview');
     const read=()=>({type:Object.hasOwn(KB_TYPES,f.elements.type.value)?f.elements.type.value:'hund',color:Object.hasOwn(KB_COLORS,f.elements.color.value)?f.elements.color.value:'honig',enabled:f.elements.enabled.checked});
-    const paint=()=>{preview.innerHTML=kiBuddySvg(read())};
+    const paint=()=>{preview.innerHTML=kiBuddySvg(read());f.elements.color.disabled=f.elements.type.value==='pawvi';};
+    paint();
     f.elements.type.onchange=paint;f.elements.color.onchange=paint;
     root.querySelector('#kbRandom').onclick=()=>{const choose=(o,prior)=>Object.keys(o).filter(x=>x!==prior)[Math.floor(Math.random()*(Object.keys(o).length-1))];f.elements.type.value=choose(KB_TYPES,f.elements.type.value);f.elements.color.value=choose(KB_COLORS,f.elements.color.value);paint();};
     f.onsubmit=e=>{e.preventDefault();const x=read();try{localStorage.setItem(KB_KEY,JSON.stringify(x));}catch(e){return toast('Charakter konnte nicht gespeichert werden.');}asD().name=f.elements.name.value.replace(/[^\p{L}\p{N} .-]/gu,'').replace(/\s+/g,' ').trim().slice(0,24);asSave();closeSheet();kiChatRender();toast('Charakter gespeichert');};
@@ -3322,7 +3325,7 @@ function kiBuddyEdit(){
 const kcPrefs={open:false,sections:new Set(),connections:false};
 function viewKiChat() {
   const st = kc.status, ready = !!(st && st.ready);
-  const head = !S.sync || !S.sync.token ? '<div class="card"><b>Die KI braucht dein Sync-Passwort.</b><p class="small mut">Mehr → Sync &amp; Bankabruf. Ohne Passwort lässt der Server niemanden fragen.</p></div>'
+  const head = !S.sync || !S.sync.token ? '<div class="card kc-connect-card"><b>KI verbinden</b><p class="small mut">Einmal mit deinem Sync-Passwort anmelden.</p><a class="btn" href="#mehr/bank">Jetzt verbinden</a></div>'
     : !st ? '<p class="small mut kc-state" id="kiState">Verbindung wird geprüft …</p>'
     : st.err ? `<div class="card" id="kiState"><b>Gerade nicht erreichbar.</b><p class="small mut">${esc(st.err)}</p><div class="acts"><button type="button" class="btn sec" data-act="kiRetry">Erneut prüfen</button></div></div>`
     : !ready ? '<div class="card" id="kiState"><b>Die KI ist noch nicht eingerichtet.</b><p class="small mut">Es fehlt der API-Schlüssel auf dem Server. Bis dahin kostet nichts. Anleitung: sync/KI-CHAT.md</p></div>'
@@ -4768,7 +4771,62 @@ const shAvailable = () => !window.CP_FREUND && !!window.CPSmartHome;
 const shFeatured = () => shAvailable() && ((sh.mode === 'live' && sh.devices.length>0) || !!shConfig());
 const sh = { client: window.CPSmartHome?.create({ appOrigin: location.origin }), devices: [], mode: DEV ? 'demo' : 'offline', busy: false, note: '', draft:null };
 const shConfigKey = () => KEY + '.sh-config';
-// Einkauf bleibt vollständig im Arbeitsspeicher. Keine Kopie im Finanzstatus.
+// Die gemeinsame Alexa-Liste bleibt im Arbeitsspeicher. Die ausdrücklich lokale
+// Liste wird separat gespeichert; niemals automatisch an Alexa übertragen.
+const basketLocalKey = KEY + '.einkauf.local.v1';
+function basketLocalRead() {
+  try {
+    const data = JSON.parse(localStorage.getItem(basketLocalKey) || '[]');
+    return Array.isArray(data) ? data.filter(i => i && typeof i.name === 'string' && typeof i.id === 'string').slice(0,300) : [];
+  } catch { return []; }
+}
+function basketLocalWrite(rows) {
+  try { localStorage.setItem(basketLocalKey,JSON.stringify(rows)); return true; }
+  catch { return false; }
+}
+function basketLocalPanel() {
+  return `<section class="card basket-local" aria-labelledby="localBasketTitle"><h2 id="localBasketTitle">🛍️ Meine lokale Liste</h2>
+    <p class="small mut">Nur auf diesem Gerät. Nicht mit Alexa synchronisiert.</p>
+    <form id="localBasketAdd"><label for="localBasketItem">Artikel hinzufügen</label><div class="row"><input id="localBasketItem" name="item" maxlength="150" required placeholder="z. B. Milch" autocomplete="off"><button type="submit" class="btn" aria-label="Artikel hinzufügen">＋</button></div></form>
+    <p role="status" id="localBasketInfo" class="small"></p><div id="localBasketRows"></div></section>`;
+}
+function basketLocalBind() {
+  const form=$('#localBasketAdd'), list=$('#localBasketRows');
+  if (!form || !list) return;
+  const info=$('#localBasketInfo');
+  function paint() {
+    const rows=basketLocalRead(), open=rows.filter(i=>!i.done), done=rows.filter(i=>i.done);
+    list.innerHTML = (open.length ? '<h3>Offen · '+open.length+'</h3>' : '<p class="empty">Platz für deinen nächsten Einkauf.</p>') +
+      open.map(i=>row(i)).join('') + (done.length ? '<h3>Erledigt · '+done.length+'</h3>'+done.map(i=>row(i)).join('')+'<button type="button" class="btn sec full" data-local-clear>Erledigte entfernen</button>' : '');
+  }
+  function row(i) {
+    return `<button type="button" class="basket-local-row" data-local-buy="${esc(i.id)}" aria-pressed="${!!i.done}"><span aria-hidden="true">${basketIcon(i.name)}</span><b>${esc(i.name)}</b><span aria-hidden="true">${i.done?'✓':'○'}</span></button>`;
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const name=form.elements.namedItem('item').value.trim(), rows=basketLocalRead();
+    if (!name) return;
+    if (rows.some(i=>!i.done && i.name.toLocaleLowerCase('de')===name.toLocaleLowerCase('de'))) { info.textContent='Schon auf deiner lokalen Liste.';return; }
+    if (rows.length>=300) { info.textContent='Die lokale Liste ist voll.'; return; }
+    const id=globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
+    if (!basketLocalWrite([...rows,{id,name,done:false}])) { info.textContent='Speichern nicht möglich.';return; }
+    form.reset(); info.textContent='Artikel hinzugefügt.'; paint(); form.elements.namedItem('item').focus();
+  };
+  list.onclick=e=>{
+    if(e.target.closest('[data-local-clear]')){
+      if(!confirm('Erledigte Artikel nur von dieser lokalen Liste entfernen?'))return;
+      if(!basketLocalWrite(basketLocalRead().filter(i=>!i.done))){info.textContent='Speichern nicht möglich.';return;}
+      info.textContent='Erledigte lokale Artikel entfernt.';paint();form.elements.namedItem('item').focus();return;
+    }
+    const button=e.target.closest('[data-local-buy]'); if(!button)return;
+    const id=button.dataset.localBuy, rows=basketLocalRead(), item=rows.find(i=>i.id===id); if(!item)return;
+    item.done=!item.done;
+    if(!basketLocalWrite(rows)){info.textContent='Speichern nicht möglich.';return;}
+    info.textContent=item.done?'Erledigt.':'Wieder geöffnet.';paint();
+    [...list.querySelectorAll('[data-local-buy]')].find(el=>el.dataset.localBuy===id)?.focus({preventScroll:true});
+  };
+  paint();
+}
 let basket = null;
 const basketVisible = () => location.hash === '#mehr/einkauf' && !document.hidden && !!$('#basketRows');
 function forgetBasket() {
@@ -4791,8 +4849,8 @@ function basketVoiceGuide(entity) {
 function basketView() {
   if (basket && !basket.api.connected()) forgetBasket();
   const title = '<h1 class="daily-title"><span aria-hidden="true">🛒</span> Einkaufsliste</h1>';
-  if (!basket && sh.auth) return title+'<p>Zur Listenauswahl in Smart Home anmelden. Eine bestehende Verbindung zuerst trennen.</p><a class="btn full" href="#mehr/smarthome">🏡 Smart Home öffnen</a>';
-  if (!basket) return title + `<form class="card basket" id="basketConnect" autocomplete="off">
+  if (!basket && sh.auth) return title+basketLocalPanel()+'<p>Zur Listenauswahl in Smart Home anmelden. Eine bestehende Verbindung zuerst trennen.</p><a class="btn full" href="#mehr/smarthome">🏡 Smart Home öffnen</a>';
+  if (!basket) return title + basketLocalPanel() + `<details class="card basket-connection" id="basketConnection"><summary>🌐 Mit Alexa &amp; Home Assistant verbinden</summary><form class="basket" id="basketConnect" autocomplete="off">
     <b>Alexa über Home Assistant</b>
     <p class="small">In Home Assistant unter Alexa Devices deine Einkaufsliste suchen und die Entitäts-ID übernehmen.</p>
     ${sh.client.connected() ? '<p>Bestehende Home-Assistant-Sitzung nutzen</p>' : `
@@ -4801,7 +4859,7 @@ function basketView() {
     <label>Liste<input name="entity" placeholder="todo.…" autocapitalize="none" spellcheck="false" required></label>
     <button class="btn" ${sh.busy ? 'disabled' : ''}>Liste lesen</button>
     <span role="status" id="basketInfo">Nur für diese Sitzung. Keine Amazon-Anmeldedaten eingeben.</span>
-    </form>` + basketVoiceGuide(null);
+    </form></details>` + basketVoiceGuide(null);
   return title + `<section class="basket card">
     <b>${esc(basket.api.entity)}</b>
     <div class="acts"><button id="basketRefresh" class="btn sec">↻ Aktualisieren</button>
@@ -4810,7 +4868,7 @@ function basketView() {
     <button id="basketAllow" class="btn">Schreiben freigeben</button>
     <form id="basketAdd"><label>Artikel<input maxlength="150" name="item" autocomplete="off" required placeholder="z. B. Milch"></label>
     <button class="btn">＋ Hinzufügen</button></form></section>
-    ${basketVoiceGuide(basket.api.entity)}<div id="basketRows" class="basket"></div>`;
+    ${basketVoiceGuide(basket.api.entity)}<div id="basketRows" class="basket"></div>` + basketLocalPanel();
 }
 function basketIcon(name) {
   const icons = [[/milch/i,'🥛'],[/brot|brötchen/i,'🍞'],[/apfel|äpfel/i,'🍎'],[/banane/i,'🍌'],[/tomate/i,'🍅'],[/käse/i,'🧀'],[/kaffee/i,'☕'],[/eier/i,'🥚']];
@@ -4865,12 +4923,13 @@ async function basketRun(method='read', value) {
   } finally {
     b.busy = false;
     if (basket === b && basketVisible()) {
-      if (!b.api.connected()) { forgetBasket(); route(); $('#basketInfo').textContent = b.note; }
+      if (!b.api.connected()) { forgetBasket(); route(); if($('#basketConnection')) $('#basketConnection').open=true; if($('#basketInfo')) $('#basketInfo').textContent = b.note; }
       else basketPaint();
     }
   }
 }
 function basketBind() {
+  basketLocalBind();
   const form = $('#basketConnect');
   if (form) {
     form.onsubmit = e => {
@@ -5483,6 +5542,7 @@ function viewMore(sub) {
   const F = C.forecast;
   const tiles = [
     ...(shAvailable() ? [['#mehr/smarthome', '🏠', 'Smart Home', shFeatured() ? (sh.mode==='live'?'Deine verbundenen Geräte':'Deine Einrichtung') : 'Optional · Home Assistant verbinden']] : []),
+    ...(shAvailable() ? [['#mehr/einkauf', '🛒', 'Einkaufsliste', basket?.api.connected() ? 'Gemeinsame Alexa-Liste' : 'Lokale Liste · sofort nutzbar']] : []),
     ...(window.CP_FREUND ? [['#mehr/feedback', '💬', 'Feedback an Tom', 'Fehler, Ideen, Lob']] : []),
     ['#mehr/recurring', '📋', 'Fixkosten & Abos', `${fm0(F.monthlyFixed)}/Monat · kündigen`],
     ['#mehr/incomes', '💶', 'Einnahmen', (S.incomes || []).length ? `${S.incomes.length} geplant` : 'Gehalt planen'],
@@ -5539,11 +5599,12 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.21 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.22 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
 const MK_BILD = {
+  einkauf: '<path class="l" d="M12 14h40l-5 20H20z"/><path class="ds" d="M8 7h8l6 23h26M23 18h25M28 14v15M39 14v15"/><circle class="a" cx="25" cy="38" r="4"/><circle class="a" cx="45" cy="38" r="4"/>',
   smarthome: '<path class="d" d="M6 22 32 4l26 18v18H6z"/><rect class="l" x="12" y="22" width="40" height="18" rx="4"/><g class="mk-f"><circle class="a" cx="32" cy="22" r="10"/><path class="ws" d="M32 15v7m-5-4a7 7 0 1 0 10 0"/></g>',
   fokus: '<circle class="d" cx="28" cy="30" r="16"/><circle class="w" cx="28" cy="30" r="12"/><rect class="a" x="24" y="9" width="8" height="5" rx="2"/><g class="mk-f"><path class="as" d="M28 30V21M28 30l6 4"/></g>',
   feedback: '<path class="d" d="M10 14h36a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H30l-9 8v-8h-11a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z"/><g class="mk-f"><circle class="a" cx="20" cy="26" r="3"/><circle class="a" cx="30" cy="26" r="3"/><circle class="a" cx="40" cy="26" r="3"/></g>',
@@ -5583,7 +5644,7 @@ function mkKleinStart() { // nur beim einmaligen Umstieg: was schon eigene Eintr
 // Neue Funktionen werden dem passenden Bereich zugeordnet und an die bestehende persönliche Reihenfolge angehängt.
 const MEHR_BEREICHE = [
   ['Finanzen', ['recurring', 'incomes', 'goals', 'debts', 'statistik', 'ausblick', 'import', 'categories', 'rules']],
-  ['Alltag', ['kochen', 'smarthome']],
+  ['Alltag', ['einkauf', 'kochen', 'smarthome']],
   ['Wissen & Hilfe', ['pilot', 'assistent', 'feedback', 'rueckmeldung']],
   ['Konto & Einstellungen', ['profil', 'konto', 'tarif', 'bank', 'verbindungen', 'daten', 'einstellungen']],
 ];
@@ -5867,13 +5928,23 @@ function viewTarif() {
 
 // ---------- Sheets (Formulare) ----------
 let sheetRuhe = 0; // bis dahin zählen Tipps im Fenster nicht (Schutz vor Doppeltipp nach einem Wechsel der Ansicht)
+let sheetOrigin=null;
 function openSheet(html, onBind) {
-  $('#sheetBody').innerHTML = html; symbole($('#sheetBody')); $('#sheet').hidden = false;
+  if ($('#sheet').hidden) sheetOrigin=document.activeElement;
+  $('#sheetBody').innerHTML = html;
+  if (!$('#sheetBody').querySelector('[data-close]')) $('#sheetBody').insertAdjacentHTML('afterbegin','<div class="cp-sheet-toolbar"><button type="button" class="btn sec cp-sheet-close" data-close aria-label="Dialog schließen">Schließen</button></div>');
+  symbole($('#sheetBody')); $('#sheet').hidden = false;
   document.body.style.overflow = 'hidden';
   onBind && onBind($('#sheetBody'));
   const first = $('#sheetBody').querySelector('input:not([type=hidden]),select'); if (first && !('ontouchstart' in window)) first.focus();
 }
-function closeSheet() { $('#sheet').hidden = true; document.body.style.overflow = ''; }
+function closeSheet() {
+  if ($('#sheet').hidden) return;
+  $('#sheet').hidden = true; document.body.style.overflow = '';
+  const origin=sheetOrigin; sheetOrigin=null;
+  const target=origin && origin!==document.body && origin.isConnected && !origin.closest('[hidden]') ? origin : $('#addBtn');
+  target?.focus({preventScroll:true});
+}
 $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]') && Date.now() >= sheetRuhe) closeSheet(); });
 
 function field([k, label, type, opts], val) {

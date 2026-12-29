@@ -55,8 +55,9 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
       + ((await p.$('.tiles.mk a[href="#mehr/profil"], .mk-weitere a[href="#mehr/profil"]')) ? 1 : 0) // Dev-Patch 99zi: Kachel „Profil“
       + ((await p.$('.tiles.mk a[href="#mehr/assistent"], .mk-weitere a[href="#mehr/assistent"]')) ? 1 : 0) // v0.32.0: Kachel „Assistent“
       + ((await p.$('.tiles.mk a[href="#mehr/unterwegs"], .mk-weitere a[href="#mehr/unterwegs"]')) ? 1 : 0) // v0.35.0: Kachel „Unterwegs“
-      + (KEY !== 'centpilot.freund.v1' ? 1 : 0); // Smart Home freiwillig in Haupt-App und Dev, nicht in Freunde-Beta
+      + (KEY !== 'centpilot.freund.v1' ? 2 : 0); // Smart Home und eigenständige Einkaufsliste in Haupt-App und Dev, nicht in Freunde-Beta
     ok(!!(await p.$('.tiles.mk a[href="#mehr/smarthome"], .mk-weitere a[href="#mehr/smarthome"]')) === (KEY !== 'centpilot.freund.v1'), 'Smart-Home-Kachel in Haupt-App/Dev, nicht in Freunde-Beta');
+    ok((await p.$$('.tiles.mk a[href="#mehr/einkauf"], .mk-weitere a[href="#mehr/einkauf"]')).length === (KEY !== 'centpilot.freund.v1' ? 1 : 0), 'Einkaufsliste genau einmal direkt erreichbar, nicht in Freunde-Beta');
     ok((await p.$$('.tiles.mk .tile')).length + (await p.$$('.mk-weitere a')).length === nTiles + zus && !(await p.$('#view .list a.li')), `Mehr: ${nTiles + zus} erreichbare Funktionen, keine doppelte Unterliste`);
     const favorites = await p.locator('.tiles.mk .tile').evaluateAll(els => els.map(e=>{const r=e.getBoundingClientRect();return {w:r.width,h:r.height,scroll:e.scrollWidth,client:e.clientWidth,label:e.textContent.trim(),image:!!e.querySelector('svg,img,.mk-art')};}));
     ok(favorites.length>0&&favorites.every(x=>x.h>=44&&x.w>=44&&x.w>x.h&&x.scroll<=x.client+1&&x.label&&x.image), 'Mehr: kompakte beschriftete Favoriten, Bild und mindestens 44 px Touchfläche');

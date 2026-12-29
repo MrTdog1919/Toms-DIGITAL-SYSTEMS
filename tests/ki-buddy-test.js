@@ -21,6 +21,7 @@ const url=process.argv[2]||'http://localhost:18751/',key=process.argv[3]||'money
     await page.goto(url+'#ki');await page.reload();
     await page.waitForSelector('#kbEdit');
     assert.equal(await page.locator('.kb-card .kb-pet').count(),1);
+    assert.equal(await page.locator('.kb-card .kb-pawvi image[href="icons/pawvi.png"]').count(),1,'Original-Pawvi für frische Einrichtung');
     await page.waitForFunction(()=>document.querySelector('#kiState')?.textContent.includes('Diesen Monat'));
     assert.equal(await page.locator('.kb-compact').count(),1);
     assert.equal(await page.isHidden('#kcPreferences'),true,'settings collapsed by default');

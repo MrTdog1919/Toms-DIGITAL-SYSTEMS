@@ -68,6 +68,11 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: top + i * 25 }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(300);
   ok(await p.isHidden('#sheet'), 'Fenster nach unten ziehen schließt es');
+  await p.focus('#addBtn'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  ok(await p.isVisible('#sheetBody .cp-sheet-close') || await p.isVisible('#sheetBody [data-close]'), 'Sichtbare Dialog-Schließaktion');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  ok(await p.evaluate(()=>document.activeElement?.id==='addBtn'), 'Fokus kehrt zum Auslöser zurück');
+
 
   // --- Kopf: Zahnrad und Seitenname
   ok(await p.isVisible('#setBtn'), 'Zahnrad oben sichtbar');
