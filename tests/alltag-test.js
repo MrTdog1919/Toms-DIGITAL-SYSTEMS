@@ -39,8 +39,10 @@ const WETTER = () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); const time
   const erste = await p.evaluate(() => document.querySelector('#view .hb')?.dataset.hb);
   const reihe = await p.evaluate(() => [...document.querySelectorAll('#view .hb')].map(n => n.dataset.hb));
   ok(erste === 'budget' && reihe.indexOf('tag') === 1, 'Heute: Geldzahl steht ganz oben, „Mein Tag“ direkt danach (' + reihe.slice(0, 3).join() + ')');
-  const tag = await p.locator('[data-hb=tag]').innerText();
-  ok(tag.includes('Zahnarzt Testtermin') && tag.includes('Testaufgabe Alltag'), 'Mein Tag zeigt Termin und Aufgabe aus Planen');
+  const tag = await p.locator('[data-hb=tag]').innerText(), compass = await p.locator('#dayCompass').innerText();
+  ok((tag+' '+compass).includes('Zahnarzt Testtermin') && (tag+' '+compass).includes('Testaufgabe Alltag'), 'Heute zeigt Termin und Aufgabe aus Planen, im Kompass oder Tagesplan');
+  ok(!(tag.includes('Testaufgabe Alltag') && compass.includes('Testaufgabe Alltag')), 'Aufgabe nicht doppelt sichtbar');
+  ok((await p.locator('[data-hb=tag]').textContent()).includes('Testaufgabe Alltag'), 'Aufgabe bleibt in der vollständigen Tagesplanung zugänglich');
   ok(!/frei verfügbar/.test(await p.locator('h1').first().innerText()), 'Überschrift ist der Tag, nicht nur das Geld');
   ok(await p.locator('[data-hb=budget]').count() === 1, 'Tagesbudget bleibt auf Heute');
   ok(await p.locator('[data-hb=vbb]').count() === 0, 'Abfahrten (VBB) standardmäßig aus');

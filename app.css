@@ -2425,3 +2425,22 @@ html.cp-bg #view .greet-row .pill{background:var(--card);border-color:transparen
 .radar-acts,.erk-acts{display:flex;flex-wrap:wrap;gap:8px;max-width:100%}
 .radar-item .btn,.erk-acts .btn{min-height:44px;white-space:normal;max-width:100%}
 @media (max-width:360px){.radar-acts{width:100%}.radar-acts .btn{flex:1 1 100%}}
+
+/* Tageskompass: one primary action and at most two supplementary rows. */
+.cp-compass{grid-column:1/-1;min-width:0;display:grid;gap:8px}
+.cp-compass:empty{display:none}
+.cp-compass-title{margin:0 2px;font-size:1rem;font-weight:650;color:var(--ink)}
+.cp-compass .cp-next{min-width:0}
+.cp-compass-more{border-radius:var(--r);background:var(--card);border:1px solid var(--line);overflow:hidden}
+.cp-compass-more a,.kc-compass a{display:grid;grid-template-columns:30px minmax(0,1fr) 12px;align-items:center;gap:10px;min-height:48px;padding:10px 12px;color:var(--ink);text-decoration:none}
+.cp-compass-more a+a{border-top:1px solid var(--line)}
+.cp-compass-more a>span:nth-child(2),.kc-compass a>span:nth-child(2){min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.cp-compass-more b,.kc-compass b{font-size:.95rem;font-weight:600}
+.cp-compass-more small,.kc-compass small{font-size:.875rem;line-height:1.35;color:var(--mut)}
+.cp-compass-more i,.kc-compass i{font-style:normal;color:var(--accInk);font-size:1.2rem}
+.cp-compass-mark,.kc-compass a>span:first-child{color:var(--accInk);display:grid;place-items:center}
+.cp-compass-more a:focus-visible,.kc-compass a:focus-visible{outline:2px solid var(--accInk);outline-offset:-3px}
+.cp-day-covered{padding:10px 12px;margin:0}
+.kc-compass{margin:8px 0 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+.kc-compass>p{margin:8px 12px 0}
+.cp-next-copy{overflow-wrap:anywhere}

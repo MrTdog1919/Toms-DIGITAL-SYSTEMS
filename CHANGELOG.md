@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.27 – Tageskompass
+
+- Gemeinsamer lokaler Tageskompass für Termine, Aufgaben und geplante Zahlungen; höchstens drei konkrete, nachvollziehbare nächste Schritte.
+- Doppelte Hinweise in Mein Tag zusammengefasst, alle Termine und Aufgaben bleiben in der aufklappbaren Tagesplanung. Lokaler KI-Hinweis vor Chatbeginn, ohne API-Aufruf.
+- Keine Finanz- oder Kalenderänderung; gespeicherte Anordnungen, Datenschutz und Offline-Nutzung bleiben erhalten.
+
 ## 0.46.26 – Finanzradar
 
 - Abo-Inbox bündelt belegte Umsätze, vorhandene Verträge, Preisänderungen und freiwillige Gmail-Hinweise. Fehlende Zahlungen sind kein Kündigungsnachweis.

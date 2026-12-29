@@ -1033,7 +1033,7 @@ function tagTitel() { const d = new Date(C.now + 'T12:00:00'); return `${WT_LANG
 function hbNeu(id) { // nur diese Kachel neu zeichnen (Eingaben woanders bleiben erhalten)
   const el = document.querySelector(`#view .hb[data-hb="${id}"]:not(.edit)`); if (!el) return;
   const sz = el.classList.contains('s') ? 's' : el.classList.contains('m') ? 'm' : 'l';
-  el.innerHTML = homeBlock(id, sz, {}); nachzeichnen(el);
+  el.innerHTML = homeBlock(id, sz, {}); nachzeichnen(el); if(id==='tag')compassRefresh();
 }
 function planenLesen() {
   if (typeof LP === 'undefined') return null;
@@ -1043,13 +1043,13 @@ function meinTag() {
   const st = planenLesen(), out = { termine: [], aufgaben: [], ueber: 0, erledigt: 0, gesamt: 0 };
   if (st) {
     const v = LP.todayView(st, C.now, new Date().getHours());
-    for (const e of v.events) out.termine.push({ t: e.title, e: e.emoji || '📅', von: e.start || '', bis: e.end || '', q: 'p' });
-    for (const t of st.tasks.filter(t => !t.done && t.due === C.now && t.time)) out.termine.push({ t: t.title, e: t.emoji || '✅', von: t.time, bis: '', q: 'a' });
-    out.aufgaben = v.top.map(t => ({ t: t.title, e: t.emoji || '✅', s: t.due && t.due < C.now ? 'überfällig' : t.due === C.now ? 'heute' : '' }));
+    for (const e of v.events) out.termine.push({ t: e.title, e: e.emoji || '📅', von: e.start || '', bis: e.end || '', q: 'p', key: 'event:'+e.id });
+    for (const t of st.tasks.filter(t => !t.done && t.due === C.now && t.time)) out.termine.push({ t: t.title, e: t.emoji || '✅', von: t.time, bis: '', q: 'a', key: 'task:'+t.id });
+    out.aufgaben = v.top.map(t => ({ t: t.title, e: t.emoji || '✅', s: t.due && t.due < C.now ? 'überfällig' : t.due === C.now ? 'heute' : '', key: 'task:'+t.id }));
     out.ueber = v.overdue.length;
     const pr = LP.dayProgress(st, C.now); out.erledigt = pr.done; out.gesamt = pr.total;
   }
-  for (const e of (gc.ev || []).filter(e => e.date === C.now)) out.termine.push({ t: e.title, e: '📆', von: e.allDay ? '' : e.start || '', bis: e.end || '', q: 'g' });
+  for (const e of (gc.ev || []).filter(e => e.date === C.now)) out.termine.push({ t: e.title, e: '📆', von: e.allDay ? '' : e.start || '', bis: e.allDay ? '' : e.end || '', q: 'g', key: 'google:'+(e.id||[e.title,e.start,e.end].join('|')) });
   out.termine.sort((a, b) => (a.von || '00:00').localeCompare(b.von || '00:00'));
   return out;
 }
@@ -1063,17 +1063,31 @@ function morgenBlick(){
   const tasks=st?st.tasks.filter(t=>!t.done&&t.due===d).length:0, payments=(C.forecast?.list||[]).filter(f=>f.date===d&&f.amount<0).length;
   return '<details class="more tg-more cp-evening"><summary>🌙 Morgen vorbereiten</summary><div class="cp-evening-body"><p><b>'+events.length+'</b> '+(events.length===1?'Termin':'Termine')+' · <b>'+tasks+'</b> '+(tasks===1?'Aufgabe':'Aufgaben')+' · <b>'+payments+'</b> '+(payments===1?'geplante Ausgabe':'geplante Ausgaben')+'</p>'+events.slice(0,3).map(e=>'<p class="cp-evening-event">'+esc(e.time||'Ganztägig')+' · '+esc(e.title)+'</p>').join('')+'<div class="acts"><a class="btn sec" href="#planen">Tagesplan öffnen</a><a class="btn sec" href="#ausblick">Finanzen ansehen</a></div>'+(shFeatured()?'<div class="acts"><a class="btn sec" href="#mehr/smarthome">🏡 Licht & Geräte einstellen</a></div>':'')+'<p class="small mut">Deine Planung auf einen Blick.'+(shFeatured()?' Geräte werden nicht automatisch verändert.':'')+'</p></div></details>';
 }
-function dayNextAction() {
-  const t=meinTag(), now=nowHHMM();
-  const next=t.termine.find(e=>e.von&&e.von>=now&&minBis(now,e.von)<=180);
-  const running=t.termine.find(e=>e.von&&e.bis&&e.von<=now&&e.bis>=now);
-  const event=running||next;
-  const row=(href,icon,heading,title,sub,kind)=>`<a class="cp-next cp-next-${kind}" href="${href}" aria-label="${esc(heading+', '+title+', '+sub)}"><span class="cp-next-icon" aria-hidden="true">${premiumIcon(kind==="task"?"check":"calendar")}</span><span class="cp-next-copy"><small>${heading}</small><b>${esc(title)}</b><span>${esc(sub)}</span></span><i aria-hidden="true">›</i></a>`;
-  if(event)return row('#planen','📅',running?'Läuft gerade':'Als Nächstes',event.t,running?'Bis '+event.bis:'Heute um '+event.von,'plan');
-  if(t.ueber){const task=t.aufgaben.find(a=>a.s==='überfällig');return row('#planen/aufgaben','✅','Dein nächster Schritt',task?task.t:'Offene Aufgaben ansehen',t.ueber+(t.ueber===1?' Aufgabe überfällig':' Aufgaben überfällig'),'task');}
-  const due=t.aufgaben.find(a=>a.s==='heute');
-  if(due)return row('#planen/aufgaben','✅','Dein nächster Schritt',due.t,'Heute fällig','task');
-  return '';
+function compassRows() {
+  const d=meinTag(), ctx={now:C.now,time:nowHHMM(),events:d.termine,tasks:planenLesen()?.tasks||[],forecast:C.forecast?.list||[]};
+  const rows=MP.tagesKompass(S,ctx);
+  return rows.length===3&&rows[2].rank<45?rows:MP.tagesKompass(S,{...ctx,radar:MP.finanzRadar(S,C.now)});
+}
+function compassEligible() {
+  if(ui.homeEdit||S.settings.calm)return false;
+  const rows=homeRows(homeLoad()),cut=rows.findIndex(([id])=>id==='fold'),top=rows.slice(0,cut);
+  return top.some(([id])=>id==='tag')&&top.some(([id])=>id==='budget');
+}
+function compassText(r){return r.amount!=null?(GER.verbergen?'Betrag verborgen':fm(r.amount))+' · '+r.reason:r.reason;}
+function compassIcon(r){return premiumIcon(r.kind==='task'?'check':r.kind==='plan'?'calendar':r.kind==='radar'?'search':'euro');}
+function dayNextAction(rows=compassRows()){
+  const r=rows[0];if(!r)return '';
+  const row='<a class="cp-next cp-next-'+r.kind+'" href="'+r.href+'" aria-label="'+esc(r.heading+', '+r.title+', '+compassText(r))+'"><span class="cp-next-icon" aria-hidden="true">'+compassIcon(r)+'</span><span class="cp-next-copy"><small>'+esc(r.heading)+'</small><b>'+esc(r.title)+'</b><span>'+esc(compassText(r))+'</span></span><i aria-hidden="true">›</i></a>';
+  return '<h2 class="cp-compass-title">Dein Tageskompass</h2>'+row+(rows.length>1?'<div class="cp-compass-more" aria-label="Weitere Hinweise">'+rows.slice(1).map(x=>'<a href="'+x.href+'"><span class="cp-compass-mark" aria-hidden="true">'+compassIcon(x)+'</span><span><b>'+esc(x.title)+'</b><small>'+esc(compassText(x))+'</small></span><i aria-hidden="true">›</i></a>').join('')+'</div>':'');
+}
+function compassRefresh(){
+  const el=document.querySelector('#dayCompass');if(!el||el.contains(document.activeElement))return;
+  const html=dayNextAction();if(el.innerHTML!==html){el.innerHTML=html;nachzeichnen(el);}
+}
+function kiCompassHtml(){
+  if(S.settings.calm||kc.busy||kc.msgs.length)return '';
+  const r=compassRows()[0];if(!r)return '';
+  return '<section class="kc-compass" aria-label="Lokaler Tageshinweis"><p class="small mut">Aus deiner Tagesplanung · auf diesem Gerät</p><a href="'+r.href+'"><span aria-hidden="true">'+compassIcon(r)+'</span><span><b>'+esc(r.title)+'</b><small>'+esc(compassText(r))+'</small></span><i aria-hidden="true">›</i></a></section>';
 }
 function tagHtml(size) {
   googleLaden();
@@ -1087,14 +1101,16 @@ function tagHtml(size) {
   // Heute kürzer (v0.38.0): höchstens 3 Zeilen sichtbar (was jetzt und gleich kommt), der Rest unter „Alle anzeigen“ wie bei „Zu erledigen“
   const MAX = 3, vorbei = t => t.von && (t.bis || t.von) < jetzt;
   const zeilen = [...T.termine.map(t => ['t', t]), ...T.aufgaben.map(a => ['a', a])];
-  const zuerst = zeilen.filter(([k, t]) => !(k === 't' && vorbei(t) && t !== naechster)), zeig = new Set(zeilen.length <= MAX ? zeilen : (zuerst.length ? zuerst : zeilen).slice(0, MAX));
+  const kompass = compassEligible()?compassRows():[], shown = new Set(kompass.map(r=>r.key));
+  for(const r of kompass.filter(x=>x.kind==='plan')){const e=T.termine.find(x=>x.key===r.key);if(e)for(const d of T.termine)if(d.t===e.t&&d.von===e.von&&d.bis===e.bis)shown.add(d.key);}
+  const zuerst = zeilen.filter(([k, t]) => !shown.has(t.key) && !(k === 't' && vorbei(t) && t !== naechster)), zeig = new Set(zuerst.slice(0, MAX));
   const termin = t => zeile(t.e, t.t, (t.von ? t.von + (t.bis ? '–' + t.bis : '') : 'ganztägig') + (t.q === 'g' ? ' · Google' : ''), t === naechster ? (t.von <= jetzt ? ' tg-next tg-jetzt' : ' tg-next') : (vorbei(t) ? ' tg-vorbei' : ''));
   const html = liste => liste.map(([k, x], i) => (k === 'a' && i && liste[i - 1][0] === 't' ? '<div class="tg-sep">Wichtigste Aufgaben</div>' : '') + (k === 't' ? termin(x) : zeile(x.e, x.t, x.s))).join('');
   const rest = zeilen.filter(z => !zeig.has(z));
   const wetter = tagWetter(), ortFehlt = !dienste().wetter;
   return `<h2 class="tg-h2"><span>Mein Tag ${T.ueber ? `<span class="chip warn">${T.ueber} überfällig</span>` : ''}${T.gesamt ? `<span class="tg-pr">${T.erledigt}/${T.gesamt} erledigt</span>` : ''}</span>${ortFehlt ? wetter : ''}</h2>
-  ${ortFehlt ? '' : wetter}${uhr}<div class="list tg">${gkTag()}${leer ? '<div class="empty tg-leer cp-day-empty"><span>Heute nichts geplant.</span><a class="btn sec" href="#planen">Tag planen ›</a></div>' : ''}${html(zeilen.filter(z => zeig.has(z)))}</div>
-  ${rest.length ? `<details class="more tg-more"><summary>Alle ${zeilen.length} anzeigen</summary><div class="list tg">${html(rest)}</div></details>` : ''}${morgenBlick()}`;
+  ${ortFehlt ? '' : wetter}${naechster && shown.has(naechster.key) ? '' : uhr}<div class="list tg">${gkTag()}${leer ? '<div class="empty tg-leer cp-day-empty"><span>Heute nichts geplant.</span><a class="btn sec" href="#planen">Tag planen ›</a></div>' : ''}${html(zeilen.filter(z => zeig.has(z)))}${!leer&&!zeig.size&&shown.size?'<p class="small mut cp-day-covered">Deine nächsten Schritte stehen im Tageskompass.</p>':''}</div>
+  ${rest.length ? `<details class="more tg-more"><summary>Tagesplan · ${rest.length} weitere anzeigen</summary><div class="list tg">${html(rest)}</div></details>` : ''}${morgenBlick()}`;
 }
 // --- Wochenblick (Dev-Patch 99f): nächste 7 Tage + Rückblick. Alles wird nur auf diesem Gerät berechnet, nichts wird gesendet. ---
 const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -1809,9 +1825,9 @@ function homeGrid(x) {
   const zellen=renderRows(top);
   // One actionable highlight, based on the real local planner. Respect the user's
   // hidden/reordered cards and the calm mode; no new persistent dashboard state.
-  if(!ed&&!S.settings.calm&&top.some(([id])=>id==='tag')){
-    const focus=dayNextAction(), anchor=zellen.findIndex(s=>s.includes('data-hb="budget"'));
-    if(focus&&anchor>=0)zellen.splice(anchor+1,0,focus);
+  if(compassEligible()){
+    const anchor=zellen.findIndex(s=>s.includes('data-hb="budget"'));
+    if(anchor>=0)zellen.splice(anchor+1,0,'<section class="cp-compass" id="dayCompass" aria-label="Tageskompass">'+dayNextAction()+'</section>');
   }
   if(!ed&&x.einstieg){
     const anchor=zellen.findLastIndex(s=>s.includes('data-hb="budget"')||s.includes('data-hb="tag"'));
@@ -3400,7 +3416,7 @@ function viewKiChat() {
   ${kiProfilHtml()}<details class="kc-info" id="kcPrivacy" ${kcPrefs.sections.has('kcPrivacy')?'open':''}><summary>🔒 Datenschutz &amp; Überblick</summary><p class="small mut">Gesendet wird nur dieser Chat und – wenn „Überblick“ an ist – Titel und Zeiten deiner Termine und Aufgaben, frei verfügbar pro Tag, deine Ausgaben als Summen je Kategorie mit den größten Händlern und wie oft du welche Seite der App nutzt (an Anthropic, Anbieter von Claude). Keine einzelnen Buchungen, keine Kontonummern. Erlaubst du unter „Assistent“ zusätzlich die Muster, gehen auch diese Sätze mit, zum Beispiel ein alter und neuer Abo-Preis. Der Name, den du dem Assistenten gibst, geht immer mit. Auf unserem Server wird nichts gespeichert. Anthropic löscht Anfragen laut eigener Angabe nach spätestens 30 Tagen, mit Ausnahmen, zum Beispiel bei Missbrauchsverdacht. Der Verlauf bleibt nur auf diesem Gerät („Neu anfangen“ leert ihn). Die KI kann nichts bezahlen oder überweisen. Ändern und Löschen passiert erst, wenn du tippst. Keine Rechts-, Steuer- oder Anlageberatung.${kiSprache() ? ' 🎤 nutzt die Spracherkennung deines Browsers bzw. Geräts.' : ''} Direkt-Link für Siri/Gemini: <code>…/#ki?frage=…</code></p></details>
   </section>`;
   const connections=ready?`<details class="kc-connections" id="kcConnections" ${kcPrefs.connections?'open':''}><summary><span aria-hidden="true">🔗</span> Kalender &amp; Postfach <span class="kc-disclose" aria-hidden="true">›</span></summary>${googleCards()}</details>`:'';
-  return `${kiBuddyCard()}${preferences}${sperre ? head : ''}${hasTasks ? kiTaskStrip() : ''}${start}${sperre?'':head}${connections}
+  return `${kiBuddyCard()}${preferences}${hasTasks ? kiTaskStrip() : ''}${kiCompassHtml()}${sperre ? head : ''}${start}${sperre?'':head}${connections}
   <div class="kc-list" id="kcList" aria-live="polite">${msgs}${kc.busy ? `<div class="kc-msg ai md"><div class="kc-txt bk-md" id="kcLive">${kc.live ? bkMd(kc.live) + '<span class="kc-cursor" aria-hidden="true"></span>' : '<span class="kc-dots" role="status" aria-label="denkt nach"><i></i><i></i><i></i></span>'}</div></div>` : ''}</div>
   ${kc.err ? `<p class="kc-err" role="alert">${esc(kc.err)}</p>` : ''}
   <p class="small mut kc-ki" ${localOnly?'hidden':''}>${esc(asD().name || 'Der Assistent')} ist eine KI und kann sich irren.</p>
@@ -5756,7 +5772,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.26 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.27 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
