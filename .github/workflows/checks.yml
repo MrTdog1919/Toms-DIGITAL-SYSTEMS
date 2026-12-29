@@ -56,6 +56,7 @@ jobs:
           node tests/gmail-test.mjs
           node tests/mail-review-test.mjs
           node tests/finanzradar-test.js
+          node tests/tageskompass-test.js
           node --experimental-strip-types --no-warnings tests/google-server-test.mjs
           node --experimental-strip-types --no-warnings tests/balances-server-test.mjs
           node --experimental-strip-types --no-warnings tests/ki-erkennung-server-test.mjs
@@ -152,6 +153,7 @@ jobs:
               node tests/feature-test.js $U moneypilot.v1
               node tests/erkennung-test.js $U moneypilot.v1
               node tests/finanzradar-test.js $U moneypilot.v1
+              node tests/tageskompass-test.js $U moneypilot.v1
               node tests/suche-test.js $U moneypilot.v1
               node tests/hinweise-test.js $U moneypilot.v1
               node tests/planen-test.js $U moneypilot.v1
@@ -278,6 +280,7 @@ jobs:
               node tests/wartung-test.js $U
               node tests/erkennung-test.js $U centpilot.dev.v1
               node tests/finanzradar-test.js $U centpilot.dev.v1
+              node tests/tageskompass-test.js $U centpilot.dev.v1
               node tests/suche-test.js $U centpilot.dev.v1
               node tests/hinweise-test.js $U centpilot.dev.v1
               node tests/planen-test.js $U centpilot.dev.v1

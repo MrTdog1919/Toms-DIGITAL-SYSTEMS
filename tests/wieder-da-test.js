@@ -35,13 +35,14 @@ const pad = n => String(n).padStart(2, '0');
   ok(!(await p.evaluate(k => localStorage.getItem(k), KEY)).includes('zuletzt'), '„Zuletzt geöffnet“ nur auf diesem Gerät, nicht in den Finanzdaten');
   // Countdown
   if (!spaet) {
-    const u = await p.innerText('[data-hb=tag] .tg-uhr');
-    ok(/In (39|40) Min: Testtermin Uhr/.test(u), 'Mein Tag: „In 40 Min: Testtermin“ (' + u + ')');
+    const u = await p.locator('#dayCompass .cp-next-plan').innerText();
+    ok(/Testtermin Uhr/.test(u) && /In (39|40) Min/.test(u), 'Tageskompass: nächster Termin mit 40-Minuten-Countdown (' + u + ')');
+    ok(!(await p.$('[data-hb=tag] .tg-uhr')), 'Kein doppelter Countdown in Mein Tag');
   } else console.log('(Countdown nach 22 Uhr übersprungen)');
   // 2 Tage weg → keine Karte
   await setup(2, null); await p.reload(); await p.waitForTimeout(600);
   ok(!(await p.$('.card.wieder')), 'Nach 2 Tagen keine Karte');
-  ok(!(await p.$('[data-hb=tag] .tg-uhr')), 'Ohne Termin kein Countdown');
+  ok(!(await p.$('[data-hb=tag] .tg-uhr')) && !(await p.$('#dayCompass .cp-next-plan')), 'Ohne Termin kein Countdown');
   // Fixkosten-Kachel (unter „Mehr anzeigen“)
   await p.click('#todayMore > summary'); await p.waitForTimeout(200);
   const f = await p.innerText('[data-hb=fixed]');

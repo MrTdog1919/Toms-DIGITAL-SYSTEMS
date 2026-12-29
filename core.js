@@ -1460,7 +1460,54 @@ const MP = (() => {
     const need = round2(out.reduce((a, g) => a + g.need, 0));
     return { goals: out, rest: round2(Math.max(0, left)), need, enough: monthly >= need - 0.005 };
   }
-  return { finanzRadar, radarBlocked, normalizeSmartHomeSetup, contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, offenSeit, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  // Pure, local prioritization: navigation suggestions, never automatic actions.
+  function tagesKompass(state,{now,time,events=[],tasks=[],forecast=[],radar={}}={}) {
+    if(!radarDate(now))return [];
+    const hh=x=>typeof x==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x);
+    const mins=x=>+x.slice(0,2)*60 + +x.slice(3,5);
+    const clock=hh(time)?mins(time):-1,rows=[],seen=new Set(),titles=new Set();
+    function add(row){if(!row.title||!row.key||seen.has(row.key))return;seen.add(row.key);rows.push(row);}
+    for(const e of events){
+      if(!e||!e.t||!e.key||e.q==='a')continue;
+      const from=hh(e.von)?mins(e.von):-1,to=hh(e.bis)?mins(e.bis):-1,sig=radarName(e.t)+'|'+from+'|'+to;
+      if(titles.has(sig))continue; titles.add(sig);
+      if(from<0&&!e.von)add({key:e.key,kind:'plan',rank:50,title:e.t,reason:'Ganztägiger Termin',href:'#planen',heading:'Heute im Kalender'});
+      else if(clock>=0&&from>=0&&to>from&&from<=clock&&clock<to)add({key:e.key,kind:'plan',rank:0,title:e.t,reason:'Läuft gerade · bis '+e.bis,href:'#planen',heading:'Läuft gerade',order:from});
+      else if(clock>=0&&from>=clock&&from-clock<=180){
+        const d=from-clock, until=d===0?'Jetzt':d<60?'In '+d+' Min':'In '+Math.floor(d/60)+' Std'+(d%60?' '+d%60+' Min':'');
+        add({key:e.key,kind:'plan',rank:10,title:e.t,reason:until+' · '+e.von,href:'#planen',heading:'Als Nächstes',order:from});
+      }
+    }
+    for(const t of tasks){
+      if(!t||t.done||!t.title||!t.id||!radarDate(t.due)||t.due>now)continue;
+      const overdue=t.due<now;
+      add({key:'task:'+t.id,kind:'task',rank:overdue?20:40,title:t.title,reason:overdue?'Überfällige Aufgabe':(hh(t.time)?'Heute fällig · '+t.time:'Heute fällig'),href:'#planen/aufgaben',heading:'Dein nächster Schritt',date:t.due,order:hh(t.time)?mins(t.time):1440});
+    }
+    // Forecast excludes already matched payments. No overdue projections, no claim of unpaid debt.
+    const dated=(state.tx||[]).filter(t=>radarDate(t.date)&&t.date<=now&&Number.isFinite(+t.amount));
+    const last=dated.map(t=>t.date).sort().at(-1)||'';
+    for(const f of forecast){
+      if(!f||f.date!==now||f.late||!Number.isFinite(f.amount)||f.amount>=0||!f.name)continue;
+      const owners=radarOwners(state,f.name);
+      if(owners.length!==1||owners[0].active===false)continue;
+      const owner=owners[0];
+      if(!(state.recurring||[]).includes(owner)&&!(state.debts||[]).includes(owner))continue;
+      if(owner.cancelled&&(!radarDate(owner.cancelled)||owner.cancelled<now))continue;
+      const first=owner.first||owner.firstRate;
+      if(!radarDate(first)||first>now||!owner.id)continue;
+      if(dated.some(t=>t.amount<0&&t.date>=addDays(now,-7)&&(radarName(t.ownRef||t.ref||'')===radarName(f.name)||radarName(t.payee||'')===radarName(f.name))&&Math.abs(+t.amount-f.amount)<0.005))continue;
+      add({key:'pay:'+owner.id,kind:'money',rank:30,title:f.name,reason:'Heute geplant · '+(last===now?'Abbuchung prüfen':'Umsatzstand prüfen'),amount:-f.amount,href:'#ausblick',heading:'Geplante Zahlung'});
+    }
+    if(last&&dayNum(now)-dayNum(last)<=30){
+      for(const a of radar.alerts||[]){
+        if(!a||!['nachEnde','doppelt'].includes(a.kind)||!a.name)continue;
+        if(rows.some(r=>r.kind==='money'&&radarName(r.title)===radarName(a.name)))continue;
+        add({key:'radar:'+a.id+':'+a.kind,kind:'radar',rank:45,title:a.name,reason:a.kind==='nachEnde'?'Abbuchung nach erfasstem Vertragsende prüfen':'Mögliche Doppelzahlung prüfen',href:'#mehr/recurring',heading:'Finanzradar'});
+      }
+    }
+    return rows.sort((a,b)=>a.rank-b.rank||(a.date||'').localeCompare(b.date||'')||(a.order??0)-(b.order??0)||a.key.localeCompare(b.key)).slice(0,3);
+  }
+  return { tagesKompass, finanzRadar, radarBlocked, normalizeSmartHomeSetup, contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, offenSeit, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
