@@ -41,8 +41,8 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
         assert.equal(await p.locator('html').getAttribute('data-akzent'), theme.akzent || null);
         assert.equal(await p.locator('html').getAttribute('data-theme'), theme.theme === 'hell' ? 'light' : 'dark');
         const colors = await p.locator('html').evaluate(h => [getComputedStyle(h).getPropertyValue('--bg').trim(), getComputedStyle(h).getPropertyValue('--accInk').trim()]);
-        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#101012','#a4caff']);
-        if (theme.theme === 'hell') assert.deepEqual(colors, ['#f3f3f8','#1755ad']);
+        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#141b2a','#c1ccff']);
+        if (theme.theme === 'hell') assert.deepEqual(colors, ['#fafbff','#4055a6']);
         const apps = p.locator('.day-apps a');
         assert.deepEqual(await apps.evaluateAll(nodes => nodes.map(n => n.hash)),
           ['#planen','#planen/aufgaben',...(beta ? ['#mehr/goals','#umsaetze'] : ['#mehr/goals','#ki'])]);
