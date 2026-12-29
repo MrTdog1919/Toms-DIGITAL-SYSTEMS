@@ -53,6 +53,7 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    assert.equal(await p.locator('#mkFavorite .mkt').count(),6);
    const getLinks=()=>p.locator('#mkFavorite a,.mk-directory a').evaluateAll(a=>a.map(e=>e.getAttribute('href')));
    const links=await getLinks();assert.equal(new Set(links).size,links.length);
+   for(const [id,title] of [['pilot','Pilot & Wissen'],['assistent','KI-Lernregeln']])assert.ok((await p.locator('.mk-directory [data-id='+id+']').getAttribute('aria-label')).includes(title),'visible label in accessible name');
    for(const h of ['#mehr/assistent','#mehr/pilot','#mehr/einstellungen','#mehr/bank','#mehr/smarthome','#mehr/einkauf'])assert.ok(links.includes(h),h+' retained');
    await p.fill('#mkQuery','Verbindungen');assert.ok(await p.isVisible('#view [href="#mehr/verbindungen"]'));await p.fill('#mkQuery','');
    await inspect('mehr');

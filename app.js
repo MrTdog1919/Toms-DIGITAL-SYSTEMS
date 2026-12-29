@@ -2197,7 +2197,7 @@ function viewTx(sub) {
   ${S.sync && S.sync.token ? `<p class="small mut upd-line">🔄 Automatisch: ${esc(lastPullTxt())} Zum Aktualisieren nach unten ziehen.</p>` : ''}
   ${nNew ? `<div class="newbar"><button class="pill${ui.filter === 'neu' ? ' on' : ''}" data-act="filter" data-arg="neu" aria-pressed="${ui.filter === 'neu'}">✨ ${nNew} neu von der Bank</button><button class="linkbtn" data-act="seenAll">Alle gesehen ✓</button></div>` : ''}
   ${ui.filter === 'hinweis' || ui.filter === 'neu' ? '' : `<div class="monthbar"><button class="iconbtn" data-act="mPrev" aria-label="Vormonat">‹</button><b>${monthName(m)}</b><button class="iconbtn" data-act="mNext" aria-label="Nächster Monat">›</button></div>
-  <div class="sumrow cp-tx-overview" aria-label="Monatssumme"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div class="cp-tx-net" title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
+  <div class="sumrow cp-tx-overview" role="group" aria-label="Monatssumme"><div><span>Einnahmen</span><b>${fm0(inc)}</b></div><div><span>Ausgaben</span><b>${fm0(exp)}</b></div><div class="cp-tx-net" title="Einnahmen minus Ausgaben"><span>Übrig</span><b>${fm0(inc - exp)}</b></div></div>
   ${vgl}
   <section class="tx-reports" aria-label="Ausgaben analysieren">${catBreakdown(m)}${merchantBox(m)}</section>`}
   <div class="filters">${[['alle', 'Alle'], ['aus', 'Ausgaben'], ['ein', 'Einnahmen'], ['umb', 'Umbuchungen'], ['hinweis', 'Hinweise']].map(([k, l]) => `<button data-act="filter" data-arg="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}</div>
@@ -5645,7 +5645,7 @@ function viewMore(sub) {
   const ordered = order.map(id => byId.get(id));
   const bild = x => `<span class="mk-bild" aria-hidden="true">${MK_BILD[x.id] ? `<svg viewBox="0 0 64 44">${MK_BILD[x.id]}</svg>` : `<span class="mk-ico">${ico(x.i)}</span>`}</span>`;
   const words = x => esc([x.t,x.lang,x.s,bereiche.find(([,l])=>l.includes(x.id))?.[0]].filter(Boolean).join(' '));
-  const label = x => esc(x.lang || x.t);
+  const label = x => esc(x.lang && x.lang.includes(x.t) ? x.lang : x.t); // sichtbare Bezeichnung bleibt Teil des zugänglichen Namens
   const tile = (x,n) => `<a class="tile mkt" style="--i:${n}" href="${x.h}" data-id="${x.id}" data-words="${words(x)}" aria-label="${label(x)}: ${esc(x.s)}">${bild(x)}<span class="mk-txt"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span></a>`;
   const editor = (x,n) => {
     const hid=cfg.hidden.includes(x.id);
