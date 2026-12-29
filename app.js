@@ -5656,7 +5656,7 @@ function viewMore(sub) {
   const sektion = ([t,l]) => {
     const klein = ordered.filter(x => l.includes(x.id) && cfg.hidden.includes(x.id));
     if(!klein.length)return '';
-    return `<section class="mk-directory"><h2 class="mk-bereich">${esc(t)}</h2><nav class="mk-weitere mk-auch" aria-label="${esc(t)}">${klein.map(x=>`<a href="${x.h}" data-id="${x.id}" data-words="${words(x)}" aria-label="${label(x)}">${bild(x)}<span>${esc(x.t)}</span><span class="mk-chevron" aria-hidden="true">›</span></a>`).join('')}</nav></section>`;
+    return `<section class="mk-directory"><h2 class="mk-bereich">${esc(t)}</h2><nav class="mk-weitere mk-auch" aria-label="${esc(t)}">${klein.map(x=>`<a href="${x.h}" data-id="${x.id}" data-words="${words(x)}" aria-label="${label(x)}">${bild(x)}<span>${esc(x.t)}</span><span class="mk-chevron" aria-hidden="true"></span></a>`).join('')}</nav></section>`;
   };
   const hinweis = !mk.edit && cfg.hinweis ? `<div class="card mk-hinweis" role="status"><b>Dein Schnellzugriff</b><p class="small">Häufiges bleibt oben, der Rest ist nach Themen sortiert. Nichts wurde gelöscht.</p>
     <div class="acts"><button type="button" class="btn" data-act="mkHinweisWeg">Gut so</button><button type="button" class="btn sec" data-act="mkVorher">Alles wie vorher</button></div></div>` : '';
