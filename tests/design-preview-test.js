@@ -48,6 +48,13 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
           ['#planen','#planen/aufgaben',...(beta ? ['#mehr/goals','#umsaetze'] : ['#mehr/goals','#ki'])]);
         assert.ok(await apps.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 1 &&
           n.offsetHeight >= 44 && n.querySelector('span').offsetHeight >= 32 && n.getAttribute('aria-label'))));
+        if(beta && name==='iPhone SE' && theme.kontrast){
+          // A wider platform font / translated build badge must not push
+          // capture, search or settings outside the 320px toolbar.
+          const stress=await p.addStyleTag({content:'.top-in>.tag.dev{min-width:76px!important;font-family:monospace!important}.top-in>b{font-family:monospace!important}'});
+          assert.ok(await p.evaluate(()=>{const h=document.querySelector('.top-in');return h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&['#addBtn','#searchBtn','#setBtn'].every(q=>{const r=document.querySelector(q).getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth+1;});}),'Beta with wide badge: no overflow or lost capture/search/settings');
+          await stress.evaluate(e=>e.remove());
+        }
         const buy = p.locator('#price');
         await buy.fill('5');
         await p.locator('#verdict').waitFor();
