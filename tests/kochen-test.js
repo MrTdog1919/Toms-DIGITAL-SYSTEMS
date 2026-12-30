@@ -15,8 +15,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await p.goto(url); await p.waitForTimeout(300);
   await p.evaluate(k => { const s = MP.demoState(); s.welcome = false; s.demo = false; s.settings.calm = false; s.settings.viewChosen = true; s.betaOk = true; s.betaSince = Date.now(); localStorage.setItem(k, JSON.stringify(s)); localStorage.removeItem(k + '.kochen'); }, KEY);
   await p.goto(url + '#mehr'); await p.reload(); await p.waitForTimeout(600);
-  ok(await p.isVisible('a.mkt[href="#mehr/kochen"]'), 'Mehr: Kachel „Kochen“');
-  await p.click('a.mkt[href="#mehr/kochen"]'); await p.waitForTimeout(300);
+  ok(await p.isVisible(':is(#mkFavorite a,.mk-directory a)[href="#mehr/kochen"]'), 'Mehr: „Kochen“ erreichbar');
+  await p.click(':is(#mkFavorite a,.mk-directory a)[href="#mehr/kochen"]'); await p.waitForTimeout(300);
   ok(await p.isVisible('#view h1 >> text=Kochen & Einkauf'), 'Seite Kochen & Einkauf');
   const koch = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.kochen') || '{}'), KEY);
 
@@ -62,7 +62,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Mehr-Kachel zeigt Anzahl, Schnellmenü
   await p.goto(url + '#mehr'); await p.waitForTimeout(400);
-  ok((await p.innerText('a.mkt[href="#mehr/kochen"]')).includes('Kochen'), 'Kachel heißt „Kochen“');
+  ok((await p.innerText(':is(#mkFavorite a,.mk-directory a)[href="#mehr/kochen"]')).includes('Kochen'), 'Eintrag heißt „Kochen“');
   ok(errs.length === 0, 'keine JS-Fehler' + (errs.length ? ': ' + errs.join('; ') : ''));
   await b.close();
   console.log(fails ? `${fails} FEHLER` : 'Kochen ok');
