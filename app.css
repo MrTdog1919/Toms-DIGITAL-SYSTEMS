@@ -2688,3 +2688,119 @@ html:not(.kontrast) #view #mkFavorite .mkt{min-height:87px}
  .cp-buddy-kicker{letter-spacing:.025em;margin-bottom:0}
 }
 html #view #mkEditor .mkt,html #view #mkEditor .mk-bild{animation:none;transition:none}
+
+/* Umsatzstudio: eine klare Monatssumme, kompakte Analysen und lesbare Buchungen. */
+.cp-transactions .tx-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 14px}
+.cp-transactions .tx-heading h1{margin:0 0 3px;letter-spacing:-.035em;font-weight:720}
+.cp-transactions .tx-heading p{margin:0;font-size:.875rem}
+.cp-transactions .tx-import-short{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 11px;border:1px solid var(--line);border-radius:var(--r2);background:var(--card);color:var(--accInk);font-size:.875rem;font-weight:650;text-decoration:none}
+.cp-transactions .tx-import-short .pi svg{width:18px;height:18px;display:block}
+.cp-transactions .cp-tx-overview{display:block;position:relative;isolation:isolate;overflow:hidden;padding:15px 17px;border-radius:var(--r-z,var(--r));background:var(--card);border:1px solid var(--line);margin:0;min-width:0}
+html:not(.kontrast) .cp-transactions .cp-tx-overview{background:radial-gradient(ellipse at 98% 0%,#31746b 0%,transparent 62%),linear-gradient(145deg,#172e3e,#1b484e);color:#fff;border:0;box-shadow:0 10px 24px #12373d25}
+html:not(.kontrast) .cp-transactions .cp-tx-overview::before{content:"";position:absolute;z-index:-1;pointer-events:none;width:138px;height:138px;top:-84px;right:-33px;border:1px solid #fff3;border-radius:50%;box-shadow:0 0 0 21px #fff0,0 0 0 22px #fff2,0 0 0 44px #fff0,0 0 0 45px #fff1}
+.cp-transactions .cp-tx-overview .monthbar{padding:0;margin:0 0 12px;gap:6px;justify-content:space-between}
+.cp-transactions .cp-tx-overview .monthbar b{font-size:1rem;font-weight:650;line-height:1.35;text-align:center;overflow-wrap:anywhere;white-space:normal}
+.cp-transactions .monthbar .iconbtn{flex:none;min-height:44px;min-width:44px;display:grid;place-items:center;line-height:1;font-size:26px}
+html:not(.kontrast) .cp-transactions .monthbar .iconbtn{background:#ffffff16;border:1px solid #ffffff3d;color:#fff;border-radius:12px}
+html .cp-transactions .cp-tx-overview .cp-tx-net{display:grid;gap:2px;padding:0 0 13px;background:transparent;border-radius:0;text-align:center}
+.cp-transactions .cp-tx-net>span{font-size:.875rem;font-weight:600;letter-spacing:.015em}
+html .cp-transactions .cp-tx-overview .cp-tx-net b{font-family:var(--zahl,inherit);font-size:clamp(2rem,10vw,3.15rem);font-weight:690;letter-spacing:-.045em;line-height:1.1;overflow-wrap:anywhere;white-space:normal;color:inherit;font-variant-numeric:tabular-nums}
+.cp-transactions .cp-tx-net small{font-size:.75rem;line-height:1.45;color:inherit;opacity:.84}
+.cp-transactions .cp-tx-overview .tx-flow{display:flex;height:7px;overflow:hidden;border-radius:99px;background:var(--line);padding:0;margin:5px 0 13px}
+html:not(.kontrast) .cp-transactions .cp-tx-overview .tx-flow{background:#ffffff28}
+.cp-transactions .tx-flow i{display:block;min-width:0}
+.cp-transactions .tx-flow-in{background:#71d8b8}.cp-transactions .tx-flow-out{background:#a7adf7}
+html.kontrast .cp-transactions .tx-flow-in{background:var(--greenInk)}html.kontrast .cp-transactions .tx-flow-out{background:var(--ink)}
+.cp-transactions .cp-tx-overview .tx-metrics{padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cp-transactions .cp-tx-overview .tx-metrics>div{padding:0 4px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cp-transactions .cp-tx-overview .tx-metrics>div+div{padding-left:12px;border-left:1px solid var(--line)}
+html:not(.kontrast) .cp-transactions .tx-metrics>div+div{border-color:#ffffff30}
+.cp-transactions .tx-metric-label{display:flex;align-items:center;gap:5px;font-size:.875rem;font-weight:600;line-height:1.3}
+.cp-transactions .tx-metric-label i{width:20px;height:20px;display:grid;place-items:center;border-radius:50%;font-size:1rem;font-style:normal;flex:none}
+.cp-transactions .tx-in-mark{color:#154438;background:#9be7ce}.cp-transactions .tx-out-mark{color:#343b73;background:#c4c9ff}
+.cp-transactions .cp-tx-overview .tx-metrics b{font-size:1.12rem;font-weight:650;line-height:1.25;color:inherit;overflow-wrap:anywhere;white-space:normal}
+.cp-transactions .vgl{text-align:left;font-size:.8125rem;padding:0 2px;margin:8px 0 0;line-height:1.4}
+.cp-transactions .tx-reports{margin:12px 0 16px;gap:8px}
+.cp-transactions .tx-reports>details{border-radius:var(--r);padding:10px 12px}
+.cp-transactions .tx-reports summary{font-size:.95rem;min-height:44px;cursor:pointer}
+.cp-transactions .tx-reports summary .small{font-size:.8125rem;margin-top:3px}
+.cp-transactions .tx-reports .catrow{min-height:44px}
+.cp-transactions .upd-line{display:flex;gap:6px;align-items:baseline;font-size:.75rem;margin:10px 2px 9px;line-height:1.4}
+.cp-transactions .tx-live-dot{height:7px;width:7px;border-radius:50%;background:var(--greenInk);flex:none}
+.cp-transactions .tx-search-wrap{position:relative;margin:0 0 10px;display:flex;align-items:center}
+.cp-transactions .tx-search-wrap .pi{position:absolute;left:13px;pointer-events:none;color:var(--mut);display:grid;place-items:center}
+.cp-transactions .tx-search-wrap .pi svg{width:20px;height:20px;display:block}
+html .cp-transactions .tx-search-wrap #txQ{min-height:48px;margin:0;padding:10px 14px 10px 41px;width:100%;font-size:1rem}
+html .cp-transactions .filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:0;margin:0 0 14px;overflow:visible}
+html .cp-transactions .filters button{display:flex;align-items:center;justify-content:center;grid-column:span 2;min-height:44px;padding:6px 5px;text-align:center;font-size:.875rem;line-height:1.2;white-space:normal;overflow-wrap:anywhere;border-radius:var(--r2)}
+html .cp-transactions .filters button:nth-child(n+4){grid-column:span 3}
+html:not(.kontrast) .cp-transactions .filters button[aria-pressed=true]{color:var(--accInk);background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--accInk)}
+.cp-transactions .tx-filter-active{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.cp-transactions .tx-filter-active .linkbtn{min-height:44px}
+.cp-transactions .tx-list-title{font-size:1.12rem;letter-spacing:-.025em;margin:19px 0 1px}
+.cp-transactions .tx-results{margin:0 0 12px;font-size:.8125rem;line-height:1.5}
+.cp-transactions .tx-day>.day{margin:14px 3px 6px;font-size:.875rem;color:var(--mut);font-weight:620;letter-spacing:0}
+.cp-transactions .tx-day>.day .day-sum{font-size:.875rem;white-space:normal;text-align:right;overflow-wrap:anywhere}
+.cp-transactions #txRows .list{border-radius:var(--r);background:var(--card);margin-bottom:14px}
+html:not(.kontrast) .cp-transactions #txRows .list{box-shadow:0 3px 12px #15333a0a}
+.cp-transactions #txRows .li.tx{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,auto) 9px;align-items:center;gap:10px;padding:13px 10px;min-height:72px;max-width:100%}
+.cp-transactions #txRows .li.tx .av{width:40px;height:40px;border-radius:13px}
+.cp-transactions #txRows .li.tx .av img{border-radius:13px}
+.cp-transactions #txRows .li.tx .t{font-size:1rem;line-height:1.3;font-weight:650}
+.cp-transactions #txRows .li.tx .s{font-size:.8125rem;line-height:1.5;margin-top:2px}
+.cp-transactions #txRows .li.tx .amt{font-size:.9375rem;font-weight:650;letter-spacing:-.015em;display:flex;align-items:center;justify-content:flex-end;gap:3px;white-space:normal;overflow-wrap:anywhere;text-align:right}
+.cp-transactions #txRows .li.tx .dir{font-size:.8rem;flex:none;opacity:.8}
+.cp-transactions #txRows .li.tx .amt.pos{color:var(--greenInk)}
+.cp-transactions #txRows .tx-chevron{font-size:1.2rem;line-height:1;color:var(--mut)}
+.cp-transactions #txRows .li.tx .chip{font-size:.75rem;white-space:normal;overflow-wrap:anywhere;margin-right:3px}
+.cp-transactions .tx-empty .empty{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:24px 12px;line-height:1.55}
+.cp-transactions .tx-empty .empty>.pi{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--accInk);background:var(--soft)}
+.cp-transactions .tx-empty .empty>.pi svg{width:23px;height:23px}
+.cp-transactions :is(button,a,summary):focus-visible{outline:2px solid var(--accInk);outline-offset:2px}
+html:not(.kontrast) .cp-transactions .monthbar button:focus-visible{outline-color:#fff}
+.cp-transactions .tx-day .li.tx:focus-visible{outline-offset:-3px}
+@media(max-width:350px){.cp-transactions .cp-tx-overview{padding:12px}.cp-transactions #txRows .li.tx{grid-template-columns:34px minmax(0,1fr) minmax(0,auto);gap:8px;padding:12px 10px}.cp-transactions #txRows .li.tx .av{width:34px;height:34px;border-radius:10px}.cp-transactions #txRows .tx-chevron{display:none}.cp-transactions .tx-heading{gap:7px}.cp-transactions .tx-import-short{padding:8px}.cp-transactions .tx-reports{grid-template-columns:repeat(2,minmax(0,1fr))}}
+html.fs-sehrgross .cp-transactions .cp-tx-overview .tx-metrics{grid-template-columns:minmax(0,1fr)}
+html.fs-sehrgross .cp-transactions .cp-tx-overview .tx-metrics>div+div{padding-left:4px;padding-top:9px;border-left:0;border-top:1px solid var(--line)}
+html.fs-sehrgross .cp-transactions #txRows .li.tx{grid-template-columns:34px minmax(0,1fr) 9px}
+html.fs-sehrgross .cp-transactions #txRows .li.tx .t,html.fs-sehrgross .cp-transactions #txRows .li.tx .s{white-space:normal;overflow-wrap:anywhere}
+html.fs-sehrgross .cp-transactions #txRows .li.tx .amt{grid-column:2;justify-content:flex-start;text-align:left}
+html.fs-sehrgross .cp-transactions #txRows .tx-chevron{display:none}
+html.fs-sehrgross .cp-transactions .tx-reports{grid-template-columns:minmax(0,1fr)}
+html.verbergen .cp-transactions .tx-flow{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){html:not(.wenig-bewegung):not(.anim-dezent) .cp-transactions :is(.li.tx,.filters button,.tx-import-short,.monthbar button){transition:transform 150ms ease,background-color 160ms ease}html:not(.wenig-bewegung):not(.anim-dezent) .cp-transactions :is(.li.tx,.filters button,.tx-import-short,.monthbar button):active{transform:scale(.982)}}
+
+/* 0.46.31 Focused settings: five intentional destinations, secondary controls on demand. */
+.cp-settings-head{align-items:center;margin-bottom:0}
+.cp-settings-intro{font-size:15px;line-height:1.45;color:var(--mut);margin:2px 0 16px}
+#view[data-settings-page=hub] .set-nav-list{gap:7px;margin:12px 0}
+#view[data-settings-page=hub] .set-nav-link.card{min-height:62px;padding:10px 12px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:none}
+#view[data-settings-page=hub] .set-nav-link .gi{width:42px;height:42px;min-width:42px;border-radius:14px}
+#view[data-settings-page=hub] .set-nav-link .gt small{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#view[data-settings-page=hub] .set-advanced{margin:8px 0 0;background:transparent;border:0}
+.set-advanced>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;min-height:48px;color:var(--mut);font-weight:680;cursor:pointer;list-style:none;border:1px solid var(--line);border-radius:14px}
+.set-advanced>summary::-webkit-details-marker{display:none}
+.set-advanced[open]>summary .set-nav-chevron{transform:rotate(90deg)}
+.set-extra-list{display:grid;gap:7px;margin-top:8px}
+.set-extra-list .ew-knopf,.set-extra-list .guideLink{width:100%;min-height:44px;text-align:left;justify-content:space-between;padding:10px 12px}
+.set-advanced>summary:focus-visible{outline:2px solid var(--accInk);outline-offset:2px}
+html:not(.wenig-bewegung) .set-advanced .set-nav-chevron{transition:transform .18s ease}
+@media(prefers-reduced-motion:reduce){.set-advanced .set-nav-chevron{transition:none!important}}
+@media(max-height:680px) and (max-width:480px){#view[data-settings-page=hub] .set-nav-link.card{min-height:56px;padding-block:6px}.cp-settings-intro{margin-bottom:8px}#view[data-settings-page=hub] .set-nav-list{gap:4px;margin:8px 0}}
+/* Keep the first booking within easy reach: analysis is deliberately collapsed. */
+.cp-transactions .tx-heading{margin-bottom:10px}
+.cp-transactions .tx-heading h1{margin:0}
+html:not(.kontrast) .cp-transactions .cp-tx-overview{padding:10px 12px 14px}
+.cp-transactions .cp-tx-overview .monthbar{margin-bottom:7px}
+html .cp-transactions .cp-tx-overview .cp-tx-net{padding-bottom:7px}
+.cp-transactions .cp-tx-overview .tx-flow{margin:4px 0 10px}
+.cp-transactions .tx-metric-label i svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.cp-transactions .tx-reports{margin:9px 0 12px}
+.cp-transactions .tx-reports>details{padding:3px 11px}
+.cp-transactions .tx-reports>details[open]{padding:10px 12px}
+.cp-transactions .tx-reports>details:not([open]) summary .small{display:none}
+.cp-transactions .tx-list-title{margin-top:13px}
+.cp-transactions .tx-results{margin-bottom:5px}
+.cp-transactions .tx-day>.day{margin-top:10px}
+
+.cp-transactions .tx-search-wrap #txQ::placeholder{color:var(--mut);opacity:1}

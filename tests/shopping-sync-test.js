@@ -1,6 +1,6 @@
 (async function syncTest(){
    const assert=require('node:assert/strict');
-   const HA=require('../smart-home.js');
+   for(const [adapter,HA] of [['legacy transport',require('../smart-home.js')],['list-only',require('../shopping-list.js')]]){
    const entity='todo.synthetic', list=[],calls=[];let offline=false,uid=0;
    const fetcher=async(url,opt)=>{
      if(offline)throw Error('offline');
@@ -24,5 +24,6 @@
    offline=false;await assert.rejects(a.add('Eier'),/aktualisieren/);await a.read();assert.equal(list.some(i=>i.summary==='Eier'),false);
    assert.equal(calls.filter(c=>c.url.endsWith('add_item')).length,1);
    a.close();await assert.rejects(a.read(),/getrennt/);assert.equal((await b.read()).length,2);
-   console.log('PASS two isolated shopping sessions, shared Alexa list, simulated Siri update, duplicate prevention, no offline auto-write');
+   console.log('PASS '+adapter+': two isolated shopping sessions, shared Alexa list, simulated Siri update, duplicate prevention, no offline auto-write');
+   }
  })().catch(e=>{console.error(e);process.exit(1)});

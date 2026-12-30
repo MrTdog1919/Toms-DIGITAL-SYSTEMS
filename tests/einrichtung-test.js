@@ -26,9 +26,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Assistent aus den Einstellungen
   await p.goto(url + '#mehr/einstellungen'); await p.reload(); await p.waitForTimeout(500);
+  await p.locator('.set-advanced > summary').click();
   ok(await p.isVisible('.ew-knopf'), 'Einstellungen: Knopf „Einrichtungsassistent“');
   const mehrVorher = JSON.stringify((await ls('.mehr')).hidden); // v0.37.0: Mehr legt beim Start den aufgeräumten Stand an
-  await kl('.ew-knopf'); await p.waitForTimeout(250);
+  if(!await p.locator('.ew-knopf').isVisible())await p.locator('.set-advanced > summary').click(); await kl('.ew-knopf'); await p.waitForTimeout(250);
   ok((await titel()).includes('Wie soll CentPilot sein'), 'Schritt 1: Profil');
   ok(await p.isVisible('text=Schritt 1 von 7'), 'Fortschritt „Schritt 1 von 7“');
   await p.check('#ewForm input[name=profil][value=ruhig]'); await kl('[data-ew=weiter]'); await p.waitForTimeout(150);
@@ -73,7 +74,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   // Überspringen: alles übersprungen ändert nichts; Zurück funktioniert
   await p.evaluate(() => { location.hash = '#mehr/einstellungen'; }); await p.waitForTimeout(300);
-  await kl('.ew-knopf'); await p.waitForTimeout(200);
+  if(!await p.locator('.ew-knopf').isVisible())await p.locator('.set-advanced > summary').click(); await kl('.ew-knopf'); await p.waitForTimeout(200);
   for (let i = 0; i < 6; i++) { await kl('[data-ew=skip]'); await p.waitForTimeout(100); }
   ok((await titel()).includes('Zusammenfassung') && await p.isVisible('text=Es ändert sich nichts'), 'Alles überspringen: „Es ändert sich nichts“');
   await kl('[data-ew=zurueck]'); await p.waitForTimeout(150);
@@ -83,7 +84,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok((await ls('.geraet')).theme === undefined, 'Abbruch ändert nichts');
 
   // Bank danach öffnen
-  await kl('.ew-knopf'); await p.waitForTimeout(200);
+  if(!await p.locator('.ew-knopf').isVisible())await p.locator('.set-advanced > summary').click(); await kl('.ew-knopf'); await p.waitForTimeout(200);
   await kl('[data-ew=skip]'); await kl('[data-ew=skip]'); await kl('[data-ew=skip]'); await kl('[data-ew=skip]'); await kl('[data-ew=skip]');
   ok((await titel()).includes('Bank'), 'Bank-Schritt erreicht'); await p.check('#ewForm input[name=bank]'); await kl('[data-ew=weiter]'); await p.waitForTimeout(150);
   await kl('[data-ew=weiter]'); await p.waitForTimeout(400);

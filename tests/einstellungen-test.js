@@ -32,6 +32,7 @@ const seed = (k, old) => {
   const pick = (n, v) => p.click(`[data-set=${n}][value="${v}"]`);
   const openGrp = async g => {
     await go('#mehr/einstellungen');
+    if (!await p.locator('.set-nav-link[data-grp="'+g+'"]').isVisible()) await p.click('.set-advanced > summary');
     await p.click('.set-nav-link[data-grp="'+g+'"]');
     await p.waitForSelector('#view[data-settings-page="'+g+'"]');
     // Wait for the navigation translation to settle before measuring CSS
@@ -46,7 +47,7 @@ const seed = (k, old) => {
   ok(await p.isVisible('#view h1 >> text=Einstellungen'), 'Einstellungen laden');
   ok(await p.isVisible('#setQ'), 'Suchfeld „Einstellung suchen“ oben');
   const grp = await p.$$eval('.set-nav-link:not([data-grp=konto])', d => d.map(x => ({ open: false, sum: x.querySelector('.gt small').textContent.trim() })));
-  ok(grp.length >= 5, `Mindestens 5 Gruppen (${grp.length})`);
+  ok(await p.locator('.set-nav-link:visible').count()===5, 'Fünf wesentliche Bereiche, weitere Einstellungen eingeklappt');
   ok(await p.locator('details.setgrp:visible').count()===0, 'Alle Detailseiten bleiben auf der Uebersicht verborgen');
   ok(grp.every(g => g.sum.length > 3), 'Jede Gruppe zeigt eine Zusammenfassung');
   ok(await p.locator('.set-nav-link[data-grp=konto]').isVisible() && !await p.locator('details.set-main').isVisible(), 'Kontostand ist eine Unterseite');
@@ -67,18 +68,20 @@ const seed = (k, old) => {
   await p.reload(); await p.waitForTimeout(500);
 
   // Schriftgröße (oben, sofort gespeichert)
+  await openGrp('anzeige');
   await pick('fs', 'sehrgross'); await p.waitForTimeout(200);
   ok((await html()).cls.includes('fs-sehrgross'), 'Schriftgröße: Klasse fs-sehrgross auf <html>');
   ok(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fs').trim() === '1.25' && parseFloat(getComputedStyle(document.body).zoom) === 1.25), 'Schriftgröße: CSS-Variable --fs = 1.25 wirkt');
   ok((await toastTxt()).includes('Gespeichert'), 'Sofort gespeichert mit Toast');
   ok((await ger()).fs === 'sehrgross', 'Schriftgröße liegt im Gerätespeicher (.geraet)');
-  ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.set-nav-link')].every(e => e.getBoundingClientRect().height >= 44 && parseFloat(getComputedStyle(e.querySelector('.gt small')).fontSize) >= 14)), 'Sehr groß: Einstellungsübersicht lesbar, alle Gruppen erreichbar');
+  ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.set-nav-link')].filter(e=>e.getClientRects().length).every(e => e.getBoundingClientRect().height >= 44 && parseFloat(getComputedStyle(e.querySelector('.gt small')).fontSize) >= 14)), 'Sehr groß: Einstellungsübersicht lesbar, alle Gruppen erreichbar');
   await go('#heute');
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Sehr groß: Heute ohne seitliches Scrollen');
   await p.click('#addBtn'); await p.waitForTimeout(400);
   ok(await p.evaluate(() => { const r = document.querySelector('.sheet-card').getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1; }), 'Sehr groß: Eingabe-Fenster passt in den Bildschirm');
   await p.click('#sheet .sheet-bg', { position: { x: 10, y: 10 } }); await p.waitForTimeout(300);
   await go('#mehr/einstellungen');
+  await openGrp('anzeige');
   await pick('fs', 'gross'); await p.waitForTimeout(150);
   ok((await html()).cls.includes('fs-gross') && !(await html()).cls.includes('fs-sehrgross'), 'Schriftgröße: Groß');
 
@@ -111,6 +114,7 @@ const seed = (k, old) => {
   let s = await st();
   ok(s.loeschSec === 20 && s.confirmDel === false, 'Rückgängig 2 s, nach Löschen 20 s und „ohne Nachfrage“ gespeichert');
   await go('#mehr/einstellungen');
+  await p.locator('.set-advanced > summary').click();
   ok((await p.innerText('.set-nav-link[data-grp=hinweise]')).includes('20 s'), 'Zusammenfassung zeigt neuen Stand');
 
   // Neuladen: alles bleibt
@@ -150,7 +154,7 @@ const seed = (k, old) => {
   await p.fill('#setQ', 'qqqzzz'); await p.waitForTimeout(150);
   ok(await p.isVisible('#setNone'), 'Suche ohne Treffer: klare Meldung');
   await p.fill('#setQ', ''); await p.waitForTimeout(150);
-  ok(await p.locator('.set-nav-link:visible').count()===8 && await p.locator('details.setgrp:visible').count()===0, 'Suche leeren: Uebersicht mit allen Unterseiten wieder da');
+  ok(await p.locator('.set-nav-link:visible').count()===5 && await p.locator('details.setgrp:visible').count()===0, 'Suche leeren: Uebersicht mit allen Unterseiten wieder da');
 
   // App-Suche findet Einstellungen
   await go('#heute'); await p.click('#searchBtn'); await p.waitForTimeout(250);
@@ -164,8 +168,9 @@ const seed = (k, old) => {
 
   // Ruhig-Modus oben
   await go('#mehr/einstellungen');
-  await p.click('.setcard .setrow:has([data-set=calm])'); await p.waitForTimeout(150);
-  ok((await st()).calm === true, 'Ruhig-Modus oben schaltbar');
+  await openGrp('fokus');
+  await p.click('.setrow:has([data-set=calm])'); await p.waitForTimeout(150);
+  ok((await st()).calm === true, 'Ruhig-Modus in Fokus schaltbar');
   await go('#heute');
   ok(await p.isVisible('#view .calm'), 'Ruhig-Modus wirkt auf „Heute“');
 
@@ -174,6 +179,7 @@ const seed = (k, old) => {
   await p.evaluate(k => localStorage.setItem(k + '.geraet', '{"fs":"riesig","theme":42}'), KEY);
   await p.goto(url + '#mehr/einstellungen'); await p.reload(); await p.waitForTimeout(600);
   ok(await p.isVisible('#view h1 >> text=Einstellungen'), 'Alter Stand: Einstellungen öffnen');
+  await p.locator('.set-advanced > summary').click();
   ok((await p.innerText('.set-nav-link[data-grp=hinweise]')).includes('Rückgängig 2 s · nach Löschen 2 s · mit Nachfrage'), 'Alter Stand: Standardwerte (2 s, nach Löschen 2 s, mit Nachfrage)');
   ok(await p.evaluate(() => document.querySelector('[data-set=fs][value=normal]').checked && document.querySelector('[data-set=startTab][value=heute]').checked), 'Alter Stand / kaputter Gerätespeicher: Normal und Heute');
   await go('#heute');

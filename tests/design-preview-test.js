@@ -58,26 +58,20 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
         const buy = p.locator('#price');
         await buy.fill('5');
         await p.locator('#verdict').waitFor();
-        for (const hash of ['#heute','#mehr','#mehr/einstellungen', ...(!beta ? ['#mehr/smarthome'] : [])]) {
+        for (const hash of ['#heute','#mehr','#mehr/einstellungen', '#umsaetze', ...(!beta ? ['#mehr/einkauf'] : [])]) {
           await open(hash);
           assert.equal(await p.locator('html').evaluate(x => x.scrollWidth > x.clientWidth + 1), false, name + ' overflow ' + hash);
           assert.ok(await p.locator('#view').evaluate(x => x.getBoundingClientRect().width <= 960.5), name + ' Lesebreite ' + hash);
         }
         await open('#mehr');
-        assert.equal(await p.locator('.cp-quick .cp-home-link').count(),0, 'Unconfigured Smart Home stays optional');
-        if (!beta) { assert.ok(await p.locator('a[href="#mehr/smarthome"]').first().evaluate(e=>e.getBoundingClientRect().height>=44)); }
-        if (!beta) await open('#mehr/smarthome');
-        if (!dev && !beta) { assert.ok(await p.locator('.sh-command').innerText().then(x=>x.includes('Nicht verbunden'))); assert.equal(await p.locator('[data-sh-id]').count(),0); assert.equal(await p.locator('[name=token]').count(),1); }
-        if (dev) {
-          assert.ok(await p.locator('.sh-command').innerText().then(x => x.includes('Demo')));
-          assert.equal(await p.locator('[name=token]').count(), 1);
-          await p.locator('[data-sh-id="light.beispiel_wohnzimmer"][data-sh-state="off"]').click();
-          assert.ok(await p.locator('.sh-device').first().innerText().then(x => x.includes('Aus')));
-        }
+        assert.equal(await p.locator('a[href*="smarthome"]').count(),0,'Gerätesteuerung vollständig aus Navigation entfernt');
+        await open('#mehr/smarthome?voice=1');
+        assert.equal(await p.evaluate(()=>location.hash),'#mehr');
+        assert.equal(await p.locator('[data-sh-id], #shConnect, #shVoice').count(),0);
       }
       assert.deepEqual(errors, [], name + ': keine JS-Fehler');
       await ctx.close();
-      console.log('PASS ' + name + ': hell/dunkel, Salbei+Kontrast, feste Plätze, Layout, Kaufcheck, Smart Home Haupt-App offline, DEV-Demo, Beta ohne');
+      console.log('PASS ' + name + ': hell/dunkel, Salbei+Kontrast, feste Plätze, Layout, Kaufcheck, Umsätze, Einkauf, alte Gerätelinks umgeleitet');
     }
   } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

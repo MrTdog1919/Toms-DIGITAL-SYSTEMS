@@ -1,3 +1,6 @@
+// HISTORISCH (bis 0.46.30): Test der entfernten Smart-Home-Gerätesteuerung.
+// Nicht gegen die aktive App ausführen; Ersatz: smart-home-ui-test.js (Retirement),
+// shopping-ui-test.js und unveränderte Transport-/Sync-Unit-Tests.
 // Two isolated iPhones and a fake encrypted sync backend. No real network, accounts or devices.
 const assert=require('node:assert/strict'),{chromium,devices}=require('playwright'),fs=require('node:fs'),path=require('node:path'),MP=require('../core');
 const root=path.resolve(__dirname,'..'),app='https://mrtdog1919.github.io/Toms-DIGITAL-SYSTEMS/',ha='https://home.local',key='moneypilot.v1',password='synthetic-test-sync';

@@ -1,135 +1,86 @@
-// Browser test: fake entities only, no external accounts or real device actions.
-const { chromium, devices } = require('playwright');
-const assert = require('node:assert/strict');
-const URL = process.argv[2] || 'http://localhost:8000/';
-(async () => {
-  const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  try {
-    const ctx = await b.newContext({ ...devices['iPhone 13'], ...(process.env.HOME_SHOTS?{viewport:{width:393,height:852}}:{}), serviceWorkers: 'block' });
-    await ctx.route('**/*supabase.co/**', r => r.abort());
-    const p = await ctx.newPage(), errors = [], calls = [];
-    p.on('pageerror', e => errors.push(e.message));
-    p.on('dialog', d => d.accept());
-    let state = 'off', color = [0,0,0];
-    await ctx.route('https://home.example.invalid/**', async r => {
-      const q = r.request(), path = new global.URL(q.url()).pathname;
-      const headers = { 'access-control-allow-origin': new global.URL(URL).origin, 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
-      if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
-      calls.push({ method: q.method(), path, token: q.headers().authorization, body: q.postData() });
-      if (q.method() === 'POST') { state = path.endsWith('turn_on') ? 'on' : 'off'; if(q.postDataJSON().rgb_color)color=q.postDataJSON().rgb_color; return r.fulfill({ json: [], headers }); }
-      return r.fulfill({ json: { entity_id: 'light.test', state, attributes: { friendly_name: 'Testlicht', supported_color_modes:['rgb'],rgb_color:color } }, headers });
-    });
-    await p.goto(URL);
-    await p.evaluate(() => {
-      const s = MP.demoState(); s.welcome = false; s.demo = false; s.betaOk = true; s.betaSince = Date.now(); s.settings.viewChosen = true;
-      const tomorrow=MP.addDays(MP.localToday(),1);
-      const plan=LP.empty();
-      LP.addEvent(plan,{title:'Morgen-Testtermin',date:tomorrow,start:'09:15',end:'09:45'});
-      LP.addTask(plan,{title:'Morgen-Testaufgabe',due:tomorrow,prio:2});
-      const completed=LP.addTask(plan,{title:'Schon erledigt',due:tomorrow,prio:2});
-      LP.completeTask(plan,completed.id);
-      localStorage.setItem('lifeos.v1',LP.serialize(plan));
-      s.recurring.push({id:'tomorrow-test-payment',name:'Testausgabe morgen',type:'Fixkosten',cat:'Wohnen',amount:12.34,interval:1,first:tomorrow});
-      localStorage.setItem('moneypilot.v1', JSON.stringify(s));
-      localStorage.setItem('centpilot.dev.v1', JSON.stringify(s));
-    });
-    await p.goto(URL + '#heute'); await p.reload();
-    await p.locator('[data-home=houseLink]').waitFor();
-    assert.equal(await p.locator('[data-home=houseLink]').getAttribute('href'),'#ausblick','finance first when HA unconfigured');
-    await p.locator('.cp-evening summary').click();
-    assert.equal(await p.locator('.cp-evening a[href="#mehr/smarthome"]').count(),0,'no smart home suggestion without own setup');
-    const evening=await p.locator('.cp-evening-body').innerText();
-    assert.match(evening,/1 Termin \u00b7 1 Aufgabe \u00b7 1 geplante Ausgabe/,'real tomorrow fixture counts and planned payment');
-    assert.match(evening,/09:15 \u00b7 Morgen-Testtermin/,'event title and time appear');
-    assert.equal(await p.locator('.cp-evening-event').count(),1);
-    assert.equal(await p.locator('.cp-evening a[href="#planen"]').count(),1);
-    assert.equal(await p.locator('.cp-evening a[href="#ausblick"]').count(),1);
-    assert.equal(calls.length,0,'evening view has no HA traffic');
-    await p.goto(URL + '#mehr'); await p.reload();
-    assert.equal(await p.locator('.cp-quick .cp-home-link').count(),0,'unconfigured Smart Home is an optional module, not a primary shortcut');
-    await p.locator('.tiles a[href="#mehr/smarthome"], .mk-weitere a[href="#mehr/smarthome"]').click();
-    await p.waitForSelector('#view h1');
-    await p.locator('#view h1', { hasText: 'Smart Home' }).waitFor();
-    assert.equal(await p.locator('html').evaluate(x=>x.classList.contains('testmodus')),false,'normal main app, no finance test mode');
-    assert.equal(await p.evaluate(()=>localStorage.getItem('centpilot.testmodus')),null);
-    assert.equal(await p.locator('[data-sh-id]').count(),0,'no fake devices on main start');
-    assert.equal(calls.length,0,'opening Smart Home does not contact HA');
-    assert.equal(await p.locator('.sh-status').getAttribute('data-mode'),'offline');
-    assert.equal(await p.locator('.sh-setup-help').evaluate(e=>e.open),false);
-    assert.ok(await p.locator('#shConnect').evaluate(e=>e.compareDocumentPosition(document.querySelector('#shTryDemo')) & Node.DOCUMENT_POSITION_FOLLOWING));
-    assert.equal(await p.locator('#shVoice').evaluate(e=>e.open),false,'voice setup is optional and collapsed');
-    await p.locator('#shVoice summary').click();
-    assert.equal(await p.locator('#shVoice a[href="shortcuts://create-shortcut"]').count(),1);
-    assert.equal(calls.length,0,'opening voice guide does not contact HA');
-    await p.locator('#shVoice summary').click();
-    const financeBefore=await p.evaluate(()=>localStorage.getItem('moneypilot.v1'));
-    await p.locator('#shTryDemo').click();
-    assert.equal(await p.locator('#shVoice').count(),0,'no setup guide for fake devices');
-    const light=p.locator('[data-level]').first();
-    assert.equal(await light.inputValue(),'72');
-    await light.press('ArrowRight');
-    assert.equal(await light.inputValue(),'73');
-    const fan=p.locator('[data-level]').last();
-    assert.ok(await fan.isDisabled());
-    await p.locator('[data-sh-id="fan.beispiel_luftreiniger"][data-sh-state="on"]').click();
-    await fan.press('ArrowRight');
-    assert.equal(await fan.inputValue(),'41');
-    if(process.env.HOME_SHOTS){
-      for(const colorScheme of ['light','dark']){
-        await p.emulateMedia({colorScheme});
-        await p.waitForTimeout(400);
-        await p.evaluate(()=>window.scrollTo({top:document.querySelector('.sh-device').getBoundingClientRect().top+scrollY-80,behavior:'instant'}));
-        await p.waitForTimeout(250);
-        await p.screenshot({path:process.env.HOME_SHOTS+'/demo-'+colorScheme+'.png'});
-      }
-    }
-    await p.locator('[data-sh-id="light.beispiel_wohnzimmer"][data-sh-state="off"]').click();
-    assert.equal(calls.length, 0, 'demo does not contact HA');
-    await p.locator('#shEndDemo').click();
-    assert.equal(await p.locator('[data-sh-id]').count(),0);
-    assert.equal(calls.length,0);
-    assert.ok(await p.locator('details:has(#shConnect)').evaluate(e=>e.open));
-    await p.locator('#shConnect [name=url]').fill('https://home.example.invalid');
-    await p.locator('#shConnect [name=token]').fill('fake-token');
-    await p.locator('#shConnect [name=entities]').fill('light.test');
-    await p.locator('#shConnect [name=remember]').check();
-    await p.locator('#shConnect button').click();
-    await p.locator('#shEnable').waitFor();
-    assert.equal(await p.locator('.sh-status').getAttribute('data-mode'),'live');
-    assert.equal(await p.locator('.sh-device-state').innerText(),'Aus');
-    assert.ok(await p.locator('.sh-session').evaluate(e=>e.compareDocumentPosition(document.querySelector('.sh-device')) & Node.DOCUMENT_POSITION_FOLLOWING));
-    assert.equal(await p.locator('[data-sh-id="light.test"][data-sh-state=on]').isDisabled(), true);
-    assert.deepEqual(calls.map(x => x.method), ['GET']);
-    assert.equal(await p.locator('#shVoice').count(),1,'voice guide remains available with a real selection');
-    await p.locator('#shEnable').click();
-    await p.locator('[data-sh-id="light.test"][data-sh-state=on]').click();
-    await p.locator('[role=status]', { hasText: 'Gerätestatus bestätigt' }).waitFor();
-    assert.deepEqual(calls.map(x => x.method), ['GET','GET','POST','GET']);
-    assert.equal(calls[2].path, '/api/services/light/turn_on');
-    assert.deepEqual(JSON.parse(calls[2].body), { entity_id: 'light.test' });
-    assert.ok(calls.every(x => x.token === 'Bearer fake-token'));
-    assert.equal(await p.evaluate(() => JSON.stringify(localStorage).includes('fake-token') || JSON.stringify(sessionStorage).includes('fake-token')), false);
-    await p.locator('[data-sh-extra-id="light.test"][data-sh-color="1"]').click();
-    await p.locator('[role=status]', {hasText:'Gerätestatus bestätigt'}).waitFor();
-    assert.deepEqual(JSON.parse(calls.filter(x=>x.method==='POST').at(-1).body),{entity_id:'light.test',rgb_color:[255,0,255]});
-    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('moneypilot.v1.sh-config')).entities),'light.test');
-    await p.locator('#shDisconnect').click();
-    await p.locator('details:has(#shConnect)').waitFor();
-    assert.equal(await p.locator('[name=token]').inputValue(), '');
-    assert.equal(await p.locator('[name=url]').inputValue(),'https://home.example.invalid');
-    await p.goto(URL + '#heute'); await p.reload();
-    assert.equal(await p.locator('[data-home=houseLink]').getAttribute('href'),'#mehr/smarthome','existing opt-in setup keeps direct access');
-    await p.locator('.cp-evening summary').click();
-    assert.equal(await p.locator('.cp-evening a[href="#mehr/smarthome"]').count(),1,'evening workflow integrates existing devices');
-    assert.equal(calls.filter(x=>x.method==='POST').length,2,'view never changes devices');
-    await p.goto(URL + '#mehr/smarthome');
-    await p.locator('#shForget').click();
-    assert.equal(await p.locator('[data-sh-id]').count(),0,'disconnect returns to offline, not demo');
-    assert.equal(await p.evaluate(()=>localStorage.getItem('moneypilot.v1.sh-config')),null);
-    assert.equal(await p.evaluate(()=>JSON.stringify(localStorage).includes('fake-token') || JSON.stringify(sessionStorage).includes('fake-token')),false);
-    assert.equal(await p.evaluate(()=>localStorage.getItem('moneypilot.v1')),financeBefore,'main financial state unchanged');
-    assert.equal(await p.evaluate(()=>localStorage.getItem('centpilot.testmodus')),null,'finance test mode never enabled');
-    assert.deepEqual(errors, [], 'no JS errors');
-    console.log('PASS Smart Home UI: normal main, initial offline, explicit demo, read-only, explicit writes, confirmed state, finance unchanged, no stored token');
-  } finally { await b.close(); }
-})().catch(e => { console.error(e); process.exitCode = 1; });
+// Device controls retired from CentPilot. Legacy setup data stays intact,
+// old links return to Mehr, and opening any view never contacts devices.
+// All data is synthetic; no real service or network requests leave the local test origin.
+const {chromium,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const app=new URL(process.argv[2]||'http://localhost:8000/');
+assert.ok(['localhost','127.0.0.1'].includes(app.hostname));
+const key=app.pathname.endsWith('/dev/')?'centpilot.dev.v1':app.pathname.endsWith('/freund/')?'centpilot.freund.v1':'moneypilot.v1';
+const beta=key==='centpilot.freund.v1';
+(async()=>{
+ const b=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
+ try {
+  for(const [width,height,colorScheme] of [[320,568,'light'],[393,852,'dark'],[1280,900,'light']]){
+   const c=await b.newContext(width<500?{...devices['iPhone 13'],viewport:{width,height},colorScheme,serviceWorkers:'block',reducedMotion:'reduce'}:{viewport:{width,height},colorScheme,serviceWorkers:'block',reducedMotion:'reduce'});
+   const blocked=[], errors=[], sockets=[];
+   c.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
+   await c.route('**/*',r=>{
+     const u=new URL(r.request().url());
+     if(u.origin===app.origin)return r.continue();
+     blocked.push([r.request().method(),u.origin,u.pathname]);return r.abort();
+   });
+   await c.routeWebSocket('**/*',ws=>{sockets.push(ws.url());ws.close();});
+   const p=await c.newPage();
+   await p.goto(app.href);
+   await p.evaluate(k=>{
+     const s=MP.demoState();
+     s.welcome=s.demo=s.settings.calm=false;s.betaOk=true;s.betaSince=Date.now();s.settings.viewChosen=true;
+     s.smartHomeSetup={v:1,mt:12345,enabled:true,url:'https://home.example.invalid',entities:['light.synthetic'],todo:'todo.synthetic',aliases:{'light.synthetic':'Testlampe'}};
+     localStorage.setItem(k,JSON.stringify(s));
+     localStorage.setItem(k+'.sh-config',JSON.stringify({url:'https://home.example.invalid',entities:'light.synthetic'}));
+     localStorage.setItem(k+'.mehr',JSON.stringify({v5:true,v6:true,v7:true,order:['smarthome','einstellungen','recurring','einkauf'],hidden:[]}));
+     localStorage.setItem(k+'.logos','aus');
+   },key);
+   await p.goto(app.href+'#heute');await p.reload();
+   await p.waitForSelector('.day-apps');
+   const worker=await p.evaluate(async()=>await (await fetch('sw.js')).text());
+   assert.doesNotMatch(worker,/['"]smart-home\.js['"]/,'Device-control module no longer precached for offline use');
+   assert.match(worker,/['"]shopping-list\.js['"]/,'List-only module is available offline');
+   const saved=()=>p.evaluate(k=>({state:localStorage.getItem(k),config:localStorage.getItem(k+'.sh-config')}),key);
+   const before=await saved();
+   assert.equal(await p.locator('[data-home=houseLink]').getAttribute('href'),'#ausblick');
+   const assertNoControls=async()=>{
+    assert.equal(await p.locator('script[src*="smart-home.js"]').count(),0,'Device-control module must not be loaded');
+    assert.equal(await p.evaluate(()=>typeof window.CPSmartHome),'undefined','No device-control API is exposed');
+    assert.equal(await p.evaluate(()=>typeof window.CPShoppingList),'object','Only the list-specific integration is exposed');
+    assert.equal(await p.locator('a[href*="smarthome"],[data-id=smarthome],[data-sh-id],[data-sh-state],[data-alexa-action],#shConnect,#shLogin,#shVoice,#shEnable,#shTryDemo').count(),0);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow');
+   };
+   await assertNoControls();
+   for(const hash of ['#mehr','#mehr/einstellungen','#umsaetze','#planen/aufgaben',...(!beta?['#mehr/einkauf']:[])]){
+    await p.goto(app.href+hash);
+    await p.waitForFunction(h=>location.hash===h,hash);
+    await assertNoControls();
+   }
+   for(const hash of ['#mehr/smarthome','#mehr/smarthome?voice=1','#mehr/smarthome?ha=https%3A%2F%2Fhome.example.invalid','#mehr/smarthome?ha=invalid%']){
+    await p.goto(app.href+hash);
+    await p.waitForFunction(()=>location.hash==='#mehr');
+    await assertNoControls();
+   }
+   await p.reload();
+   await p.waitForFunction(()=>location.hash==='#mehr');
+   assert.equal(await p.locator('a[href="#mehr/einkauf"]').count(),beta?0:1);
+   await p.fill('#mkQuery','Smart Home');
+   await p.waitForSelector('#mkNoResults:visible');
+   await p.fill('#mkQuery','');
+   await p.click('#searchBtn');
+   await p.fill('#gQ','Smart Home');
+   assert.equal(await p.locator('#gList a[href*="smarthome"]').count(),0,'retired page absent from global search');
+   await p.click('#sheet [data-close].btn');
+   if(!beta){
+    await p.goto(app.href+'#mehr/einkauf');
+    await p.waitForSelector('#localBasketAdd');
+    await p.waitForSelector('#basketConnection summary');
+    await p.click('#basketConnection summary');
+    assert.ok(await p.locator('#basketConnect [name=entity]').isVisible(),'existing manual list-only integration accessible');
+    await assertNoControls();
+   }
+   assert.deepEqual(await saved(),before,'finance and old setup data unchanged');
+   assert.deepEqual(blocked.filter(([,origin,path])=>origin.includes('home.example.invalid')||path.startsWith('/api/states')||path.startsWith('/api/services/')),[],'no device REST requests');
+   assert.deepEqual(sockets,[],'no device socket or background polling');
+   assert.deepEqual(errors,[]);
+   console.log('PASS retired device UI '+width+' '+colorScheme+', legacy setup unchanged, shopping preserved, no device traffic');
+   await c.close();
+  }
+ }finally{await b.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

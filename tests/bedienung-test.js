@@ -87,7 +87,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const ger = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.geraet') || '{}'), KEY);
   const sw = async n => { await p.evaluate(n => document.querySelector(`[data-set=${n}]`).click(), n); await p.waitForTimeout(200); };
   const pick = async (n, v) => { await p.evaluate(([n, v]) => document.querySelector(`[data-set=${n}][value="${v}"]`).click(), [n, v]); await p.waitForTimeout(200); };
-  const openGrp = async g => { await p.goto(url+'#mehr/einstellungen'); await p.locator('.set-nav-link[data-grp="'+g+'"]').click(); await p.waitForSelector('#view[data-settings-page="'+g+'"]'); };
+  const openGrp = async g => { await p.goto(url+'#mehr/einstellungen'); if(!await p.locator('.set-nav-link[data-grp="'+g+'"]').isVisible())await p.locator('.set-advanced > summary').click(); await p.locator('.set-nav-link[data-grp="'+g+'"]').click(); await p.waitForSelector('#view[data-settings-page="'+g+'"]'); };
   await openGrp('anzeige');
   await pick('akzent', 'violett');
   ok(await p.evaluate(() => document.documentElement.dataset.akzent === 'violett' && getComputedStyle(document.documentElement).getPropertyValue('--acc').trim().toLowerCase() === '#8b7cf6'), 'Akzentfarbe Violett wirkt');
