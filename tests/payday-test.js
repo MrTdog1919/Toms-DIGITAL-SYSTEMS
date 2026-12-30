@@ -29,4 +29,13 @@ clone.tx.push({id:'f3',date:'2026-12-31',amount:999,payee:'Arbeitgeber',purpose:
 c=MP.compute(clone,'2026-12-30');assert.equal(c.rest,520);assert.equal(c.budgetReserve,1680);
 const bankState=JSON.parse(JSON.stringify(clone));bankState.tx.filter(t=>t.date<='2026-12-30').forEach(t=>t.bankId=t.id);const b=MP.compute(bankState,'2026-12-30',{summe:2200,tag:'2026-12-30',vor:[]});assert.equal(b.rest,520);
 assert.equal(MP.buyCheck(c,600).verdict,'nein');
+// The pace meter is relative to the last actual salary, not the calendar month.
+const cycle=MP.emptyState();cycle.settings.startDate='2026-08-01';cycle.settings.startBalance=1000;cycle.tx=[...fixed,
+ {id:'old',date:'2026-12-10',payee:'Musterladen',amount:-500},
+ {id:'recent',date:'2026-12-20',payee:'Musterladen',amount:-50},
+ {id:'jan',date:'2027-01-02',payee:'Musterladen',amount:-100},
+ {id:'future',date:'2027-01-08',payee:'Musterladen',amount:-200}];
+const cy=MP.compute(cycle,'2027-01-04');
+assert.equal(cy.budgetStart,'2026-12-15');assert.equal(cy.budgetVariable,150);
+assert.equal(cy.budgetElapsed,20);assert.equal(cy.budgetGone,20/(20+cy.daysLeft));
 console.log('Gehaltsprognose: Datum, Unsicherheit, Mehrfachgehälter, kein zukünftiger Lohneingang, Fixkosten/Raten und Kaufcheck ok');

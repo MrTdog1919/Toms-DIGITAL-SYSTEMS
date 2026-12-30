@@ -356,7 +356,7 @@ const MP = (() => {
     // An overdue salary must never shorten the budget to zero/one day.
     const until=overdue&&safe<addDays(now,7)?addDays(now,7):safe;
     if(dayNum(until)-dayNum(now)>45)return null;
-    return {expected,until,samples:c.sample.length,confidence:high?'high':'medium',overdue,amount:round2(c.amount),name:c.name};
+    return {expected,until,last:c.sample.at(-1).date,samples:c.sample.length,confidence:high?'high':'medium',overdue,amount:round2(c.amount),name:c.name};
   }
 
   // ---------- Hauptrechnung ----------
@@ -483,12 +483,18 @@ const MP = (() => {
     const rest = round2(budgetFunds - budgetReserve);
     const daysLeft = Math.max(1,dayNum(budgetUntil) - dayNum(now) + 1);
     const daily = Math.max(0, rest) / daysLeft;
-    const free = Math.max(0, rest) + M.variable;
-    const spentShare = free <= 0 ? (M.variable > 0 ? 1 : 0) : M.variable / free;
+    // The budget gauge and spending pace must use the same period as the daily allowance.
+    // If the last salary predates the recorded opening balance, avoid extrapolating missing history.
+    const budgetStart = payday ? (startDay > payday.last ? startDay : payday.last) : cur;
+    const budgetElapsed = Math.max(0,dayNum(now)-dayNum(budgetStart));
+    const budgetVariable = payday ? round2(-btx.filter(t=>t.amount<0&&!t.ref&&t.pending!==true&&t.date>=budgetStart&&t.date<=now).reduce((a,t)=>a+t.amount,0)) : M.variable;
+    const budgetGone = budgetElapsed / Math.max(1,budgetElapsed+daysLeft);
+    const free = Math.max(0, rest) + budgetVariable;
+    const spentShare = free <= 0 ? (budgetVariable > 0 ? 1 : 0) : budgetVariable / free;
     const [ny, nm, nd] = parts(now);
     const monthGone = (nd - 1) / daysInMonth(ny, nm);
     const buffer = +state.settings.buffer || 0;
-    const light = rest < 0 ? 'red' : (rest < buffer || payday?.overdue || spentShare > monthGone + 0.15) ? 'yellow' : 'green';
+    const light = rest < 0 ? 'red' : (rest < buffer || payday?.overdue || spentShare > budgetGone + 0.15) ? 'yellow' : 'green';
 
     // Fälligkeiten
     const items = [];
@@ -600,7 +606,7 @@ const MP = (() => {
 
     const lastTx = tx.length ? tx[0].date : '';
     return {
-      now, cur, months, M, konto, rest, daysLeft, daily, payday, budgetUntil, budgetLabel, budgetReserve:round2(budgetReserve), light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
+      now, cur, months, M, konto, rest, daysLeft, daily, payday, budgetUntil, budgetLabel, budgetReserve:round2(budgetReserve), budgetStart, budgetElapsed, budgetVariable, budgetGone, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
       incoming, incomingSoon: incoming.filter(i => i.date <= addDays(now, 7)), incomeLate: incoming.filter(i => i.late),
       nextIncome: incoming.find(i => i.date >= now) || null,
       expectedOpen: round2(incoming.filter(i => i.openThisMonth).reduce((a, i) => a + i.amount, 0)),
@@ -1473,11 +1479,16 @@ const MP = (() => {
     const dS = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
     const add = h => { if (!seen.has(h.id)) out.push(h); };
     const M = c.M || {};
-    // 1) Monatsbudget: Tempo der Alltagsausgaben hochrechnen (ab dem 5. Tag, sonst zu wenig Daten)
-    if (nd >= 5 && nd < dim && c.rest >= 0 && M.variable > 0) {
-      const free = Math.max(0, c.rest) + M.variable, proj = M.variable / nd * dim, over = proj - free;
-      if (over >= Math.max(20, 0.05 * free)) add({ id: 'tempo:' + c.cur, lvl: 'warn', art: 'Prognose', t: `Monatsbudget: bei diesem Tempo fehlen ca. ${eur(over)}`,
-        s: `Bisher ${eur(M.variable)} in ${nd} Tagen ausgegeben. Hochgerechnet ${eur(proj)}, frei sind ${eur(free)}. Ab heute ${eur(c.daily)} pro Tag passt.`, href: '#heute' });
+    // 1) Tempo: use the same conservative salary horizon as today's budget.
+    // Preserve the monthly forecast when no reliable salary pattern is available.
+    const elapsed = c.payday ? c.budgetElapsed + 1 : nd;
+    const spent = c.payday ? c.budgetVariable : M.variable;
+    const horizon = c.payday ? elapsed + Math.max(0,c.daysLeft-1) : dim;
+    if (elapsed >= 5 && elapsed < horizon && c.rest >= 0 && spent > 0) {
+      const free = Math.max(0, c.rest) + spent, proj = spent / elapsed * horizon, over = proj - free;
+      const label = c.payday ? 'Gehaltsbudget' : 'Monatsbudget';
+      if (over >= Math.max(20, 0.05 * free)) add({ id: 'tempo:' + (c.payday ? c.payday.last : c.cur), lvl: 'warn', art: 'Prognose', t: `${label}: bei diesem Tempo fehlen ca. ${eur(over)}`,
+        s: `Bisher ${eur(spent)} in ${elapsed} Tagen ausgegeben. Hochgerechnet ${eur(proj)}, frei sind ${eur(free)}. Ab heute ${eur(c.daily)} pro Tag passt.`, href: '#heute' });
     }
     // 2) Töpfe: wird ein Limit voraussichtlich gerissen? (ab dem 7. Tag, nur noch nicht überzogene)
     if (nd >= 7 && nd < dim) (c.pots || []).forEach(p => {

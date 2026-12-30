@@ -44,7 +44,7 @@ const SCHL = '11111111-2222-3333-4444-555555555555';
 
   // Mehr und Dienste-Seite
   await laden('#mehr');
-  const ids = await p.$$eval('#view .mkt', l => l.map(x => x.getAttribute('href')));
+  const ids = await p.$$eval('#view #mkFavorite a, #view .mk-directory a', l => l.map(x => x.getAttribute('href')));
   ok(ids.includes('#mehr/kochen') && !ids.includes('#mehr/unterwegs'), 'Mehr: „Unterwegs“ steht nicht mehr im Menü (v0.44.0)');
   await laden('#mehr/verbindungen');
   const seite = await p.textContent('#view');

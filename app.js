@@ -810,7 +810,7 @@ function viewToday() {
   const lightTxt = noFix && C.light === 'green' ? 'Vor&shy;läufig' : { green: 'Alles gut', yellow: 'Lang&shy;samer', red: 'Pause' }[C.light];
   const say = noFix ? 'Noch ohne Fixkosten gerechnet. Trag Miete, Handy und Abos ein, sonst ist der Betrag pro Tag zu hoch. <a href="#mehr/recurring">Fixkosten eintragen</a>' : {
     green: 'Du liegst im Plan. Mehr musst du heute nicht tun.',
-    yellow: C.payday?.overdue ? 'Der Gehaltseingang ist noch nicht bestätigt. Bis dahin mit dem vorsichtigen Budget planen.' : C.rest < C.buffer ? `Es wird eng: weniger als ${fm0(C.buffer)} Puffer ${C.budgetLabel}.` : 'Du gibst gerade schneller aus, als der Monat vergeht.',
+    yellow: C.payday?.overdue ? 'Der Gehaltseingang ist noch nicht bestätigt. Bis dahin mit dem vorsichtigen Budget planen.' : C.rest < C.buffer ? `Es wird eng: weniger als ${fm0(C.buffer)} Puffer ${C.budgetLabel}.` : 'Du gibst gerade schneller aus, als dein Budgetzeitraum vergeht.',
     red: 'Dein Budget ist gerade im Minus. Das lässt sich aufholen, ein Tag nach dem anderen.',
   }[C.light] + (nFix < 3 && !C.tx.length ? ` Gerechnet mit ${nFix === 1 ? 'einem festen Posten' : nFix + ' festen Posten'}. <a href="#mehr/recurring">Weitere eintragen</a>` : '');
   const share = Math.min(1, Math.max(0, C.spentShare));
@@ -823,7 +823,7 @@ function viewToday() {
   const hero = start ? startHtml() : `<section class="hero cp-budget" aria-label="Tagesbudget">
     <div><div class="lbl"><span aria-hidden="true">${premiumIcon("euro","💶")}</span> Pro Tag ${C.payday ? "bis zum Gehalt" : "bis Monatsende"}</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
-    <div class="meter" title="Balken = ausgegeben, Flieger = heute im Monat"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${Math.min(97, Math.max(3, C.monthGone * 100)).toFixed(1)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 11.5l7 2.5z"/><path class="h" d="M21 3L10 14l3.5 7z"/></svg></b></div>
+    <div class="meter" title="Balken = ausgegeben, Flieger = Fortschritt im Budgetzeitraum"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${Math.min(97, Math.max(3, C.budgetGone * 100)).toFixed(1)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 11.5l7 2.5z"/><path class="h" d="M21 3L10 14l3.5 7z"/></svg></b></div>
     <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span><a class="hero-aus" href="#ausblick">Ausblick ›</a></div>
     <p class="note payday-note">${C.payday ? `Gehalt erwartet: <b>${dShort(C.payday.expected)}</b> · ${C.payday.overdue ? "Eingang noch nicht bestätigt" : C.payday.confidence === "high" ? "gut gestützte Schätzung" : "Schätzung"}<br>Budget vorsichtig bis ${dShort(C.budgetUntil)} · ${C.payday.samples} bisherige Eingänge` : 'Bis Monatsende · Noch kein verlässliches Gehaltsmuster erkannt.'}</p>
     ${konto}
