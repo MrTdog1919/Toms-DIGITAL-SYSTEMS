@@ -51,8 +51,11 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await send('touchStart',x,y);await p.waitForSelector('#mkEditor');
   const e0=await ids(), r0=await p.locator('#mkEditor [data-id="'+e0[0]+'"]').boundingBox();
   ok(e0.length===n0+klein.length,'Nach langem Drücken alle Funktionen im Editor');
-  await send('touchMove',x,Math.max(66,r0.y+5));await p.waitForTimeout(180);
-  ok((await ids())[0]===v0[1],'Direkt am langen Druck verschiebt sich die Kachel');
+  await send('touchMove',x,Math.max(66,r0.y+5));
+  // Reordering depends on animation frames; wait for the real DOM update, not a fixed CI delay.
+  await p.waitForFunction(id=>document.querySelector('#mkEditor > [data-id]')?.dataset.id===id,v0[1],{timeout:2500});
+  await p.waitForTimeout(250); // Holding the finger still must not undo the reorder.
+  ok((await ids())[0]===v0[1],'Direkt am langen Druck verschiebt sich die Kachel und bleibt beim Halten');
   ok(await p.isVisible('.mk-floating'),'Gehobene Kachel folgt dem Finger');
   await send('touchEnd');await p.waitForTimeout(350);
   ok((await ids())[0]===v0[1],'Reihenfolge nach Loslassen gespeichert');

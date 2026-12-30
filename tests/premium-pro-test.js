@@ -36,6 +36,12 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    assert.ok(budgetOrder,'daily available amount takes visual priority over balance');
    assert.ok(await p.locator('.day-apps .pi svg').count()>=3,'consistent vector icons');
    assert.ok(await p.locator('#addBtn').evaluate(e=>e.getBoundingClientRect().height>=44&&getComputedStyle(e).position!=='fixed'));
+   const purchase=p.locator('.cp-hero-action[data-arg=buy]');
+   assert.ok(await purchase.isVisible(),'Kaufcheck is available from the financial hero');
+   assert.ok(await purchase.evaluate(e=>e.getBoundingClientRect().height>=44));
+   await purchase.click();await p.locator('#price').waitFor();
+   await p.fill('#price','20');assert.ok(await p.locator('#verdict').isVisible());
+   await p.fill('#price','');await p.evaluate(()=>scrollTo(0,0));
    await p.locator('#addBtn').click();await p.locator('#txForm').waitFor();
    await p.keyboard.press('Escape');assert.ok(await p.locator('#sheet').isHidden())
    await p.locator('.cp-next-task').click();
@@ -51,6 +57,15 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    assert.equal(await p.isHidden('#kcForm'),true,'disconnected composer is not a redundant dead control');
    assert.equal(await p.locator('.kc-local-actions a').count(),3);
    await inspect('ki');
+   if(width===393){
+     assert.ok(await p.locator('.ki-work-rows').evaluate(e=>{
+       const a=[...e.children].map(c=>c.getBoundingClientRect());
+       return a.length===4&&Math.abs(a[0].top-a[1].top)<1&&Math.abs(a[2].top-a[3].top)<1&&a[0].top<a[2].top&&a.every(r=>r.height>=44&&r.right<=innerWidth);
+     }),'four direct actions form two balanced rows');
+     await p.locator('.ki-work-safety summary').click();
+     assert.match(await p.locator('.ki-work-safety').innerText(),/nur bei sichtbarer App/);
+   }
+
    await p.locator('.kc-local-actions a[href="#mehr/einkauf"]').click();
    await p.locator('#localBasketItem').waitFor();
    assert.match(await p.innerText('#localBasketProgress'),/0 offen/);
@@ -69,6 +84,11 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    for(const h of ['#mehr/assistent','#mehr/pilot','#mehr/einstellungen','#mehr/bank','#mehr/smarthome','#mehr/einkauf'])assert.ok(links.includes(h),h+' retained');
    await p.fill('#mkQuery','Verbindungen');assert.ok(await p.isVisible('#view [href="#mehr/verbindungen"]'));await p.fill('#mkQuery','');
    await inspect('mehr');
+   if(width===393)assert.ok(await p.locator('#mkFavorite').evaluate(e=>{
+     const a=[...e.children].map(c=>c.getBoundingClientRect());
+     return a.length===4&&Math.abs(a[0].top-a[1].top)<1&&Math.abs(a[2].top-a[3].top)<1&&a[0].top<a[2].top;
+   }),'mobile favorites use two complete rows');
+
    assert.equal(await p.locator('#mkFavorite .mkt .pi svg').count(),4);
    const financialIcons=await p.locator('.mk-directory [data-id=debts] svg,.mk-directory [data-id=statistik] svg,.mk-directory [data-id=ausblick] svg').evaluateAll(a=>a.map(e=>e.innerHTML));
    assert.equal(new Set(financialIcons).size,3,'distinct financial navigation symbols');

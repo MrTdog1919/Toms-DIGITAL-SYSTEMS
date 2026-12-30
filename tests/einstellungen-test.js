@@ -30,7 +30,17 @@ const seed = (k, old) => {
   const ger = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.geraet') || '{}'), KEY);
   const st = () => p.evaluate(k => JSON.parse(localStorage.getItem(k)).settings, KEY);
   const pick = (n, v) => p.click(`[data-set=${n}][value="${v}"]`);
-  const openGrp = async g => { await go('#mehr/einstellungen'); await p.click('.set-nav-link[data-grp="'+g+'"]'); await p.waitForSelector('#view[data-settings-page="'+g+'"]'); };
+  const openGrp = async g => {
+    await go('#mehr/einstellungen');
+    await p.click('.set-nav-link[data-grp="'+g+'"]');
+    await p.waitForSelector('#view[data-settings-page="'+g+'"]');
+    // Wait for the navigation translation to settle before measuring CSS
+    // geometry: DOMRect can return 43.999938px for a 44px layout box mid-motion.
+    await p.evaluate(async () => {
+      await Promise.all(document.querySelector('#view').getAnimations().map(a => a.finished.catch(() => {})));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+  };
 
   // Grundansicht
   ok(await p.isVisible('#view h1 >> text=Einstellungen'), 'Einstellungen laden');

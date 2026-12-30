@@ -169,7 +169,7 @@ const GER_STD = { fs: 'normal', theme: 'auto', kontrast: false, bewegung: false,
   // Dev-Patch 99o
   verbergen: false, tabPlanen: true, tabKi: true, tasten: true, dunkelVon: 20, dunkelBis: 7,
   // Dev-Patch 99r
-  mehrSpalten: '3' };
+  mehrSpalten: '2' };
 const AKZENT_TXT = { blau: 'Blau', salbei: 'Salbei', tuerkis: 'Türkis', violett: 'Violett', orange: 'Orange', rosa: 'Rosa' };
 const DICHTE_TXT = { kompakt: 'Kompakt', normal: 'Normal', luftig: 'Luftig' };
 const ECKEN_TXT = { eckig: 'Eckig', rund: 'Rund', sehrrund: 'Sehr rund' };
@@ -454,19 +454,22 @@ window.addEventListener('touchend', swEnd); window.addEventListener('touchcancel
 // Stufe je Gerät: voll · dezent · aus. Systemeinstellung „Bewegung reduzieren“ gilt immer.
 const animStufe = () => (GER.bewegung || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) ? 'aus' : (GER.anim === 'dezent' ? 'dezent' : 'voll');
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
-let pageMotion;
+let pageMotion, arrivalTimer;
 function seitenAnim(dir) {
   pageMotion?.cancel();
+  clearTimeout(arrivalTimer);
   const st = animStufe(), view = $('#view');
+  view?.classList.remove('cp-arrival');
   if (st === 'aus' || !view?.animate) return;
   // Keine Transformationsfläche um fest positionierte Inhalte erzeugen.
   const fade = st === 'dezent' || view.querySelector('.lo-frame');
-  const from = fade ? {opacity:.84} : {opacity:.78, transform:`translateX(${dir*10}px)`};
+  const from = fade ? {opacity:.88} : {opacity:.86, transform:`translateX(${dir*8}px) translateY(3px)`};
   pageMotion = view.animate([from, {opacity:1, transform:'none'}],
-    {duration:fade ? 130 : 190, easing:EASE});
+    {duration:fade ? 150 : 240, easing:EASE});
+  if(st==='voll'&&!fade){view.classList.add('cp-arrival');arrivalTimer=setTimeout(()=>view.classList.remove('cp-arrival'),1150);}
 }
 window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change',e=>{
-  if (e.matches) pageMotion?.cancel();
+  if (e.matches) { pageMotion?.cancel(); $('#view')?.classList.remove('cp-arrival'); clearTimeout(arrivalTimer); }
 });
 const fuehlen = () => { if (GER.vibration !== false && navigator.vibrate) try { navigator.vibrate(8); } catch (e) { } };
 
@@ -823,17 +826,18 @@ function viewToday() {
   const hero = start ? startHtml() : `<section class="hero cp-budget" aria-label="Tagesbudget">
     <div><div class="lbl"><span aria-hidden="true">${premiumIcon("euro","💶")}</span> Pro Tag ${C.payday ? "bis zum Gehalt" : "bis Monatsende"}</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
-    <div class="meter" title="Balken = ausgegeben, Flieger = Fortschritt im Budgetzeitraum"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${Math.min(97, Math.max(3, C.budgetGone * 100)).toFixed(1)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 11.5l7 2.5z"/><path class="h" d="M21 3L10 14l3.5 7z"/></svg></b></div>
-    <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span><a class="hero-aus" href="#ausblick">Ausblick ›</a></div>
+    <div class="meter" title="Balken = ausgegeben, Markierung = Fortschritt im Budgetzeitraum"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${Math.min(97, Math.max(3, C.budgetGone * 100)).toFixed(1)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 11.5l7 2.5z"/><path class="h" d="M21 3L10 14l3.5 7z"/></svg></b></div>
+    <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span></div>
     <p class="note payday-note">${C.payday ? `Gehalt erwartet: <b>${dShort(C.payday.expected)}</b> · ${C.payday.overdue ? "Eingang noch nicht bestätigt" : C.payday.confidence === "high" ? "gut gestützte Schätzung" : "Schätzung"}<br>Budget vorsichtig bis ${dShort(C.budgetUntil)} · ${C.payday.samples} bisherige Eingänge` : 'Bis Monatsende · Noch kein verlässliches Gehaltsmuster erkannt.'}</p>
     ${konto}
+    <div class="cp-hero-actions">${homeLoad().items.some(([id])=>id==='buy')?'<button type="button" class="cp-hero-action" data-act="hbOpen" data-arg="buy">'+premiumIcon('cart')+'<span>Kaufcheck</span><i aria-hidden="true">›</i></button>':''}<a class="cp-hero-action hero-aus" href="#ausblick">${premiumIcon('forecast')}<span>Ausblick</span><i aria-hidden="true">›</i></a></div>
   </section>
   ${C.light === 'green' && !noFix && !(nFix < 3 && !C.tx.length) ? '' : `<p class="say">${say}</p>`}`; // Heute kürzer (v0.38.0): bei „Alles gut“ reicht die Pille, der Satz kommt nur, wenn es etwas zu tun gibt
   // ADHS-Leitfaden (v0.36.0): oben eine ruhige Zeile (Gruß + Ruhig), dann der Tag als Überschrift, dann sofort die Geldzahl.
   // Hinweis- und Einstiegskarten kommen erst nach der Geldzahl (W3C COGA 4.3.4: das Wichtigste zuerst).
   const ruhig = S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>';
-  return `${ui.homeEdit ? '' : `<div class="greet-row"><p class="greet">${gruss()}</p><button class="day-eye" data-act="privacyToggle" aria-label="Beträge verbergen" aria-pressed="${!!GER.verbergen}"><span aria-hidden="true">${GER.verbergen ? '🙈' : '👁️'}</span></button>${ruhig}</div>`}
-  <div class="h1row"><h1 class="h1-tag">${C.light === 'red' && !start ? 'Heute lieber nichts kaufen' : tagTitel()}</h1></div>
+  return `${ui.homeEdit ? '' : `<div class="greet-row"><p class="greet"><span class="cp-eyebrow-dot" aria-hidden="true"></span> DEIN TAG</p><button class="day-eye" data-act="privacyToggle" aria-label="Beträge verbergen" aria-pressed="${!!GER.verbergen}"><span aria-hidden="true">${GER.verbergen ? '🙈' : '👁️'}</span></button>${ruhig}</div>`}
+  <div class="h1row cp-today-title"><h1 class="h1-tag">${C.light === 'red' && !start ? 'Heute lieber nichts kaufen' : gruss()}<small>${tagTitel()}</small></h1></div>
   ${ui.homeEdit ? '' : viewChoice()}
   ${wiederDa()}
   ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length, einstieg: ui.homeEdit || start ? '' : ewAngebot() + profilAngebot() || asLageHtml() })}
@@ -1749,8 +1753,8 @@ function dayWidgets() {
   return {
     planLink: tile('planLink', 'planen', `<i class="day-date">${Number(C.now.slice(-2))}</i>`, 'Tagesplan', esc(schedule), 'blue'),
     taskLink: tile('taskLink', 'planen/aufgaben', premiumIcon('check'), 'Aufgaben', overdue ? overdue + ' überfällig' + (due ? ' · ' + due + ' heute' : '') : due ? due + ' heute fällig' : 'Liste öffnen', 'green'),
-    houseLink: shFeatured() ? tile('houseLink', 'mehr/smarthome', premiumIcon('home'), 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('houseLink', 'mehr/goals', premiumIcon('target'), 'Sparziele', 'Ziele ansehen', 'orange'),
-    assistantLink: !window.CP_FREUND ? tile('assistantLink', 'ki', premiumIcon('sparkle'), 'KI', 'Frage stellen', 'purple') : tile('assistantLink', 'umsaetze', premiumIcon('card'), 'Umsätze', 'Buchungen', 'purple'),
+    houseLink: shFeatured() ? tile('houseLink', 'mehr/smarthome', premiumIcon('home'), 'Smart Home', sh.mode === 'live' ? 'Verbunden' : sh.mode === 'demo' ? 'Demo' : 'Offline', 'orange') : tile('houseLink', 'ausblick', premiumIcon('forecast'), 'Ausblick', 'Finanzen im Blick', 'orange'),
+    assistantLink: !window.CP_FREUND ? tile('assistantLink', 'ki', premiumIcon('sparkle'), 'KI-Assistent', 'Aufgaben erledigen', 'purple') : tile('assistantLink', 'umsaetze', premiumIcon('card'), 'Umsätze', 'Buchungen', 'purple'),
     basketLink: shAvailable() ? `<a data-home="basketLink" class="basketLink" href="#mehr/einkauf"><span aria-hidden="true">${premiumIcon("cart")}</span> Einkaufsliste <small>${shopping}</small><i aria-hidden="true">›</i></a>` : ''
   };
 }
@@ -1768,7 +1772,7 @@ function homeRows(L) {
 function homeLabel(id){
   return HB[id] || ({
     planLink:['Tagesplan','📅'],taskLink:['Aufgaben','✅'],
-    houseLink:shFeatured()?['Smart Home','🏡']:['Sparziele','🎯'],
+    houseLink:shFeatured()?['Smart Home','🏡']:['Ausblick','📈'],
     assistantLink:window.CP_FREUND?['Umsätze','💳']:['KI','✨'],
     basketLink:['Einkaufsliste','🛒'],fold:['Mehr anzeigen','↕']
   })[id];
@@ -3368,7 +3372,7 @@ function kiBuddyCard(){
   return '<section class="kb-card kb-compact" aria-label="Persönlicher Assistent" data-phase="'+phase+'">'+
 
     (p.enabled?'<div class="kb-art"><div class="kb-halo" aria-hidden="true"></div>'+kiBuddySvg(p)+'</div>':'')+
-    '<div class="kb-copy"><b>'+esc(name)+'</b><small class="kb-status"><span aria-hidden="true" class="kb-status-dot"></span>'+esc(label)+'</small></div>'+
+    '<div class="kb-copy"><small class="cp-buddy-kicker">DEIN ASSISTENT</small><b>'+esc(name)+'</b><small class="kb-status"><span aria-hidden="true" class="kb-status-dot"></span>'+esc(label)+'</small></div>'+
     '<div class="kc-header-actions"><button class="btn sec kb-edit" type="button" id="kbEdit" aria-label="Charakter gestalten" title="Charakter gestalten">🎨</button><button type="button" class="btn sec kc-pref-toggle" id="kcPrefsToggle" aria-label="KI-Einstellungen" aria-controls="kcPreferences" aria-expanded="'+kcPrefs.open+'" title="KI-Einstellungen">⚙</button></div>'+
     '</section>';
 }
@@ -3400,12 +3404,12 @@ function kiWorkCenter() {
     return href ? '<a class="ki-work-row" data-ki-work="'+id+'" href="'+href+'">'+body+'</a>' :
       '<button class="ki-work-row" type="button" data-ki-work="'+id+'" data-act="kiWork" data-arg="'+id+'">'+body+'</button>';
   };
-  return '<section class="ki-work-center" aria-labelledby="kiWorkTitle"><h1 id="kiWorkTitle">Deine Arbeitszentrale</h1><p class="mut">Direkt erledigen, ohne schreiben zu müssen.</p><div class="ki-work-rows">'+
-    action('gmail','file','Gmail aufräumen', mailReady?'Auswerten und passende Mails archivieren':'Gmail verbinden und auswerten', mailReady?(pf.busy?'Läuft …':'Prüfen'):'Einrichten')+
-    action('contracts','calendar','Verträge prüfen','Kündigungsfristen und Vertragsdaten',contractCount?String(contractCount)+' Fristen':'Ansehen','#vertraege')+
-    action('subscriptions','coins','Abos überprüfen','Finanzradar: Preise, Abbuchungen und neue Abos',radarCount?String(radarCount)+' Hinweise':'Ansehen','#mehr/recurring')+
-    action('recognition','sparkle','Termine & Abos erkennen',r?'Gmail-Erkennung aktiv · nur bei sichtbarer App':'Letzte 24 Std., dann alle 15 Min.; nur sichtbar',r?(eventCount?String(eventCount)+' Termine':'Aktiv'):mailReady?'Starten':'Einrichten')+
-    '</div><p class="ki-work-note">Verträge und Abos werden lokal geprüft. Gmail benötigt deine Erlaubnis. Die Erkennung liest passende Bestätigungen, läuft nur bei sichtbarer App bis zum Neuladen und sendet nichts an externe KI. Neue Termine werden erst nach deiner Bestätigung in Planen gespeichert.</p>'+
+  return '<section class="ki-work-center" aria-labelledby="kiWorkTitle"><h1 id="kiWorkTitle">Was erledigen wir?</h1><p class="mut">Wähle eine Aufgabe. Ich helfe dir dabei.</p><div class="ki-work-rows">'+
+    action('gmail','file','Gmail aufräumen', mailReady?'Alte Werbung finden':'Postfach verbinden', mailReady?(pf.busy?'Läuft …':'Prüfen'):'Einrichten')+
+    action('contracts','calendar','Verträge prüfen','Fristen und Vertragsdaten',contractCount?String(contractCount)+' Fristen':'Ansehen','#vertraege')+
+    action('subscriptions','coins','Abos überprüfen','Preise und Abbuchungen',radarCount?String(radarCount)+' Hinweise':'Ansehen','#mehr/recurring')+
+    action('recognition','sparkle','Termine & Abos erkennen',r?'Gmail-Erkennung aktiv':'Termine und Abos aus Mails',r?(eventCount?String(eventCount)+' Termine':'Aktiv'):mailReady?'Starten':'Einrichten')+
+    '</div><p class="ki-work-note">Gmail nur mit deiner Freigabe. Termine erst nach Bestätigung speichern.</p><details class="ki-work-safety"><summary>So bleiben deine Daten geschützt</summary><p>Verträge und Abos werden lokal geprüft. Die Erkennung liest passende Bestätigungen der letzten 24 Stunden, danach alle 15 Minuten, nur bei sichtbarer App bis zum Neuladen. Sie sendet nichts an externe KI.</p></details>'+
     (mailReady?'<section class="ki-work-auto" aria-label="Automatische Aufgaben"><div><b>Alte Werbung automatisch archivieren</b><small>Nur gelesene, unmarkierte Werbe-Newsletter älter als 60 Tage, maximal 25 je Runde. Keine Löschung.</small></div>'+
       (pf.st?.autoCleanup===true?'<button class="btn sec" type="button" data-ki-work="auto" data-act="kiWork" data-arg="'+(auto?.active?'autoStop':'autoStart')+'" '+(!auto?.active&&(auto?.busy||auto?.runs>=3)?'disabled':'')+'>'+ (auto?.active?'Stoppen':'Starten') +'</button>':'<button class="btn sec" type="button" data-act="kiWork" data-arg="autoSetup">Verbindung prüfen</button>')+
       '<small class="ki-work-auto-status" role="status">'+esc(auto?.note||'Aus · nur solange die App sichtbar ist')+'</small>'+(auto?.ids?.length?'<button type="button" class="linkbtn" data-act="kiWork" data-arg="autoUndo" '+(auto.busy?'disabled':'')+'>Rückgängig ('+auto.ids.length+')</button>':'')+'</section>':'')+
@@ -4765,7 +4769,7 @@ function viewSettings() {
     + `<fieldset class="setrow segrow akzrow" data-k="akzentfarbe farbe akzent blau salbei grün türkis violett orange rosa design"><legend>Akzentfarbe</legend><div class="akzseg">${Object.entries(AKZENT_TXT).map(([k, t]) => `<label class="akz akz-${k}"><input type="radio" name="akzent" value="${k}" data-set="akzent" ${g.akzent === k ? 'checked' : ''}><span><i aria-hidden="true"></i>${t}</span></label>`).join('')}</div></fieldset>`
     + setSeg('dichte', g.dichte, DICHTE_TXT, 'Abstände', 'dichte abstände kompakt luftig platz übersicht mehr auf einen blick')
     + setSeg('ecken', g.ecken, ECKEN_TXT, 'Ecken', 'ecken rund eckig form karten')
-    + setSeg('mehrSpalten', g.mehrSpalten, { 3: '3 pro Reihe', 2: '2 pro Reihe' }, 'Kacheln unter „Mehr“', 'mehr kacheln spalten reihe größe übersicht kompakt')
+    + setSeg('mehrSpalten', g.mehrSpalten, { 3: '3 pro Reihe', 2: '2 pro Reihe' }, 'Kacheln unter „Mehr“ (breite Bildschirme)', 'mehr kacheln spalten reihe größe übersicht kompakt')
     + setSwitch('kontrast', g.kontrast, 'Hoher Kontrast', 'Dunklere Schrift, klarere Ränder.', 'kontrast hoher sehen lesen')
     + `<div data-k="zurücksetzen standard reset anzeige schrift farben"><button type="button" class="btn sec full" data-act="gerReset">Anzeige auf Standard zurücksetzen</button><p class="note">Schrift, Farben, Abstände, Bewegung, Gesten und Leiste. Gilt für dieses Gerät.</p></div>`)}
   ${setGroup('verbindungen', '🔗', 'Verbindungen', 'Smart Home, Alexa, Google & Bank', 'verbindungen status home assistant alexa google gmail sync', setConnectionRows())}
@@ -5884,7 +5888,7 @@ function viewMore(sub) {
     <div class="tiles mk edit" id="mkEditor">${ordered.map(editor).join('')}</div>
     <div class="acts"><button type="button" class="btn sec" data-act="mkReset">Standard wiederherstellen</button></div>`;
   const gross=ordered.filter(x=>favoriteIds.has(x.id));
-  return `<div class="mk-head"><h1>Mehr</h1><p class="cp-subheading">Alle Funktionen, übersichtlich nach Themen.</p></div>
+  return `<div class="mk-head"><h1>Mehr</h1><p class="cp-subheading">Deine Favoriten und Werkzeuge.</p></div>
   ${umzugHinweis()+hinweis}
   <label class="mk-search"><span class="sr">Funktion suchen</span><input id="mkQuery" type="search" autocomplete="off" placeholder="Funktion suchen"></label>
   <div class="mk-shortcuts"><div class="mk-shortcuts-head"><h2 class="mk-bereich">Schnellzugriff</h2><button type="button" class="btn ghost" data-act="mkEdit">Sortieren</button></div>
@@ -5893,7 +5897,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.29 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.30 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -6042,7 +6046,7 @@ function bindMehrGesture(){
     const listen=(el,name,fn,passive=true)=>el.addEventListener(name,fn,{...opts,passive});
     function begin(){
       if(!card.isConnected||document.hidden||!$('#sheet').hidden)return finish(false);
-      if(!editing){ws=null;mk.edit=true;route();}
+      if(!editing){ws=null;pageMotion?.cancel();clearTimeout(arrivalTimer);view.classList.remove('cp-arrival');mk.edit=true;route();}
       grid=$('#mkEditor');
       row=grid?.querySelector('[data-id="'+id+'"]');
       if(!row)return finish(false);
@@ -6052,15 +6056,15 @@ function bindMehrGesture(){
       }
       row.classList.add('mk-held');
     }
-    function tick(){
+    function tick(scroll=true){
       if(!grid?.isConnected)return finish(false);
       const center=Math.max(65,Math.min(innerHeight-80,y));
       const speed=y<95?-7:y>innerHeight-105?7:0;
-      if(speed)window.scrollBy({top:speed,behavior:'instant'});
+      if(scroll&&speed)window.scrollBy({top:speed,behavior:'instant'});
       ghost.style.top=center+'px';
       const next=[...grid.children].filter(el=>el!==row).find(el=>{const r=el.getBoundingClientRect();return center<r.top+r.height/2;});
       if(row.nextElementSibling!==(next||null))grid.insertBefore(row,next||null);
-      frame=requestAnimationFrame(tick);
+      if(scroll)frame=requestAnimationFrame(()=>tick());
     }
     function move(ev){
       if(!touch&&ev.pointerId!==e.pointerId)return;
@@ -6078,7 +6082,7 @@ function bindMehrGesture(){
     }
     function finish(commit,ev){
       if(ctrl.signal.aborted)return;
-      if(commit&&moved&&grid?.isConnected){cancelAnimationFrame(frame);tick();}
+      if(commit&&moved&&grid?.isConnected){cancelAnimationFrame(frame);tick(false);}
       ctrl.abort();clearTimeout(timer);cancelAnimationFrame(frame);ghost?.remove();
       if(!row)return;
       row.classList.remove('mk-held','mk-dragging');

@@ -41,11 +41,11 @@ const key = dev ? 'centpilot.dev.v1' : beta ? 'centpilot.freund.v1' : 'moneypilo
         assert.equal(await p.locator('html').getAttribute('data-akzent'), theme.akzent || null);
         assert.equal(await p.locator('html').getAttribute('data-theme'), theme.theme === 'hell' ? 'light' : 'dark');
         const colors = await p.locator('html').evaluate(h => [getComputedStyle(h).getPropertyValue('--bg').trim(), getComputedStyle(h).getPropertyValue('--accInk').trim()]);
-        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#111319','#bac7ff']);
-        if (theme.theme === 'hell') assert.deepEqual(colors, ['#f4f4f7','#3e51a6']);
+        if (theme.theme === 'dunkel' && !theme.kontrast) assert.deepEqual(colors, ['#111319','#9be5db']);
+        if (theme.theme === 'hell') assert.deepEqual(colors, ['#f4f6f7','#00635e']);
         const apps = p.locator('.day-apps a');
         assert.deepEqual(await apps.evaluateAll(nodes => nodes.map(n => n.hash)),
-          ['#planen','#planen/aufgaben',...(beta ? ['#mehr/goals','#umsaetze'] : ['#mehr/goals','#ki'])]);
+          ['#planen','#planen/aufgaben',...(beta ? ['#ausblick','#umsaetze'] : ['#ausblick','#ki'])]);
         assert.ok(await apps.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 1 &&
           n.offsetHeight >= 44 && n.querySelector('span').offsetHeight >= 32 && n.getAttribute('aria-label'))));
         if(beta && name==='iPhone SE' && theme.kontrast){

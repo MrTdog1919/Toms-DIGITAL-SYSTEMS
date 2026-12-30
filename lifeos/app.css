@@ -329,3 +329,16 @@ html.embed:not(.cp-contrast) .item .cp-default-task{color:var(--accInk);font-wei
 html.embed:not(.cp-contrast) .item .check{border:7px solid transparent;box-shadow:inset 0 0 0 2px var(--c,var(--accent))}
 html.embed:not(.cp-contrast) .item:has(.cp-default-task){--c:var(--accInk)}
 html.embed:not(.cp-contrast) .item:has(.cp-default-task) .cp-default-task{display:none}
+
+/* Embedded only: CentPilot shares the same calm canvas and petrol accent. */
+html.embed:not(.cp-contrast):not([data-akzent]){--accent:#6ad7c8;--accInk:#9be5db}
+html.embed.lt:not(.cp-contrast):not([data-akzent]){--bg:#f4f6f7;--bg2:#e8edef;--line:#dce4e5;--accent:#08766f;--accInk:#00635e}
+html.embed:not(.cp-contrast):not([data-akzent]) .week [aria-pressed=true],
+html.embed:not(.cp-contrast):not([data-akzent]) .week [aria-pressed=true] small,
+html.embed:not(.cp-contrast):not([data-akzent]) .week [aria-pressed=true] b{color:#102b36}
+html.embed.lt:not(.cp-contrast):not([data-akzent]) .week [aria-pressed=true],
+html.embed.lt:not(.cp-contrast):not([data-akzent]) .week [aria-pressed=true] small,
+html.embed.lt:not(.cp-contrast):not([data-akzent]) .week [aria-pressed=true] b{color:#fff}
+html.embed.lt:not(.cp-contrast):not([data-akzent]) .week [aria-pressed=true] i,
+html.embed.lt:not(.cp-contrast):not([data-akzent]) .week [aria-pressed=true] .mk em{background:#fff}
+html.embed:not(.cp-contrast) :is(.item,.card,.goal,.ausblick){border-radius:19px}
