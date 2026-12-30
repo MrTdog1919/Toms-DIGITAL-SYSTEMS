@@ -6046,7 +6046,7 @@ function bindMehrGesture(){
     const listen=(el,name,fn,passive=true)=>el.addEventListener(name,fn,{...opts,passive});
     function begin(){
       if(!card.isConnected||document.hidden||!$('#sheet').hidden)return finish(false);
-      if(!editing){ws=null;mk.edit=true;route();}
+      if(!editing){ws=null;pageMotion?.cancel();clearTimeout(arrivalTimer);view.classList.remove('cp-arrival');mk.edit=true;route();}
       grid=$('#mkEditor');
       row=grid?.querySelector('[data-id="'+id+'"]');
       if(!row)return finish(false);

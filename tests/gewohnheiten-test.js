@@ -17,12 +17,16 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const gw = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.gewohnheiten') || '{}'), KEY);
   await p.goto(url + '#mehr'); await p.reload(); await p.waitForTimeout(600);
 
-  // Mehr: zwei Spalten auf kleinen iPhones, drei auf größeren Geräten.
+  // Mehr: Aurora: zwei ausgewogene Spalten auf iPhones; auf breiten Geräten optional drei.
   const cols = () => p.$eval('.tiles.mk', e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
   ok(await cols() === 2, 'Mehr: zwei Spalten auf kleinen iPhones');
   const originalViewport = p.viewportSize();
   await p.setViewportSize({width:393,height:852});
-  ok(await cols() === 3, 'Mehr: drei Spalten auf größeren iPhones');
+  ok(await cols() === 2, 'Mehr: zwei ausgewogene Spalten auch auf größeren iPhones');
+  await p.setViewportSize({width:800,height:900});
+  await p.evaluate(k => { const g = JSON.parse(localStorage.getItem(k + '.geraet') || '{}'); g.mehrSpalten = '3'; localStorage.setItem(k + '.geraet', JSON.stringify(g)); }, KEY);
+  await p.reload(); await p.waitForSelector('#mkFavorite');
+  ok(await cols() === 3, 'Mehr: gewählte drei Spalten auf breiten Geräten');
   await p.setViewportSize(originalViewport);
   ok(await p.locator('#mkFavorite .mkt, .mk-collection a').evaluateAll(nodes=>nodes.every(e=>e.getBoundingClientRect().height>=44&&e.scrollWidth<=e.clientWidth+1)), 'Mehr: kompakte Karten und Sammlung mit mindestens 44 px Touchfläche');
   const hoehe3 = await p.evaluate(() => document.documentElement.scrollHeight);

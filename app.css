@@ -2676,3 +2676,12 @@ html:not(.kontrast) #view #mkFavorite .mkt{min-height:87px}
 }
 .cp-budget .cp-hero-actions .cp-hero-action{margin:0;padding:7px 8px;align-self:stretch;min-height:44px;text-decoration:none}
 @media(max-width:350px){.cp-budget .cp-hero-actions .cp-hero-action{padding-inline:5px}}
+
+/* Keep the companion compact on narrow screens and don't animate held cards. */
+@media(max-width:350px){
+ html:not(.kontrast) #view .kb-card.kb-compact{padding:9px;gap:7px;min-height:92px}
+ html:not(.kontrast) .kb-copy{gap:2px}
+ html:not(.kontrast) .kb-copy>b{font-size:1.13rem}
+ .cp-buddy-kicker{letter-spacing:.025em;margin-bottom:0}
+}
+html #view #mkEditor .mkt,html #view #mkEditor .mk-bild{animation:none;transition:none}
