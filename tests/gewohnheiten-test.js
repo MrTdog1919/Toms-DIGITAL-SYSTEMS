@@ -29,6 +29,13 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok(await cols() === 3, 'Mehr: gewählte drei Spalten auf breiten Geräten');
   await p.setViewportSize(originalViewport);
   ok(await p.locator('#mkFavorite .mkt, .mk-collection a').evaluateAll(nodes=>nodes.every(e=>e.getBoundingClientRect().height>=44&&e.scrollWidth<=e.clientWidth+1)), 'Mehr: kompakte Karten und Sammlung mit mindestens 44 px Touchfläche');
+  // The retired DEV variant shows a one-time migration notice. Verify it and
+  // dismiss it through the real UI before measuring the recurring navigation.
+  if(await p.isVisible('#umzugHinweis')){
+    ok(await p.locator('#umzugHinweis .acts > *').evaluateAll(nodes=>nodes.length===2&&nodes.every(e=>e.getBoundingClientRect().height>=44)), 'DEV: Umzugshinweis bleibt vollständig bedienbar');
+    await p.locator('#umzugHinweis [data-act=umzugSpaeter]').click();
+    await p.waitForSelector('#umzugHinweis',{state:'hidden'});
+  }
   const hoehe3 = await p.evaluate(() => document.documentElement.scrollHeight);
   ok(hoehe3 < 1500, 'Mehr bleibt übersichtlich (' + hoehe3 + ' px, vier feste Bereiche)');
   ok(!(await p.$('#view a[href="#mehr/gewohnheiten"]')), 'Mehr: „Gewohnheiten“ steht nicht mehr im Menü (v0.44.0)');
