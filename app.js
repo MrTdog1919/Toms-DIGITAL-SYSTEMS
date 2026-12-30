@@ -454,19 +454,22 @@ window.addEventListener('touchend', swEnd); window.addEventListener('touchcancel
 // Stufe je Gerät: voll · dezent · aus. Systemeinstellung „Bewegung reduzieren“ gilt immer.
 const animStufe = () => (GER.bewegung || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) ? 'aus' : (GER.anim === 'dezent' ? 'dezent' : 'voll');
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
-let pageMotion;
+let pageMotion, arrivalTimer;
 function seitenAnim(dir) {
   pageMotion?.cancel();
+  clearTimeout(arrivalTimer);
   const st = animStufe(), view = $('#view');
+  view?.classList.remove('cp-arrival');
   if (st === 'aus' || !view?.animate) return;
   // Keine Transformationsfläche um fest positionierte Inhalte erzeugen.
   const fade = st === 'dezent' || view.querySelector('.lo-frame');
   const from = fade ? {opacity:.88} : {opacity:.86, transform:`translateX(${dir*8}px) translateY(3px)`};
   pageMotion = view.animate([from, {opacity:1, transform:'none'}],
     {duration:fade ? 150 : 240, easing:EASE});
+  if(st==='voll'&&!fade){view.classList.add('cp-arrival');arrivalTimer=setTimeout(()=>view.classList.remove('cp-arrival'),1150);}
 }
 window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change',e=>{
-  if (e.matches) pageMotion?.cancel();
+  if (e.matches) { pageMotion?.cancel(); $('#view')?.classList.remove('cp-arrival'); clearTimeout(arrivalTimer); }
 });
 const fuehlen = () => { if (GER.vibration !== false && navigator.vibrate) try { navigator.vibrate(8); } catch (e) { } };
 
@@ -824,16 +827,17 @@ function viewToday() {
     <div><div class="lbl"><span aria-hidden="true">${premiumIcon("euro","💶")}</span> Pro Tag ${C.payday ? "bis zum Gehalt" : "bis Monatsende"}</div><div class="big">${fm0(C.daily)}</div></div>
     <div class="lamp ${C.light}" role="img" aria-label="Ampel ${C.light}">${lightTxt}</div>
     <div class="meter" title="Balken = ausgegeben, Markierung = Fortschritt im Budgetzeitraum"><i style="width:${(share * 100).toFixed(1)}%"></i><b style="left:${Math.min(97, Math.max(3, C.budgetGone * 100)).toFixed(1)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 11.5l7 2.5z"/><path class="h" d="M21 3L10 14l3.5 7z"/></svg></b></div>
-    <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span><a class="hero-aus" href="#ausblick">Ausblick ›</a></div>
+    <div class="sub"><span><b>${fm0(C.rest)}</b> übrig für ${C.daysLeft} ${C.daysLeft === 1 ? "Tag" : "Tage"}</span></div>
     <p class="note payday-note">${C.payday ? `Gehalt erwartet: <b>${dShort(C.payday.expected)}</b> · ${C.payday.overdue ? "Eingang noch nicht bestätigt" : C.payday.confidence === "high" ? "gut gestützte Schätzung" : "Schätzung"}<br>Budget vorsichtig bis ${dShort(C.budgetUntil)} · ${C.payday.samples} bisherige Eingänge` : 'Bis Monatsende · Noch kein verlässliches Gehaltsmuster erkannt.'}</p>
     ${konto}
+    <div class="cp-hero-actions">${homeLoad().items.some(([id])=>id==='buy')?'<button type="button" class="cp-hero-action" data-act="hbOpen" data-arg="buy">'+premiumIcon('cart')+'<span>Kaufcheck</span><i aria-hidden="true">›</i></button>':''}<a class="cp-hero-action hero-aus" href="#ausblick">${premiumIcon('forecast')}<span>Ausblick</span><i aria-hidden="true">›</i></a></div>
   </section>
   ${C.light === 'green' && !noFix && !(nFix < 3 && !C.tx.length) ? '' : `<p class="say">${say}</p>`}`; // Heute kürzer (v0.38.0): bei „Alles gut“ reicht die Pille, der Satz kommt nur, wenn es etwas zu tun gibt
   // ADHS-Leitfaden (v0.36.0): oben eine ruhige Zeile (Gruß + Ruhig), dann der Tag als Überschrift, dann sofort die Geldzahl.
   // Hinweis- und Einstiegskarten kommen erst nach der Geldzahl (W3C COGA 4.3.4: das Wichtigste zuerst).
   const ruhig = S.settings.calm ? '<button class="pill on" data-act="calmBack" aria-pressed="true" title="Zurück zur ruhigen Ansicht">🌙 Ruhig: an</button>' : '<button class="pill" data-act="calmOn" aria-pressed="false" title="Nur das Wichtigste zeigen">🌙 Ruhig: aus</button>';
-  return `${ui.homeEdit ? '' : `<div class="greet-row"><p class="greet">${gruss()}</p><button class="day-eye" data-act="privacyToggle" aria-label="Beträge verbergen" aria-pressed="${!!GER.verbergen}"><span aria-hidden="true">${GER.verbergen ? '🙈' : '👁️'}</span></button>${ruhig}</div>`}
-  <div class="h1row"><h1 class="h1-tag">${C.light === 'red' && !start ? 'Heute lieber nichts kaufen' : tagTitel()}</h1></div>
+  return `${ui.homeEdit ? '' : `<div class="greet-row"><p class="greet"><span class="cp-eyebrow-dot" aria-hidden="true"></span> DEIN TAG</p><button class="day-eye" data-act="privacyToggle" aria-label="Beträge verbergen" aria-pressed="${!!GER.verbergen}"><span aria-hidden="true">${GER.verbergen ? '🙈' : '👁️'}</span></button>${ruhig}</div>`}
+  <div class="h1row cp-today-title"><h1 class="h1-tag">${C.light === 'red' && !start ? 'Heute lieber nichts kaufen' : gruss()}<small>${tagTitel()}</small></h1></div>
   ${ui.homeEdit ? '' : viewChoice()}
   ${wiederDa()}
   ${homeGrid({ hero, todos, lightTxt, todoWeg: todosAlle.length - todos.length, einstieg: ui.homeEdit || start ? '' : ewAngebot() + profilAngebot() || asLageHtml() })}
@@ -3368,7 +3372,7 @@ function kiBuddyCard(){
   return '<section class="kb-card kb-compact" aria-label="Persönlicher Assistent" data-phase="'+phase+'">'+
 
     (p.enabled?'<div class="kb-art"><div class="kb-halo" aria-hidden="true"></div>'+kiBuddySvg(p)+'</div>':'')+
-    '<div class="kb-copy"><b>'+esc(name)+'</b><small class="kb-status"><span aria-hidden="true" class="kb-status-dot"></span>'+esc(label)+'</small></div>'+
+    '<div class="kb-copy"><small class="cp-buddy-kicker">DEIN ASSISTENT</small><b>'+esc(name)+'</b><small class="kb-status"><span aria-hidden="true" class="kb-status-dot"></span>'+esc(label)+'</small></div>'+
     '<div class="kc-header-actions"><button class="btn sec kb-edit" type="button" id="kbEdit" aria-label="Charakter gestalten" title="Charakter gestalten">🎨</button><button type="button" class="btn sec kc-pref-toggle" id="kcPrefsToggle" aria-label="KI-Einstellungen" aria-controls="kcPreferences" aria-expanded="'+kcPrefs.open+'" title="KI-Einstellungen">⚙</button></div>'+
     '</section>';
 }
@@ -3400,7 +3404,7 @@ function kiWorkCenter() {
     return href ? '<a class="ki-work-row" data-ki-work="'+id+'" href="'+href+'">'+body+'</a>' :
       '<button class="ki-work-row" type="button" data-ki-work="'+id+'" data-act="kiWork" data-arg="'+id+'">'+body+'</button>';
   };
-  return '<section class="ki-work-center" aria-labelledby="kiWorkTitle"><h1 id="kiWorkTitle">Was soll ich erledigen?</h1><p class="mut">Wähle eine Aufgabe.</p><div class="ki-work-rows">'+
+  return '<section class="ki-work-center" aria-labelledby="kiWorkTitle"><h1 id="kiWorkTitle">Was erledigen wir?</h1><p class="mut">Wähle eine Aufgabe. Ich helfe dir dabei.</p><div class="ki-work-rows">'+
     action('gmail','file','Gmail aufräumen', mailReady?'Alte Werbung finden':'Postfach verbinden', mailReady?(pf.busy?'Läuft …':'Prüfen'):'Einrichten')+
     action('contracts','calendar','Verträge prüfen','Fristen und Vertragsdaten',contractCount?String(contractCount)+' Fristen':'Ansehen','#vertraege')+
     action('subscriptions','coins','Abos überprüfen','Preise und Abbuchungen',radarCount?String(radarCount)+' Hinweise':'Ansehen','#mehr/recurring')+

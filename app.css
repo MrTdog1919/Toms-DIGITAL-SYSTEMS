@@ -2598,3 +2598,81 @@ html.kein-rot:not(.kontrast) .cp-budget .lamp.red::before{background:#ffcf9c}
 /* The two-column default avoids an orphan fourth tile on phones; the
    existing 3-column preference remains available on wider displays. */
 @media(min-width:700px){html:not(.kontrast):not(.fs-gross):not(.fs-sehrgross) #view #mkFavorite:not(.sp2){grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Aurora: individual character, not more competing features. Strong visual
+   hierarchy, real actions in the financial hero and restrained motion. */
+.cp-today-title h1{display:flex;flex-direction:column;gap:4px}
+.cp-today-title .h1-tag small{font-size:.52em;font-weight:500;letter-spacing:normal;color:var(--mut);line-height:1.35}
+.cp-eyebrow-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accInk);margin-right:5px;vertical-align:1px}
+html:not(.kontrast) .greet-row .greet{font-size:.82rem;font-weight:700;letter-spacing:.07em}
+html:not(.kontrast) #view .cp-today-title .h1-tag{font-size:clamp(29px,8.5vw,39px);font-weight:730;line-height:1.05;letter-spacing:-.045em}
+html:not(.kontrast) .cp-today-title{margin:0 0 14px}
+html:not(.kontrast):not([data-akzent]) #view .cp-budget{
+ background:radial-gradient(ellipse at 87% -12%,#7aedd4 0%,#237f92 28%,transparent 60%),linear-gradient(145deg,#101d39 5%,#173b53 60%,#0a534e)!important;
+ --zoneInk:#fff;--zoneMut:#d8e9f2;--zoneLine:#ffffff40;
+ color:white;box-shadow:0 12px 25px #0d34482b
+}
+html:not(.kontrast) #view .cp-budget::before{
+ width:220px;height:220px;right:-80px;top:-74px;border:1px solid #fff4;box-shadow:0 0 0 21px #fff0,0 0 0 22px #fff3,0 0 0 44px #fff0,0 0 0 45px #fff2;
+ background:conic-gradient(from 220deg,transparent 0deg,#e3ffff35 78deg,transparent 160deg);
+ transform:rotate(-18deg)
+}
+html:not(.kontrast) #view .cp-budget .lbl{opacity:1;color:#e3edf2}
+html:not(.kontrast) #view .cp-budget .big{font-size:clamp(44px,13vw,64px);font-weight:720}
+html:not(.kontrast) .cp-budget .payday-note{color:#e2eef2;opacity:1}
+html:not(.kontrast) #view .cp-budget .lamp{background:#102b3ddc;color:#fff!important}
+html:not(.kontrast) #view .cp-budget .meter i{background:linear-gradient(90deg,#77e9db,#a6f2b5)}
+.cp-hero-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:3px}
+.cp-hero-actions:has(>:only-child){grid-template-columns:minmax(0,1fr)}
+.cp-hero-action{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:7px 8px;cursor:pointer;text-decoration:none;font:inherit;font-weight:640;font-size:.85em;color:inherit;border:1px solid #ffffff3b;background:#ffffff12;border-radius:var(--r2);min-width:0;text-align:center;line-height:1.25}
+.cp-hero-action span:not(.pi){min-width:0;overflow-wrap:anywhere}
+.cp-hero-action i{font-style:normal;font-size:1.15em;line-height:1}
+.cp-hero-action:focus-visible{outline:2px solid white;outline-offset:1px}
+html.kontrast .cp-hero-action{border-color:currentColor}
+html:not(.kontrast) #view .cp-budget .cp-hero-action:first-child{background:#d9fff0;color:#12383b;border-color:#d9fff0}
+html:not(.kontrast) .cp-compass .cp-next-task,html:not(.kontrast) .cp-compass .cp-next-plan{border-left:3px solid var(--accInk);background:linear-gradient(100deg,color-mix(in srgb,var(--soft) 48%,var(--card)),var(--card) 70%)}
+html:not(.kontrast) .day-apps a{--tint:#6ea2e0;position:relative;background:linear-gradient(145deg,color-mix(in srgb,var(--tint) 13%,var(--card)),var(--card) 72%)!important;box-shadow:0 3px 12px #16343c0e}
+html:not(.kontrast) .day-apps .day-green{--tint:#63b996}
+html:not(.kontrast) .day-apps .day-purple{--tint:#a08bdf}
+html:not(.kontrast) .day-apps .day-orange{--tint:#e5ba7b}
+html:not(.kontrast) .day-apps a>span{box-shadow:inset 0 1px 0 #ffffff35}
+html:not(.kontrast) .tabs a.on{background:color-mix(in srgb,var(--soft) 90%,var(--card))}
+html:not(.kontrast) #view .kb-card.kb-compact{background:radial-gradient(ellipse at 10% 12%,color-mix(in srgb,#70bcba 35%,var(--card)),transparent 55%),linear-gradient(110deg,var(--card),color-mix(in srgb,var(--soft) 60%,var(--card)));min-height:104px}
+html:not(.kontrast) .kb-compact .kb-art{width:67px;height:67px;flex:0 0 67px;border:1px solid color-mix(in srgb,var(--accInk) 23%,transparent);border-radius:21px;background:color-mix(in srgb,var(--soft) 75%,var(--card));box-shadow:0 4px 14px #15696c18}
+.cp-buddy-kicker{display:block;font-size:.82rem!important;font-weight:700;letter-spacing:.05em;color:var(--accInk);line-height:1.25;margin-bottom:3px}
+html:not(.kontrast) .kb-copy>b{font-size:1.24rem;line-height:1.2}
+html:not(.kontrast) .ki-work-row{--task-tint:#ea999a;position:relative;overflow:hidden;isolation:isolate;border-radius:var(--r-z);background:linear-gradient(135deg,color-mix(in srgb,var(--task-tint) 20%,var(--card)),var(--card) 85%);box-shadow:0 5px 16px #16343c10;gap:7px}
+html:not(.kontrast) .ki-work-row::before{content:"";position:absolute;z-index:-1;pointer-events:none;width:110px;height:110px;border:1px solid color-mix(in srgb,var(--task-tint) 30%,transparent);border-radius:50%;top:-54px;right:-35px;box-shadow:0 0 0 14px color-mix(in srgb,var(--task-tint) 7%,transparent)}
+html:not(.kontrast) .ki-work-row[data-ki-work=contracts]{--task-tint:#87a9f0}
+html:not(.kontrast) .ki-work-row[data-ki-work=subscriptions]{--task-tint:#7ac8a7}
+html:not(.kontrast) .ki-work-row[data-ki-work=recognition]{--task-tint:#ba9eea}
+html:not(.kontrast) .ki-work-row .ki-work-icon{width:45px;height:45px;background:color-mix(in srgb,var(--task-tint) 39%,var(--card))!important;border-radius:15px;box-shadow:inset 0 1px 0 #ffffff55,0 3px 8px #16343c12}
+html:not(.kontrast) .ki-work-icon svg{width:25px;height:25px}
+html:not(.kontrast) .ki-work-end{border-top:1px solid color-mix(in srgb,var(--task-tint) 26%,var(--line));padding-top:7px;margin-top:auto}
+html:not(.kontrast) .ki-work-row .ki-work-copy b{font-size:1.02rem;letter-spacing:-.018em}
+html:not(.kontrast) #view #mkFavorite .mkt{--tile-tint:#83c9bb;background:linear-gradient(133deg,color-mix(in srgb,var(--tile-tint) 18%,var(--card)),var(--card))!important}
+html:not(.kontrast) #view #mkFavorite .mkt:nth-child(2){--tile-tint:#8eacf2}
+html:not(.kontrast) #view #mkFavorite .mkt:nth-child(3){--tile-tint:#e9bf81}
+html:not(.kontrast) #view #mkFavorite .mkt:nth-child(4){--tile-tint:#ba9eea}
+html:not(.kontrast) #view #mkFavorite .mk-bild{background:color-mix(in srgb,var(--tile-tint) 35%,var(--card))!important;width:42px;height:42px;flex-basis:42px;box-shadow:inset 0 1px 0 #ffffff55}
+html:not(.kontrast) #view #mkFavorite .mkt{min-height:87px}
+@media(max-width:350px){
+ html:not(.kontrast) .kb-compact .kb-art{width:50px;height:50px;flex-basis:50px}
+ html:not(.kontrast) #view .cp-budget .cp-hero-action{gap:4px;padding-inline:5px}
+ html:not(.kontrast) #view #mkFavorite .mk-bild{width:34px;height:34px;flex-basis:34px}
+}
+@keyframes cpOrbitEntrance{from{transform:rotate(-65deg) scale(.93);opacity:.62}to{transform:rotate(-18deg) scale(1);opacity:1}}
+@keyframes cpIconEntrance{from{transform:translateY(3px) scale(.94)}to{transform:translateY(0) scale(1)}}
+@keyframes cpStatusEntrance{0%,100%{box-shadow:0 0 0 0 #a6f2b500}35%{box-shadow:0 0 0 5px #a6f2b52b}}
+@media(prefers-reduced-motion:no-preference){
+ html:not(.kontrast):not(.wenig-bewegung):not(.anim-dezent) #view.cp-arrival .cp-budget::before{animation:cpOrbitEntrance 1s cubic-bezier(.15,.7,.25,1) both}
+ html:not(.kontrast):not(.wenig-bewegung):not(.anim-dezent) #view.cp-arrival .cp-budget .lamp::before{animation:cpStatusEntrance .85s ease-out 1}
+ html:not(.wenig-bewegung):not(.anim-dezent) #view.cp-arrival :is(.day-apps a>span,.ki-work-icon,#mkFavorite .mk-bild){animation:cpIconEntrance .4s cubic-bezier(.2,.8,.2,1) both}
+ html:not(.wenig-bewegung):not(.anim-dezent) #view.cp-arrival :is(.day-apps a,.ki-work-row,#mkFavorite .mkt):nth-child(2)>:first-child{animation-delay:40ms}
+ html:not(.wenig-bewegung):not(.anim-dezent) #view.cp-arrival :is(.day-apps a,.ki-work-row,#mkFavorite .mkt):nth-child(3)>:first-child{animation-delay:80ms}
+ html:not(.wenig-bewegung):not(.anim-dezent) #view.cp-arrival :is(.day-apps a,.ki-work-row,#mkFavorite .mkt):nth-child(4)>:first-child{animation-delay:120ms}
+ html:not(.wenig-bewegung):not(.anim-dezent) .cp-hero-action{transition:transform 150ms ease,background-color 160ms ease}
+ html:not(.wenig-bewegung):not(.anim-dezent) .cp-hero-action:active{transform:scale(.97)}
+}
+.cp-budget .cp-hero-actions .cp-hero-action{margin:0;padding:7px 8px;align-self:stretch;min-height:44px;text-decoration:none}
+@media(max-width:350px){.cp-budget .cp-hero-actions .cp-hero-action{padding-inline:5px}}

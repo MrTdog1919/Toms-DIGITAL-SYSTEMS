@@ -36,6 +36,12 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    assert.ok(budgetOrder,'daily available amount takes visual priority over balance');
    assert.ok(await p.locator('.day-apps .pi svg').count()>=3,'consistent vector icons');
    assert.ok(await p.locator('#addBtn').evaluate(e=>e.getBoundingClientRect().height>=44&&getComputedStyle(e).position!=='fixed'));
+   const purchase=p.locator('.cp-hero-action[data-arg=buy]');
+   assert.ok(await purchase.isVisible(),'Kaufcheck is available from the financial hero');
+   assert.ok(await purchase.evaluate(e=>e.getBoundingClientRect().height>=44));
+   await purchase.click();await p.locator('#price').waitFor();
+   await p.fill('#price','20');assert.ok(await p.locator('#verdict').isVisible());
+   await p.fill('#price','');await p.evaluate(()=>scrollTo(0,0));
    await p.locator('#addBtn').click();await p.locator('#txForm').waitFor();
    await p.keyboard.press('Escape');assert.ok(await p.locator('#sheet').isHidden())
    await p.locator('.cp-next-task').click();

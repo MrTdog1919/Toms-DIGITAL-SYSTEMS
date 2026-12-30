@@ -1,10 +1,10 @@
 # Änderungen
 
-## 0.46.30 – Ruhigeres, persönlicheres Interface
+## 0.46.30 – Aurora: lebendiges, persönliches Interface
 
 - Einheitliche Petrol-Akzente, klare visuelle Hierarchie in Heute, Planen, KI, Umsätzen und Mehr; helle und dunkle Ansicht.
 - KI mit vier direkten Arbeitsaktionen, verständlichen Hinweisen und ausklappbaren Datenschutzdetails; Schnellzugriffe in Mehr und Alltagsnavigation besser lesbar.
-- Weiche Seitenwechsel und Tipp-Rückmeldung, Bewegungsreduktion bleibt wirksam. Gehaltsbudget und Daten unverändert.
+- Aurorafarben, persönlicher Tagesgruß, direkter Kaufcheck, animierte Navigation und sanfte Tipp-Rückmeldung. Bewegungsreduktion bleibt wirksam. Gehaltsbudget und Daten unverändert.
 
 ## 0.46.29 – Gehaltsbudget und KI-Arbeitszentrale
 
