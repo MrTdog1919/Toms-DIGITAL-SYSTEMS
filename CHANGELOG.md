@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.30 – Ruhigeres, persönlicheres Interface
+
+- Einheitliche Petrol-Akzente, klare visuelle Hierarchie in Heute, Planen, KI, Umsätzen und Mehr; helle und dunkle Ansicht.
+- KI mit vier direkten Arbeitsaktionen, verständlichen Hinweisen und ausklappbaren Datenschutzdetails; Schnellzugriffe in Mehr und Alltagsnavigation besser lesbar.
+- Weiche Seitenwechsel und Tipp-Rückmeldung, Bewegungsreduktion bleibt wirksam. Gehaltsbudget und Daten unverändert.
+
 ## 0.46.29 – Gehaltsbudget und KI-Arbeitszentrale
 
 - Tagesbudget anhand vergangener gebuchter Gehälter, erwarteter Termin und vorsichtiger Sicherheitszeitraum. Ohne verlässliche Historie bleibt Monatsende der Bezugspunkt.

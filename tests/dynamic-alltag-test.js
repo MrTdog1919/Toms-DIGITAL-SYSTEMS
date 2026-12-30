@@ -49,7 +49,7 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
     assert.equal(await page.evaluate(()=>document.activeElement.hash),'#mehr/smarthome');
     await tap('#backBtn','#heute');
     assert.equal(await page.evaluate(()=>document.activeElement.hash),'#mehr/einkauf');
-    assert.deepEqual(await page.evaluate(()=>timings),Array(4).fill([190,0]));
+    assert.deepEqual(await page.evaluate(()=>timings),Array(4).fill([240,0]));
     await page.tap('.day-eye');
     assert.ok(await page.locator('.day-eye:focus[aria-pressed=true]').count());
     // Same-task changes must take effect without waiting for animationend.
@@ -97,7 +97,7 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
           },hash);
           assert.deepEqual(info,{overflow:false,small:[],current:1,duplicates:false,theme:theme==='hell'?'light':'dark'},JSON.stringify({size,theme,large,hash,info}));
         }
-        assert.deepEqual(await page.evaluate(()=>timings),large?[]:Array(5).fill([130,0]));
+        assert.deepEqual(await page.evaluate(()=>timings),large?[]:Array(5).fill([150,0]));
         await page.evaluate(()=>document.querySelector('.tabs [data-v=umsaetze]').click());
         await page.waitForFunction(()=>location.hash==='#umsaetze');
         console.log('PASS',size,theme,large?'Kontrast/Groß/aus':'Standard/dezent');

@@ -35,7 +35,7 @@ const URL = process.argv[2] || 'http://localhost:8000/';
     });
     await p.goto(URL + '#heute'); await p.reload();
     await p.locator('[data-home=houseLink]').waitFor();
-    assert.equal(await p.locator('[data-home=houseLink]').getAttribute('href'),'#mehr/goals','finance first when HA unconfigured');
+    assert.equal(await p.locator('[data-home=houseLink]').getAttribute('href'),'#ausblick','finance first when HA unconfigured');
     await p.locator('.cp-evening summary').click();
     assert.equal(await p.locator('.cp-evening a[href="#mehr/smarthome"]').count(),0,'no smart home suggestion without own setup');
     const evening=await p.locator('.cp-evening-body').innerText();
