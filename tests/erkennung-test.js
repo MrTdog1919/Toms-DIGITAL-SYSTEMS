@@ -1,8 +1,8 @@
 // Erkennung Abos & Fixkosten (nur fiktive Beispieldaten).
 // Rechenkern:  node tests/erkennung-test.js
-// + Browser:   node tests/erkennung-test.js http://localhost:8000/dev/ centpilot.dev.v1
+// + Browser:   node tests/erkennung-test.js http://localhost:8000/ moneypilot.v1
 const path = require('path');
-const MP = require(path.join(__dirname, '..', 'dev', 'core.js'));
+const MP = require(path.join(__dirname, '..', 'core.js'));
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c) fails++; };
 
