@@ -288,6 +288,77 @@ const MP = (() => {
   // Abstand zwischen Guthaben und allen gelieferten Bankumsätzen. Bleibt gleich, solange beide denselben Stand haben.
   const bankBasis = (state, summe) => round2(summe - state.tx.reduce((a, t) => a + (t.bankId ? +t.amount || 0 : 0), 0));
 
+  // Gehaltsprognose ausschließlich aus gebuchten, eindeutig monatlich wiederkehrenden Eingängen.
+  // Keine KI, keine externe Übermittlung, keine hypothetischen Einnahmen.
+  function salaryForecast(tx, now, incomes = []) {
+    const groups = new Map(), current = monthStart(now);
+    const median = xs => { const a = [...xs].sort((a,b)=>a-b), mid = Math.floor(a.length/2); return a.length % 2 ? a[mid] : (a[mid-1]+a[mid])/2; };
+    for (const t of tx) {
+      if (t.transfer || t.cat !== 'Gehalt' || !(t.amount > 0) || t.date > now || t.date < addMonths(current,-8)) continue;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date) || fromDayNum(dayNum(t.date)) !== t.date) continue;
+      if (t.pending === true || /\b(bonus|praemie|prämie|weihnachtsgeld|urlaubsgeld|erstattung|abfindung|rente|rentenversicherung|pension|versorgungsbezüge|versorgungsbezuege)\b/i.test((t.payee||'')+' '+(t.purpose||''))) continue;
+      const key = String(t.payee || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim() || (t.ref ? 'bezug:'+t.ref : '');
+      if (!key) continue;
+      const g = groups.get(key) || new Map(), m = monthStart(t.date);
+      const old = g.get(m) || [];
+      if (!old.some(x => x.date===t.date && x.amount===t.amount)) old.push(t);
+      g.set(m,old); groups.set(key,g);
+    }
+    const candidates = [];
+    for (const [key, g] of groups) {
+      const dates = [];
+      for (const list of g.values()) {
+        list.sort((a,b)=>b.amount-a.amount);
+        if (list.length>1 && list[1].amount>list[0].amount*0.55) continue;
+        dates.push(list[0]);
+      }
+      dates.sort((a,b)=>a.date.localeCompare(b.date));
+      const recent = dates.slice(-6);
+      if (recent.length < 3 || dayNum(now)-dayNum(recent.at(-1).date)>45) continue;
+      const consecutive = recent.slice(-3).every((x,i,a)=>i===0||monthDiff(x.date,a[i-1].date)===1);
+      if (!consecutive) continue;
+      const sample = recent.filter((x,i)=>recent.length-i===1||monthDiff(recent.at(-1).date,x.date)===recent.length-i-1);
+      if (sample.length < 3) continue;
+      const amount=median(sample.map(x=>x.amount));
+      if (sample.some(x=>x.amount<amount*.55 || x.amount>amount*1.6)) continue;
+      candidates.push({key,sample,amount,name:sample.at(-1).payee||sample.at(-1).ref||'Gehalt'});
+    }
+    candidates.sort((a,b)=>b.amount-a.amount);
+    const c=candidates[0];
+    if (!c || (candidates[1] && candidates[1].amount>c.amount*.67)) return null;
+    // A configured ended salary stream must not be extrapolated.
+    if (incomes.some(i => i.cat==='Gehalt' && i.end && i.end<now && (i.name===c.name || c.sample.some(t=>t.ref===i.name)))) return null;
+    const weekday = date=>new Date(dayNum(date)*864e5).getUTCDay();
+    const shift=(d,mode)=>{if(!mode)return d;while(weekday(d)===0||weekday(d)===6)d=addDays(d,mode);return d;};
+    const models=[];
+    for (const mode of [0,-1,1]) {
+      for(let d=1;d<=31;d++)models.push({predict:m=>shift(iso(...parts(m).slice(0,2),Math.min(d,+monthEnd(m).slice(8))),mode)});
+      for(let offset=0;offset<=7;offset++)models.push({predict:m=>shift(addDays(monthEnd(m),-offset),mode)});
+    }
+    for (const m of models) {
+      m.errors=c.sample.map(t=>dayNum(t.date)-dayNum(m.predict(monthStart(t.date))));
+      m.score=m.errors.reduce((a,e)=>a+Math.abs(e),0);
+      m.max=Math.max(...m.errors.map(Math.abs));
+    }
+    models.sort((a,b)=>a.score-b.score||a.max-b.max);
+    const best=models[0];
+    if(best.max>3 || best.score/c.sample.length>1.5)return null;
+    const cycle=addMonths(monthStart(c.sample.at(-1).date),1);
+    // Compare similarly good calendar/weekday models and allow observed lateness + 2 days.
+    const plausible=models.filter(m=>m.max<=3&&m.score<=best.score+1);
+    const dates=plausible.map(m=>m.predict(cycle)).sort();
+    const expected=fromDayNum(Math.round(median(dates.map(dayNum))));
+    const safe=plausible.map(m=>addDays(m.predict(cycle),Math.max(0,...m.errors)+2)).sort().at(-1);
+    const spread=dayNum(dates.at(-1))-dayNum(dates[0]);
+    if(spread>4)return null;
+    const high=c.sample.length>=4&&best.max<=2&&spread<=2;
+    const overdue=expected<now;
+    // An overdue salary must never shorten the budget to zero/one day.
+    const until=overdue&&safe<addDays(now,7)?addDays(now,7):safe;
+    if(dayNum(until)-dayNum(now)>45)return null;
+    return {expected,until,last:c.sample.at(-1).date,samples:c.sample.length,confidence:high?'high':'medium',overdue,amount:round2(c.amount),name:c.name};
+  }
+
   // ---------- Hauptrechnung ----------
   // bank (optional, v0.38.3): { summe, tag, vor } = Summe der Guthaben aller verbundenen Konten, Tag dieses Stands
   // und bankBasis der Stände der letzten Tage.
@@ -374,15 +445,56 @@ const MP = (() => {
       const d = konto.stand + konto.offen - M.close; // alle Monatsenden um denselben Betrag verschieben, damit Verlauf und heutiger Stand zusammenpassen
       new Set([...months, M]).forEach(m => { m.close = round2(m.close + d); if ('open' in m) m.open = round2(m.open + d); });
     }
-    const rest = round2(M.close - M.planOpen - M.ratesOpen);
-    const daysLeft = dayNum(monthEnd(now)) - dayNum(now) + 1;
+    const payday = salaryForecast(btx, now, state.incomes || []);
+    const budgetUntil = payday ? payday.until : monthEnd(now);
+    const budgetLabel = payday ? 'bis ' + budgetUntil.slice(8) + '.' + budgetUntil.slice(5,7) + '.' : 'bis Monatsende';
+    // Keep existing month figures for statistics. Use current booked funds only, and reserve every
+    // outstanding due payment through the safety horizon (including payday), not future salary.
+    let budgetReserve = M.planOpen + M.ratesOpen, budgetFunds = M.close;
+    if (payday) {
+      const booked = (name, m) => (m===cur&&schon.has(name)) || tx.some(t=>t.ref===name && t.amount<0 && t.date<=now && monthStart(t.date)===m);
+      // M.close includes all pre-entered current-month transactions in local mode.
+      // Reconstruct today's funds; reserve actual planned debits once within the horizon.
+      if(!vonBank) budgetFunds -= btx.filter(t=>t.date>now&&t.date<=monthEnd(now)&&t.date>=startDay).reduce((a,t)=>a+t.amount,0);
+      const future=btx.filter(t=>t.date>now&&t.date<=budgetUntil&&t.date>=startDay&&t.amount<0);
+      const futureDebit=(name,m)=>future.filter(t=>t.ref===name&&monthStart(t.date)===m).reduce((a,t)=>a-t.amount,0);
+      budgetReserve=future.reduce((a,t)=>a-t.amount,0);
+      const due=(start,m)=>iso(...parts(m).slice(0,2),Math.min(parts(start)[2],+monthEnd(m).slice(8)));
+      for(const r of state.recurring){
+        if(!r.name||!r.first||!(+r.amount>0))continue;
+        for(let m=cur;m<=monthStart(budgetUntil);m=addMonths(m,1)){
+          const diff=monthDiff(m,r.first),d=due(r.first,m);
+          if(diff<0||diff%(+r.interval||1)!==0||d>budgetUntil||r.cancelled&&d>r.cancelled||booked(r.name,m))continue;
+          budgetReserve+=Math.max(0,+r.amount-futureDebit(r.name,m));
+        }
+      }
+      for(const d of state.debts){
+        if(!d.name||!d.firstRate||!(+d.rate>0))continue;
+        let remaining=Math.max(0,round2(+d.principal+tx.filter(t=>t.ref===d.name&&t.date<=now).reduce((a,t)=>a+t.amount,0)));
+        for(let m=cur;m<=monthStart(budgetUntil)&&remaining>0;m=addMonths(m,1)){
+          const date=due(d.firstRate,m),planned=futureDebit(d.name,m);
+          if(d.firstRate>date||date>budgetUntil||booked(d.name,m)){remaining=Math.max(0,remaining-planned);continue;}
+          const rate=Math.min(+d.rate,remaining);
+          budgetReserve+=Math.max(0,rate-planned);
+          remaining=Math.max(0,remaining-Math.max(rate,planned));
+        }
+      }
+    }
+    const rest = round2(budgetFunds - budgetReserve);
+    const daysLeft = Math.max(1,dayNum(budgetUntil) - dayNum(now) + 1);
     const daily = Math.max(0, rest) / daysLeft;
-    const free = Math.max(0, rest) + M.variable;
-    const spentShare = free <= 0 ? (M.variable > 0 ? 1 : 0) : M.variable / free;
+    // The budget gauge and spending pace must use the same period as the daily allowance.
+    // If the last salary predates the recorded opening balance, avoid extrapolating missing history.
+    const budgetStart = payday ? (startDay > payday.last ? startDay : payday.last) : cur;
+    const budgetElapsed = Math.max(0,dayNum(now)-dayNum(budgetStart));
+    const budgetVariable = payday ? round2(-btx.filter(t=>t.amount<0&&!t.ref&&t.pending!==true&&t.date>=budgetStart&&t.date<=now).reduce((a,t)=>a+t.amount,0)) : M.variable;
+    const budgetGone = budgetElapsed / Math.max(1,budgetElapsed+daysLeft);
+    const free = Math.max(0, rest) + budgetVariable;
+    const spentShare = free <= 0 ? (budgetVariable > 0 ? 1 : 0) : budgetVariable / free;
     const [ny, nm, nd] = parts(now);
     const monthGone = (nd - 1) / daysInMonth(ny, nm);
     const buffer = +state.settings.buffer || 0;
-    const light = rest < 0 ? 'red' : (rest < buffer || spentShare > monthGone + 0.15) ? 'yellow' : 'green';
+    const light = rest < 0 ? 'red' : (rest < buffer || payday?.overdue || spentShare > budgetGone + 0.15) ? 'yellow' : 'green';
 
     // Fälligkeiten
     const items = [];
@@ -494,7 +606,7 @@ const MP = (() => {
 
     const lastTx = tx.length ? tx[0].date : '';
     return {
-      now, cur, months, M, konto, rest, daysLeft, daily, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
+      now, cur, months, M, konto, rest, daysLeft, daily, payday, budgetUntil, budgetLabel, budgetReserve:round2(budgetReserve), budgetStart, budgetElapsed, budgetVariable, budgetGone, light, spentShare, monthGone, buffer, tx: all, items, soon, pots,
       incoming, incomingSoon: incoming.filter(i => i.date <= addDays(now, 7)), incomeLate: incoming.filter(i => i.late),
       nextIncome: incoming.find(i => i.date >= now) || null,
       expectedOpen: round2(incoming.filter(i => i.openThisMonth).reduce((a, i) => a + i.amount, 0)),
@@ -1367,11 +1479,16 @@ const MP = (() => {
     const dS = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
     const add = h => { if (!seen.has(h.id)) out.push(h); };
     const M = c.M || {};
-    // 1) Monatsbudget: Tempo der Alltagsausgaben hochrechnen (ab dem 5. Tag, sonst zu wenig Daten)
-    if (nd >= 5 && nd < dim && c.rest >= 0 && M.variable > 0) {
-      const free = Math.max(0, c.rest) + M.variable, proj = M.variable / nd * dim, over = proj - free;
-      if (over >= Math.max(20, 0.05 * free)) add({ id: 'tempo:' + c.cur, lvl: 'warn', art: 'Prognose', t: `Monatsbudget: bei diesem Tempo fehlen ca. ${eur(over)}`,
-        s: `Bisher ${eur(M.variable)} in ${nd} Tagen ausgegeben. Hochgerechnet ${eur(proj)}, frei sind ${eur(free)}. Ab heute ${eur(c.daily)} pro Tag passt.`, href: '#heute' });
+    // 1) Tempo: use the same conservative salary horizon as today's budget.
+    // Preserve the monthly forecast when no reliable salary pattern is available.
+    const elapsed = c.payday ? c.budgetElapsed + 1 : nd;
+    const spent = c.payday ? c.budgetVariable : M.variable;
+    const horizon = c.payday ? elapsed + Math.max(0,c.daysLeft-1) : dim;
+    if (elapsed >= 5 && elapsed < horizon && c.rest >= 0 && spent > 0) {
+      const free = Math.max(0, c.rest) + spent, proj = spent / elapsed * horizon, over = proj - free;
+      const label = c.payday ? 'Gehaltsbudget' : 'Monatsbudget';
+      if (over >= Math.max(20, 0.05 * free)) add({ id: 'tempo:' + (c.payday ? c.payday.last : c.cur), lvl: 'warn', art: 'Prognose', t: `${label}: bei diesem Tempo fehlen ca. ${eur(over)}`,
+        s: `Bisher ${eur(spent)} in ${elapsed} Tagen ausgegeben. Hochgerechnet ${eur(proj)}, frei sind ${eur(free)}. Ab heute ${eur(c.daily)} pro Tag passt.`, href: '#heute' });
     }
     // 2) Töpfe: wird ein Limit voraussichtlich gerissen? (ab dem 7. Tag, nur noch nicht überzogene)
     if (nd >= 7 && nd < dim) (c.pots || []).forEach(p => {
@@ -1507,7 +1624,7 @@ const MP = (() => {
     }
     return rows.sort((a,b)=>a.rank-b.rank||(a.date||'').localeCompare(b.date||'')||(a.order??0)-(b.order??0)||a.key.localeCompare(b.key)).slice(0,3);
   }
-  return { tagesKompass, finanzRadar, radarBlocked, normalizeSmartHomeSetup, contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, offenSeit, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
+  return { salaryForecast, tagesKompass, finanzRadar, radarBlocked, normalizeSmartHomeSetup, contractAlerts, stats, debtPlan, goalPlan, insights, kiCandidates, kiToSuggestion, detectRecurring, acceptDetection, undoDetection, applyDetections, vertragsWissen, ablehnen, abgelehnt, neinAbgleichen, payeeKey, ohneKategorie, offenGruende, offenSeit, kiGruppen, kiVorschlaege, gruppenWort, gruppeEinsortieren, gruppeZurueck, IV_TXT, seal, unseal, authCode, isSealed, INCOME_TYPES, incomeCatFor, parseSpoken, sharedPart, mergeState, LOCAL_ONLY, iso, addDays, addMonths, monthStart, monthEnd, dayNum, localToday, uid, emptyState, demoState, classify, compute, bankBasis, buyCheck, parseCSV, toTx, detect, parseDate, parseAmount, dupKey, today, round2 };
 })();
 // ---------- Pilot: lokaler Assistent (ohne Sprachmodell, ohne Server, ohne Internet) ----------
 // Versteht Fragen über Muster (Absichten) + unscharfe Suche und rechnet die Antwort aus den Daten der App.
@@ -1776,10 +1893,10 @@ MP.pilot = (() => {
       R.intent = 'leisten';
       if (!A) { R.title = 'Wie viel kostet es?'; R.text = 'Nenn mir den Preis, z. B. „Kann ich mir 80 € leisten?“. Dann rechne ich mit deinem Tagesbudget.'; L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' }); return done('impulskauf'); }
       const v = MP.buyCheck(c, A); R.value = A;
-      if (v.verdict === 'nein') { R.title = `Nein, ${fm(A)} passen gerade nicht.`; R.big = 'Nein'; R.bigLabel = `${v.noFix ? 'mindestens ' : ''}${fm0(v.missing)} fehlen dann bis Monatsende`; R.text = 'Heute lieber nicht. Leg den Wunsch auf die Merkliste und schau nach dem nächsten Geldeingang wieder.'; R.tone = 'bad'; }
+      if (v.verdict === 'nein') { R.title = `Nein, ${fm(A)} passen gerade nicht.`; R.big = 'Nein'; R.bigLabel = `${v.noFix ? 'mindestens ' : ''}${fm0(v.missing)} fehlen dann ${c.budgetLabel}`; R.text = 'Heute lieber nicht. Leg den Wunsch auf die Merkliste und schau nach dem nächsten Geldeingang wieder.'; R.tone = 'bad'; }
       else if (v.verdict === 'knapp') { R.title = `Knapp. ${fm(A)} gehen, aber es wird eng.`; R.big = 'Knapp'; R.bigLabel = v.noFix ? 'Fixkosten fehlen noch' : `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = 'Schlaf eine Nacht drüber (24-Stunden-Regel). ' + (v.noFix ? 'Miete, Handy und Abos sind noch nicht eingerechnet.' : 'Willst du es morgen noch, ist es ein echter Wunsch.'); R.tone = 'warn'; }
       else if (v.verdict === 'offen') { R.title = `Noch unklar, ob ${fm(A)} passen.`; R.big = 'Noch unklar'; R.bigLabel = 'Fixkosten fehlen noch'; R.text = 'Das Geld ist gerade da. Miete, Handy und Abos sind aber noch nicht eingerechnet. Trag sie ein, dann bekommst du ein klares Ja oder Nein.'; R.tone = 'warn'; }
-      else { R.title = `Ja, ${fm(A)} passen.`; R.big = 'Ja'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = `Danach bleiben dir bis Monatsende etwa ${fm0(v.dailyAfter)} pro Tag.`; R.tone = 'ok'; }
+      else { R.title = `Ja, ${fm(A)} passen.`; R.big = 'Ja'; R.bigLabel = `danach ${fm0(v.dailyAfter)} pro Tag`; R.text = `Danach bleiben dir ${c.budgetLabel} etwa ${fm0(v.dailyAfter)} pro Tag.`; R.tone = 'ok'; }
       if (v.noFix) L('Fixkosten eintragen', { act: 'entNew', arg: 'recurring', icon: '📋' });
       L('Kaufcheck auf Heute', { href: '#heute', icon: '🛒' });
       return done('impulskauf kaufen');
@@ -1809,8 +1926,8 @@ MP.pilot = (() => {
     // 5) Tagesbudget / was darf ich heute ausgeben
     if (has(Q, ['pro tag', 'am tag', 'tagesbudget', 'heute ausgeben', 'darf ich', 'noch ausgeben', 'uebrig', 'restbudget', 'bis monatsende', 'spielraum', 'frei verfuegbar', 'kann ich ausgeben', 'kann ich heute'])) {
       R.intent = 'tagesbudget'; R.value = r2(c.daily);
-      if (c.rest < 0) { R.big = fm0(-c.rest); R.bigLabel = 'fehlen bis Monatsende'; R.title = 'Heute lieber nichts Neues kaufen.'; R.text = `Bis Monatsende fehlen ${fm0(-c.rest)}. Fixkosten, Abos und Raten sind schon eingerechnet.`; R.tone = 'bad'; }
-      else { R.big = fm0(c.daily); R.bigLabel = 'pro Tag bis Monatsende'; R.title = `Heute kannst du etwa ${fm0(c.daily)} ausgeben.`; R.text = `Noch ${fm0(c.rest)} für ${c.daysLeft} ${c.daysLeft === 1 ? 'Tag' : 'Tage'}. Fixkosten, Abos und Raten sind schon abgezogen.`; R.tone = c.light === 'yellow' ? 'warn' : 'ok'; }
+      if (c.rest < 0) { R.big = fm0(-c.rest); R.bigLabel = 'fehlen '+c.budgetLabel; R.title = 'Heute lieber nichts Neues kaufen.'; R.text = `${c.budgetLabel[0].toUpperCase()+c.budgetLabel.slice(1)} fehlen ${fm0(-c.rest)}. Fixkosten, Abos und Raten sind schon eingerechnet.`; R.tone = 'bad'; }
+      else { R.big = fm0(c.daily); R.bigLabel = 'pro Tag '+c.budgetLabel; R.title = `Heute kannst du etwa ${fm0(c.daily)} ausgeben.`; R.text = `Noch ${fm0(c.rest)} für ${c.daysLeft} ${c.daysLeft === 1 ? 'Tag' : 'Tage'}. Fixkosten, Abos und Raten sind schon abgezogen.`; R.tone = c.light === 'yellow' ? 'warn' : 'ok'; }
       L('Heute', { href: '#heute', icon: '🧭' }); L('Ausblick 30 Tage', { href: '#ausblick', icon: '🔭' });
       return done('tagesbudget');
     }
@@ -1854,6 +1971,12 @@ MP.pilot = (() => {
     if ((ent && ent.kind === 'inc') || has(Q, ['gehalt', 'lohn', 'einnahme', 'einnahmen', 'einkommen', 'kindergeld', 'rente', 'geldeingang', 'buergergeld', 'wohngeld', 'bafoeg']) || Q.str.includes(' geld kommt ') || /kommt (mein|das|wieder|endlich) geld/.test(Q.str)) {
       R.intent = 'einnahme';
       const inc = c.incoming || [];
+      if(c.payday && has(Q,['gehalt','lohn']) && (!ent || ent.kind==='inc' && (ent.x?.cat==='Gehalt'||/gehalt|lohn/i.test(ent.name)))) {
+        const p=c.payday; R.value=p.amount;R.big=dS(p.expected);R.bigLabel=p.overdue?'Noch nicht bestätigt':'Erwarteter Gehaltseingang';
+        R.title=p.overdue?'Der erwartete Eingang ist noch nicht bestätigt.':'Dein Gehalt kommt voraussichtlich '+dS(p.expected)+'.';
+        R.text='Aus '+p.samples+' bisherigen Gehaltseingängen geschätzt. Budget vorsichtshalber bis '+dS(p.until)+'. Erst ein gebuchter Eingang erhöht das Budget.';
+        R.tone=p.overdue?'warn':'info';L('Heute',{href:'#heute',icon:'🧭'});return done('gehalt');
+      }
       const e = ent && ent.kind === 'inc' ? inc.find(x => x.name === ent.name) : (inc.find(x => /gehalt|lohn/i.test(x.name + ' ' + x.cat) && has(Q, ['gehalt', 'lohn'])) || c.nextIncome || inc[0]);
       if (!e) { R.title = 'Noch keine regelmäßige Einnahme angelegt.'; R.text = 'Leg dein Gehalt unter „Regelmäßige Einnahmen“ an. Dann sage ich dir, wann es kommt.'; L('Einnahme anlegen', { href: '#mehr/incomes', icon: '💶' }); return done('gehalt'); }
       R.value = e.amount; R.big = e.late ? 'überfällig' : dS(e.date); R.bigLabel = `${e.name} · ca. ${fm0(e.amount)}`;
@@ -2016,9 +2139,9 @@ MP.pilot = (() => {
     if (has(Q, ['wie steht', 'wie laeuft', 'wie siehts', 'wie sieht', 'ampel', 'ueberblick', 'bilanz', 'status', 'monat', 'stand'])) {
       R.intent = 'monat'; R.value = c.rest;
       const word = { green: 'im Plan', yellow: 'wird eng', red: 'im Minus' }[c.light];
-      R.big = c.rest >= 0 ? fm0(c.rest) : '−' + fm0(-c.rest); R.bigLabel = c.rest >= 0 ? 'frei bis Monatsende' : 'fehlen bis Monatsende';
+      R.big = c.rest >= 0 ? fm0(c.rest) : '−' + fm0(-c.rest); R.bigLabel = (c.rest >= 0 ? 'frei ' : 'fehlen ')+c.budgetLabel;
       R.title = `Dein Monat: ${word}.`;
-      R.text = `${fm0(c.M.inc)} rein, ${fm0(c.M.exp)} raus. ${c.rest >= 0 ? `Etwa ${fm0(c.daily)} pro Tag bis Monatsende.` : 'Heute nichts Neues kaufen. Das reicht für heute.'}`;
+      R.text = `${fm0(c.M.inc)} rein, ${fm0(c.M.exp)} raus. ${c.rest >= 0 ? `Etwa ${fm0(c.daily)} pro Tag ${c.budgetLabel}.` : 'Heute nichts Neues kaufen. Das reicht für heute.'}`;
       R.tone = c.light === 'red' ? 'bad' : c.light === 'yellow' ? 'warn' : 'ok';
       L('Heute', { href: '#heute', icon: '🧭' }); L('Umsätze', { href: '#umsaetze', icon: '🧾' });
       return done('budget');

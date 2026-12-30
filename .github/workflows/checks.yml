@@ -132,6 +132,8 @@ jobs:
               node tests/kategorien-test.js $U moneypilot.v1
               node tests/ki-chat-ui-test.js $U moneypilot.v1
               node tests/ki-buddy-test.js $U moneypilot.v1
+              node tests/ki-work-center-test.js $U moneypilot.v1
+              node tests/payday-ui-test.js $U
               node tests/dienste-test.js $U moneypilot.v1
               node tests/ki-steuerung-test.js $U moneypilot.v1
               node tests/baukasten-test.js $U moneypilot.v1

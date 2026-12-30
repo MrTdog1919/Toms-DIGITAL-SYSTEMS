@@ -46,7 +46,10 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
 
   let s = await start('iPhone 13'), p = s.p;
   ok(await p.isVisible('.kc-gs') && !(await p.isVisible('.kc-send')), 'Leeres Feld: Wellen-Knopf statt Senden');
-  await p.fill('#kcQ', 'x'); ok(await p.isVisible('.kc-send') && !(await p.isVisible('.kc-gs')), 'Mit Text: Senden statt Wellen'); await p.fill('#kcQ', '');
+  await p.fill('#kcQ', 'x');
+  await p.evaluate(() => kiChatRender()); // e.g. calendar or mailbox connection check completes
+  ok(await p.inputValue('#kcQ') === 'x' && await p.isVisible('.kc-send') && !(await p.isVisible('.kc-gs')), 'Mit Text: Senden statt Wellen, auch nach Hintergrund-Aktualisierung');
+  await p.fill('#kcQ', '');
   await p.click('.kc-gs');
   ok(await s.ph('hoert') && (await s.sag())[0] === 'Ich höre.', 'Start: erst sprechen, dann zuhören');
   ok(await p.evaluate(() => window.__r.continuous === false && window.__stimme === 'Anna (Premium)'), 'Aufnahme endet von selbst, beste Stimme vom Gerät');

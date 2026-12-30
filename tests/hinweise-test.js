@@ -32,11 +32,20 @@ let s = base('2026-12-10'); let hs = run(s);
 ok(Array.isArray(hs) && hs.length === 0, 'Ruhiger Monat: keine Hinweise (' + hs.map(h => h.t).join(' | ') + ')');
 
 // 1) Budget-Tempo: viel Alltag in 10 Tagen
-s = base('2026-12-10'); s.settings.startBalance = -5000; for (const d of ['04', '06', '08', '09']) s._tx(`2026-12-${d}`, 'Shop ' + d, 'Kartenzahlung', -200, 'Shopping');
+s = base('2026-12-10'); s.settings.startBalance = -4000; for (const d of ['04', '06', '08', '09']) s._tx(`2026-12-${d}`, 'Shop ' + d, 'Kartenzahlung', -200, 'Shopping');
 hs = run(s);
 const tempo = hs.find(h => h.id.startsWith('tempo:'));
 ok(tempo && tempo.art === 'Prognose' && /fehlen ca\. [\d.]+ €/.test(tempo.t), 'Budget-Tempo erkannt und als Prognose markiert: ' + (tempo && tempo.t));
-ok(tempo && /Hochgerechnet/.test(tempo.s), 'Begründung mit Hochrechnung');
+ok(tempo && /Hochgerechnet/.test(tempo.s) && /Gehaltsbudget/.test(tempo.t), 'Begründung mit Hochrechnung bis Gehalt');
+const withSalary = MP.compute(s);
+ok(withSalary.rest > 0 && withSalary.budgetUntil === '2027-01-03', 'Gehaltsbudget berücksichtigt Januar-Reserve');
+s.settings.startBalance = -5000;
+ok(MP.compute(s).rest < 0 && !run(s).some(h => h.id.startsWith('tempo:')), 'Kein redundanter Tempo-Hinweis bei bereits fehlendem Budget');
+s.settings.startBalance = -4000;
+s.tx = s.tx.filter(t => t.amount <= 0 || t.date >= '2026-11-01');
+s.settings.startBalance = -100; // no recognized salary, but still positive remainder and excessive pace
+const noSalary = MP.compute(s);
+ok(!noSalary.payday && noSalary.budgetUntil === '2026-12-31', 'Monatsende bleibt Rückfall ohne ausreichend Gehaltsdaten');
 s = base('2026-12-03'); for (const d of ['02', '03']) s._tx(`2026-12-${d}`, 'Shop ' + d, 'Kartenzahlung', -500, 'Shopping');
 ok(!run(s).some(h => h.id.startsWith('tempo:')), 'Erst ab dem 5. Tag hochrechnen (zu wenig Daten)');
 

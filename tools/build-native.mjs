@@ -57,7 +57,7 @@ function widgetPush() {
     // Aggregate counts only, never titles, names or event contents.
     const plan = events + (events === 1 ? ' Termin' : ' Termine') + ' \u00b7 ' + tasks + (tasks === 1 ? ' Aufgabe f\u00e4llig' : ' Aufgaben f\u00e4llig');
     const d = {
-      title: snapshot.light === 'red' ? 'Heute lieber nichts kaufen' : 'Pro Tag bis Monatsende',
+      title: snapshot.light === 'red' ? 'Heute lieber nichts kaufen' : snapshot.payday ? 'Pro Tag bis zum Gehalt' : 'Pro Tag bis Monatsende',
       value: hide ? '\u2022\u2022\u2022' : fm0(snapshot.daily), light: snapshot.light,
       status: { green: 'Alles gut', yellow: 'Langsamer', red: 'Pause' }[snapshot.light] || '',
       sub: hide ? 'Betr\u00e4ge verborgen' : 'Rest ' + fm0(snapshot.rest) + ' \u00b7 ' + snapshot.daysLeft + (snapshot.daysLeft === 1 ? ' Tag' : ' Tage'),

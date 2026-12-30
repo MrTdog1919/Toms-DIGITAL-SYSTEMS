@@ -72,8 +72,12 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
       const txt = () => p.evaluate(() => document.querySelector('#view').innerText);
       const L = an ? '[an]' : '[aus]';
       await go('#mehr');
-      ok((await txt()).includes('Rückmeldung'), L + ' Mehr zeigt „Rückmeldung“');
-      await go('#mehr/rueckmeldung');
+      ok(!(await p.$('#view a[href="#mehr/rueckmeldung"]')), L + ' Rückmeldung nicht in der Hauptübersicht');
+      await go('#mehr/daten');
+      await p.click('#ausMenue summary');
+      ok(await p.locator('#ausMenue a[href="#mehr/rueckmeldung"]').isVisible(), L + ' Rückmeldung im Archiv weiterhin erreichbar');
+      await p.click('#ausMenue a[href="#mehr/rueckmeldung"]');
+      await p.waitForTimeout(300);
       ok(!!(await p.$('#fbText')), L + ' Formular da');
       await p.fill('#fbText', 'ab'); await p.click('[data-act=fbSenden]'); await p.waitForTimeout(300);
       ok((await txt()).includes('mindestens 5 Zeichen'), L + ' Zu kurz: Meldung');
