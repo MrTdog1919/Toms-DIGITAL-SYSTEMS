@@ -6056,15 +6056,15 @@ function bindMehrGesture(){
       }
       row.classList.add('mk-held');
     }
-    function tick(){
+    function tick(scroll=true){
       if(!grid?.isConnected)return finish(false);
       const center=Math.max(65,Math.min(innerHeight-80,y));
       const speed=y<95?-7:y>innerHeight-105?7:0;
-      if(speed)window.scrollBy({top:speed,behavior:'instant'});
+      if(scroll&&speed)window.scrollBy({top:speed,behavior:'instant'});
       ghost.style.top=center+'px';
       const next=[...grid.children].filter(el=>el!==row).find(el=>{const r=el.getBoundingClientRect();return center<r.top+r.height/2;});
       if(row.nextElementSibling!==(next||null))grid.insertBefore(row,next||null);
-      frame=requestAnimationFrame(tick);
+      if(scroll)frame=requestAnimationFrame(()=>tick());
     }
     function move(ev){
       if(!touch&&ev.pointerId!==e.pointerId)return;
@@ -6082,7 +6082,7 @@ function bindMehrGesture(){
     }
     function finish(commit,ev){
       if(ctrl.signal.aborted)return;
-      if(commit&&moved&&grid?.isConnected){cancelAnimationFrame(frame);tick();}
+      if(commit&&moved&&grid?.isConnected){cancelAnimationFrame(frame);tick(false);}
       ctrl.abort();clearTimeout(timer);cancelAnimationFrame(frame);ghost?.remove();
       if(!row)return;
       row.classList.remove('mk-held','mk-dragging');

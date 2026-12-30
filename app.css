@@ -2000,7 +2000,10 @@ html #view .mk-directory .mk-auch a:nth-child(n+3){border-top:1px solid var(--li
 html #view .mk-directory .mk-bild{width:30px;height:28px}
 html #view .mk-directory .mk-chevron{color:var(--mut);margin-left:auto;font-size:20px;flex:none}
 html #view .mk-directory .mk-chevron::before{content:"›"} /* decorative, not part of the link label */
-html #view #mkEditor{display:flex;flex-direction:column;gap:7px}
+html #view #mkEditor{display:flex;flex-direction:column;gap:7px;overflow-anchor:none}
+/* Dragging moves rows intentionally; browser scroll anchoring must not move the drop target. */
+html #view:has(#mkEditor){overflow-anchor:none}
+html #view #mkEditor .mkt:active{transform:none}
 html #view #mkEditor .mkt,.mk-floating{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;aspect-ratio:auto;height:auto;min-height:58px;padding:5px;border:1px solid var(--line);background:var(--card);border-radius:var(--r);overflow:visible;min-width:0;animation:none;transition:none}
 html #view #mkEditor .mk-txt,.mk-floating .mk-txt{flex:1;text-align:left;overflow:hidden;padding:0}
 html #view #mkEditor .mkt b,.mk-floating b{font-size:14px;font-weight:600;overflow-wrap:anywhere}
