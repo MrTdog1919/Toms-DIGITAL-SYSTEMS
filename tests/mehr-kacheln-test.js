@@ -17,7 +17,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const ids = () => p.$$eval('#view .mk .mkt', a => a.map(n => n.dataset.id));
   const n0 = (await ids()).length;
   const klein = await p.$$eval('#view .mk-auch a', a => a.map(n => n.getAttribute('href')));
-  ok(n0 <= 16 && n0 + klein.length >= 18, `Schnellzugriff: ${n0} Favoriten, ${klein.length} Funktionen in der Sammlung`);
+  ok(n0 === 4 && n0 + klein.length >= 18, `Schnellzugriff: ${n0} Favoriten, ${klein.length} Funktionen in der Sammlung`);
   const bereiche = await p.$$eval('#view .mk-directory h2', a => a.map(n => n.textContent));
   ok(bereiche.includes('Finanzen') && bereiche.includes('Konto & Einstellungen'), 'Thematische Sammlung');
   ok(!(await p.$('.mk-head [data-act=mkEdit]')), 'Kein Anpassen in normaler Kopfzeile');
@@ -76,24 +76,34 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await enterEdit();await p.click('[data-act=mkReset]');await p.click('[data-act=mkEdit]');await p.waitForTimeout(150);
   ok((await ids()).length===n0,'Standard wiederherstellbar');
   // v0.44.0: vier Seiten nicht mehr im Menü, Einträge bleiben und sind unter Daten erreichbar
-  const WEG = ['#baukasten', '#mehr/fokus', '#mehr/gewohnheiten', '#mehr/unterwegs'];
+  const WEG = ['#baukasten', '#mehr/fokus', '#mehr/gewohnheiten', '#mehr/unterwegs', '#mehr/goals', '#mehr/rueckmeldung'];
   const linksWeg = async () => { const l = await p.$$eval('#view a', a => a.map(n => n.getAttribute('href'))); return WEG.filter(h => l.includes(h)); };
-  ok(!(await linksWeg()).length, 'Baukasten, Fokus, Gewohnheiten und Unterwegs stehen nicht im Menü');
-  await enterEdit(); await p.click('[data-act=mkAlle]'); await p.waitForTimeout(150);
-  ok(!(await ids()).some(x => ['baukasten', 'fokus', 'gewohnheiten', 'unterwegs'].includes(x)), 'Auch „Alle groß“ holt sie nicht zurück'); await p.click('[data-act=mkReset]'); await p.click('[data-act=mkEdit]');
+  ok(!(await linksWeg()).length, 'Baukasten, Fokus, Gewohnheiten, Unterwegs, Sparziele und Rückmeldung stehen nicht im Menü');
+  await p.click('.mk-shortcuts-head [data-act=mkEdit]'); await p.waitForSelector('#mkEditor');
+  ok(!(await ids()).some(x => ['baukasten', 'fokus', 'gewohnheiten', 'unterwegs', 'goals', 'rueckmeldung'].includes(x)), 'Entfernte Funktionen sind auch im Editor ausgeblendet');
+  await p.click('[data-act=mkReset]'); await p.click('[data-act=mkEdit]');
+  await p.evaluate(k=>localStorage.setItem(k+'.mehr',JSON.stringify({v5:true,v6:true,order:['goals','rueckmeldung','einstellungen','recurring','incomes','statistik','import'],hidden:[]})),KEY);
+  await p.reload(); await p.waitForTimeout(300);
+  ok((await ids()).join(',')==='einstellungen,recurring,incomes,statistik','Frühere Favoriten: vier sichtbar, Reihenfolge erhalten');
+  ok(await p.isVisible('.mk-auch a[data-id=import]')&&!(await linksWeg()).length,'Überzählige bleiben erreichbar, entfernte nicht');
+  await p.click('.mk-shortcuts-head [data-act=mkEdit]'); await p.click('[data-act=mkHide][data-arg=import]'); await p.click('.mk-head [data-act=mkEdit]');
+  ok((await ids()).length===4&&(await ids())[0]==='import','Plus befördert einen Sammlungseintrag, ohne mehr als vier Favoriten');
+  await p.click('.mk-shortcuts-head [data-act=mkEdit]'); await p.click('[data-act=mkReset]'); await p.click('.mk-head [data-act=mkEdit]');
   // Alter Stand mit Einträgen: Der Stand auf dem Gerät bleibt Zeichen für Zeichen gleich
   const alt = { '.gewohnheiten': JSON.stringify({ liste: [{ id: 'a', t: 'Wasser', tage: [] }, { id: 'b', t: 'Dehnen', tage: [] }], ci: { '2026-12-01': { e: 3, s: 4 } } }), '.fokus': JSON.stringify({ dauer: 25, log: [{ d: '2026-12-01', min: 25, t: 'Muster' }] }),
     '.baukasten': JSON.stringify({ threads: [{ id: 't1', titel: 'Musterplan', pin: 0, anw: '', ctx: {}, anh: [], msgs: [], at: 1 }] }), '.dienste': JSON.stringify({ orte: [{ n: 'Zuhause', a: 'Musterweg 1' }], tank: { key: 'x', art: 'e5', km: 5 } }), '.mehr': JSON.stringify({ v4: true, v5: true, hidden: ['baukasten', 'debts'] }) };
-  await p.evaluate(([k, o]) => Object.entries(o).forEach(([n, v]) => localStorage.setItem(k + n, v)), [KEY, alt]);
+  await p.evaluate(([k, o]) => { Object.entries(o).forEach(([n, v]) => localStorage.setItem(k + n, v));
+    const s=JSON.parse(localStorage.getItem(k));s.goals=[{id:'g1',name:'Musterziel',target:100,saved:25}];localStorage.setItem(k,JSON.stringify(s)); }, [KEY, alt]);
   await p.goto(url + '#mehr'); await p.reload(); await p.waitForTimeout(500);
   ok(!(await linksWeg()).length, 'Auch mit alten Einträgen und alter Anordnung nicht im Menü');
   await p.goto(url + '#mehr/daten'); await p.waitForTimeout(400); await p.click('#ausMenue > summary');
   const am = await p.$$eval('#ausMenue a.li', a => a.map(n => n.getAttribute('href') + ' ' + n.querySelector('.s').textContent));
-  ok(am.join('|') === '#baukasten 1 Thread gespeichert|#mehr/fokus 1 Block gespeichert|#mehr/gewohnheiten 2 Routinen · 1 Check-in|#mehr/unterwegs 1 Ort · Tankpreise eingerichtet', 'Daten nennt alle vier Seiten mit ihren Einträgen: ' + am.join(' | '));
-  for (const [h, t] of [['#baukasten', 'Musterplan'], ['#mehr/fokus', 'Fokus'], ['#mehr/gewohnheiten', 'Dehnen'], ['#mehr/unterwegs', 'Zuhause']]) {
+  ok(am.join('|') === '#baukasten 1 Thread gespeichert|#mehr/fokus 1 Block gespeichert|#mehr/gewohnheiten 2 Routinen · 1 Check-in|#mehr/unterwegs 1 Ort · Tankpreise eingerichtet|#mehr/goals 1 Ziel|#mehr/rueckmeldung Freiwilliges Feedback', 'Daten nennt alle sechs Seiten mit ihren Einträgen: ' + am.join(' | '));
+  for (const [h, t] of [['#baukasten', 'Musterplan'], ['#mehr/fokus', 'Fokus'], ['#mehr/gewohnheiten', 'Dehnen'], ['#mehr/unterwegs', 'Zuhause'], ['#mehr/goals', 'Musterziel'], ['#mehr/rueckmeldung', 'Rückmeldung']]) {
     await p.goto(url + '#mehr/daten'); await p.waitForTimeout(250); if (!(await p.$('#ausMenue[open]'))) await p.click('#ausMenue > summary');
     await p.click(`#ausMenue a[href="${h}"]`); await p.waitForTimeout(300); ok((await p.innerText('#view')).includes(t), `${h} öffnet sich und zeigt „${t}“`);
   }
+  ok(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).goals[0].name==='Musterziel',KEY),'Vorhandenes Sparziel unverändert');
   ok(await p.evaluate(([k, o]) => ['.gewohnheiten', '.fokus', '.baukasten', '.dienste'].every(n => localStorage.getItem(k + n) === o[n]), [KEY, alt]), 'Einträge unverändert');
   ok(/nicht mehr im Menü/.test(await p.evaluate(() => { try { kiAnpassen({ aenderung: 'kachel_einblenden', ziel: 'fokus' }); return ''; } catch (e) { return e.message; } })), 'KI kann sie nicht einblenden und sagt, wo sie sind');
   ok(await p.evaluate(() => !kiMenueOk({ art: 'seite', seite: 'baukasten' }) && kiMenueOk({ art: 'seite', seite: 'planen' })), 'KI-Vorschlag „Baukasten öffnen“ wird weggelassen, andere Seiten bleiben');

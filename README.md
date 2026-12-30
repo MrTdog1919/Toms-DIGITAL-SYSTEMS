@@ -13,7 +13,7 @@ Finanz-Überblick für Menschen mit ADHS. Läuft im Browser und lässt sich auf 
 - **Startseite anpassen** (Kacheln verschieben, größer/kleiner, ausblenden), **Ruhig-Modus** mit einer Taste
 - **Symbole je Kategorie, Firmenlogos** (abschaltbar unter Mehr → Einstellungen)
 
-- **Heute:** Tagesbudget bis Monatsende, Ampel, Restbudget ohne Doppelzählung (geplant vs. gebucht)
+- **Heute:** Tagesbudget bis zum erwarteten Gehalt (sonst Monatsende), Ampel, Restbudget ohne Doppelzählung (geplant vs. gebucht)
 - **Kaufcheck:** Ja / Knapp / Nein, bei „Knapp“ Merkliste mit 24-Stunden-Regel
 - **Zu erledigen:** fehlende Abbuchungen, unkategorisierte Umsätze, Dubletten, mögliche Abos, überzogene Töpfe
 - **Umsätze:** schnell eintragen (+), Monatsansicht, Filter (Alle, Ausgaben, Einnahmen, Umbuchungen, Hinweise)

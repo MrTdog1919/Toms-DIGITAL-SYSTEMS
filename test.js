@@ -151,3 +151,5 @@ console.log('Alle Tests ok');
   assert.strictEqual(st(750, mit).rest, 750 - 85 - 100); assert.deepStrictEqual(st(750, mit).konto.schon, []);
   console.log('Kontostand von der Bank ok');
 }
+
+require("./tests/payday-test.js");

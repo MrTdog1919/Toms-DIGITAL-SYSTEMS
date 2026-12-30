@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.29 – Gehaltsbudget und KI-Arbeitszentrale
+
+- Tagesbudget anhand vergangener gebuchter Gehälter, erwarteter Termin und vorsichtiger Sicherheitszeitraum. Ohne verlässliche Historie bleibt Monatsende der Bezugspunkt.
+- KI: direkte Aktionen für Postfach, Verträge, Abos und freiwillige, sitzungsgebundene automatische Terminerkennung; Chat nachrangig. Keine automatische Änderung von Verträgen oder Kalender.
+- Mehr: höchstens vier sichtbare Schnellzugriffe; Sparziele und Rückmeldung aus der Hauptübersicht. Bisherige Daten und Bereiche bleiben erreichbar.
+
 ## 0.46.28 - Postfach und Typografie
 
 - Lesbare und responsive Unterhaltung und Postfach-Ansicht.
