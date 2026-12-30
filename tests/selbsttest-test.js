@@ -51,7 +51,18 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
         ok(['sync', 'bank-musterbank', 'guthaben', 'kalender', 'postfach', 'ki', 'kontostand', 'kaufcheck', 'ausgabe', 'verschluesselung', 'seiten', 'unveraendert'].every(id => R.st(id) === 'ok'), name + ': alle wichtigen Punkte „ok“');
         const j = JSON.parse(Buffer.from(R.code.slice(5), 'base64').toString('utf8'));
         ok(R.code.startsWith('CPT1.') && j.p.length === R.punkte.length && j.a === (o.app || 'live') && /^\d+\.\d+\.\d+/.test(j.v), name + ': Code lesbar (' + j.v + ', ' + j.g + ', ' + R.code.length + ' Zeichen)');
-        ok(!/€|EUR|Laden|test-passwort|1\.?234|2\.?03[45]/.test(JSON.stringify(j)), name + ': Code ohne Beträge, Empfänger und Passwort');
+        // Versionsstempel und ISO-Testzeit sind öffentliche Metadaten, keine Beträge.
+        // Ein DEV-Build um 12:34 UTC enthält z. B. „1234“ im Versionsstempel.
+        const html = await (await R.ctx.request.get(url + (o.app === 'dev' ? 'dev/' : ''))).text();
+        const erwarteteVersion = (html.match(/src="[^"]*app\.js\?v=([^"]+)"/) || [])[1];
+        const { v, z, ...inhalt } = j;
+        const metaOK = v === erwarteteVersion && /^\d+\.\d+\.\d+(?:-dev\.\d{12})?$/.test(v)
+          && typeof z === 'string' && !Number.isNaN(Date.parse(z)) && new Date(z).toISOString() === z && Math.abs(Date.now() - Date.parse(z)) < 60000;
+        // Auch die Prüfzeile „Version …“ darf genau diesen verifizierten Stempel enthalten.
+        const pruefinhalt = { ...inhalt, p: inhalt.p.map(zeile => zeile[0] === 'version' && zeile[4] === 'Version ' + v + '.' ? [...zeile.slice(0, 4), 'Version bestätigt.', ...zeile.slice(5)] : zeile) };
+        const ohneBetrag = o => !/1\.?234|2\.?03[45]/.test(JSON.stringify(o));
+        ok(metaOK && !/€|EUR|Laden|test-passwort/.test(JSON.stringify(j)) && ohneBetrag(pruefinhalt), name + ': Code ohne Beträge, Empfänger und Passwort');
+        ok(!ohneBetrag({ ...pruefinhalt, p: [...pruefinhalt.p, ['probe', 'Betrag', '1234.5']] }), name + ': Datenschutzprüfung erkennt auch weiterhin einen eingefügten Betrag');
         ok(R.auf.filter(([u, , m]) => m !== 'OPTIONS').every(([u, body]) => !/state-set|start|finish|disconnect|delete/.test(u) && (!u.startsWith('gcal') || ['status', 'events'].includes(body.op)) && (!u.startsWith('ki-chat') || body.check)), name + ': keine KI-Frage, kein Bank-Eingriff, nur der normale Abgleich beim Öffnen ' + [...new Set(R.auf.map(x => x[0] + (x[1].op ? ':' + x[1].op : '')))].join(' '));
         ok(R.orte.length >= 30 && R.orte.every(x => !x.includes('selbsttest')), name + ': Rundgang war wirklich in CentPilot (' + R.orte.length + ' Seiten)');
         ok(await R.p.evaluate(k => !Object.keys((JSON.parse(localStorage.getItem(k + '.nutzung') || '{}').seiten) || {}).some(x => x !== 'heute'), R.key), name + ': Rundgang zählt nicht als deine Nutzung');
