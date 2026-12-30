@@ -2705,7 +2705,7 @@ html:not(.kontrast) .cp-transactions .monthbar .iconbtn{background:#ffffff16;bor
 html .cp-transactions .cp-tx-overview .cp-tx-net{display:grid;gap:2px;padding:0 0 13px;background:transparent;border-radius:0;text-align:center}
 .cp-transactions .cp-tx-net>span{font-size:.875rem;font-weight:600;letter-spacing:.015em}
 html .cp-transactions .cp-tx-overview .cp-tx-net b{font-family:var(--zahl,inherit);font-size:clamp(2rem,10vw,3.15rem);font-weight:690;letter-spacing:-.045em;line-height:1.1;overflow-wrap:anywhere;white-space:normal;color:inherit;font-variant-numeric:tabular-nums}
-.cp-transactions .cp-tx-net small{font-size:.75rem;line-height:1.45;color:inherit;opacity:.84}
+.cp-transactions .cp-tx-net small{font-size:max(13px,.8125rem);line-height:1.45;color:inherit;opacity:.84}
 .cp-transactions .cp-tx-overview .tx-flow{display:flex;height:7px;overflow:hidden;border-radius:99px;background:var(--line);padding:0;margin:5px 0 13px}
 html:not(.kontrast) .cp-transactions .cp-tx-overview .tx-flow{background:#ffffff28}
 .cp-transactions .tx-flow i{display:block;min-width:0}

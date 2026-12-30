@@ -1,12 +1,16 @@
-// Run with the 0.46.6 (or --from-0465) release commit in Git history and OpenSSL available.
+// Run with the historical release commit in Git history and OpenSSL available.
 // HTTPS on loopback exercises the real registration, cache and update path.
 const {chromium,devices}=require('playwright');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs'), https=require('node:https'), path=require('node:path'), os=require('node:os');
 const root=path.resolve(__dirname,'..');
-const from=process.argv.includes('--from-0465')?'0.46.5':'0.46.6';
-const release=from==='0.46.6'?'f2aafadc4d12d9a1579e1d6d18078e6769b96afc':'49fd27115863d576e23cd02bc573b658bab823f3';
+const from=process.argv.includes('--from-04630')?'0.46.30':process.argv.includes('--from-0465')?'0.46.5':'0.46.6';
+const release={
+  '0.46.5':'49fd27115863d576e23cd02bc573b658bab823f3',
+  '0.46.6':'f2aafadc4d12d9a1579e1d6d18078e6769b96afc',
+  '0.46.30':'35240f4449283d216fd32b0610f42d72192dbf18'
+}[from];
 const target=fs.readFileSync(path.join(root,'index.html'),'utf8').match(/app\.js\?v=([\d.]+)/)?.[1];
 assert.ok(target,'Current app version missing');
 const prefix='/Toms-DIGITAL-SYSTEMS/';
@@ -19,7 +23,12 @@ let updated=false;
 function serve(req,res){
   const pathname=new URL(req.url,'https://localhost').pathname;
   const name=pathname.slice(prefix.length)||'index.html';
-  if(!pathname.startsWith(prefix)||!old.has(name)){res.writeHead(404);res.end();return;}
+  const filename=path.join(root,name);
+  // Real release assets may be added or removed between versions. Serve only known
+  // static files within the release root, including the new shopping adapter.
+  const validTarget=updated && /^(?:icons\/|fonts\/|lifeos\/)?[a-z0-9_.-]+$/i.test(name)
+    && Object.hasOwn(types,name.split('.').pop()) && fs.existsSync(filename) && fs.statSync(filename).isFile();
+  if(!pathname.startsWith(prefix)||!(updated?validTarget:old.has(name))){res.writeHead(404);res.end();return;}
   if(!updated&&!old.get(name))old.set(name,execFileSync('git',['show',release+':'+name],{cwd:root,maxBuffer:8e6}));
   res.writeHead(200,{'content-type':types[name.split('.').pop()],'cache-control':'no-cache'});
   res.end(updated?fs.readFileSync(path.join(root,name)):old.get(name));
@@ -44,7 +53,15 @@ function serve(req,res){
       (await caches.match('app.js',{ignoreSearch:true}))?.text().then(t=>t.includes('CentPilot v'+v)),version);
     const verify=async version=>{
       await p.tap('#setBtn');
-      await p.waitForSelector('[data-act=guide]');
+      await p.waitForSelector('[data-act=guide]',{state:'attached'});
+      // The guide moved into the intentionally collapsed advanced settings.
+      const advanced=p.locator('.set-advanced');
+      if(await advanced.count()) await advanced.locator('summary').click();
+      await p.waitForSelector('[data-act=guide]:visible');
+      if(version!==from) {
+        assert.equal(await p.evaluate(()=>typeof window.CPShoppingList),'object','New shopping-list asset available after update');
+        assert.equal(await p.evaluate(()=>typeof window.CPSmartHome),'undefined','Retired device control not loaded');
+      }
       await p.tap('.tabs [data-v=mehr]');
       await p.waitForSelector('.mk-head');
       await p.waitForFunction(v=>document.querySelector('#view')?.innerText.includes('CentPilot v'+v),version);

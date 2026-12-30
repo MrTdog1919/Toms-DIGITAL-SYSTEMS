@@ -190,6 +190,8 @@ jobs:
               node tests/dynamic-alltag-test.js $U
               git fetch --depth=1 origin f2aafadc4d12d9a1579e1d6d18078e6769b96afc
               node tests/upgrade-0468-test.js
+              git fetch --depth=1 origin 35240f4449283d216fd32b0610f42d72192dbf18
+              node tests/upgrade-0468-test.js --from-04630
               node tests/ki-claude-test.js $U moneypilot.v1
               node tests/ki-siri2-test.js $U moneypilot.v1
               node tests/wieder-da-test.js $U moneypilot.v1
