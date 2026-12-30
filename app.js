@@ -3485,7 +3485,21 @@ function viewKiChat() {
     <label class="kc-ctx" ${localOnly?'hidden':''}><input type="checkbox" id="kcCtx" ${kc.ctx ? 'checked' : ''} ${ready ? '' : 'disabled'}> <span>Überblick mitschicken</span><span class="kc-ctx-extra">· Datenschutz in Einstellungen</span></label>
   </form></section>`;
 }
-function kiChatRender() { kiMerken(); if (location.hash === '#ki') { $('#view').innerHTML = viewKiChat(); kiChatBind(); nachzeichnen(); } }
+function kiChatRender() {
+  kiMerken();
+  if (location.hash !== '#ki') return;
+  // Calendar/postbox status checks can finish while a message is being typed.
+  // Keep the draft and caret on a background redraw; explicit retry/edit drafts take precedence.
+  const before = $('#kcQ'), focused = before && document.activeElement === before;
+  const selection = focused ? [before.selectionStart, before.selectionEnd, before.selectionDirection] : null;
+  if (before && !kc.entwurf && !kc.busy) kc.entwurf = before.value;
+  $('#view').innerHTML = viewKiChat(); kiChatBind(); nachzeichnen();
+  const after = $('#kcQ');
+  if (after && !after.disabled && focused && before.value === after.value) {
+    after.focus({preventScroll:true});
+    if (selection) after.setSelectionRange(...selection);
+  }
+}
 // Unsichtbarer Planen-Rahmen nur, solange die KI-Zentrale offen ist (außerhalb von #view, damit er beim Neuzeichnen nicht neu lädt)
 function kiBridgeSet(on) {
   const fr = $('#kiBridge');
@@ -3500,6 +3514,7 @@ async function kiChatCheck() {
 }
 async function kiSend(q) {
   q = String(q || '').trim(); if (!q || kc.busy) return;
+  const input = $('#kcQ'); if (input && input.value.trim() === q) { input.value = ''; kc.entwurf = ''; }
   const stimme = !!kc.stimme; kc.stimme = false;
   const sch = kiProfil().auto ? kiSchnell(q) : null;
   if (sch) { // Schneller Befehl: sofort öffnen, ohne Server und ohne Kosten

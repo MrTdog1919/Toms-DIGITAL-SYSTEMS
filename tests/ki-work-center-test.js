@@ -33,7 +33,8 @@ const key=process.argv[3]||'moneypilot.v1';
    const rows=p.locator('.ki-work-row');
    assert.equal(await rows.count(),4);
    assert.ok(await p.locator('#kiWorkTitle').evaluate(e=>e.getBoundingClientRect().top<document.querySelector('.ki-secondary-chat').getBoundingClientRect().top));
-   assert.ok(await p.locator('.ki-work-row').evaluateAll(a=>a.every(x=>x.getBoundingClientRect().height>=44)));
+   // Take one live DOM/layout snapshot, not handles that an async status redraw can detach.
+   assert.ok(await p.evaluate(()=>{const a=[...document.querySelectorAll('.ki-work-row')];return a.length===4&&a.every(x=>x.getBoundingClientRect().height>=44)}));
    assert.ok(!requests.some(r=>['overview','suggestions','cleanup','autoCleanup'].includes(r.op)),'opening KI never reads or changes mailbox');
    assert.ok(model.every(r=>r.check),'no AI conversation');
    for(const colorScheme of ['light','dark']){
