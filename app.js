@@ -282,6 +282,10 @@ function route() {
   updateBack();
   daySwitch(v, sub);
   delete $('#view').dataset.settingsPage;
+  // Aurora shares one surface system across secondary destinations; primary tabs retain their own layouts.
+  const secondary = v === 'mehr' && !!sub && !['smarthome','lab'].includes(sub) || ['ausblick','konten','vertraege','woche','import','baukasten'].includes(v);
+  if (secondary) $('#view').dataset.auroraSubpage = v === 'mehr' ? sub : v;
+  else delete $('#view').dataset.auroraSubpage;
   try { $('#view').innerHTML = fn(sub); bind(v, sub); }
   catch (e) { console.error(e); errMerken(e); $('#view').innerHTML = `<div class="card"><b>Diese Seite konnte nicht angezeigt werden.</b><p>Deine Daten sind sicher. Bitte einmal neu laden.</p><p><button class="btn" onclick="location.reload()">Neu laden</button></p><small style="opacity:.6">${esc(e.message)}</small></div>`; }
   symbole($('#view')); cockpit(v); kopfTitel(); kopfGross(); betraegeMaskieren($('#view'));
@@ -945,7 +949,7 @@ function viewKonten() {
   const frei = (S.syncStatus || []).reduce((m, b) => (m[b.bank] = b.valid_until, m), {});
   const zeile = a => `<div class="li ko-z">${avatar({ cat: 'Konto' }, a.bank)}<span class="main"><span class="t">${esc(a.name)}</span><span class="s">${esc(a.bank)}${frei[a.bank] ? ' · Freigabe bis ' + dDE(String(frei[a.bank]).slice(0, 10)) : ''}${Date.now() - Date.parse(a.asOf) > 864e5 ? ' · Stand ' + vorZeit(Date.parse(a.asOf)) : ''}</span></span><span class="amt${a.amount < 0 ? '' : ' pos'}">${a.currency === 'EUR' ? fm(a.amount) : esc(a.amount.toFixed(2).replace('.', ',') + ' ' + a.currency)}</span></div>`;
   return `<div class="ko-seite"><h1>Konten</h1>
-  ${d && d.accounts.length ? `<section class="hero ko-sum"><div><div class="lbl">Gesamt${ohne.length ? ' (unvollständig)' : ''}</div><div class="big">${fm0(sum)}</div></div><div class="sub"><span>${d.accounts.length} ${d.accounts.length === 1 ? 'Konto' : 'Konten'}${fremd ? `, ${fremd} in anderer Währung nicht mitgezählt` : ''}</span><span>Stand ${vorZeit(saldenZeit(d))}</span></div></section>` : ''}
+  ${d && d.accounts.length ? `<section class="hero ko-sum ar-ko-hero"><div><div class="lbl">Gesamt${ohne.length ? ' (unvollständig)' : ''}</div><div class="big">${fm0(sum)}</div></div><div class="sub"><span>${d.accounts.length} ${d.accounts.length === 1 ? 'Konto' : 'Konten'}${fremd ? `, ${fremd} in anderer Währung nicht mitgezählt` : ''}</span><span>Stand ${vorZeit(saldenZeit(d))}</span></div></section>` : ''}
   ${ko.load ? '<p class="small mut">Salden werden geholt …</p>' : ''}${grund ? `<p class="small" role="alert">${esc(grund)}</p>` : ''}
   <div class="list">${d && d.accounts.length ? d.accounts.map(zeile).join('') : (ko.load ? '' : '<div class="empty">Noch keine Salden. Tippe auf „Aktualisieren“.</div>')}</div>
   ${saldenHinweise(d).map(h => `<p class="small mut">${esc(h.bank)}: ${esc(h.text)}${h.grund === 'limit' ? ' CentPilot fragt später von selbst noch einmal.' : ''}</p>`).join('')}
@@ -982,7 +986,7 @@ function viewVertraege() {
   const zeile = ({ r, i }) => { const kb = kuendBis(r), ueber = kb && MP.dayNum(kb) < MP.dayNum(C.now);
     return `<button class="li vt" data-act="entEdit" data-arg="recurring|${i}"><span class="tg-ic" aria-hidden="true">${sparteIc(r.sparte)}</span><span class="main"><span class="t">${esc(r.name)}</span><span class="s">${fm(r.amount)} ${({ 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[r.interval] || ''}${r.vertragsnr ? ' · Nr. ' + esc(r.vertragsnr) : ''}${kb ? ' · kündigen bis ' + dDE(kb) : ''}${naechsteBuchung(r.name)}</span>${r.vnotiz ? `<span class="s">${esc(r.vnotiz)}</span>` : ''}${kb && !ueber && bald(kb) ? '<span class="chip warn">Frist läuft bald ab</span>' : ''}${ueber ? '<span class="chip">Frist vorbei, verlängert sich</span>' : ''}</span><span class="amt">${fm0(jahr(r))}<small> / Jahr</small></span></button>`; };
   return `<h1>Verträge & Versicherungen</h1><p class="mut small">Alles Wichtige zu deinen Verträgen an einem Ort. Es kommt aus deinen Fixkosten, du pflegst es hier von Hand.</p>
-  ${L.length ? `<section class="hero ko-sum"><div><div class="lbl">Pro Jahr</div><div class="big">${fm0(sum)}</div></div><div class="sub"><span>${L.length} ${L.length === 1 ? 'Vertrag' : 'Verträge'}</span><span>ca. ${fm0(sum / 12)} pro Monat</span></div></section>` : ''}
+  ${L.length ? `<section class="hero ko-sum ar-ko-hero"><div><div class="lbl">Pro Jahr</div><div class="big">${fm0(sum)}</div></div><div class="sub"><span>${L.length} ${L.length === 1 ? 'Vertrag' : 'Verträge'}</span><span>ca. ${fm0(sum / 12)} pro Monat</span></div></section>` : ''}
   ${fristenHtml()}
   ${Object.keys(gr).map(k => `<h2>${sparteIc(k)} ${esc(k)}</h2><div class="list">${gr[k].map(zeile).join('')}</div>`).join('') || '<div class="list"><div class="empty"><b>Noch keine Verträge</b><br>Trag deine Versicherungen ein, mit Beitrag, Kündigungsfrist und Nummer.</div></div>'}
   <div class="acts"><button class="btn" data-act="vertragNeu">+ Vertrag eintragen</button>${S.sync && S.sync.token ? '<button class="btn sec" data-act="vertragLesen">📷 Aus Foto, PDF oder Text</button>' : ''}</div>
@@ -4553,7 +4557,7 @@ const ENT = {
   categories: {
     title: 'Kategorien', hint: 'Limit = dein Monatsbudget für diese Kategorie. Es erscheint als Topf auf „Heute“.',
     fields: () => [['name', 'Name', 'text'], ['type', 'Art', 'select', [['out', 'Ausgabe'], ['in', 'Einnahme'], ['transfer', 'Umbuchung (zählt nicht)']]], ['limit', 'Monatslimit (€, optional)', 'money'], ['active', 'Aktiv', 'select', [['true', 'Ja'], ['false', 'Nein']]]],
-    line: c => [c.name, ({ in: 'Einnahme', out: 'Ausgabe', transfer: 'Umbuchung, zählt nicht' })[c.type] || 'Ausgabe' + (c.active === false ? ' · inaktiv' : ''), c.limit ? 'Limit ' + fm0(c.limit) : ''],
+    line: c => [c.name, (({ in: 'Einnahme', out: 'Ausgabe', transfer: 'Umbuchung, zählt nicht' })[c.type] || 'Ausgabe') + (c.active === false ? ' · inaktiv' : ''), c.limit ? 'Limit ' + fm0(c.limit) : ''],
     blank: () => ({ name: '', type: 'out', limit: null, active: true }),
   },
 };
@@ -4567,9 +4571,58 @@ const incLabel = cat => (MP.INCOME_TYPES.find(x => x[0] === cat) || [cat, '', ca
 const incTypeOpts = () => { const own = S.categories.filter(c => c.type === 'in' && c.active !== false).map(c => c.name); return [...MP.INCOME_TYPES.filter(x => own.includes(x[0])).map(x => [x[0], `${x[1]} ${x[2]}`]), ...own.filter(n => !MP.INCOME_TYPES.some(x => x[0] === n)).map(n => [n, n])]; };
 
 function aboSummary() {
-  const F = C.forecast, abos = S.recurring.filter(r => r.type === 'Abo' && !(r.cancelled && r.cancelled < C.now));
-  return `<div class="sumrow two"><div><span>Fixkosten + Abos pro Monat</span><b>${fm0(F.monthlyFixed)}</b></div><div><span>Abos pro Jahr</span><b>${fm0(F.yearlyAbos)}</b></div></div>
-  <p class="note" style="margin:-4px 0 12px">${abos.length} laufende ${abos.length === 1 ? 'Abo' : 'Abos'}. Tippe auf einen Eintrag → <b>Kündigen</b>, dann schreibt CentPilot die Kündigung für dich.</p>`;
+  const F = C.forecast;
+  const ongoing = S.recurring.filter(r => r.name && (!r.cancelled || r.cancelled >= C.now));
+  const abos = ongoing.filter(r => r.type === 'Abo');
+  return `<section class="ar-finance-hero card" aria-label="Fixkosten-Übersicht">
+    <div class="ar-hero-label">Pro Monat eingeplant</div>
+    <div class="ar-hero-number">${fm(F.monthlyFixed)}</div>
+    <div class="ar-hero-metrics"><div><span>Fixkosten &amp; Abos</span><b>${ongoing.length} ${ongoing.length === 1 ? 'Eintrag' : 'Einträge'}</b></div><div><span>Abos pro Jahr</span><b>${fm(F.yearlyAbos)}</b><small>${abos.length} ${abos.length === 1 ? 'Abo' : 'Abos'}</small></div></div>
+    <p class="ar-hero-foot">Auch jährliche Kosten sind anteilig im Monatsbudget enthalten.</p>
+  </section>`;
+}
+function entityHero(label, value, detail, note) {
+  return `<section class="ar-finance-hero card ar-compact-hero"><div class="ar-hero-label">${label}</div><div class="ar-hero-number">${value}</div><div class="ar-hero-detail">${detail}</div><p class="ar-hero-foot">${note}</p></section>`;
+}
+function entityRows(sub, items) {
+  const E = ENT[sub];
+  const icons = {debts:'🏦',rules:'🏷️',categories:'🪣',goals:'🎯'};
+  return `<div class="list ar-entity-list">${items.map(({x,i}) => {
+    const [t,s,a] = E.line(x);
+    const icon = sub === 'recurring' || sub === 'incomes' ? avatar({cat:x.cat},x.name) : `<span class="ar-entity-icon" aria-hidden="true">${ico(icons[sub] || '📋')}</span>`;
+    return `<button class="li ar-entity-row" data-act="entEdit" data-arg="${sub}|${i}">${icon}<span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span>${a ? `<span class="amt ${sub==='incomes'?'pos':''}">${esc(a)}</span>`:''}<span class="ar-row-chevron" aria-hidden="true">›</span></button>`;
+  }).join('')}</div>`;
+}
+function entitySection(sub, title, items) {
+  if (!items.length) return '';
+  return `<section class="ar-entity-group"><h2 class="ar-section-title">${title}<span>${items.length}</span></h2>${entityRows(sub,items)}</section>`;
+}
+function viewEntity(sub) {
+  const E = ENT[sub], arr = S[sub], items = arr.map((x,i)=>({x,i}));
+  const lead = sub === 'recurring' ? 'Deine regelmäßigen Zahlungen. Klar geplant, ohne doppelt zu rechnen.' : E.hint;
+  const head = `<div class="h1row ar-entity-title"><h1>${E.title}</h1><button class="btn ent-neu" data-act="entNew" data-arg="${sub}">+ Neu</button></div><p class="ar-lead small mut">${lead}</p>`;
+  const empty = `<div class="list"><div class="empty ar-empty">${ENT_LEER[sub] || 'Noch nichts angelegt.'}</div></div>`;
+  if (sub !== 'recurring') {
+    // All values are derived from the existing forecast or debt calculation; never change budget rules.
+    const next = C.forecast.list.find(f => f.type === 'Einnahme' && !f.late && f.date >= C.now);
+    const open = C.debts.filter(d => d.rest > 0);
+    const summary = sub === 'incomes' && next
+      ? entityHero('Nächster geplanter Eingang', fm(next.amount), dDE(next.date) + ' · ' + esc(next.name), 'Für dein Budget zählt erst die tatsächliche Buchung.')
+      : sub === 'debts' && open.length
+      ? entityHero('Offene Restschuld', fm(open.reduce((a,d)=>a+d.rest,0)), fm(open.reduce((a,d)=>a+(+d.rate||0),0)) + ' vereinbarte Raten pro Monat', 'Berechnet aus deinen Einträgen und zugeordneten Zahlungen.')
+      : '';
+    return head + summary + (items.length ? entitySection(sub, 'Deine Einträge', items) : empty);
+  }
+  const ended = i => !!i.x.cancelled && i.x.cancelled < C.now;
+  const ongoing = items.filter(i => !ended(i));
+  const recurring = ongoing.filter(i => i.x.type !== 'Abo');
+  const abos = ongoing.filter(i => i.x.type === 'Abo');
+  const history = items.filter(ended);
+  return head + aboSummary() + `<div class="ar-shortcuts"><a class="ar-shortcut" href="#vertraege"><span class="ar-shortcut-icon">${ico('🛡️')}</span><span><b>Verträge</b><small>Versicherungen &amp; Fristen</small></span><i aria-hidden="true">›</i></a>
+  <button type="button" class="ar-shortcut" data-act="recRadar"><span class="ar-shortcut-icon">${ico('🧭')}</span><span><b>Finanzradar</b><small>Abos prüfen</small></span><i aria-hidden="true">›</i></button></div>
+  ${items.length ? entitySection(sub,'Fixkosten',recurring)+entitySection(sub,'Abonnements',abos)+entitySection(sub,'Beendete Einträge',history) : empty}
+  ${arr.length ? '<button type="button" class="btn sec full ics-btn" data-act="dzIcs">📅 Abbuchungen in meinen Kalender</button>' : ''}
+  <section class="ar-radar-section" aria-label="Erkennung und Prüfhinweise">${erkBox()}</section>`;
 }
 // Wortlaut je Art des Vorschlags: Titel, Zeilen darunter, Schild
 const ERK_ART = {
@@ -4638,8 +4691,7 @@ function erkBox() {
   return brief + `<h2 class="erk-h">🤖 Automatisch erkannt</h2><p class="note" style="margin-top:0">Auf diesem Gerät aus deinen Umsätzen berechnet. Neue Verträge und Preise gelten erst, wenn du sie übernimmst. Passende Buchungen zu bestätigten Verträgen ordnet CentPilot selbst zu.</p>
   <div class="list">${visible.map(row).join('')}</div>
   ${sure.length > 1 ? `<button type="button" class="btn sec full" data-act="erkAll" style="margin-bottom:16px">Alle sicheren übernehmen (${sure.length})</button>` : ''}
-  ${wieder}${kiBox()}
-  <h2>Deine Fixkosten & Abos</h2>`;
+  ${wieder}${kiBox()}`;
 }
 // Eine Zeile im Eintrag: Was hat CentPilot über diesen Vertrag gelernt?
 function gelerntText(name) {
@@ -5348,13 +5400,7 @@ function viewMore(sub) {
   if (sub === 'einkauf' && shoppingAvailable()) return basketView();
   if (sub === 'projekte') return pjAvailable() ? pjView() : viewMore();
   if (sub === 'installieren') return cpInstallView();
-  if (sub && ENT[sub]) {
-    const E = ENT[sub], arr = S[sub];
-    return `<div class="h1row"><h1>${E.title}</h1><button class="btn ent-neu" data-act="entNew" data-arg="${sub}">+ Neu</button></div><p class="mut small">${E.hint}</p>
-    ${sub === 'recurring' ? `<p class="small" style="margin:-4px 0 12px"><a href="#vertraege" class="linkplain">🛡️ Verträge & Versicherungen ansehen ›</a></p>` + aboSummary() + erkBox() : ''}
-    <div class="list">${arr.length ? arr.map((x, i) => { const [t, s, a] = E.line(x); return `<button class="li" data-act="entEdit" data-arg="${sub}|${i}">${sub === 'recurring' || sub === 'incomes' ? avatar({ cat: x.cat }, x.name) : ''}<span class="main"><span class="t">${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="amt">${esc(a)}</span></button>`; }).join('') : `<div class="empty">${ENT_LEER[sub] || 'Noch nichts angelegt.'}</div>`}</div>
-    ${sub === 'recurring' && arr.length ? '<button type="button" class="btn sec full ics-btn" data-act="dzIcs">📅 Abbuchungen in meinen Kalender</button>' : ''}`;
-  }
+  if (sub && ENT[sub]) return viewEntity(sub);
   if (sub === 'statistik') return viewStats();
   if (sub === 'lab') { history.replaceState(history.state, '', '#mehr'); return viewMore(); } // Lab entfernt (Tom 12.12.)
   if (sub === 'verbindungen') return viewDienste();
@@ -5481,7 +5527,7 @@ function viewMore(sub) {
   <div class="mk-collection">${bereiche.map(sektion).join('')}</div>
   <p class="empty" id="mkNoResults" hidden>Keine passende Funktion.</p>
   <nav class="pj-shortcuts cp-quick" aria-label="App und Projekte">${pjAvailable() ? '<a class="btn sec" href="#mehr/projekte">Projekt-Cockpit · Testmodus</a>' : ''}<a class="btn sec cp-install" href="#mehr/installieren">App installieren</a></nav>
-  <p class="note">CentPilot v0.46.31 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
+  <p class="note">CentPilot v0.46.32 · ${DEV && !DEV_ORDNER ? 'Testmodus: liest mit, schreibt nichts zurück · ' : ''}${S.sync && S.sync.token ? 'Gerätesync an' : 'Daten nur auf diesem Gerät'}</p>`;
 }
 // Bilder für die Mehr-Kacheln: kleine Illustrationen in den CentPilot-Farben (inline, nichts aus dem Internet).
 // Klassen: a = Akzent-Blau, d = Dunkel (Stahl), l = helle Fläche, w = Weiß/Karte, t = Akzent hell. „mk-f“ bewegt sich sanft.
@@ -5718,10 +5764,8 @@ function viewStats() {
   const maxM = Math.max(1, ...st.months.map(m => Math.max(m.in, m.out)));
   const cats = st.cats.slice(0, 6), maxC = Math.max(1, ...cats.map(c => Math.max(c.now, c.avg)));
   return `<h1>Statistik</h1>
-  <div class="card"><p style="margin:0"><b>${esc(lead)}</b></p>${st.prevMonths && st.curCount ? '<p class="small mut" style="margin:6px 0 0">Vergleich mit dem Schnitt der letzten ' + st.prevMonths + (st.prevMonths === 1 ? ' Monat' : ' Monate') + ', jeweils bis zum gleichen Tag.</p>' : ''}</div>
-  <h2>Frei verfügbar pro Monat</h2>
-  <div class="card"><div class="big" style="font-size:28px;font-weight:700">${fm0(fr.free)}</div>
-    <p class="small mut" style="margin:4px 0 0">${fm0(fr.income)} Einnahmen (${fr.incomeSource}) − ${fm0(fr.fixed)} Fixkosten & Abos${fr.rates ? ' − ' + fm0(fr.rates) + ' Raten' : ''}. Davon lebst du im Alltag.</p></div>
+  ${entityHero('Frei verfügbar pro Monat', fm0(fr.free), fm0(fr.income) + ' Einnahmen (' + fr.incomeSource + ') − ' + fm0(fr.fixed) + ' Fixkosten &amp; Abos' + (fr.rates ? ' − ' + fm0(fr.rates) + ' Raten' : ''), 'Monatliche Schätzung, kein aktueller Kontostand.')}
+  <div class="card ar-context"><p style="margin:0">${esc(lead)}</p>${st.prevMonths && st.curCount ? '<p class="small mut" style="margin:6px 0 0">Vergleich mit dem Schnitt der letzten ' + st.prevMonths + (st.prevMonths === 1 ? ' Monat' : ' Monate') + ', jeweils bis zum gleichen Tag.</p>' : ''}</div>
   <h2>Kategorien diesen Monat</h2>
   <div class="list">${cats.length ? cats.map(c => `<a class="li" href="#umsaetze"><span class="main"><span class="t">${esc(c.cat)}</span><span class="s">${fm0(c.now)}${st.prevMonths ? ' · sonst ' + fm0(c.avg) : ''}</span><span class="bar"><i class="${st.prevMonths && c.now > c.avg * 1.2 && c.now - c.avg > 20 ? 'warn' : ''}" style="width:${Math.round(100 * c.now / maxC)}%"></i></span></span>${st.prevMonths && st.curCount && c.now && Math.abs(c.diff) >= 5 ? `<span class="chip">${c.diff > 0 ? '+' : '−'}${fm0(Math.abs(c.diff))}</span>` : ''}</a>`).join('') : '<div class="empty">Noch keine Ausgaben diesen Monat.</div>'}</div>
   ${st.top.length ? `<h2>Wo das meiste Geld hingeht</h2><div class="list">${st.top.map(p => `<div class="li"><span class="main"><span class="t">${esc(nice(p.name))}</span><span class="s">${p.n} ${p.n === 1 ? 'Zahlung' : 'Zahlungen'}</span></span><span class="amt">${fm0(p.sum)}</span></div>`).join('')}</div>` : ''}
@@ -6785,6 +6829,7 @@ function bind(v, sub) {
     if (a === 'txEdit') txSheet(S.tx.find(t => t.id === arg));
     if (a === 'mPrev' || a === 'mNext') { ui.month = MP.addMonths(ui.month || C.cur, a === 'mPrev' ? -1 : 1); route(); }
     if (a === 'filter') { ui.filter = arg; if (location.hash !== '#umsaetze') nav('#umsaetze'); else route(); }
+    if (a === 'recRadar') { const target = $('#radarTitle'); if (target) { target.tabIndex = -1; target.focus({preventScroll:true}); target.scrollIntoView({behavior:scrollArt(),block:'start'}); } return; }
     if (a === 'entEdit') { const [k, i] = arg.split('|'); entSheet(k, +i); }
     if (a === 'entNew' && arg === 'goals' && !darf('goals_unlimited', (S.goals || []).length)) { plusHinweis('goals_unlimited'); return; }
     if (a === 'startWeg') { try { localStorage.setItem(START_KEY, '1'); } catch (e) { } route(); return; }

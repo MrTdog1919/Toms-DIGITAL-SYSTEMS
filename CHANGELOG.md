@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.32 – Aurora im Detail
+- Fixkosten & Abos: kompakte Monatsübersicht, Abo-Jahressumme, getrennte aktive und beendete Einträge sowie direkter Zugang zu Verträgen und Finanzradar.
+- Einheitliche Aurora-Titel, Listen, Betragsdarstellung und Abstände in 37 Unteransichten, inklusive Einnahmen, Schulden, Statistik, Konten, Verträgen und Einstellungen. Keine zusätzliche Datenspeicherung oder neue Berechnungsregeln.
+- Tastaturzugang zum CSV-Import, lesbare Kennzeichnung inaktiver Kategorien und responsive Unterseiten. Smart Home bleibt entfernt.
+- Isolierte Browserprüfung mit Testdaten für 320, 393 und 1280 Pixel.
+ 
 ## 0.46.31 – Finanzfokus
 
 - Umsätze mit hochwertiger Monatsübersicht, klarer Buchungsliste und verständlichen Filtern.

@@ -5,11 +5,12 @@ const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs'), https=require('node:https'), http=require('node:http'), net=require('node:net'), path=require('node:path'), os=require('node:os');
 const root=path.resolve(__dirname,'..');
-const from=process.argv.includes('--from-04630')?'0.46.30':process.argv.includes('--from-0465')?'0.46.5':'0.46.6';
+const from=process.argv.includes('--from-04631')?'0.46.31':process.argv.includes('--from-04630')?'0.46.30':process.argv.includes('--from-0465')?'0.46.5':'0.46.6';
 const release={
   '0.46.5':'49fd27115863d576e23cd02bc573b658bab823f3',
   '0.46.6':'f2aafadc4d12d9a1579e1d6d18078e6769b96afc',
-  '0.46.30':'35240f4449283d216fd32b0610f42d72192dbf18'
+  '0.46.30':'35240f4449283d216fd32b0610f42d72192dbf18',
+  '0.46.31':'5e7375175316d25959d0d2f67eb83d03019640ea'
 }[from];
 const target=fs.readFileSync(path.join(root,'index.html'),'utf8').match(/app\.js\?v=([\d.]+)/)?.[1];
 assert.ok(target,'Current app version missing');
