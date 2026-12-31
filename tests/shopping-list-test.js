@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict');
+const adapter=require('../shopping-list.js');
+(async()=>{
+ const entity='todo.synthetic',url='https://home.example.invalid',token='test-token', appOrigin='https://centpilot.example.invalid';
+ const cfg={url,entity,token}; const reqs=[];
+ let malformed=false, auth=false;
+ const c=adapter.create({appOrigin,fetcher:async(u,opts)=>{
+   const body=JSON.parse(opts.body);
+   reqs.push([u,body]);assert.equal(opts.method,'POST');
+   assert.equal(opts.headers.Authorization,'Bearer '+token);
+   assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');assert.equal(opts.referrerPolicy,'no-referrer');
+   assert.equal(body.entity_id,entity);
+   assert.ok(u.startsWith(url+'/api/services/todo/'));
+   if(auth)return {ok:false,status:401};
+   if(u.endsWith('/update_item'))return {ok:true,json:async()=>{throw Error('must not inspect unrelated service response')}};
+   return {ok:true,json:async()=>({service_response:malformed?{}:{[entity]:{items:[{uid:'1',summary:'Brot',status:'needs_action'}]}}})};
+ }});
+ assert.deepEqual(Object.keys(c),['shopping'],'API cannot issue device commands');
+ for(const entity of ['light.test','fan.test','camera.test','todo.a,todo.b','todo.a/b','todo.*',null])assert.throws(()=>c.shopping({...cfg,entity}));
+ for(const url of ['http://home.example.invalid',appOrigin,'https://u:p@home.example.invalid','https://home.example.invalid/private','https://home.example.invalid?q=1','https://home.example.invalid#x'])assert.throws(()=>c.shopping({...cfg,url}));
+ assert.throws(()=>c.shopping({...cfg,token:'a b'}));
+ assert.equal(reqs.length,0);
+ const l=c.shopping(cfg);
+ assert.throws(()=>c.shopping(cfg),/trennen/);
+ assert.equal((await l.read())[0].name,'Brot');
+ await assert.rejects(l.complete('1'),/freigeben/);
+ l.allow();await l.read();
+ await assert.rejects(l.complete('1'),/noch nicht bestätigt/);
+ await assert.rejects(l.complete('1'),/aktualisieren/);
+ malformed=true;await assert.rejects(l.read(),/Listenantwort/);
+ malformed=false;auth=true;await assert.rejects(l.read(),/Zugriff abgelehnt/);
+ assert.equal(l.connected(),false);
+ await assert.rejects(l.read(),/getrennt/);
+ assert.equal(c.shopping(cfg).writable(),false,'fresh session stays read-only');
+ console.log('PASS list-only API, strict entity/origin, fresh authorization, explicit write grant, confirmed writes, malformed response and revoked auth');
+})().catch(e=>{console.error(e);process.exit(1)});

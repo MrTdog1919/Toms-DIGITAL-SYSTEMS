@@ -81,7 +81,7 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    const links=await getLinks();assert.equal(new Set(links).size,links.length);
    assert.ok(!links.includes('#mehr/goals')&&!links.includes('#mehr/rueckmeldung'),'retired views not in menu');
    for(const [id,title] of [['pilot','Pilot & Wissen'],['assistent','KI-Lernregeln']])assert.ok((await p.locator('.mk-directory [data-id='+id+']').getAttribute('aria-label')).includes(title),'visible label in accessible name');
-   for(const h of ['#mehr/assistent','#mehr/pilot','#mehr/einstellungen','#mehr/bank','#mehr/smarthome','#mehr/einkauf'])assert.ok(links.includes(h),h+' retained');
+   for(const h of ['#mehr/assistent','#mehr/pilot','#mehr/einstellungen','#mehr/bank','#mehr/einkauf'])assert.ok(links.includes(h),h+' retained');
    await p.fill('#mkQuery','Verbindungen');assert.ok(await p.isVisible('#view [href="#mehr/verbindungen"]'));await p.fill('#mkQuery','');
    await inspect('mehr');
    if(width===393)assert.ok(await p.locator('#mkFavorite').evaluate(e=>{
@@ -101,15 +101,16 @@ assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
    const custom={v5:true,order:['einstellungen','recurring','einkauf'],hidden:['smarthome']};
    await p.evaluate(([k,x])=>localStorage.setItem(k+'.mehr',JSON.stringify(x)),[key,custom]);await p.reload();
    assert.equal(await p.locator('#mkFavorite .mkt').first().getAttribute('data-id'),'einstellungen');
-   assert.ok(await p.isVisible('.mk-directory [data-id=smarthome]'));
+   assert.equal(await p.locator('#view [data-id=smarthome]').count(),0,'Retired shortcut stays absent even in an older custom layout');
    assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k+'.mehr')).hidden,key),custom.hidden);
    assert.equal(await p.locator('#mkFavorite .mkt').count(),4,'custom favorites capped without mutating hidden settings');
    assert.ok(await p.isVisible('.mk-directory [data-id=statistik]'),'overflow favorites remain accessible');
    await p.goto(url.href+'#umsaetze');await p.locator('.cp-tx-overview').waitFor();
    await inspect('umsaetze');
    await p.goto(url.href+'#mehr/smarthome?voice=1');
-   await p.waitForFunction(()=>document.querySelector('#shVoice')?.open===true);
-   await inspect('smart-home');
+   await p.waitForFunction(()=>location.hash==='#mehr');
+   assert.equal(await p.locator('#shVoice,[data-sh-id]').count(),0);
+   await inspect('retired-device-link');
    for(const colorScheme of ['dark','light']){
      await p.emulateMedia({colorScheme,reducedMotion:'reduce'});
      await p.goto(url.href+'#heute');await p.locator('.cp-next').waitFor();

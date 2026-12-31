@@ -46,8 +46,10 @@ jobs:
         run: |
           node test.js
           node tests/smart-home-test.js
+          node tests/ha-quickstart-test.js
           node tests/alexa-bridge-test.js
           node tests/shopping-sync-test.js
+          node tests/shopping-list-test.js
           node tests/ha-sync-test.js
           node tests/kategorien-test.js
           node tests/wissen-db-test.js
@@ -134,6 +136,7 @@ jobs:
               node tests/ki-buddy-test.js $U moneypilot.v1
               node tests/ki-work-center-test.js $U moneypilot.v1
               node tests/payday-ui-test.js $U
+              node tests/umsatz-premium-test.js $U
               node tests/dienste-test.js $U moneypilot.v1
               node tests/ki-steuerung-test.js $U moneypilot.v1
               node tests/baukasten-test.js $U moneypilot.v1
@@ -146,11 +149,10 @@ jobs:
               node tests/eine-app-test.js $U
               ;;
             2)
+              # Device control UI (including OAuth setup and device-sync controls)
+              # retired in 0.46.31; transport & encrypted-sync unit tests remain.
               node tests/smart-home-ui-test.js $U
-              node tests/alexa-bridge-ui-test.js $U
               node tests/shopping-ui-test.js $U
-              node tests/ha-login-test.js
-              node tests/ha-sync-ui-test.js
               node tests/personal-cockpit-test.js ${U}freund/
               node tests/feature-test.js $U moneypilot.v1
               node tests/erkennung-test.js $U moneypilot.v1
@@ -188,6 +190,8 @@ jobs:
               node tests/dynamic-alltag-test.js $U
               git fetch --depth=1 origin f2aafadc4d12d9a1579e1d6d18078e6769b96afc
               node tests/upgrade-0468-test.js
+              git fetch --depth=1 origin 35240f4449283d216fd32b0610f42d72192dbf18
+              node tests/upgrade-0468-test.js --from-04630
               node tests/ki-claude-test.js $U moneypilot.v1
               node tests/ki-siri2-test.js $U moneypilot.v1
               node tests/wieder-da-test.js $U moneypilot.v1

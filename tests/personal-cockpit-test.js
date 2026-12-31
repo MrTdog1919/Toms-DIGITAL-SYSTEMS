@@ -24,7 +24,7 @@ const KEY=dev?'centpilot.dev.v1':beta?'centpilot.freund.v1':'moneypilot.v1';
   if(!dev){await p.evaluate(()=>localStorage.setItem('centpilot.testmodus','an'));await p.reload();}
   await p.locator('#pjForm').waitFor();
   assert.match(await p.locator('#view').innerText(),/0\/3/);
-  assert.ok(await p.locator('a[href="#mehr/smarthome"]').count());
+  assert.equal(await p.locator('a[href="#mehr/smarthome"]').count(),0,'No retired device route in project shortcuts');
   const before=await p.evaluate(()=>localStorage.getItem('moneypilot.v1'));
   const create=async(title,next,status)=>{await p.locator('#pjForm [name=title]').fill(title);await p.locator('#pjForm [name=next]').fill(next);await p.locator('#pjForm [name=status]').selectOption(status);await p.locator('#pjForm button[type=submit]').click();await p.waitForTimeout(100);};
   await create('Muster A','Ein Ziel','active');await create('Muster B','Warten','blocked');await create('Muster C','Neuer Schritt','active');

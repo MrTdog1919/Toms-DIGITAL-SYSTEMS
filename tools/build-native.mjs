@@ -9,7 +9,7 @@ const rep = (s, a, b, name) => { if (!s.includes(a)) throw new Error('Patch pass
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out,{recursive:true});
-for (const f of ['index.html','app.js','app.css','core.js','wissen-db.js','license.js','konto.js','profil.js','feedback.js','assistent.js','smart-home.js','sw.js','manifest.webmanifest','wartung.html','wartung.json','ha-callback.html','google.html','icons','fonts','lifeos']) fs.cpSync(path.join(src,f),path.join(out,f),{recursive:true});
+for (const f of ['index.html','app.js','app.css','core.js','wissen-db.js','license.js','konto.js','profil.js','feedback.js','assistent.js','shopping-list.js','sw.js','manifest.webmanifest','wartung.html','wartung.json','google.html','icons','fonts','lifeos']) fs.cpSync(path.join(src,f),path.join(out,f),{recursive:true});
 
 // Kein Service Worker in der App: Dateien liegen schon im App-Paket, ein SW würde nur alte Stände festhalten.
 let js = fs.readFileSync(path.join(out, 'app.js'), 'utf8').replace(/\r\n/g, '\n');

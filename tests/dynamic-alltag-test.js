@@ -19,8 +19,7 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
     });
     await page.reload();
     await page.waitForSelector('.basketLink');
-    // Smart Home is deliberately optional: verify a fresh account has no quick switch,
-    // then simulate a remembered configuration (no token, no actual network traffic).
+    // A previous device configuration does not restore any removed device controls.
     await page.tap('.basketLink');
     assert.equal(await page.locator('#daySwitch a[href="#mehr/smarthome"]').count(),0);
     await page.evaluate(()=>{
@@ -43,20 +42,20 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
       await page.waitForFunction(h=>(location.hash||'#heute')===h,hash);
     };
     await tap('.basketLink','#mehr/einkauf');
-    await tap('#daySwitch a[href="#mehr/smarthome"]','#mehr/smarthome');
-    assert.equal(await page.getAttribute('.sh-status','data-mode'),'offline');
+    assert.equal(await page.locator('#daySwitch a[href*="smarthome"]').count(),0);
+    await tap('#daySwitch a[href="#planen/aufgaben"]','#planen/aufgaben');
     await tap('#backBtn','#mehr/einkauf');
-    assert.equal(await page.evaluate(()=>document.activeElement.hash),'#mehr/smarthome');
+    assert.equal(await page.evaluate(()=>document.activeElement.hash),'#planen/aufgaben');
     await tap('#backBtn','#heute');
     assert.equal(await page.evaluate(()=>document.activeElement.hash),'#mehr/einkauf');
-    assert.deepEqual(await page.evaluate(()=>timings),Array(4).fill([240,0]));
+    assert.deepEqual(await page.evaluate(()=>timings),[[240,0],[150,0],[240,0],[240,0]]);
     await page.tap('.day-eye');
     assert.ok(await page.locator('.day-eye:focus[aria-pressed=true]').count());
     // Same-task changes must take effect without waiting for animationend.
     const burst=await page.evaluate(()=>{
       const start=performance.now();
       const hops=[];
-      for(const link of ['.basketLink','.day-switch a[href="#mehr/smarthome"]','.tabs [data-v=heute]']){
+      for(const link of ['.basketLink','.day-switch a[href="#planen/aufgaben"]','.tabs [data-v=heute]']){
         document.querySelector(link).click();
         hops.push(location.hash);
       }
@@ -64,7 +63,7 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
       timings.length=0;
       return {hops,active,ms:Math.round(performance.now()-start)};
     });
-    assert.deepEqual(burst.hops,['#mehr/einkauf','#mehr/smarthome','#heute']);
+    assert.deepEqual(burst.hops,['#mehr/einkauf','#planen/aufgaben','#heute']);
     assert.ok(burst.active<=1);
     console.log('Immediate navigation',burst);
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -82,7 +81,7 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
       for(const size of [320,390,393,1280]){
         await page.setViewportSize({width:size,height:size===320?568:852});
         await page.evaluate(()=>timings.length=0);
-        for(const hash of ['#heute','#mehr/einkauf','#mehr/smarthome','#umsaetze','#planen/aufgaben']){
+        for(const hash of ['#heute','#mehr/einkauf','#umsaetze','#planen/aufgaben']){
           const info=await page.evaluate(h=>{
             const link = [...document.querySelectorAll('.tabs a,.basketLink,.day-switch a')].find(a=>a.hash===h && a.offsetWidth);
             if(!link) throw new Error(location.hash+' → '+h);
@@ -97,7 +96,7 @@ assert.ok(['127.0.0.1','localhost'].includes(root.hostname));
           },hash);
           assert.deepEqual(info,{overflow:false,small:[],current:1,duplicates:false,theme:theme==='hell'?'light':'dark'},JSON.stringify({size,theme,large,hash,info}));
         }
-        assert.deepEqual(await page.evaluate(()=>timings),large?[]:Array(5).fill([150,0]));
+        assert.deepEqual(await page.evaluate(()=>timings),large?[]:Array(4).fill([150,0]));
         await page.evaluate(()=>document.querySelector('.tabs [data-v=umsaetze]').click());
         await page.waitForFunction(()=>location.hash==='#umsaetze');
         console.log('PASS',size,theme,large?'Kontrast/Groß/aus':'Standard/dezent');

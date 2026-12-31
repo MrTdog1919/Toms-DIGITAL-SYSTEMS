@@ -26,6 +26,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   ok((await p.$$('#view .mkt .mk-bild svg')).length === n0, 'Jede Kachel hat ein Bild');
   const allLinks=()=>p.$$eval('#view a.mkt, #view .mk-auch a',a=>a.map(n=>n.getAttribute('href')));
   for (const h of ['#mehr/einstellungen', '#mehr/daten', '#mehr/verbindungen','#mehr/bank', '#mehr/categories', '#mehr/rules', '#import']) ok((await allLinks()).filter(x=>x===h).length===1, 'Genau ein Menülink '+h);
+  ok(!(await allLinks()).some(h=>h.includes('smarthome')), 'Keine Smart-Home-Kachel mehr');
   const vorher = (await ids()).join(',');
   for (let i=0;i<3;i++){await p.goto(url+'#mehr/rules');await p.waitForTimeout(100);await p.goto(url+'#mehr');await p.waitForTimeout(150);}
   ok((await ids()).join(',')===vorher,'Nutzung ändert die Reihenfolge nicht');

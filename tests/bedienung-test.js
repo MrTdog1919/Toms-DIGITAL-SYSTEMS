@@ -53,7 +53,26 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   await swipe(80, 300, cy); ok(await hash() === '#planen', 'Planen: Wischen auf dem Kalender wechselt nicht den Bereich');
   await cal.evaluate(e=>e.ownerDocument.defaultView.scrollTo(0,0)); await p.evaluate(()=>window.scrollTo(0,0)); await p.waitForTimeout(150); await swipe(80, 300, 200); ok(await hash() === '#heute', 'Planen (Rahmen): nach rechts wischen → Heute');
   await tab('umsaetze'); await p.evaluate(() => window.scrollTo(0, 0));
-  await swipe(300, 80, 560); ok(await hash() === '#mehr', 'Umsätze: nach links → Mehr');
+  // Swipe on the new transaction summary, not the intentionally excluded filter controls.
+  const net = p.locator('.cp-tx-net');
+  await net.scrollIntoViewIfNeeded();
+  const nr = await net.boundingBox(); if (!nr) throw Error('Monatsbilanz nicht sichtbar');
+  const ny = nr.y + nr.height / 2;
+  const allowed = await p.evaluate(y => {
+    const e = document.elementFromPoint(300, y);
+    return !!e?.closest('.cp-tx-net');
+  }, ny);
+  ok(allowed, 'Wischstart liegt auf Monatsbilanz');
+  await swipe(300, 80, ny); ok(await hash() === '#mehr', 'Umsätze: nach links → Mehr');
+  // The filters remain protected: a horizontal gesture must not change the page.
+  await tab('umsaetze');
+  const filter = p.locator('.cp-transactions .filters');
+  await filter.scrollIntoViewIfNeeded();
+  const fr = await filter.boundingBox(); if (!fr) throw Error('Filter nicht sichtbar');
+  const fy = fr.y + fr.height / 2;
+  ok(await p.evaluate(y => !!document.elementFromPoint(300, y)?.closest('.filters'), fy), 'Wischstart liegt auf Filter');
+  await swipe(300, 80, fy); ok(await hash() === '#umsaetze', 'Filter-Geste wechselt nicht den Bereich');
+  await tab('mehr'); await p.evaluate(() => window.scrollTo(0, 0));
   await swipe(300, 80, 560); ok(await hash() === '#mehr', 'Mehr ist der letzte Bereich: kein Wechsel');
   await swipe(300, 250, 560); ok(await hash() === '#mehr', 'Kurzes langsames Wischen: kein Wechsel');
   await p.click('a[href="#mehr/einstellungen"]'); await p.waitForTimeout(300);
@@ -87,7 +106,7 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
   const ger = () => p.evaluate(k => JSON.parse(localStorage.getItem(k + '.geraet') || '{}'), KEY);
   const sw = async n => { await p.evaluate(n => document.querySelector(`[data-set=${n}]`).click(), n); await p.waitForTimeout(200); };
   const pick = async (n, v) => { await p.evaluate(([n, v]) => document.querySelector(`[data-set=${n}][value="${v}"]`).click(), [n, v]); await p.waitForTimeout(200); };
-  const openGrp = async g => { await p.goto(url+'#mehr/einstellungen'); await p.locator('.set-nav-link[data-grp="'+g+'"]').click(); await p.waitForSelector('#view[data-settings-page="'+g+'"]'); };
+  const openGrp = async g => { await p.goto(url+'#mehr/einstellungen'); if(!await p.locator('.set-nav-link[data-grp="'+g+'"]').isVisible())await p.locator('.set-advanced > summary').click(); await p.locator('.set-nav-link[data-grp="'+g+'"]').click(); await p.waitForSelector('#view[data-settings-page="'+g+'"]'); };
   await openGrp('anzeige');
   await pick('akzent', 'violett');
   ok(await p.evaluate(() => document.documentElement.dataset.akzent === 'violett' && getComputedStyle(document.documentElement).getPropertyValue('--acc').trim().toLowerCase() === '#8b7cf6'), 'Akzentfarbe Violett wirkt');

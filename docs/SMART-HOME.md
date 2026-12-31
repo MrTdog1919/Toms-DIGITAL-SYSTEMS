@@ -1,4 +1,6 @@
-# Smart Home – CentPilot
+# Smart Home – CentPilot (Archiv)
+
+**Seit 0.46.31 entfernt:** CentPilot enthält keine Gerätesteuerung oder Smart-Home-Ansicht mehr. Konrad und Home Assistant bleiben unabhängig. Die Einkaufsliste verwendet, nur auf Wunsch, eine separate Listen-Schnittstelle. Der folgende Text dokumentiert den historischen Zustand.
 
 Die Haupt-App bietet unter **Mehr → Smart Home** eine Demo und eine freiwillige Verbindung zum eigenen Home Assistant.
 

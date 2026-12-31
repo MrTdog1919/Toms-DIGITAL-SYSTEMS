@@ -81,8 +81,20 @@ const seed = async k => {
   ok(m1 !== m0 && (await a.tag()).endsWith('-01'), `Wischen blättert einen Monat weiter (${m0} → ${m1})`);
   ok(/auf dem Konto/.test(await a.blick()), 'Ausblick rechnet den ganzen Monat');
   await a.kal(-1).click(); await a.p.waitForTimeout(550); ok(await a.titel() === m0 && await a.tag() === heute, 'Zurück im laufenden Monat ist wieder heute gewählt');
-  for (let i = 0; i < 13; i++) { await a.kal(1).click(); await a.p.waitForTimeout(380); }
-  ok(/So weit reicht die Vorschau/.test(await a.blick()), 'Weiter als ein Jahr: ehrlicher Hinweis statt einer Zahl');
+  // Der Finanz-Ausblick reicht tatsächlich 366 Tage inklusive Enddatum. Am Jahresende
+  // kann der erste Tag des 13. Folgemonats noch in diesem Zeitraum liegen.
+  const bis = plus(heute, 366), monatsanfang = d => d.slice(0, 7) + '-01';
+  const monatWeiter = d => { const x = new Date(monatsanfang(d) + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + 1); return x.toISOString().slice(0, 10); };
+  let erwarteterMonat = monatsanfang(heute);
+  while (erwarteterMonat <= bis) {
+    erwarteterMonat = monatWeiter(erwarteterMonat);
+    await a.kal(1).click(); await a.p.waitForTimeout(380);
+    ok(monatsanfang(await a.tag()) === erwarteterMonat, 'Monatsnavigation erreicht ' + erwarteterMonat);
+    if (erwarteterMonat <= bis && monatWeiter(erwarteterMonat) > bis) {
+      ok(/auf dem Konto/.test(await a.blick()) && !/So weit reicht die Vorschau/.test(await a.blick()), 'Letzter teilweise erfasster Monat zeigt nur die verfügbare Vorschau');
+    }
+  }
+  ok(await a.tag() > bis && /So weit reicht die Vorschau/.test(await a.blick()) && !/auf dem Konto/.test(await a.blick()), 'Weiter als ein Jahr: ehrlicher Hinweis statt einer Zahl');
   await a.p.reload(); await a.f.locator('.ausblick').waitFor(); await a.p.waitForTimeout(400); ok(await a.f.locator('.week:not([inert]) button').count() === 42 && await a.tag() === heute, 'Neu geöffnet: Monatsansicht bleibt, Start ist heute');
   ok(!/Musterstrom|Mustergehalt/.test(await a.p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('lifeos')).join())), 'Geld-Angaben werden im Kalender nicht gespeichert');
   // 4) Löschen in Planen: Hinweis nach etwa 2 Sekunden weg

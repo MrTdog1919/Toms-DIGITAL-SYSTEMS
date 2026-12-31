@@ -1,3 +1,6 @@
+// HISTORISCH (bis 0.46.30): Test der entfernten Smart-Home-Gerätesteuerung.
+// Nicht gegen die aktive App ausführen; Ersatz: smart-home-ui-test.js (Retirement),
+// shopping-ui-test.js und unveränderte Transport-/Sync-Unit-Tests.
 (async function run(){
    const {chromium,devices}=require('playwright');
    const assert=require('node:assert/strict');

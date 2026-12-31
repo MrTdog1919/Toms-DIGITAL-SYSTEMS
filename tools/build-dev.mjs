@@ -32,7 +32,7 @@ const ver = (read('app.js').match(/CentPilot v(\d+\.\d+\.\d+)/) || [])[1];
 if (!ver) throw new Error('Versionsnummer in app.js nicht gefunden');
 // Stempel = Zeitpunkt des letzten Commits der Eingabedateien (JJJJMMTTHHMM, UTC). Gleicher Stand = gleicher Build,
 // und die App-Update-Prüfung (tools/build-native.mjs) kann weiter nach Zeit vergleichen.
-const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-dev.mjs', 'billing/license.js', 'billing/konto.js', 'billing/profil.js', 'billing/feedback.js', 'assistent.js', 'smart-home.js'];
+const eingaben = ['app.js', 'core.js', 'app.css', 'wissen-db.js', 'index.html', 'sw.js', 'tools/dev-patches', 'tools/build-dev.mjs', 'billing/license.js', 'billing/konto.js', 'billing/profil.js', 'billing/feedback.js', 'assistent.js', 'shopping-list.js'];
 let ct = '';
 try { ct = execFileSync('git', ['log', '-1', '--format=%ct', '--', ...eingaben], { cwd: root, stdio: 'pipe' }).toString().trim(); } catch (e) { }
 const zeit = new Date((ct ? +ct : Math.floor(Date.now() / 1000)) * 1000);
@@ -65,7 +65,7 @@ fs.copyFileSync(path.join(root, 'billing/konto.js'), path.join(dev, 'konto.js'))
 fs.copyFileSync(path.join(root, 'billing/profil.js'), path.join(dev, 'profil.js')); // Profil-Kern (Name, Ziele, Datenschutz-Entscheidungen), nur auf dem Gerät
 fs.copyFileSync(path.join(root, 'billing/feedback.js'), path.join(dev, 'feedback.js')); // Feedback-Kern (anonym, freiwillig), ohne Server-Eintrag nur „Text kopieren“
 fs.copyFileSync(path.join(root, 'assistent.js'), path.join(dev, 'assistent.js')); // Assistent-Kern (Lernen, Freigabe), nur auf dem Gerät
-fs.copyFileSync(path.join(root, 'smart-home.js'), path.join(dev, 'smart-home.js'));
+fs.copyFileSync(path.join(root, 'shopping-list.js'), path.join(dev, 'shopping-list.js'));
 fs.writeFileSync(path.join(dev, 'app.css'), read('app.css')); // Kennzeichen und Sperren stehen in app.css (html.testmodus)
 fs.mkdirSync(path.join(dev, 'fonts'), { recursive: true });
 for (const f of fs.readdirSync(path.join(root, 'fonts'))) fs.copyFileSync(path.join(root, 'fonts', f), path.join(dev, 'fonts', f)); // Schrift B612 (SIL OFL 1.1)

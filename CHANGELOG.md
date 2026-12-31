@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.46.31 – Finanzfokus
+
+- Umsätze mit hochwertiger Monatsübersicht, klarer Buchungsliste und verständlichen Filtern.
+- Fünf zentrale Einstellungsbereiche; selten genutzte Optionen bewusst unter Weitere Einstellungen.
+- Gerätesteuerung aus CentPilot entfernt. Alte Daten und Einkaufslisten bleiben erhalten; Konrad und Home Assistant bleiben unverändert.
+
 ## 0.46.30 – Aurora: lebendiges, persönliches Interface
 
 - Einheitliche Petrol-Akzente, klare visuelle Hierarchie in Heute, Planen, KI, Umsätzen und Mehr; helle und dunkle Ansicht.

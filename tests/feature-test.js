@@ -55,8 +55,8 @@ const ok = (c, m) => { console.log((c ? 'ok    ' : 'FEHLER') + ' ' + m); if (!c)
       + ((await p.$('.tiles.mk a[href="#mehr/profil"], .mk-weitere a[href="#mehr/profil"]')) ? 1 : 0) // Dev-Patch 99zi: Kachel „Profil“
       + ((await p.$('.tiles.mk a[href="#mehr/assistent"], .mk-weitere a[href="#mehr/assistent"]')) ? 1 : 0) // v0.32.0: Kachel „Assistent“
       + ((await p.$('.tiles.mk a[href="#mehr/unterwegs"], .mk-weitere a[href="#mehr/unterwegs"]')) ? 1 : 0) // v0.35.0: Kachel „Unterwegs“
-      + (KEY !== 'centpilot.freund.v1' ? 2 : 0); // Smart Home und eigenständige Einkaufsliste in Haupt-App und Dev, nicht in Freunde-Beta
-    ok(!!(await p.$('.tiles.mk a[href="#mehr/smarthome"], .mk-weitere a[href="#mehr/smarthome"]')) === (KEY !== 'centpilot.freund.v1'), 'Smart-Home-Kachel in Haupt-App/Dev, nicht in Freunde-Beta');
+      + (KEY !== 'centpilot.freund.v1' ? 1 : 0); // Eigenständige Einkaufsliste in Haupt-App und Dev, nicht in Freunde-Beta
+    ok(!(await p.$('#view a[href*="smarthome"]')), 'Keine Smart-Home-Gerätesteuerung im Menü');
     ok((await p.$$('.tiles.mk a[href="#mehr/einkauf"], .mk-weitere a[href="#mehr/einkauf"]')).length === (KEY !== 'centpilot.freund.v1' ? 1 : 0), 'Einkaufsliste genau einmal direkt erreichbar, nicht in Freunde-Beta');
     ok((await p.$$('.tiles.mk .tile')).length + (await p.$$('.mk-weitere a')).length === nTiles + zus - 1 && !(await p.$('#view .list a.li')), `Mehr: ${nTiles + zus - 1} erreichbare Funktionen, keine doppelte Unterliste`);
     ok(!(await p.$('#view a[href="#mehr/goals"], #view a[href="#mehr/rueckmeldung"]')), 'Sparziele und Rückmeldung sind nicht mehr im Menü');
