@@ -137,6 +137,7 @@ jobs:
               node tests/ki-work-center-test.js $U moneypilot.v1
               node tests/payday-ui-test.js $U
               node tests/umsatz-premium-test.js $U
+              node tests/aurora-subpages-test.js $U
               node tests/dienste-test.js $U moneypilot.v1
               node tests/ki-steuerung-test.js $U moneypilot.v1
               node tests/baukasten-test.js $U moneypilot.v1
@@ -192,6 +193,8 @@ jobs:
               node tests/upgrade-0468-test.js
               git fetch --depth=1 origin 35240f4449283d216fd32b0610f42d72192dbf18
               node tests/upgrade-0468-test.js --from-04630
+              git fetch --depth=1 origin 5e7375175316d25959d0d2f67eb83d03019640ea
+              node tests/upgrade-0468-test.js --from-04631
               node tests/ki-claude-test.js $U moneypilot.v1
               node tests/ki-siri2-test.js $U moneypilot.v1
               node tests/wieder-da-test.js $U moneypilot.v1
