@@ -49,7 +49,7 @@ function serve(req,res){
     // reloads; the HTTPS server and actual worker must handle local traffic unmocked.
     blockProxy=http.createServer((req,res)=>{res.writeHead(403);res.end();});
     blockProxy.on('connect',(req,socket,head)=>{
-      if(offline){socket.destroy();return;}
+      if(offline){socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');return;}
       if(req.url!=='127.0.0.1:'+server.address().port){
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');return;
       }
@@ -65,14 +65,14 @@ function serve(req,res){
       proxy:{server:'http://127.0.0.1:'+blockProxy.address().port,bypass:'<-loopback>'},
       args:['--ignore-certificate-errors','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
     const context=await b.newContext({...devices['iPhone 13'],viewport:{width:393,height:852},ignoreHTTPSErrors:true});
-    const p=await context.newPage(), errors=[];
+    const page=await context.newPage(),p=page, errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     p.setDefaultTimeout(15000);
     const active=version=>p.waitForFunction(async v=>navigator.serviceWorker.controller &&
       (await caches.keys()).includes('mp-v'+v) &&
       (await caches.keys()).filter(k=>k.startsWith('mp-v')).length===1 &&
       (await caches.match('app.js',{ignoreSearch:true}))?.text().then(t=>t.includes('CentPilot v'+v)),version);
-    const verify=async version=>{
+    const verify=async (version,p=page)=>{
       await p.tap('#setBtn');
       await p.waitForSelector('[data-act=guide]',{state:'attached'});
       // The guide moved into the intentionally collapsed advanced settings.
@@ -89,7 +89,7 @@ function serve(req,res){
       assert.ok((await p.innerText('#view')).includes('CentPilot v'+version));
       assert.equal(await p.locator('script[src^="app.js"]').getAttribute('src'),'app.js?v='+version);
     };
-    const snapshot=()=>p.evaluate(()=>['','.geraet','.home','.einricht'].map(s=>localStorage.getItem('moneypilot.v1'+s)));
+    const snapshot=(p=page)=>p.evaluate(()=>['','.geraet','.home','.einricht'].map(s=>localStorage.getItem('moneypilot.v1'+s)));
     await p.goto(origin+prefix);
     await active(from);
     await p.evaluate(()=>{
@@ -121,12 +121,30 @@ function serve(req,res){
     for(const socket of tunnels)socket.destroy();
     server.closeAllConnections();
     const offlineRequests=serverRequests;
-    try { await p.reload(); } catch(error) {
+    try {
+      // Trigger a real document reload from the page rather than CDP Page.reload.
+      // Assert that it actually navigated and was served by the active worker.
+      const [response]=await Promise.all([
+        p.waitForNavigation({waitUntil:'load',timeout:15000}),
+        p.evaluate(()=>{setTimeout(()=>location.reload(),0)})
+      ]);
+      assert.ok(response?.fromServiceWorker(),'Offline document reload must come from the service worker');
+      assert.equal(await p.evaluate(()=>performance.getEntriesByType('navigation')[0]?.type),'reload');
+    } catch(error) {
       console.error('Offline reload pending:',[...pending].map(req=>({type:req.resourceType(),url:req.url()})));
       throw error;
     }
     await verify(target);
     assert.ok(JSON.stringify(before)===JSON.stringify(await snapshot()),'Storage changed offline');
+    // Also verify a freshly opened page offline, not just the existing tab.
+    const reopened=await context.newPage();
+    reopened.on('pageerror',e=>errors.push(e.message));
+    reopened.setDefaultTimeout(15000);
+    const offlinePage=await reopened.goto(origin+prefix,{waitUntil:'load',timeout:15000});
+    assert.ok(offlinePage?.fromServiceWorker(),'Offline launch must come from the service worker');
+    await verify(target,reopened);
+    assert.ok(JSON.stringify(before)===JSON.stringify(await snapshot(reopened)),'Storage changed on offline launch');
+    await reopened.close();
     assert.equal(serverRequests,offlineRequests,'Offline reload unexpectedly used the live HTTPS server');
     assert.deepEqual(errors,[]);
     console.log('PASS HTTPS '+from+' -> '+target+', controller, cache replacement, offline reload, 4 storage records byte-identical');
